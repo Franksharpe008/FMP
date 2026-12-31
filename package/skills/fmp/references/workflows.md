@@ -1,6 +1,6 @@
 # FMP · Full workflow reference
 
-Created by Frank Sharpe with AI assistance. MIT License.
+Created by Frank Sharpe. MIT License.
 
 ## Receive work from another agent
 

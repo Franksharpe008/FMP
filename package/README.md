@@ -1,6 +1,6 @@
 # First Move Protocol (FMP)
 
-**Created by Frank Sharpe with AI assistance · MIT · Version 0.8.0-rc.50 · Release candidate**
+**Created by Frank Sharpe · MIT · Version 0.8.0-rc.50 · Release candidate**
 
 ## Choose a task
 

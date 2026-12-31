@@ -116,4 +116,4 @@ Bring one real task. **What did you ask your agent to keep, and did it keep it?*
 
 [Technical guide](package/README.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [MIT license](LICENSE) · [Credits](NOTICE) · [Third-party terms](THIRD-PARTY)
 
-Created by Frank Sharpe with AI assistance.
+Created by Frank Sharpe.
