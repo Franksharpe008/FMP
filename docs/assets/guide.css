@@ -26,11 +26,11 @@
 .scene-run{margin-top:28px;gap:14px 22px}
 .scene-run .button{min-height:47px;font-size:16px;padding:0 18px}
 .scene-run .link{font-size:15px}
-.tool-aid{display:flex;align-items:center;font-weight:650;gap:10px;font-size:15px;margin-bottom:22px;text-align:left;letter-spacing:-.01em}
+.tool-aid{display:flex;align-items:center;font-weight:650;gap:10px;font-size:15px;min-height:44px;margin:-11px 0 11px;text-align:left;letter-spacing:-.01em}
 .tool-aid:before{content:'';width:17px;height:16px;background:center / contain no-repeat url(mark.svg);flex:none}
 .tool-aid span{font-weight:500;color:var(--mute);border-left:1px solid var(--line);padding-left:10px}
 .tool-aid:hover span{text-decoration:underline;text-underline-offset:4px}
-.get .tool-aid,.questions .tool-aid{margin:24px 0 0}
+.get .tool-aid,.questions .tool-aid{margin:13px 0 0}
 .get .tool-aid span{color:#fbeae5}
 body{padding-bottom:68px}
 .runner{position:fixed;right:clamp(14px,2vw,36px);bottom:max(16px,env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;overflow:hidden;border-radius:30px;color:white;background:linear-gradient(175deg,#282e32,#0e1215);box-shadow:inset 0 0 0 1px #ffffff2b,0 3px 5px #14191d16,0 10px 22px -8px #12171965}
@@ -157,6 +157,9 @@ html:has(#guide[open]){overflow:hidden}
  .hero{padding-block:clamp(30px,3.3vw,56px)}
 }
 @media(max-width:760px){
+ #chip-slot:not(.docked) .runner:not(:focus-within) #mini-state{display:none}
+ #chip-slot:not(.docked) .runner:not(:focus-within) #assistant-open{gap:6px;padding-inline:12px;font-size:14px}
+ #chip-slot:not(.docked) .runner:not(:focus-within) #assistant-open img{width:16px}
  #chip-slot{height:55px;margin-top:16px}
  #chip-slot.docked .runner{position:relative;inset:auto;width:fit-content;z-index:1}
 }
