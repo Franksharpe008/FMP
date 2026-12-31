@@ -384,7 +384,7 @@ const toolHelp=(()=>{
       const proof='Example · '+visibleList(example)+' → '+visibleList(FMPMethods.transform(example,program))
       const explain=byId('challenge').hidden?'':'Two rules fit. The result buttons let the visitor choose.'
       return outcome('Explain my method','Both tests passed · '+label+'. '+proof,
-        'Use only these exact steps. Suggest one edge case I can try in the test list.','pass',explain+(byId('method-msg').classList.contains('error')?' The latest refinement failed. Prior method retained.':''))
+        'Suggest one short name for a practice list. Reply with a single name only.','pass',explain+(byId('method-msg').classList.contains('error')?' The latest refinement failed. Prior method retained.':''))
     }
     if(msg)return outcome('Explain the failure',methodNote||msg,
       'Give one invented example word for testing a difference. Reply with just one plain word.','review')
@@ -417,7 +417,30 @@ const toolHelp=(()=>{
       'Show one small pair of matching CSV examples using the exact headers. Explain what keep means.')
   }
   // For a rejected rule the model may suggest a practice word, never a diagnosis.
-  function explainFailure(){
+  function explainMethod(){
+    if(program){
+      const ops=program.slice()
+      return text=>{
+        const name=text.trim().replace(/[.!]$/,'')
+        const seed=/^[a-z]{3,14}$/i.test(name)&&!['name','example','test','word','anna'].includes(name.toLowerCase())?name:'Zoe'
+        const duo=['Anna',seed[0].toUpperCase()+seed.slice(1).toLowerCase()].sort().reverse()
+        let trial=[duo[0],duo[1],duo[0]]
+        if(ops.includes('upper'))trial=trial.map(t=>t.toLowerCase())
+        if(ops.some(s=>s==='basename'||s==='stem'))trial=trial.map(t=>'photos/'+t+'.jpg')
+        if(ops.includes('reverse'))trial.push('Oak')
+        if(ops.includes('compact'))trial[1]+='   Park'
+        if(ops.includes('trim'))trial[0]=' '+trial[0]+' '
+        if(ops.includes('nonempty'))trial.splice(1,0,'')
+        const lines=['Practice list · '+visibleList(trial)]
+        if(!ops.length)lines.push('No changes. The original list is the result.')
+        for(const [i,op] of ops.entries()){
+          trial=FMPMethods.transform(trial,[op])
+          lines.push((i+1)+'. '+words[op]+' → '+visibleList(trial))
+        }
+        if(lines[0].includes('·',16))lines.push('A dot inside a name marks a space.')
+        return lines.join('\n')
+      }
+    }
     if(!methodNote)return
     const reason=methodNote.split(' Rejected steps:')[0]
     return text=>{
@@ -436,7 +459,18 @@ const toolHelp=(()=>{
     }
   }
   function explainMatch(){
-    if(!report||report.findings.length)return
+    if(!report)return
+    if(report.findings.length){
+      const remaining=new Set(report.findings.map(([type])=>type))
+      const order=Object.keys(tasks).filter(k=>remaining.has(k))
+      return text=>{
+        const mentions=k=>text.toLowerCase().indexOf(tasks[k][0])
+        const priority=k=>mentions(k)<0?Infinity:mentions(k)
+        const rest=order.slice(1).sort((a,b)=>priority(a)-priority(b))
+        const note=[order[0],...rest].map((type,i)=>(i+1)+'. '+tasks[type][1])
+        return note.join('\n')
+      }
+    }
     return text=>{
       const name=text.toLowerCase().match(/\b(id|run|value)\b/)?.[0]||'value'
       const what={id:'ID, including any leading zeros',run:'run label',value:'value'}[name]
@@ -453,7 +487,7 @@ const toolHelp=(()=>{
         trial.value=raw
         byId('apply').requestSubmit()
         byId('prediction').scrollIntoView({block:'center'})
-        return 'The checker ran my list locally. Give just one more invented test list with three names separated by |. No commentary.'
+        return 'Show the same method on a new practice list. Suggest a single name only.'
       }
     }
     // Build practice rows only for a positive request with known operations.
@@ -477,7 +511,7 @@ const toolHelp=(()=>{
       return [seq.join('|'),FMPMethods.transform(seq,steps).join('|')]
     }]
     if(!changeMethod(rule))return false
-    return 'I asked for '+label+'. Explain what the checker found in the practice rows. How could I test this on my own list?'
+    return 'Show '+label+' on a practice list. Suggest a single short name only.'
   }
   function receiveCSV(raw){
     // Paste a complete table here and route it directly to the local checker.
@@ -495,7 +529,7 @@ const toolHelp=(()=>{
     return 'I added the '+(left?'expected':'returned')+' CSV. What should I check next?'
   }
   return {
-    teach:{state:method,receive:receiveMethod,explainFailure,shuffle:changeMethod,check:()=>{if(!byId('method-msg').textContent&&rows.flat().every(e=>e.value))solve(false,false)}},
+    teach:{state:method,receive:receiveMethod,explainMethod,shuffle:changeMethod,check:()=>{if(!byId('method-msg').textContent&&rows.flat().every(e=>e.value))solve(false,false)}},
     batch:{state:batch,receive:receiveCSV,explainMatch,shuffle:changeBatch,check:()=>{if(!pending.size&&!report&&ref.value&&got.value)checkBatch(false)}}
   }
 })()

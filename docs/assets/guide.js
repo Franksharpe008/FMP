@@ -326,12 +326,12 @@ function installAid(key){
      const result=toolHelp[key].receive(field.value)
      if(result===false)return
      if(result?.error){status.textContent=result.error;return}
-     if(result)question=result
+     if(result){question=result;action.routed=true}
    }
    toolHelp[key]?.check()
    const item=conversation()
-   if(sample&&key==='teach')action.explain=toolHelp.teach.explainFailure()
-   if(sample&&key==='batch')action.explain=toolHelp.batch.explainMatch()
+   if((sample||action.routed)&&key==='teach')action.explain=toolHelp.teach.explainMethod()
+   if((sample||action.routed)&&key==='batch')action.explain=toolHelp.batch.explainMatch()
    if(sample)question=item.ctx.detail?item.ctx.question:prompts[key]
    if(!sample)field.value=''
    box.querySelector('.voice-note span')?.replaceChildren()
