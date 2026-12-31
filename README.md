@@ -1,37 +1,119 @@
+[![FMP · First Move Protocol. Keep your idea yours. Built with Blood by Frank Sharpe.](docs/assets/fmp-banner.jpg)](https://franksharpe008.github.io/FMP/)
+
 # FMP · First Move Protocol
 
-**Keep your idea yours, even when your AI takes a detour.**
+**An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
 
-I built FMP because I kept seeing two things. My agent would lose track of what mattered to me, and different ideas would come back looking almost the same. I wanted room to explore, a way to check the work, and a way to carry a correction into the next task. — Frank Sharpe
+[**Try it in your browser**](https://franksharpe008.github.io/FMP/) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/releases/download/v0.8.0-rc.50/FMP-0.8.0-rc.50.zip) · [**Read the engine**](package/engine/main.blood)
 
-[**Try FMP in your browser**](https://franksharpe008.github.io/FMP/) · [**Download FMP for Mac, Linux and Windows**](https://github.com/Franksharpe008/FMP/raw/refs/heads/main/docs/downloads/FMP-0.8.0-rc.50.zip) · [Installation](START.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [Contribute](CONTRIBUTING.md)
+## I asked for three ideas. I got the same idea in three different outfits.
 
-### Take it for a spin
+Then I’d finally get one I liked, ask for a small change and watch my agent rewrite the part I wanted to keep.
 
-FMP is a local skill and command line tool for AI agents. The same download contains the installer and source, including the Blood engine. It needs [Node.js 20 or newer](https://nodejs.org/). No model or account is required for the local checks.
+I make music. I think in scenes. Sometimes I know exactly how the first four seconds should feel and have no idea what happens in the fifth. **That fifth second is where I want help.**
 
-1. Extract the entire ZIP. Open the extracted folder.
-2. On Mac use **Install.command**, on Windows **Install.cmd**, or run `node install.mjs` from that folder on any supported platform. To preview account-level changes first, run `node install.mjs --plan`. [Review the settings and rollback steps](START.md).
-3. Restart your agent and allow only integrations you trust. If a host has no startup hooks it can still read the [skill](package/skills/fmp/SKILL.md) or call the command line tool.
+So I built FMP. When my wife asked what I wanted to do for my birthday, I told her I wanted to launch it. She told me to get it off the shelf. Here it is.
 
-### Check it before you install
+— Frank Sharpe
 
-From the extracted folder run `node launch.mjs --version`. Then try `node launch.mjs resolve examples/booking.json`. A business is raising prices from $80 to $95 in one region. One customer already has a confirmed price. The proposed update would overcharge them. FMP returns **95, 80, 80** and reports a correction. Change the proposal in [the example](examples/booking.json) to those amounts and run it again. The result changes to **agreed**. Your input file stays untouched.
+## Five seconds. One bakery. No moon, no clock, no loaf of bread.
 
-### What could you do with it?
+That was the challenge I gave two agents for a bakery that only opens after midnight. Here’s one of the ideas that came back.
 
-| When you need to… | Where to begin |
+| Opening | Movement | Payoff |
+| --- | --- | --- |
+| One amber window fills the screen. | The camera pulls back. Upstairs lights go dark one by one. | In the last lit window, a hand flips the sign to **OPEN**. |
+
+What I loved was how easy it was to direct the next take. I could keep the camera move, keep the rhythm and ask for a different ending.
+
+Try this in a fresh chat with your agent after setup.
+
+```text
+Keep the amber window, the pullback and the lights going out one by one. Change only the last second. How can we tell the bakery just opened without a sign, a spoken word or a cut? Give me two different endings.
+```
+
+On a supported host, FMP can ask the agent what one movement communicates with the sound off, then prompt it to check the opening, transition and last frame. The agent creates the scene. You decide which take to keep.
+
+## Built with Blood
+
+**What if the second idea is the first one with different props?** [Compare two ideas right now](https://franksharpe008.github.io/FMP/#blood). Change a window to a doorway and run the check. Then change what makes the ending happen and run it again. No account, model or installation needed.
+
+FMP compares the words you use to describe the idea, the sequence and the cause of the reveal. Its [Blood function](package/engine/main.blood#L113) flags a revision when two of those three match. It can miss paraphrases. You still get the final call.
+
+The same engine can [stop an outdated handoff](package/engine/main.blood#L243) and [compare a proposed improvement against earlier results](package/engine/main.blood#L5). It compiles to WebAssembly, so you can run the included build without a Blood compiler.
+
+[Blood source](package/engine/main.blood) · [All 14 exported functions](package/engine/package.blood) · [Rebuild and test](BUILD.md) · [The Blood language](https://github.com/anomalyco/blood)
+
+## Install
+
+Use **[Node.js 20 or newer](https://nodejs.org/)**. The installer adds a local command, a shared skill and guidance for supported agents it detects in your account. [See what changes and how to undo it](START.md). You choose which integrations to trust.
+
+### Copy one command
+
+With Git installed, open a terminal where there’s room for a new `FMP` folder. Use macOS Terminal, a Linux shell or Windows Command Prompt.
+
+```sh
+git clone --depth 1 --branch v0.8.0-rc.50 https://github.com/Franksharpe008/FMP.git FMP && node FMP/install.mjs
+```
+
+### Prefer a download?
+
+[Get the installer and source](https://github.com/Franksharpe008/FMP/releases/download/v0.8.0-rc.50/FMP-0.8.0-rc.50.zip). Extract the ZIP. Open **Install.command** on Mac or **Install.cmd** on Windows, or run the following from inside the extracted folder. Git is optional on this path.
+
+```sh
+node install.mjs
+```
+
+<details>
+<summary>Ask an agent to help you install it</summary>
+
+Paste this into an agent that can read GitHub and use your terminal.
+
+```text
+Help me install Franksharpe008/FMP from GitHub at tag v0.8.0-rc.50. Read START.md, check Node.js and run node install.mjs --plan from a fresh checkout. Show me what would change in my account before installing. Keep my other skills and approval settings intact. After I approve, install it and run the included booking example. Tell me what actually worked.
+```
+
+</details>
+
+### See it work
+
+A shop raises its price to $95. Someone already booked at $80. Can your agent keep that promise? Run this from the same terminal after the one-line install. If you’re inside the extracted folder, use `node launch.mjs resolve examples/booking.json`.
+
+```sh
+node FMP/launch.mjs resolve FMP/examples/booking.json
+```
+
+Look for **95, 80, 80**. The new price sticks, the existing booking stays at $80 and the other region stays untouched. Change the proposed prices in [a copy of the example](examples/booking.json) to those amounts and run it again. Look for `agreed`.
+
+### Connect your agent
+
+Restart the app and start a new chat. The installer reports what it found. [Check whether FMP actually ran](package/skills/fmp/references/activation.md).
+
+| What you use | How FMP gets there |
 | --- | --- |
-| Find a fresh angle on a song, scene or business idea | [Explore three directions](package/skills/fmp/references/originality.md) and compare how each one works. Your agent develops the ideas. |
-| Keep a correction across tasks | [Check the evidence](package/skills/fmp/references/evidence.md) before reusing a lesson. |
-| Catch a missing order or an exception on an invoice | [Roll Call](package/skills/fmp/companions/roll-call/GUIDE.md) and [Scratch That](package/skills/fmp/companions/scratch-that/GUIDE.md) |
-| Resume a project with another agent | [Check the handoff](package/skills/fmp/references/exchange.md) against the latest revision. |
-| Fix code or plan a busy shift | [Development](package/skills/fmp/references/development.md) · [Scheduling](package/skills/fmp/references/shift.md) |
+| OpenCode v2 or Antigravity | A plugin or hook can deliver guidance before the first answer on matching tasks. |
+| Codex or Claude Code | Setup can add a prompt hook to a clean configuration. Existing custom settings take priority. |
+| LM Studio and other local model hosts | A [read-only connection](package/skills/fmp/references/portable.md) can suggest a starting point. The host chooses when to call it. |
+| Other agents | Open [the skill guide](package/skills/fmp/SKILL.md), use the command line or browse [the directory](package/skills/fmp/references/capabilities.md). |
 
-FMP can suggest a direction without running a tool. A suggestion never grants permission. Automatic guidance depends on your host and the wording of the task. [Check what ran](package/skills/fmp/references/activation.md).
+## Bring your own work
 
-### Build, test and contribute
+| Your question | Try this |
+| --- | --- |
+| How could a song feel different if one sound disappeared? | [Explore a creative direction](https://franksharpe008.github.io/FMP/#lab) |
+| Does my second idea actually change what happens? | [Compare ideas with Blood](https://franksharpe008.github.io/FMP/#blood) |
+| Will this correction hold up on new examples? | [Find a method](https://franksharpe008.github.io/FMP/#teach) · [Evidence and reuse](package/skills/fmp/references/evidence.md) |
+| Did every order come back exactly once? | [Check two CSVs](https://franksharpe008.github.io/FMP/#batch) · [Roll Call](package/skills/fmp/companions/roll-call/GUIDE.md) |
+| Did a price change break a promise on an invoice? | [Scratch That](package/skills/fmp/companions/scratch-that/GUIDE.md) |
+| Can the next agent pick up where I left off? | [Project continuity](package/skills/fmp/references/continuity.md) · [Handoffs](package/skills/fmp/references/exchange.md) |
+| Can I repair a bug, plan a shift or split work across agents? | [Development](package/skills/fmp/references/development.md) · [Scheduling](package/skills/fmp/references/shift.md) · [Team checks](package/skills/fmp/references/team.md) |
 
-Release candidate **0.8.0-rc.50**. Windows includes a launcher and still needs a native installation test. Some optional features need Python, Git or a separate reviewer. [Full technical guide](package/README.md) · [Build Blood](BUILD.md) · [Report a problem](https://github.com/Franksharpe008/FMP/issues/new) · [Contribute](CONTRIBUTING.md)
+## Help shape the next version
 
-Created by Frank Sharpe with AI assistance. [MIT license](LICENSE) · [Credits](NOTICE) · [Other notices](THIRD-PARTY)
+Bring one real task. **What did you ask your agent to keep, and did it keep it?** [Tell me what happened](https://github.com/Franksharpe008/FMP/issues/new) with a fictional example, [contribute a change](CONTRIBUTING.md) or [join the launch conversation](https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/).
+
+[0.8.0-rc.50](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.50) · Install and rollback tested on Mac and Linux. Windows launcher included, native test pending. Some optional tasks require Git, Python or an independent reviewer.
+
+[Technical guide](package/README.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [MIT license](LICENSE) · [Credits](NOTICE) · [Third-party terms](THIRD-PARTY)
+
+Created by Frank Sharpe with AI assistance.

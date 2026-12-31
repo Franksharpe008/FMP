@@ -29,12 +29,29 @@ controls.forEach((button,i)=>button.onclick=()=>{
   controls.forEach((b,j)=>{activate(b,i===j);poses[j].hidden=i!==j;poses[j].classList.toggle('arrive',i===j)})
   byId('stage-text').textContent=steps[i]
 })
-for(const key of ['angles','teach','batch'])byId(key+'-tab').onclick=()=>{
-  for(const name of ['angles','teach','batch']){
+const views=['angles','blood','teach','batch']
+function switchView(key){
+  for(const name of views){
     byId(name).hidden=key!==name
     activate(byId(name+'-tab'),key===name)
   }
 }
+for(const key of views)byId(key+'-tab').onclick=()=>{
+  switchView(key)
+  if(views.includes(location.hash.slice(1)))history.replaceState(null,'','#'+key)
+}
+function openView(){
+  const key=location.hash.slice(1)
+  if(views.includes(key)||key==='lab'){
+    switchView(key==='lab'?'angles':key)
+    byId('lab').scrollIntoView()
+  }
+}
+window.addEventListener('hashchange',openView)
+window.addEventListener('load',openView,{once:true})
+document.querySelectorAll('a[href="#blood"],a[href="#lab"]').forEach(a=>a.addEventListener('click',()=>{
+  if(location.hash===a.hash)openView()
+}))
 const preset=[
   [' Red |RED|Blue','red|blue'],['   |GOLD| Teal ','gold|teal'],['lime|Slate|LIME ','lime|slate'],
   ['JADE | JADE|| SunSET  ','jade|sunset'],['Moss|oak| MOSS |  ','moss|oak']
@@ -238,9 +255,11 @@ byId('corrected').onclick=()=>{
 byId('save-report').onclick=()=>{if(report)save('fmp-report.json',report)}
 for(const button of all('.copy'))button.onclick=async()=>{
   const code=button.previousElementSibling
+  const report=byId('copy-status')
+  button.parentElement.after(report)
   try{
     await navigator.clipboard.writeText(code.textContent)
-    byId('copy-status').textContent='Copied '+(code.id?'install':'checkup')+' command.'
+    byId('copy-status').textContent='Copied '+button.dataset.what+'.'
   }catch{
     const range=document.createRange()
     range.selectNodeContents(code)

@@ -5,8 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#f7f8f7">
-<meta name="description" content="First Move Protocol helps AI agents test a correction and reuse it on the next matching task. Try your own examples or compare two CSVs locally.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self'">
+<meta name="description" content="FMP is an open-source AI agent skill built with Blood. Compare two creative ideas in your browser, catch repeated patterns and keep control of the next edit.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'">
+<meta property="og:title" content="FMP · Keep your idea yours.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://franksharpe008.github.io/FMP/">
+<meta property="og:image" content="https://franksharpe008.github.io/FMP/assets/fmp-social.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="FMP · First Move Protocol. Built with Blood by Frank Sharpe.">
+<meta property="og:description" content="Are those two ideas actually different? Run FMP’s Blood engine in your browser and see what repeats.">
+<meta name="twitter:card" content="summary_large_image">
 <title>FMP · First Move Protocol by Frank Sharpe</title>
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/font.css">
@@ -15,6 +24,7 @@
 <script defer src="assets/batch.js"></script>
 <script defer src="assets/angles.js"></script>
 <script defer src="assets/site.js"></script>
+<script defer src="assets/blood.js"></script>
 </head>
 <body id="top">
 <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
@@ -39,7 +49,7 @@
     <h1 id="headline">Keep your<br>idea yours<span>.</span></h1>
     <p>Give your AI agent new ways to explore a story, a sound or a business idea. Keep the details that matter when the work changes.</p>
     <div class="actions"><a class="button primary" href="#lab">Try your idea <svg aria-hidden="true"><use href="#arrow"/></svg></a><a class="textlink" href="#install">How to install</a></div>
-    <div class="meta">Open source <i></i> Runs locally <i></i> No sign-in</div>
+    <div class="meta"><a href="#blood">Built with Blood</a> <i></i> Runs locally <i></i> No sign-in</div>
   </div>
   <figure class="product" aria-label="How FMP works">
     <div class="stage">
@@ -64,7 +74,7 @@
     
     <div class="heading"><h2>Try it on your work.</h2><span class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg> Your inputs stay in this tab.</span></div>
     <div class="tabs" role="group" aria-label="Choose a tool">
-      <button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button><button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
+      <button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button><button id="blood-tab" type="button" aria-controls="blood" aria-pressed="false">Compare ideas</button><button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
       <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false">Check two CSVs</button>
     </div>
     <div class="tool" id="angles">
@@ -75,7 +85,28 @@
 <div class="actions"><button type="submit" class="button dark">Explore my idea <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
 <div class="message" role="status" id="direction-status"></div>
 <div id="directions" class="receipt" hidden></div>
-</div><div class="tool" id="teach" hidden>
+</div><div class="tool" id="blood" hidden>
+  <div class="tooltitle"><div>
+    <h3>Did the idea change, or just the props?</h3>
+    <p>One bakery, two endings. Compare them, change the reveal and check again. Or use your own ideas. Describe similar actions in the same words.</p>
+  </div><a class="engine-link" href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood#L113">Built with Blood ↗</a></div>
+  <form id="compare-form">
+    <div class="inputs"><fieldset><legend>Idea A</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-0-0">An amber window</textarea></label>
+<label>What happens in order?<textarea rows="2" maxlength="300" required id="idea-0-1">Pull back as the street goes dark</textarea></label>
+<label>What causes the reveal?<textarea rows="2" maxlength="300" required id="idea-0-2">A hand flips the open sign</textarea></label>
+</fieldset><fieldset><legend>Idea B</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-1-0">A green doorway</textarea></label>
+<label>What happens in order?<textarea rows="2" maxlength="300" required id="idea-1-1">Pull back as the street goes dark</textarea></label>
+<label>What causes the reveal?<textarea rows="2" maxlength="300" required id="idea-1-2">A hand flips the open sign</textarea></label>
+</fieldset></div>
+    <div class="actions"><button class="button dark" type="submit">Run Blood check</button>
+    <button class="link" type="button" id="compare-change">Try a different ending</button>
+    <button class="link" type="button" id="compare-reset">Reset example</button>
+    <button class="link" type="button" id="compare-clear">Use my own</button></div>
+    <div id="compare-result" role="status" class="message"></div>
+  </form>
+  <details class="hint"><summary>What did Blood check?</summary><p>FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. <a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/originality.md">See the matching rules</a>.</p></details>
+</div>
+<div class="tool" id="teach" hidden>
       <div class="tooltitle">
         <div><h3>Show FMP what to change.</h3>
         <p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div>
@@ -132,28 +163,35 @@
 <div class="questions"><p class="letter">I kept watching my agents drift away from the idea I had in my head. I’d ask for something different and get the same story in different clothes.</p>
 <p class="letter">Sometimes I’m working on music. Sometimes it’s a scene I can already picture, or a problem in my day. I wanted to be able to pull an idea apart, move the pieces around and still recognize it as mine. That’s what I built First Move Protocol for.</p>
 <p class="letter"><strong>Frank Sharpe</strong> · Creator of FMP</p>
+<details><summary>Why Blood?</summary><p>When an agent hands off an old answer, I want the next agent to catch it. I built FMP’s checking engine in <a href="https://github.com/anomalyco/blood">the Blood programming language</a>. It can flag a stale handoff or a repeated creative choice. You can <a href="#blood">run a comparison here</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood">read the code</a> or <a href="https://github.com/Franksharpe008/FMP/blob/main/BUILD.md">rebuild the engine</a>.</p></details>
 <details><summary>What can it check?</summary><p>Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine.</p></details>
 <details><summary>What does the agent see?</summary><p>A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.</p></details></div></section>
 <div class="get" id="install">
   <section class="wrap install">
     <div><div class="eyebrow"><b></b>Local install</div><h2>Take FMP with you.</h2>
-      <p>One ZIP with the installer, source and tests. Requires Node.js 20 or newer. Tested on Mac and Linux. Windows launcher included, native testing pending.</p>
+      <p>One download with the skill, the Blood engine, source and tests. Install with <a href="https://nodejs.org/">Node.js 20 or newer</a>. Tested on Mac and Linux. Windows launcher included, native test pending.</p>
       <a class="button primary" href="downloads/FMP-0.8.0-rc.50.zip" download>Download 0.8.0-rc.50 <svg aria-hidden="true"><use href="#down"/></svg></a>
+      <p>Already downloaded it? Extract the ZIP and open Install.command on Mac or Install.cmd on Windows. Or run the command below inside the extracted folder.</p>
+      <div class="command"><code id="zip-command">node install.mjs</code><button type="button" class="copy" aria-label="Copy ZIP install command" data-what="ZIP install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <div class="resources"><a href="https://github.com/Franksharpe008/FMP/releases/download/v0.8.0-rc.50/FMP-0.8.0-rc.50.zip">GitHub download</a><a href="https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.50">Release notes</a><a href="downloads/SHA256.txt">Checksum</a></div>
     </div>
     <div class="terminal">
-      <h3>After downloading</h3>
-      <p>Extract the ZIP. Open Install.command on Mac or Install.cmd on Windows. For Linux or any terminal, open the extracted folder and run the first command. The second checks the price example. Restart your agent after setup.</p>
-      <div class="command"><code id="install-command">node install.mjs</code><button type="button" class="copy" aria-label="Copy install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
-      <div class="command"><code>node launch.mjs resolve examples/booking.json</code><button type="button" class="copy" aria-label="Copy checkup command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <h3>Install straight from GitHub</h3>
+      <p>With Git and Node.js installed, paste this in Mac or Linux Terminal or Windows Command Prompt. Start where you can create a new FMP folder.</p>
+      <div class="command"><code id="install-command">git clone --depth 1 --branch v0.8.0-rc.50 https://github.com/Franksharpe008/FMP.git FMP &amp;&amp; node FMP/install.mjs</code><button type="button" class="copy" aria-label="Copy install command" data-what="install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <p>From the same terminal, check a price change. Look for <strong>95, 80, 80</strong>. The customer who already booked keeps the original price.</p>
+      <div class="command"><code id="check-command">node FMP/launch.mjs resolve FMP/examples/booking.json</code><button type="button" class="copy" aria-label="Copy checkup command" data-what="checkup command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <p>Restart your agent. Check which integrations it found and approve only those you trust.</p>
+      <details><summary>Ask your agent to help install FMP</summary><div class="command"><code id="agent-command">Help me install Franksharpe008/FMP from GitHub at tag v0.8.0-rc.50. Read START.md, check Node.js and run node install.mjs --plan from a fresh checkout. Show me what would change in my account before installing. Keep my other skills and approval settings intact. After I approve, install it and run the included booking example. Tell me what actually worked.</code><button type="button" class="copy" aria-label="Copy agent instructions" data-what="agent instructions"><svg aria-hidden="true"><use href="#copy"/></svg></button></div></details>
+      <div class="resources"><a href="https://github.com/Franksharpe008/FMP/blob/main/START.md">Setup &amp; undo</a><a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/capabilities.md">All capabilities</a><a href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood">Blood source</a></div>
       <span role="status" id="copy-status"></span>
-      <div class="resources"><a href="https://github.com/Franksharpe008/FMP">GitHub</a><a href="https://github.com/Franksharpe008/FMP/blob/main/START.md">Setup &amp; undo</a><a href="downloads/SHA256.txt">Checksum</a></div>
     </div>
   </section>
 </div>
 <section class="wrap answers" aria-label="Before connecting an agent">
   <h2>Get involved.</h2>
   <div class="questions">
-    <details open><summary>How can I support FMP?</summary><p><a href="https://github.com/Franksharpe008/FMP/issues/new">Tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
+    <details open><summary>How can I support FMP?</summary><p><a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the launch conversation</a>, <a href="https://github.com/Franksharpe008/FMP/issues/new">tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
     <details><summary>What happens when a correction fails?</summary><p>A failed holdout blocks the method. If a new trusted answer contradicts a stored method, the installed tool retires it. Supply corrected examples and new checks to replace it. The browser only explores methods in this tab.</p></details>
     <details><summary>Can I use it without a model?</summary><p>Yes. The browser tools and the installed CSV check require no model. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
     <details><summary>Where do my inputs go?</summary><p>This page processes inputs in your browser. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>

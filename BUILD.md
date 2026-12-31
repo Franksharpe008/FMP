@@ -21,3 +21,7 @@ npm test
 If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The build checks and tests the engine, then replaces package/skills/fmp/scripts/engine.wasm. For a modified build, refresh the local runtime file list with `node tools/manifest.mjs` from the repository root after reviewing the changes. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
 
 The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
+
+## Update the browser comparison
+
+After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
