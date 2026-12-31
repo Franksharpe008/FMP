@@ -30,15 +30,17 @@
 <link rel="stylesheet" href="assets/studio.css?v=51a">
 <link rel="stylesheet" href="assets/first-light.css">
 <link rel="stylesheet" href="assets/guide.css?v=54">
+<link rel="stylesheet" href="assets/finish.css?v=55">
+<script defer src="assets/finish.js?v=55"></script>
 <script defer src="assets/inspire.js"></script>
-<script defer src="assets/angles.js?v=54"></script>
-<script defer src="assets/site.js?v=54b"></script>
-<script defer src="assets/blood.js?v=51"></script>
+<script defer src="assets/angles.js?v=55"></script>
+<script defer src="assets/site.js?v=55"></script>
+<script defer src="assets/blood.js?v=55b"></script>
 <script defer src="assets/instrument.js?v=52"></script>
 <script defer src="assets/detail.js"></script>
-<script defer src="assets/studio.js?v=54"></script>
+<script defer src="assets/studio.js?v=55"></script>
 <script defer src="assets/voice.js?v=54"></script>
-<script defer src="assets/guide.js?v=54b"></script>
+<script defer src="assets/guide.js?v=55"></script>
 <script defer src="assets/motion.js?v=54"></script>
 </head>
 <body id="top">
@@ -113,7 +115,7 @@
   <div class="cue-sheet">
     <div class="cue-head"><span id="scene-type"></span><span id="scene-count"></span></div>
     <div id="scene-copy" aria-live="polite"><h3 id="scene-prompt"></h3><p id="scene-how"></p></div>
-    <div class="scene-run"><button type="button" class="button primary" id="scene-try">Try this question</button><button type="button" class="link" id="scene-tool"></button></div>
+    <div class="scene-run"><button type="button" class="button primary" id="scene-tool"></button><button type="button" class="link" id="scene-try">Ask in chat ↗</button></div>
   </div>
 </section>
 <noscript><div class="wrap">Enable JavaScript to use the local tools. The downloads and installation guide work without it.</div></noscript>
@@ -128,7 +130,7 @@
     <div id="studio" class="tool" hidden>
       <div class="bench">
         <form id="draft-form" autocomplete="off">
-          <div class="brief-title"><label for="request">Your brief</label><button type="button" class="link" id="studio-example">Try an example</button></div>
+          <div class="brief-title"><label for="request">Your brief</label><button type="button" class="link" id="studio-example">Try a new idea</button></div>
           <textarea id="request" maxlength="700" rows="3" required placeholder="Describe a scene, a story or a business idea…"></textarea>
           <div class="must-keep"><label for="detail">Keep a detail <small>Optional</small></label>
             <input type="text" maxlength="54" id="detail" placeholder="A word or phrase, like a train ticket" aria-describedby="keep-help">
@@ -138,9 +140,9 @@
             <option value="auto">Choose for me</option><option value="motion">Storyboard</option><option value="writing">Story</option><option value="business">Business test</option><option value="sound">Sound design</option><option value="visual">Art direction</option><option value="interface">Interface</option><option value="software">Software plan</option><option value="general">Concept</option>
           </select></div>
           <fieldset id="lenses" hidden>
-            <legend>FMP direction</legend>
+            <legend>How should it unfold?</legend>
             <div id="lens-buttons"><button type="button" aria-pressed="true">Detail</button><button type="button" aria-pressed="false">Analogy</button><button type="button" aria-pressed="false">Reversal</button></div>
-            <p id="lens-text"></p>
+            <div id="lens-text" aria-live="polite"></div>
           </fieldset>
           <div id="change-line" hidden><label for="change">What should change? <small>Optional</small></label><input id="change" maxlength="200" placeholder="Describe your next change"><button id="nudge" class="link" type="button">Suggest a twist</button></div>
           <div class="model-note">
@@ -167,6 +169,10 @@
           <p id="draft-hint">Write a brief or try an example. Each part can be edited and locked separately.</p>
           <p id="detail-result" role="status" hidden></p>
           <div id="paper"></div>
+          <div id="preview-tools" hidden>
+            <button class="button dark small" id="edit-take" type="button">Edit this version</button>
+            <button class="link" id="copy-take" type="button">Copy outline</button>
+          </div>
           <p id="blood-note" role="status" hidden></p>
           <div class="draft-tools" hidden>
             <button type="button" class="link" id="copy-draft"><svg aria-hidden="true"><use href="#copy"/></svg>Copy draft</button>
@@ -179,17 +185,17 @@
       </div>
     </div>
     <div class="tool" id="angles">
-<div class="tooltitle"><div><h3>Where do you want to take it?</h3><p>Describe something you want to make. FMP offers creative directions you can use with your agent. No sign-in or model required.</p></div></div>
+<div class="tooltitle"><div><h3>One idea, three ways to take it.</h3><p>Write a few words or try an example. Pick a direction to open in the draft editor, or copy it to use anywhere.</p></div></div>
 <form id="brief-form">
 <label for="brief">Your idea</label>
 <textarea id="brief" rows="3" required maxlength="2400" placeholder="A five-second animation for a bakery that only opens after midnight"></textarea>
-<div class="actions"><button type="submit" class="button dark">Explore my idea <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
+<div class="actions"><button type="submit" class="button dark">Show three ways <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
 <div class="message" role="status" id="direction-status"></div>
 <div id="directions" class="receipt" hidden></div>
 </div><div class="tool" id="blood" hidden>
   <div class="tooltitle"><div>
     <h3>Did the idea change, or just the props?</h3>
-    <p>Start with a prompt above or edit the two ideas below. Compare them, change the reveal and check again. Describe similar actions in the same words.</p>
+    <p>Compare what happens and why. Pick the version you like to keep working on it. Use the same words for actions that are alike.</p>
   </div><a class="engine-link" href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood#L113">Built with Blood ↗</a></div>
   <form id="compare-form">
     <div class="inputs"><fieldset><legend>Idea A</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-0-0">An amber window</textarea></label>
@@ -204,6 +210,10 @@
     <button class="link" type="button" id="compare-reset">Reset example</button>
     <button class="link" type="button" id="compare-clear">Use my own</button></div>
     <div id="compare-result" role="status" class="message"></div>
+    <div id="pick-ending" hidden><strong>Which one do you want to build on?</strong>
+      <button class="button dark small" type="button" id="take-a">Edit idea A →</button>
+      <button class="button dark small" type="button" id="take-b">Edit idea B →</button>
+    </div>
   </form>
   <details class="hint"><summary>What did Blood check?</summary><p>FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. <a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/originality.md">See the matching rules</a>.</p></details>
 </div>
@@ -211,7 +221,7 @@
       <div class="tooltitle">
         <div><h3>Show FMP what to change.</h3>
         <p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div>
-        <div class="edit"><button type="button" id="empty">Clear</button><button type="button" id="sample">Load example</button></div>
+        <div class="edit"><button type="button" id="empty">Clear</button><button type="button" id="sample">Run example</button></div>
       </div>
       <form id="training" autocomplete="off">
         <div class="row rowhead" aria-hidden="true"><span>Case</span><span>Input list</span><span>Expected result</span></div>
@@ -234,7 +244,7 @@
     <div id="batch" class="tool" hidden>
       <div class="tooltitle">
         <div><h3>Did all the right work come back?</h3><p>Choose two files or paste CSV below. IDs and run numbers match exactly. Mark exceptions with <code>keep</code> set to <code>true</code>.</p></div>
-        <div class="edit"><button type="button" id="clear-csv">Clear</button><button type="button" id="csv-example">Load example</button></div>
+        <div class="edit"><button type="button" id="clear-csv">Clear</button><button type="button" id="csv-example">Run example</button></div>
       </div>
       <form id="checker" autocomplete="off">
         <div class="inputs">
@@ -248,7 +258,7 @@
       <div class="message" role="status" id="csv-msg"></div>
       <div id="csv-result" class="receipt" hidden>
         <div id="findings"></div>
-        <button id="corrected" type="button" class="link" hidden>Load corrected example</button>
+        <button id="corrected" type="button" class="link" hidden>Fix example &amp; recheck</button>
         <button id="save-report" type="button" class="link">Save report as JSON <svg aria-hidden="true"><use href="#down"/></svg></button>
       </div>
       <details><summary>Get CSV templates and see the rules</summary>
@@ -289,11 +299,33 @@
     </div>
   </section>
 </div>
-<section class="wrap answers" id="support" aria-label="Before connecting an agent">
-  <h2>Get involved.</h2>
+<section class="wrap answers" id="support" aria-labelledby="support-title">
+  <div class="join">
+    <h2 id="support-title">Get involved<span>.</span></h2>
+    <p>What did you make with FMP? Share the idea you started with and the part you kept.</p>
+    <a class="join-art" href="https://github.com/Franksharpe008/FMP" aria-label="Explore FMP on GitHub">
+      <img src="assets/fmp-first-light.jpg" loading="lazy" width="1440" height="756" alt="">
+      <span class="join-streak" aria-hidden="true"></span>
+      <span class="join-cta">FMP on GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></span>
+    </a>
+    <div class="support-note">
+      <h3>Support my research</h3>
+      <p>FMP is free. If it helped you bring an idea to life, I welcome donations to keep testing new ideas and building free tools for everyone.</p>
+      <a class="link" href="https://www.linkedin.com/in/therelentlessconnoisseur/">Ask Frank about donating ↗</a>
+    </div>
+  </div>
   <div class="questions">
-    <details open><summary>How can I support FMP?</summary><p><a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the launch conversation</a>, <a href="https://github.com/Franksharpe008/FMP/issues/new">tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
-    <details><summary>What happens when a correction fails?</summary><p>A failed holdout blocks the method. If a new trusted answer contradicts a stored method, the installed tool retires it. Supply corrected examples and new checks to replace it. The browser only explores methods in this tab.</p></details>
+    <details open><summary>How can I support FMP?</summary>
+      <div class="join-options">
+        <a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the conversation</a>
+        <a href="https://github.com/Franksharpe008/FMP/issues/new">Report a problem</a>
+        <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">Contribute a fix</a>
+        <a href="https://github.com/Franksharpe008/FMP">Star FMP on GitHub</a>
+      </div>
+      <p>One short example helps. Leave private details out of public posts.</p>
+    </details>
+    <details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
+    <details><summary>What happens when a correction fails?</summary><p>If a method fails on a fresh example, FMP blocks it. If a trusted correction contradicts a saved method, FMP retires it. Give it corrected examples and new checks to try again. The browser only explores methods in this tab.</p></details>
     <details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
     <details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds. Press Send while speaking, or tap the square to edit before sending. Cancel restores your previous text. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
   </div>

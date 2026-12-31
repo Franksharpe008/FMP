@@ -15,17 +15,17 @@ const voice=window.FMPVoice
 voice?.attach(input,$('send'))
 voice?.attach($('seed'),one('#launch-studio [type=submit]'))
 const scenes=[
- ['Business','Who would buy it?','My coworkers love my hot sauce. How could I test demand with $30 before I order bottles?',
+ ['Business','Who would buy it?',window.fmpIdeas.situations[0],
  'Label one empty bottle with a price. Ask coworkers and strangers separately to reserve one. Count reservations, then check how many turn into purchases before ordering more.','Draft a business test','studio'],
- ['Film','A five-second story','How could a silent five-second film show that a bakery only opens after midnight without showing a clock?',
+ ['Film','A five-second story',window.fmpIdeas.situations[1],
  'Start on a single amber pane. Pull back as every light on the block goes out except that window. In the last beat, a hand turns the sign to OPEN.','Compare two endings','blood'],
- ['Everyday','A quick plan','I have 20 minutes before friends come over. The kitchen is a mess. Where do I start?',
+ ['Everyday','A quick plan',window.fmpIdeas.situations[2],
  'Give the sink five minutes, the counters five and the table five. Spend the last five putting out glasses and a pitcher of water. Leave the drawers alone.','Explore this idea','angles'],
- ['Sound','A world in one room','How do I make a kitchen sound like a spaceship taking off with only objects I have at home?',
+ ['Sound','A world in one room',window.fmpIdeas.situations[3],
  'Start with the fridge hum. Rub a wet finger along a glass rim for the rising whine. Cut both sounds the instant a fork lifts off the counter.','Draft a sound scene','studio'],
- ['Work','A missing delivery','Two lists disagree about which orders arrived. What should I check before I call the supplier?',
+ ['Work','A missing delivery',window.fmpIdeas.situations[4],
  'Match order IDs first. Set duplicates aside and compare run labels before disputing quantities. The sample check finds four problems. Load the corrections and run it again.','Check sample CSVs','batch'],
- ['Writing','A personal note','Help me thank a friend who called me every morning while I was out of work. Keep it to two lines.',
+ ['Writing','A personal note',window.fmpIdeas.situations[5],
  'I used to set my alarm for two minutes before your call. You gave me a reason to get up before I had somewhere to go.','Draft a note','studio']
 ]
 $('ideas').hidden=false
@@ -33,6 +33,7 @@ one('.launch-mode').hidden=false
 let index=0
 function scene(i){
  index=i
+ if(!$('seed').readOnly&&window.fmpIdeas.situations.includes($('seed').value))$('seed').value=scenes[i][2]
  const [name,,prompt,reply,action]=scenes[i]
  ;[...$('scene-options').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
  $('scene-count').textContent='0'+(i+1)+' / 0'+scenes.length
@@ -53,26 +54,37 @@ function visit(id){
    $(id+'-tab').focus({preventScroll:true})
  }else{location.hash=id;$(id).scrollIntoView()}
 }
-$('scene-tool').onclick=()=>{
- const [,,prompt,,,tool]=scenes[index]
- if(tool==='studio')return window.openFmpStudio(prompt)
+function tryScene(i){
+ const [,,prompt,,,tool]=scenes[i]
+ if(tool==='studio')return window.openFmpStudio(prompt,0,true)
  if(tool==='angles'){
-   if($('brief').value.trim()&&$('brief').value!==prompt&&!confirm('Replace the text in Explore an idea?'))return
+   if($('brief').value.trim()&&!window.fmpIdeas.sample($('brief').value)&&$('brief').value!==prompt&&!confirm('Replace the text in Explore an idea?'))return
    $('brief').value=prompt;$('brief').dispatchEvent(new Event('input'))
  }
  if(tool==='batch'){
-   if(($('expected').value||$('returned').value)&&!confirm('Replace the CSV inputs with the examples?'))return
-   $('csv-example').click()
+   if(!toolHelp.batch.runExample())return
  }
  if(tool==='blood'){
    const changed=Array.from(document.querySelectorAll('#compare-form textarea')).some(t=>t.value!==t.defaultValue)
-   if(changed&&!confirm('Replace the comparison with the bakery example?'))return
-   $('compare-reset').click()
+   if(changed&&!$('film-brief').textContent&&!confirm('Replace the comparison with the bakery example?'))return
+   const cells=window.fmpIdeas.pair(prompt)
+   const fields=[...document.querySelectorAll('#compare-form textarea')]
+   fields.forEach((t,j)=>{t.value=cells[j]})
+   fields[0].dispatchEvent(new Event('input',{bubbles:true}))
+   $('film-brief').textContent=prompt
  }
  visit(tool)
- $(({angles:'brief-form',blood:'compare-form',batch:'checker'})[tool]).requestSubmit()
+ if(tool!=='batch')$(tool==='angles'?'brief-form':'compare-form').requestSubmit()
+ const spot=tool==='batch'?'csv-msg':tool==='blood'?'pick-ending':'brief'
+ $(spot).scrollIntoView({block:tool==='blood'?'end':'center'})
 }
-const originalDraft=$('launch-studio').onsubmit, originalSample=$('spark').onclick
+$('scene-tool').onclick=()=>tryScene(index)
+const filmNote=el('p','film-brief')
+filmNote.id='film-brief'
+one('#blood .tooltitle > div').append(filmNote)
+const clearFilm=()=>filmNote.textContent=''
+$('compare-form').addEventListener('input',clearFilm)
+for(const id of ['compare-clear','compare-reset'])$(id).addEventListener('click',clearFilm)
 let draft=false,sample=0
 $('chat-mode').value=$('model-size').value
 $('model-size').addEventListener('change',()=>{$('chat-mode').value=$('model-size').value})
@@ -93,21 +105,36 @@ function mode(on){
  $('seed').focus({preventScroll:true})
 }
 $('quick-ask').onclick=()=>mode(false)
-$('quick-draft').onclick=()=>mode(true)
+function startDraft(){
+ const value=$('seed').value.trim()
+ if(!value)$('seed').value=scenes[index][2]
+ window.openFmpStudio($('seed').value.trim(),0,true)
+}
+$('quick-draft').onclick=()=>{
+ if($('seed').readOnly)return
+ mode(true)
+ startDraft()
+}
 $('spark').onclick=()=>{
- if(draft)return originalSample()
- $('seed').value=scenes[sample++%scenes.length][2];$('seed').focus()
+ const seed=$('seed')
+ if(seed.readOnly)return
+ if(seed.value.trim()&&!window.fmpIdeas.sample(seed.value)&&!confirm('Replace your message with an example?'))return
+ const i=sample++%scenes.length
+ scene(i)
+ seed.value=scenes[i][2]
+ if(draft)startDraft()
+ else tryScene(i)
 }
 $('launch-studio').onsubmit=e=>{
  e.preventDefault()
- if(draft)return originalDraft(e)
+ if(draft)return startDraft()
  launch($('seed').value.trim())
 }
 $('scene-try').onclick=()=>launch(scenes[index][2])
 const facts='FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.'
 const cases={
  ideas:['Make it your own','This is a sample situation. Help adapt the example to the visitor’s needs.','How could I try a simpler version today?'],
- support:['Get involved','Visitors can share feedback or contribute through GitHub. Never include personal or private information in a public report.','How can I describe a problem so someone can reproduce it?'],
+ support:['Get involved','Visitors can share feedback or contribute through GitHub. For donations, use the Ask Frank about donating link in Get involved. Never invent payment details. Leave private information out of public reports.','How can I describe a problem so someone can reproduce it?'],
  studio:['Refine the brief','The draft editor writes three sections. Lock any you want to keep exactly.','Help me sharpen my brief while keeping its original intent.','request'],
  angles:['Explore another direction','FMP offers three creative directions for your idea.','Give me a surprising alternative that keeps the original purpose.','brief'],
  blood:['Rethink the reveal','Blood checks for matching words in two or more of three fields. Similar structure can hide behind new wording.','What could I change about the timing or cause of the second reveal?','compare-result'],
@@ -124,7 +151,8 @@ function contextFor(key){
  }
  const raw=key==='ideas'?scenes[index].slice(2,4).join(' '):id?($(id).value??$(id).textContent).trim():''
  const detail=key==='blood'?['A','B'].map((name,i)=>'Idea '+name+' — '+[0,1,2].map(j=>$('idea-'+i+'-'+j).value.slice(0,70)).join(', ')).join(' / '):''
- const detailText=[raw.slice(0,275),detail].filter(Boolean).join(' · ')
+ const selected=key==='studio'&&raw?$('lens-text').textContent.slice(0,200):''
+ const detailText=[raw.slice(0,275),detail,selected].filter(Boolean).join(' · ')
  const question=(!id||detailText)?example:'How do I get started with this tool?'
  return {title,info,question,detail:detailText}
 }
@@ -152,7 +180,54 @@ function linkTool(aid,panel){
  const preset=()=>targets.every(t=>!t.value.trim())||targets.every(t=>t.value===t.defaultValue)
  const dock=el('div','aid-bind'),hint=el('span','aid-caption')
  const name=compare?'Build two ideas':editor?'Fill my brief':'Fill & explore'
- const live=button(name,()=>mode(true)),ask=button('Ask only',()=>mode(false))
+ const live=button(name,fill),ask=button('Ask only',()=>mode(!linked))
+ const dice=one('#spark svg').cloneNode(true)
+ live.className='aid-fill'
+ live.prepend(dice)
+ const label=live.lastChild
+ const starters=window.fmpIdeas
+ let lastPick=-1
+ function fill(){
+   if(field.readOnly||targets.some(t=>t.disabled)||aid.item?.pending)return
+   const text=field.value.trim()
+   if(compare&&text){
+     mode(true)
+     field.form.requestSubmit()
+     return
+   }
+   let next
+   if(compare){
+     const options=[
+       ['A candle in a railway window','Flames blink out one carriage at a time','A child blows out the last candle','A lighthouse on an empty coast','Ships switch on one by one','Light from their decks draws a path home'],
+       ['A tiny paper boat','It sails around a flooded sink','The plug lifts and the boat vanishes','A silver teaspoon','It sails around a flooded sink','The plug lifts and the boat vanishes'],
+       ['A red shoelace','It unravels along a sidewalk','A skater pulls it tight to draw a finish line','A streak of red paint','It runs down the stadium wall','The first runner tears through the wet paint']
+     ]
+     lastPick=(lastPick+1+Math.floor(Math.random()*(options.length-1)))%options.length
+     next=options[lastPick]
+   }else next=[text||starters.shuffle(targets[0].value)]
+   const safe=compare?!!filmNote.textContent||last?.example&&same(last.after):!text&&starters.sample(targets[0].value)&&(!editor||!$('part-0').value)
+   if(editor&&$('part-0').value){
+     window.openFmpStudio(next[0],0,true).then(()=>{
+       if(text&&$('request').value===text&&field.value.trim()===text){field.value='';refreshLabel()}
+     })
+     return
+   }
+   if(!apply(next,!!safe))return
+   if(last)last.example=!text
+   if(text)field.value=''
+   aid.reset()
+   if(!compare)hint.textContent=editor?'Pick a direction below to see a different version.':'Three ways to develop your idea are below.'
+   if(compare)$('pick-ending').scrollIntoView({block:'end'})
+   else if(targets[0].getBoundingClientRect().bottom>innerHeight*.8)targets[0].scrollIntoView({block:'center'})
+ }
+ live.title=compare?'Fill both ideas and compare them':'Use your words or get a surprise idea'
+ const refreshLabel=()=>{
+   const typed=!!field.value.trim()
+   dice.toggleAttribute('hidden',typed)
+   label.textContent=typed?(compare?name:editor?'Use my words':'Explore my words'):name
+ }
+ field.addEventListener('input',refreshLabel)
+ hint.setAttribute('role','status')
  const undo=button('Undo',()=>{
    if(!last||!same(last.after)||targets.some(t=>t.disabled))return
    const before=last.before
@@ -165,9 +240,10 @@ function linkTool(aid,panel){
  let linked=true,last=null,writing=false,revision=0
  function mode(on){
    linked=on
-   live.setAttribute('aria-pressed',String(on));ask.setAttribute('aria-pressed',String(!on))
+   refreshLabel()
+   ask.setAttribute('aria-pressed',String(!on))
    field.placeholder=on?compare?'Describe what to compare…':editor?'Tell me what to draft…':'Type or say your idea…':'Ask about the work below…'
-   hint.textContent=on?(compare?'Send fills both ideas and runs Blood.':editor?'Send puts your words in Your brief.':'Send fills Your idea and explores it below.'):'Ask a question without changing the fields.'
+   hint.textContent=on?(compare?'Try a pair or send your own to compare.':editor?'Get a surprise brief or send your own idea.':'Get a surprise idea or send your own to explore.'):'Send asks a question. Your work stays as it is.'
  }
  function put(next,run=true){
    writing=true
@@ -201,7 +277,10 @@ function linkTool(aid,panel){
    mode(preset())
  }
  targets.forEach(t=>t.addEventListener('input',changed))
- for(const b of $(key).querySelectorAll('#compare-change,#compare-reset,#compare-clear,#studio-example,#story-sample'))b.addEventListener('click',changed)
+ for(const b of $(key).querySelectorAll('#compare-change,#compare-reset,#compare-clear'))b.addEventListener('click',changed)
+ if(editor)$(key).addEventListener('draft-committed',changed)
+ aid.fill=live
+ aid.refreshLabel=refreshLabel
  aid.prepare=text=>{
    if(!linked)return {}
    if(!compare)return apply([text])?{entered:true}:null
@@ -215,10 +294,15 @@ function linkTool(aid,panel){
  aid.linked=()=>linked
  aid.writing=()=>writing
  aid.use=(text,cells)=>{
+   if(editor&&$('part-0').value){
+     if(chat.open)close()
+     return window.openFmpStudio(text,0,true)
+   }
    if(!apply(compare?cells:[text]))return
    if(aid.item)aid.item.ctx=contextFor(key)
    if(chat.open)close()
    if($(key).hidden)$(key+'-tab').click()
+   if(editor)return window.openFmpStudio(text,undefined,true)
    $(destination).scrollIntoView({block:'center'})
  }
  aid.jump=()=>{
@@ -247,7 +331,7 @@ function shortcuts(aid,pair,full=false){
  if(key==='studio'||key==='angles'){
    const idea=key==='angles'
    const use=text=>()=>aid.use(text)
-   if(pair.text.length<=(idea?2400:700))row.append(button(idea?'Explore reply ↓':'Use reply as brief ↓',use(pair.text)))
+   if(pair.text.length<=(idea?2400:700))row.append(button(idea?'Explore reply ↓':'Draft from reply ↓',use(pair.text)))
    if(!pair.sample&&pair.prompt!==$(idea?'brief':'request').value)row.append(button('Use my words ↓',use(pair.prompt)))
    row.append(button(idea?'See directions ↓':'View brief ↓',aid.jump))
  }else if(key==='blood'){
@@ -267,7 +351,7 @@ function shortcuts(aid,pair,full=false){
      const dest=msg.textContent?msg:$(teach?'training':'checker')
      dest.scrollIntoView({block:'center'})
    }))
- }else if(pair.text.length<=700)row.append(button('Use as brief ↗',()=>{if(chat.open)close();window.openFmpStudio(pair.text)}))
+ }else if(pair.text.length<=700)row.append(button('Draft this ↗',()=>{if(chat.open)close();window.openFmpStudio(pair.text,0,true)}))
  return row
 }
 function installAid(key){
@@ -319,7 +403,18 @@ function installAid(key){
    if(running||session.state.busy||aid.reading)return
    voice?.cancel()
    let question=field.value.trim()
-   if(!sample&&!question){field.focus();status.textContent='Type a question or tap the mic.';return}
+   if(!sample&&!question){
+     if(key==='studio'&&$('request').value.trim()&&!$('part-0').value)return window.openFmpStudio($('request').value,undefined,true)
+     if(key==='angles'&&$('brief').value.trim()){
+       $('brief-form').requestSubmit()
+       return $('brief-form').scrollIntoView({block:'center'})
+     }
+     if(key==='blood'&&one('#compare-form textarea').value.trim()){
+       $('compare-form').requestSubmit()
+       return $('compare-result').scrollIntoView({block:'center'})
+     }
+     field.focus();status.textContent='Type a question or tap the mic.';return
+   }
    const action=!sample&&aid.prepare?aid.prepare(question):{}
    if(!action)return
    if(!sample&&toolHelp[key]?.receive){
@@ -333,7 +428,7 @@ function installAid(key){
    if((sample||action.routed)&&key==='teach')action.explain=toolHelp.teach.explainMethod()
    if((sample||action.routed)&&key==='batch')action.explain=toolHelp.batch.explainMatch()
    if(sample)question=item.ctx.detail?item.ctx.question:prompts[key]
-   if(!sample)field.value=''
+   if(!sample){field.value='';aid.refreshLabel?.()}
    box.querySelector('.voice-note span')?.replaceChildren()
    if(!aid.linked&&!toolHelp[key])field.placeholder='Ask a follow-up…'
    respond(item,question,sample,action)
@@ -347,6 +442,7 @@ function installAid(key){
    aid.item=null;reply.hidden=true;reply.textContent='';status.textContent=''
    panel.querySelector('.aid-actions')?.remove()
    if(!aid.linked&&!toolHelp[key])field.placeholder='Ask here…'
+   aid.refreshLabel?.()
  }
  const invalidate=()=>{
    if(aid.writing?.())return
@@ -500,8 +596,8 @@ function actions(row,pair){
    catch{copy.textContent='Select the reply to copy'}
    setTimeout(()=>copy.textContent='Copy',2400)
  })
- const into=button('Use as brief ↗',()=>{
-   close();window.openFmpStudio(pair.text)
+ const into=button('Draft this ↗',()=>{
+   close();window.openFmpStudio(pair.text,0,true)
  })
  if(pair.text.length<=700)a.append(copy,into)
  else a.append(copy,button('Shorten',()=>launch('Summarize your previous answer in 50 words as a brief.',null,true)))
@@ -587,6 +683,7 @@ function controls(){
    const live=!!running&&aid.item===running
    aid.send.disabled=aid.suggest.disabled=!!running||state.busy||!!aid.reading
    if(aid.near)aid.near.disabled=aid.send.disabled
+   if(aid.fill)aid.fill.disabled=aid.send.disabled
    aid.stop.hidden=!live
    if(live&&!running.preview)aid.reply.textContent=['loading','checking','starting'].includes(state.state)?$('ai-state').textContent:'Preparing a reply…'
  }
@@ -650,7 +747,7 @@ async function respond(item,question,standalone=false,action={}){
      display(reply,text||'')
      if(text)reply.after(shortcuts(item.aid,pair))
      status.textContent=message||''
-     if(!text&&!field.value&&!field.readOnly)field.value=question
+     if(!text&&!field.value&&!field.readOnly){field.value=question;item.aid.refreshLabel?.()}
    }
    if(item===current){
     if(!text&&!input.value&&!input.readOnly)input.value=question
@@ -721,7 +818,7 @@ if(window.ResizeObserver){
  observer.observe(runner)
 }
 Object.keys(cases).forEach(installAid)
-protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.command')]
+protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.command,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
 if(window.ResizeObserver){
  const refresh=new ResizeObserver(positionChip)
  document.querySelectorAll('.aid-panel,.tool').forEach(p=>refresh.observe(p))

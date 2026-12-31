@@ -148,13 +148,13 @@ async function draft({brief,detail,parts,locks,aims,labels,domain,angle,change})
       /[a-z]{5}/i.test(brief)&&!(brief.toLowerCase().match(/[a-z]{4,}/g)||[]).some(w=>text.toLowerCase().includes(w))
     if(missing||ungrounded||repeats(text)||(domain==='business'&&i===2&&!/\d|one|two|three|four|five/i.test(text))){
       notify('retry',{i,missing})
-      messages[1].content='Brief: '+clean(brief)+'\n'+(change?'Request: '+clean(change)+'\n':'')+existing.join('\n')+'\nUse a new detail and different wording. '+aims[i]
+      messages[1].content='Brief: '+clean(brief)+'\nDirection: '+clean(angle)+'\n'+(change?'Request: '+clean(change)+'\n':'')+existing.join('\n')+'\nUse a new detail and different wording. '+aims[i]
       if(needed)messages[1].content+='\n'+requirement+' Give one vivid sentence of 12 to 24 words.'
       if(ungrounded)messages[1].content+='\nName the main subject from the brief in the first five words.'
       const alternative=await write(messages,i,seed+i+1000)
       if(!bare(alternative)&&(!needed||missing||self.hasFmpDetail(alternative,detail)))text=alternative
       if(bare(text)){
-        messages[1].content='Brief: '+clean(brief)+'\n'+existing.join('\n')+'\n'+aims[i]+' Describe one specific action in a complete sentence.'
+        messages[1].content='Brief: '+clean(brief)+'\nDirection: '+clean(angle)+'\n'+existing.join('\n')+'\n'+aims[i]+' Describe one specific action in a complete sentence.'
         text=await write(messages,i,seed+i+2000)
         if(bare(text))throw Error('short')
       }

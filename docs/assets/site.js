@@ -98,7 +98,10 @@ function fillMethod(sample,data=preset,trial='Sky| Ocean |SKY| |SAND'){
   announceTool('teach')
 }
 fillMethod(true)
-byId('sample').onclick=()=>fillMethod(true)
+byId('sample').onclick=()=>{
+  if(sampleMethod&&methodFields().some((v,i)=>v!==sampleMethod[i])&&!confirm('Replace the current list examples?'))return
+  fillMethod(true);solve(false)
+}
 byId('empty').onclick=()=>{fillMethod(false);rows[0][0].focus()}
 byId('training').oninput=resetMethod
 const list=text=>text==='[]'?[]:text.split('|')
@@ -210,7 +213,11 @@ function setExample(sample,example=fixture){
   got.value=sample?example[1]:''
   resetBatch()
 }
-byId('csv-example').onclick=()=>setExample(true)
+function runExample(scroll=true){
+  if((ref.value||got.value)&&!hasExample()&&!(ref.value===activeFixture[0]&&got.value===activeFixture[2])&&!confirm('Replace the CSV inputs with the examples?'))return
+  setExample(true);checkBatch(scroll);return true
+}
+byId('csv-example').onclick=()=>runExample()
 byId('clear-csv').onclick=()=>{setExample(false);ref.focus()}
 for(const [file,area] of [[byId('ref'),ref],[byId('got'),got]]){
   area.oninput=()=>{originals.delete(area);pending.delete(area);if(area===ref)previous=null;resetBatch()}
@@ -253,7 +260,7 @@ function checkBatch(scroll=true){
     let delta=''
     if(previous){
       const shared=[...previous].filter(x=>next.has(x)).length
-      delta=' '+(previous.size-shared)+' previous issues cleared. '+(next.size-shared)+' new.'
+      if(previous.size!==shared||next.size!==shared)delta=' '+(previous.size-shared)+' previous issues cleared. '+(next.size-shared)+' new.'
     }
     previous=next
     message(output,expected.length+' expected · '+returned.length+' returned · '+(count===0?'All records match.':count+(count===1?' issue.':' issues.'))+delta,count>0)
@@ -276,9 +283,7 @@ function checkBatch(scroll=true){
 byId('corrected').onclick=()=>{
   if(!hasExample())return
   got.value=activeFixture[2];originals.delete(got);resetBatch()
-  message(byId('csv-msg'),'Corrected example loaded. Check the batch again.')
-  announceTool('batch')
-  byId('compare').focus()
+  checkBatch(true)
 }
 byId('save-report').onclick=()=>{if(report)save('fmp-report.json',report)}
 for(const button of all('.copy'))button.onclick=async()=>{
@@ -530,6 +535,6 @@ const toolHelp=(()=>{
   }
   return {
     teach:{state:method,receive:receiveMethod,explainMethod,shuffle:changeMethod,check:()=>{if(!byId('method-msg').textContent&&rows.flat().every(e=>e.value))solve(false,false)}},
-    batch:{state:batch,receive:receiveCSV,explainMatch,shuffle:changeBatch,check:()=>{if(!pending.size&&!report&&ref.value&&got.value)checkBatch(false)}}
+    batch:{state:batch,runExample:()=>runExample(false),receive:receiveCSV,explainMatch,shuffle:changeBatch,check:()=>{if(!pending.size&&!report&&ref.value&&got.value)checkBatch(false)}}
   }
 })()

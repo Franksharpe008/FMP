@@ -3,12 +3,6 @@
 (()=>{
 'use strict'
 const $=id=>document.getElementById(id)
-const samples=[
- 'A five-second silent film for a bakery that opens only after midnight. Show the surprise from the street.',
- 'Test a weekend bike repair business with $30. Find a way to get a paying customer before buying tools.',
- 'Design the sound of an empty train station waking up. Use only everyday objects.',
- 'Write a tiny story about a tailor who finds a letter in a coat that has never been worn.'
-]
 const formats={
  motion:[
   ['First frame','One image to open on','Start with one striking visible detail in a close-up. Describe what is in the frame.'],
@@ -45,7 +39,7 @@ const formats={
 }
 const size=$('model-size'),field=$('request'), select=$('format'), status=$('run-status'), controls=[...$('lens-buttons').children]
 const note=$('blood-note'), paper=$('paper'), tools=document.querySelector('.draft-tools')
-let sample=0,generation=0,lens=0,domain='general',plan,worker,loaded=false,busy=false,active=null,history=[],timer,pending,cacheHint=false
+let generation=0,lens=0,domain='general',plan,worker,loaded=false,busy=false,active=null,history=[],timer,pending,cacheHint=false
 let asking=null, queued=false, powerState='idle', pct=0
 const idleMode=()=>size.value==='detail'?'Detailed':'Quick'
 let auto=true
@@ -123,7 +117,7 @@ const lines=[0,1,2].map(i=>{
  pin.onclick=()=>{
    if(busy)return
    if(!area.readOnly&&!valid(area.value)){area.focus();return report('Write something in this section before locking it.',true)}
-   setLock(refs,!area.readOnly)
+   setLock(refs,!area.readOnly);showLens()
    report(area.readOnly?'Locked. The next pass will keep this wording.':'Unlocked for revision.')
    updateButtons()
  }
@@ -149,7 +143,7 @@ function report(text='',bad=false){
 }
 function format(){
  if(active)return
- domain=select.value==='auto'?plan?.domain||'general':select.value
+ domain=select.value==='auto'?window.fmpIdeas.domainFor(field.value,plan):select.value
  lines.forEach(({hint,label},i)=>{[label.textContent,hint.textContent]=formats[domain][i]})
 }
 function updateButtons(){
@@ -178,14 +172,89 @@ async function cacheState(){
  updateButtons()
 }
 size.onchange=()=>{unload();cacheHint=false;updateButtons();cacheState();report('Choose Draft with AI to use this mode.')}
+let route=null
+const previews=$('preview-tools'),initialHint=$('draft-hint').textContent
 function showLens(){
  const preserve=plan?.scope==='preserve'
  $('lenses').hidden=!plan
- if(!plan)return
  $('lens-buttons').hidden=preserve
- if(preserve){lens=0;$('lens-text').textContent='Keep the requested change narrow. Lock anything you want preserved exactly.';return}
+ if(preserve)lens=0
+ route=plan?window.fmpIdeas.treatments(field.value,plan,domain)[lens]:null
  controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(lens===i)))
- $('lens-text').textContent=lens?plan.directions[lens].challenge.split(' Translate the principle')[0]:plan.question
+ const text=$('lens-text')
+ text.replaceChildren()
+ if(preserve)text.textContent='Keep this edit narrow. Lock any wording you want to leave intact.'
+ if(route){
+   const name=document.createElement('strong')
+   name.textContent=route.title
+   text.append(name,document.createTextNode(route.hint))
+   if(active){
+     const advice=document.createElement('small')
+     advice.textContent=locks().every(Boolean)?'Unlock a part to use this direction.':active.starter&&route.ready&&active.lens===lens?'This version is in the editor. Choose another to switch unlocked parts.':'Choose Rewrite unlocked to apply it. Your locked lines stay put.'
+     text.append(advice)
+   }
+ }
+ previews.hidden=busy||!!active||!route
+ $('edit-take').hidden=!route?.ready
+ $('copy-take').textContent=route?.ready?'Copy version':'Copy brief & outline'
+ if(active){
+   if(active.starter&&route?.ready&&lens===active.lens&&!busy)$('draft-name').textContent=route.title
+   return
+ }
+ if(busy)return
+ $('draft-name').textContent=route?.title||'Your first draft'
+ $('edition').textContent=route?.name||'3 parts'
+ $('draft-hint').textContent=!route?initialHint:route.ready?'Example · Edit this version or draft a new one with AI.':'Outline for “'+route.anchor+'”'
+ lines.forEach(({hint},i)=>{hint.textContent=route?.parts[i]||formats[domain][i][1]})
+}
+function choose(i){
+ lens=i
+ showLens()
+ $('draft-action').textContent=''
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   const items=active?[$('lens-text')]:[$('lens-text'),...lines.map(l=>l.row)]
+   items.forEach((item,n)=>item.animate([{opacity:.4,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:240,delay:n*36}))
+ }
+ if(active&&route?.ready&&active.starter&&active.brief===field.value&&lens!==active.lens&&!locks().every(Boolean)){
+   loadTake()
+   if(matchMedia('(max-width:800px)').matches)$('manuscript').scrollIntoView({block:'start'})
+ }
+ if(!active&&matchMedia('(max-width: 800px)').matches&&route){
+   $('lenses').scrollIntoView({block:'start'})
+ }
+}
+function untouched(){
+ return active?.starter&&active.brief===field.value&&!locks().some(Boolean)&&!detail.value&&!$('change').value&&
+   values().every((v,i)=>v===active.original[i])&&history.every(h=>h.starter&&h.parts.every((t,i)=>t===h.original[i]))
+}
+function loadTake(parts=route?.parts,starter=true){
+ if(busy||!parts)return
+ const flags=locks()
+ if(active){
+   active.parts=values();active.locks=flags
+   history.push(active);if(history.length>10)history.shift()
+ }
+ const result=parts.map((part,i)=>flags[i]?active.parts[i]:part)
+ active={parts:result,original:parts.slice(),starter,locks:flags,number:(active?.number||0)+1,brief:field.value,detail:detail.value,domain,lens}
+ paint(result,flags);updateButtons();showLens()
+ $('studio').dispatchEvent(new Event('draft-committed'))
+ $('draft-name').textContent=starter&&route?route.title:'Your draft'
+ $('draft-hint').textContent=(starter?'Editable example. ':'')+'Change any line or lock it to keep those exact words.'
+ report(history.length?'Updated unlocked parts. Previous draft takes you back.':'Edit the draft below or use AI for another take.')
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+   lines.forEach(({row},i)=>{if(!flags[i])row.animate([{backgroundColor:'#ff6c3029'},{backgroundColor:'transparent'}],{duration:740})})
+}
+$('edit-take').onclick=()=>{
+ if(active||busy||!route?.ready)return
+ loadTake()
+ $('manuscript').scrollIntoView({block:'start'})
+}
+$('copy-take').onclick=async()=>{
+ if(!route||busy||active)return
+ const body=route.parts.map((part,i)=>formats[domain][i][0]+'\n'+part).join('\n\n')
+ const text=route.ready?(field.value.trim()===window.fmpIdeas.situations[5]?route.parts[0]+'\n'+route.parts.slice(1).join(' '):body):field.value.trim()+'\n\n'+route.name+' · '+route.title+'\n'+route.hint+'\n\n'+body
+ try{await navigator.clipboard.writeText(text);$('draft-action').textContent='Copied.'}
+ catch{$('draft-action').textContent='Select the text to copy it.'}
 }
 async function prepare(){
  const token=++generation
@@ -198,29 +267,53 @@ async function prepare(){
  }catch{if(token===generation)report('Open this page over HTTPS in a recent browser to run the creative check.',true)}
  if(token===generation){format();showLens()}
 }
-function newInput(){
+function newInput(direction){
  note.hidden=true;report();$('draft-action').textContent=''
- if(!active)lens=0
+ if(!active)lens=Number.isInteger(direction)?direction:0
  pending=prepare()
 }
-field.oninput=newInput;select.onchange=format
-controls.forEach((b,i)=>b.onclick=()=>{lens=i;showLens()})
-$('spark').onclick=()=>{$('seed').value=samples[sample++%samples.length];$('seed').focus()}
-$('studio-example').onclick=()=>{field.value=samples[sample++%samples.length];newInput();field.focus()}
+field.oninput=newInput;select.onchange=()=>{format();showLens()}
+controls.forEach((b,i)=>b.onclick=()=>choose(i))
+$('studio-example').onclick=()=>window.openFmpStudio(window.fmpIdeas.shuffle(field.value),0,true)
 function visit(id){
  if(location.hash!=='#'+id)historyURL(id)
  document.getElementById(id+'-tab').click()
  $('lab').scrollIntoView()
 }
 function historyURL(id){window.history.pushState(null,'','#'+id)}
-window.openFmpStudio=brief=>{
- if(!busy&&brief.trim()){
-   if(brief.length>700)report('The AI studio accepts up to 700 characters. Shorten the brief in Explore an idea first.',true)
-   else if(!active||brief.trim()===field.value.trim()){if(field.value.trim()&&brief.trim()!==field.value.trim()&&!confirm('Replace the current brief in the draft editor?'))return;field.value=brief;newInput()}
-   else report('Your existing draft is still here. Use Start over to take in a new brief.',true)
+// One handoff for the homepage, scenarios, Explore, comparisons and chat.
+window.openFmpStudio=async(brief,direction,make=false,parts=null)=>{
+ const selected=Number.isInteger(direction)
+ if(busy){report('Wait for the draft or stop it before switching ideas.',true);visit('studio');status.scrollIntoView({block:'center'});return}
+ if(!brief.trim()){visit('studio');field.focus();return}
+ if(brief.length>700){report('Shorten the idea to 700 characters for the draft editor.',true);visit('studio');status.scrollIntoView({block:'center'});return}
+ const different=brief.trim()!==field.value.trim()
+ if(active&&(different||parts)){
+   if(!untouched()&&!confirm('Replace the current draft and its earlier takes? Cancel to keep your work.'))return
+   active=null;history=[];paint()
+   detail.value=$('change').value=''
+ }else if(!active&&different&&field.value.trim()&&!window.fmpIdeas.sample(field.value)&&!confirm('Replace the current brief in the draft editor?'))return
+ if(!active){
+  if(different||parts||selected)select.value=parts?'motion':'auto'
+  if(different&&!window.fmpIdeas.sample(field.value))detail.value=''
  }
+ field.value=brief
+ if(selected&&active)lens=direction
+ newInput(direction);updateButtons()
+ $('studio').dispatchEvent(new Event('draft-committed'))
  visit('studio')
- if(!field.value.trim())field.focus({preventScroll:true})
+ const ticket=generation
+ await pending
+ if(ticket!==generation||$('studio').hidden||busy)return
+ if(parts)loadTake(parts,false)
+ else if(make&&route?.ready&&(!active||active.starter&&lens!==active.lens))loadTake()
+ else if(make&&!active&&plan){
+   if(!asking&&(auto&&worker||loaded||cacheHint)){
+     $('draft-form').requestSubmit()
+   }else report(asking?'Finish the current reply, then choose Draft with AI.':'Your outline is ready. Use the draft button below to load AI and write all three parts.')
+ }
+ const target=active?$('manuscript'):busy?$('run-status'):$('lenses').hidden?field:$('lenses')
+ target.scrollIntoView({block:active?'start':'center'})
 }
 $('launch-studio').onsubmit=e=>{e.preventDefault();window.openFmpStudio($('seed').value)}
 $('no-model').onclick=()=>{
@@ -236,6 +329,7 @@ function freeze(value){
  busy=value
  checkDetail()
  if(!value)reviseOnly=null
+ showLens()
  for(const thing of [field,detail,$('studio-example'),$('change'),$('no-model'),...controls,...tools.children,...lines.flatMap(l=>[l.area,l.pin])])thing.disabled=value
  $('manuscript').setAttribute('aria-busy',String(value))
  $('meter').hidden=!value
@@ -309,7 +403,7 @@ function startWorker(){
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=54',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=55',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
@@ -334,7 +428,7 @@ function run(){
  $('progress').removeAttribute('value')
  worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:keep(),
    brief:field.value.trim(),detail:detail.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
-   domain,angle:$('lens-text').textContent,change:active?$('change').value.trim():''})
+   domain,angle:route?.angle||$('lens-text').textContent,change:active?$('change').value.trim():''})
 }
 function receive({data:d}){
  if(d.phase==='reply'){guard();asking?.stream(d.text);return}
@@ -385,6 +479,7 @@ function receive({data:d}){
    active={parts:d.parts,locks:flags,number:(active?.number||0)+1,brief:field.value,detail:detail.value,domain,lens}
    $('change').value=''
    paint(active.parts,flags);freeze(false);power('ready',100,'Ready on this device')
+   $('studio').dispatchEvent(new Event('draft-committed'))
    report('Draft ready. '+plan.verification)
    if(!$('studio').hidden&&matchMedia('(max-width:800px)').matches&&$('draft-form').getBoundingClientRect().bottom>innerHeight*0.5)$('manuscript').scrollIntoView({block:'start'})
    break
@@ -441,7 +536,11 @@ window.fmpSession={
  auto(value){setAuto(value);if(value)window.FMPVoice?.warm();if(!value)this.stop(true);else if(!worker)startWorker();else power(powerState,pct,loaded?'Ready on this device':'Loading AI')},
  get state(){return {auto,loaded,busy,chat:!!asking,mode:idleMode(),state:powerState}}
 }
-function draftText(){return values().map((v,i)=>formats[domain][i][0]+'\n'+v).join('\n\n')}
+function draftText(){
+ const parts=values()
+ if(field.value.trim()===window.fmpIdeas.situations[5])return parts[0]+'\n'+parts.slice(1).join(' ')
+ return parts.map((v,i)=>formats[domain][i][0]+'\n'+v).join('\n\n')
+}
 $('copy-draft').onclick=async()=>{
  try{await navigator.clipboard.writeText(draftText());$('draft-action').textContent='Draft copied.'}
  catch{$('draft-action').textContent='Clipboard unavailable. Select the text or save it as a file.'}
@@ -455,12 +554,12 @@ $('save-draft').onclick=()=>{
 $('undo-draft').onclick=()=>{
  if(!history.length)return
  active=history.pop();field.value=active.brief;detail.value=active.detail;domain=active.domain;lens=active.lens
- paint(active.parts,active.locks);newInput();updateButtons();report('Previous draft restored.')
+ paint(active.parts,active.locks);newInput();updateButtons();$('studio').dispatchEvent(new Event('draft-committed'));report('Previous draft restored.')
 }
 $('clear-draft').onclick=()=>{
  if(!confirm('Clear this draft, its earlier takes and the brief?'))return
  active=null;history=[];detail.value=field.value=$('seed').value=$('change').value=''
- select.value='auto';paint();newInput();updateButtons();field.focus()
+ select.value='auto';paint();newInput();updateButtons();$('studio').dispatchEvent(new Event('draft-committed'));field.focus()
 }
 newInput();cacheState()
 })()
