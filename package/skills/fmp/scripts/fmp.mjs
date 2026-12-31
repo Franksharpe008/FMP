@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 import fs from 'node:fs'
 import {recall} from './intent.mjs'
 import {loadLibrary,toolText,guard} from './library.mjs'
@@ -101,7 +101,7 @@ async function stdin(strict=false){
   return strict?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)):Buffer.concat(chunks).toString('utf8')
 }
 async function run(){
-  if(command==='--version' && !arg) return console.log('FMP 0.8.0-rc.50')
+  if(command==='--version' && !arg) return console.log('FMP 0.8.0-rc.51')
   if(command==='find' || (command==='help' && arg)){
     const {directory}=await import('./entry.mjs')
     return console.log(directory(process.argv.slice(3),command==='help'))
@@ -109,7 +109,7 @@ async function run(){
   if(command==='connect'||command==='bridge'){
     need(!arg,'No arguments expected')
     if(command==='connect')return print({mcpServers:{fmp:{command:process.execPath,args:[here,'bridge']}}})
-    return (await import('./bridge.mjs')).bridge('0.8.0-rc.50')
+    return (await import('./bridge.mjs')).bridge('0.8.0-rc.51')
   }
   if(command==='suggest'&&arg==='--skills'){
     need(process.argv.length===4&&!process.stdin.isTTY,'Expected a task and skill labels on stdin')
@@ -555,7 +555,7 @@ async function run(){
       return {...prev,retired:command==='retire'||!!prev.retired,at:new Date().toISOString()}
     })
   }
-  console.log(`FMP · First Move Protocol · Frank Sharpe
+  console.log(`FMP · First Motion Protocol · Frank Sharpe
 Usage   fmp COMMAND [arguments]
 
 Start here

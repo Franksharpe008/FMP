@@ -1,6 +1,6 @@
 # Source-aware adaptation
 
-Frank Sharpe · First Move Protocol
+Frank Sharpe · First Motion Protocol
 
 Run `fmp adapt job.json` with a language, source excerpt and optional candidate excerpt. The language can be Python, JavaScript, Ruby, Rust, C++ or Swift. Use a JSON string for each excerpt, up to 64 KiB. Unknown languages can provide comparative evidence but get no inferred source rule. This command reads supplied strings only. The normal directory scan still looks only at names.
 

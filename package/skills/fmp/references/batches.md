@@ -1,6 +1,6 @@
 # Check a batch before accepting it
 
-First Move Protocol · Frank Sharpe · MIT
+First Motion Protocol · Frank Sharpe · MIT
 
 Use this when a source of truth exists for a set of jobs, including the run and a value per job. Give the checker an expected file and a returned file. It leaves the originals alone. Use a trusted reference. A match against an incorrect reference can still be wrong.
 

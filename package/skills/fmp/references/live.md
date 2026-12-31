@@ -1,6 +1,6 @@
 # Live review and optional learning
 
-Frank Sharpe · First Move Protocol 0.7.2-rc.3 · MIT
+Frank Sharpe · First Motion Protocol 0.7.2-rc.3 · MIT
 
 ## Protected prices in a running application
 

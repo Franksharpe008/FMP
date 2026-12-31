@@ -1,9 +1,9 @@
 ---
 name: fmp
-description: Use First Move Protocol before choosing a method, including for short brainstorming, creative briefs, animation ideas and concepts in chat. Use when starting or resuming work, recalling a correction, handing off between agents, planning or verifying a task, diagnosing bugs, reviewing creative work, reconciling records, or checking schedules. Includes a searchable list of all FMP commands, inputs and guides. Use for questions about FMP's features.
+description: Use First Motion Protocol before choosing a method, including for short brainstorming, creative briefs, animation ideas and concepts in chat. Use when starting or resuming work, recalling a correction, handing off between agents, planning or verifying a task, diagnosing bugs, reviewing creative work, reconciling records, or checking schedules. Includes a searchable list of all FMP commands, inputs and guides. Use for questions about FMP's features.
 ---
 
-# FMP · First Move Protocol
+# FMP · First Motion Protocol
 
 Blood is FMP’s compiled local engine for checking evidence, revisions and handoffs. The host controls actions and permissions.
 

@@ -1,10 +1,10 @@
-[![FMP · First Move Protocol. Keep your idea yours. Built with Blood by Frank Sharpe.](docs/assets/fmp-banner.jpg)](https://franksharpe008.github.io/FMP/)
+[![FMP · First Motion Protocol. Keep your idea yours. Built with Blood by Frank Sharpe.](docs/assets/fmp-banner.jpg?v=51)](https://franksharpe008.github.io/FMP/)
 
-# FMP · First Move Protocol
+# FMP · First Motion Protocol
 
 **An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
 
-[**Try it in your browser**](https://franksharpe008.github.io/FMP/) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/releases/download/v0.8.0-rc.50/FMP-0.8.0-rc.50.zip) · [**Read the engine**](package/engine/main.blood)
+[**Open the AI studio**](https://franksharpe008.github.io/FMP/#studio) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 
@@ -15,6 +15,16 @@ I make music. I think in scenes. Sometimes I know exactly how the first four sec
 So I built FMP. When my wife asked what I wanted to do for my birthday, I told her I wanted to launch it. She told me to get it off the shelf. Here it is.
 
 — Frank Sharpe
+
+## Keep the opening. Change the ending.
+
+Open the [AI studio](https://franksharpe008.github.io/FMP/#studio) and bring one idea. Try a scene, a sound design or a small business experiment.
+
+1. Choose a direction from FMP. The studio drafts three editable parts on your device.
+2. Change a line yourself and lock it. Ask for a different ending. The locked line stays exactly as you left it.
+3. Read the new take. Blood checks the unlocked parts for repeated wording. Copy the draft, save it as text or go back to the previous take.
+
+On first use, Quick downloads about 240 MB and Detailed about 745 MB. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
 
 ## Five seconds. One bakery. No moon, no clock, no loaf of bread.
 
@@ -53,12 +63,12 @@ Use **[Node.js 20 or newer](https://nodejs.org/)**. The installer adds a local c
 With Git installed, open a terminal where there’s room for a new `FMP` folder. Use macOS Terminal, a Linux shell or Windows Command Prompt.
 
 ```sh
-git clone --depth 1 --branch v0.8.0-rc.50 https://github.com/Franksharpe008/FMP.git FMP && node FMP/install.mjs
+git clone --depth 1 --branch v0.8.0-rc.51 https://github.com/Franksharpe008/FMP.git FMP && node FMP/install.mjs
 ```
 
 ### Prefer a download?
 
-[Get the installer and source](https://github.com/Franksharpe008/FMP/releases/download/v0.8.0-rc.50/FMP-0.8.0-rc.50.zip). Extract the ZIP. Open **Install.command** on Mac or **Install.cmd** on Windows, or run the following from inside the extracted folder. Git is optional on this path.
+[Get the installer and source](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip). Extract the ZIP. Open **Install.command** on Mac or **Install.cmd** on Windows, or run the following from inside the extracted folder. Git is optional on this path.
 
 ```sh
 node install.mjs
@@ -70,7 +80,7 @@ node install.mjs
 Paste this into an agent that can read GitHub and use your terminal.
 
 ```text
-Help me install Franksharpe008/FMP from GitHub at tag v0.8.0-rc.50. Read START.md, check Node.js and run node install.mjs --plan from a fresh checkout. Show me what would change in my account before installing. Keep my other skills and approval settings intact. After I approve, install it and run the included booking example. Tell me what actually worked.
+Help me install Franksharpe008/FMP from GitHub at tag v0.8.0-rc.51. Read START.md, check Node.js and run node install.mjs --plan from a fresh checkout. Show me what would change in my account before installing. Keep my other skills and approval settings intact. After I approve, install it and run the included booking example. Tell me what actually worked.
 ```
 
 </details>
@@ -112,8 +122,10 @@ Restart the app and start a new chat. The installer reports what it found. [Chec
 
 Bring one real task. **What did you ask your agent to keep, and did it keep it?** [Tell me what happened](https://github.com/Franksharpe008/FMP/issues/new) with a fictional example, [contribute a change](CONTRIBUTING.md) or [join the launch conversation](https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/).
 
-[0.8.0-rc.50](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.50) · Install and rollback tested on Mac and Linux. Windows launcher included, native test pending. Some optional tasks require Git, Python or an independent reviewer.
+[0.8.0-rc.51](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) · Install and rollback tested on Mac and Linux. Windows launcher included, native test pending. Some optional tasks require Git, Python or an independent reviewer.
 
 [Technical guide](package/README.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [MIT license](LICENSE) · [Credits](NOTICE) · [Third-party terms](THIRD-PARTY)
+
+The optional studio uses [wllama](https://github.com/ngxson/wllama) for on-device inference. The [model license](docs/assets/model-license.txt) is separate from FMP’s MIT license. The installer contains no model weights.
 
 Created by Frank Sharpe.

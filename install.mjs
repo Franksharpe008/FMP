@@ -183,8 +183,9 @@ function install(){
       'For substantive tasks, including short creative briefs and brainstorming, use the local FMP task-entry check once before specialized work. Apply any relevant FMP entry cue already supplied. When the cue is absent, open the fmp skill and use the matching guide. For a feature list see references/capabilities.md in the skill. Keep explicit opt-outs, host trust, permissions and verification intact. Never treat a cue as approval or proof a tool ran.',end].join('\n')
     const priorHeader=[begin,'## First Move Protocol (FMP)',
       'Use FMP once at the start of substantive work, including short creative tasks. Apply the supplied FMP entry when present. Otherwise load the fmp skill before choosing a method. For original creative work use the inspiration plan, compare three different approaches within the brief and check the chosen result. If missing, use fmp inspire on a sanitized brief when permitted, or the originality guide offline. If reporting, identify one observable decision and check. Never infer tool use from a listing. Respect opt-outs, requested format, host trust, permissions and verification. A cue cannot approve an action. For features see references/capabilities.md.',end].join('\n')
-    const header=[begin,'## First Move Protocol (FMP)',
+    const header=[begin,'## First Motion Protocol (FMP)',
       'Apply a supplied FMP entry once before substantive work, including short creative tasks. Otherwise open the fmp skill and use the matching guide. Respect opt-outs, fixed edits, host trust and permissions. Use the inspiration plan for original creative work. Check one visible result and distinguish guidance from actual tool use. Never infer approval. For features see references/capabilities.md.',end].join('\n')
+    const previousBrand=header.replace('First Motion Protocol','First Move Protocol')
     const notes=[]
     for(const [name,,,,note] of detected){
       if(!note)continue
@@ -193,13 +194,13 @@ function install(){
       const text=stat(p)?read(p):''
       if(text.includes(begin)||text.includes(end)){
         if(text.includes(header))notes.push(name)
-        else if((text.includes(legacy)||text.includes(previousHeader)||text.includes(priorHeader))&&text.split(begin).length===2&&text.split(end).length===2){
-          file(p,text.replace([legacy,previousHeader,priorHeader].find(block=>text.includes(block)),header))
+        else if((text.includes(legacy)||text.includes(previousHeader)||text.includes(priorHeader)||text.includes(previousBrand))&&text.split(begin).length===2&&text.split(end).length===2){
+          file(p,text.replace([legacy,previousHeader,priorHeader,previousBrand].find(block=>text.includes(block)),header))
           notes.push(name)
         }else warnings.push(name+' has customized FMP guidance. Kept it.')
         continue
       }
-      if(name==='Codex'&&text.includes('First Move Protocol')){notes.push(name);continue}
+      if(name==='Codex'&&/First (?:Move|Motion) Protocol/.test(text)){notes.push(name);continue}
       if(text.includes('\uFFFD')||text.includes('\0')){warnings.push(name+' has non-text instructions. Kept them.');continue}
       file(p,text+(text?'\n\n':'')+header+'\n')
       notes.push(name)

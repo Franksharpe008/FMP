@@ -1,4 +1,4 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Use in a dedicated OpenCode process. No prompts or model outputs logged.
 import {execFileSync} from 'node:child_process'
 import {realpathSync} from 'node:fs'
@@ -19,7 +19,7 @@ export default {id:'fmp-entry',async setup(ctx){
     const cwd=ctx.location?.directory
     if(typeof cwd!=='string'||!isAbsolute(cwd)||realpathSync(cwd)!==project)return
     const part=e.system.find(x=>typeof x.text==='string')
-    if(!part||e.system.some(x=>x.text?.includes('FMP · First Move Protocol')))return
+    if(!part||e.system.some(x=>/FMP · First (?:Move|Motion) Protocol/.test(x.text)))return
     try{
       const ev={hook_event_name:'UserPromptSubmit',cwd,prompt:active.get(e.sessionID)}
       const row=JSON.parse(execFileSync(node,[cli,'hook'],{input:JSON.stringify(ev),encoding:'utf8',timeout:2400,cwd,env:{...process.env,FMP_PROFILE:model.replace('/' ,':')}}))

@@ -1,6 +1,6 @@
 # Check a structured answer
 
-First Move Protocol · Frank Sharpe · MIT
+First Motion Protocol · Frank Sharpe · MIT
 
 Run `fmp resolve work.json` or send one UTF-8 JSON document on standard input. The standalone skill uses `node scripts/fmp.mjs resolve work.json`. The module export is `resolveWork` from the package's resolve entry. It makes no model calls. Inputs stay in memory.
 

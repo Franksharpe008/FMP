@@ -60,7 +60,7 @@ export function search(input=''){
   return records.map(row=>[row,score(row)]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([row])=>item(row))
 }
 const patterns=[
-  ['find',/\b(?:critique|evaluate|assess|review|explain|inspect|think (?:of|about)|feedback|opinion|thoughts (?:on|about))\b.{0,50}\b(?:skill|fmp|first move protocol)\b|\b(?:available commands|what can fmp do|capabilities)\b/],
+  ['find',/\b(?:critique|evaluate|assess|review|explain|inspect|think (?:of|about)|feedback|opinion|thoughts (?:on|about))\b.{0,50}\b(?:skill|fmp|first (?:move|motion) protocol)\b|\b(?:available commands|what can fmp do|capabilities)\b/],
   ['pending',/\b(?:what(?: s| is)? next|what(?: s| is)? left|unfinished|pending|remaining step|next step)\b/],
   ['resume',/\b(?:resume|pick up where|continue (?:the |my |our )?(?:project|work|chat|session)|left off|last checkpoint)\b/],
   ['exchange',/\b(?:handoff|receipt|hand over|another agent|between agents|stale approval)\b/],

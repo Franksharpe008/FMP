@@ -1,4 +1,4 @@
-/* First Move Protocol · Frank Sharpe · MIT */
+/* First Motion Protocol · Frank Sharpe · MIT */
 'use strict'
 const byId=id=>document.getElementById(id)
 const all=s=>Array.from(document.querySelectorAll(s))
@@ -22,14 +22,14 @@ document.addEventListener('click',e=>{if(!e.target.closest('#menu'))menu(false)}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&byId('links').classList.contains('open')){menu(false);byId('menu').focus()}
 })
-const steps=['Compare the result with what you expected.','Try a different method and check it on fresh work.','Start the next matching task with the verified method.']
+const steps=['Check two ideas for the same underlying pattern.','Lock your favorite lines and rewrite the rest.','Take your finished draft into your next project.']
 const poses=all('.stage img')
 const controls=all('.selector button')
 controls.forEach((button,i)=>button.onclick=()=>{
   controls.forEach((b,j)=>{activate(b,i===j);poses[j].hidden=i!==j;poses[j].classList.toggle('arrive',i===j)})
   byId('stage-text').textContent=steps[i]
 })
-const views=['angles','blood','teach','batch']
+const views=['studio','angles','blood','teach','batch']
 function switchView(key){
   for(const name of views){
     byId(name).hidden=key!==name
@@ -38,7 +38,7 @@ function switchView(key){
 }
 for(const key of views)byId(key+'-tab').onclick=()=>{
   switchView(key)
-  if(views.includes(location.hash.slice(1)))history.replaceState(null,'','#'+key)
+  history.replaceState(null,'','#'+key)
 }
 function openView(){
   const key=location.hash.slice(1)
@@ -49,7 +49,7 @@ function openView(){
 }
 window.addEventListener('hashchange',openView)
 window.addEventListener('load',openView,{once:true})
-document.querySelectorAll('a[href="#blood"],a[href="#lab"]').forEach(a=>a.addEventListener('click',()=>{
+document.querySelectorAll('a[href="#blood"],a[href="#lab"],a[href="#studio"]').forEach(a=>a.addEventListener('click',()=>{
   if(location.hash===a.hash)openView()
 }))
 const preset=[

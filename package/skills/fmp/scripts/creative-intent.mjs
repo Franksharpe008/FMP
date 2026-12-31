@@ -29,8 +29,8 @@ export function classify(text){
   return cues.find(([,re])=>re.test(text))||general
 }
 export function skipEntry(text){
-  if(!/\b(?:fmp|first move protocol|no new)\b/i.test(text))return false
-  return /\b(?:keep|leave|turn|switch) (?:the )?(?:fmp|first move protocol) (?:off|disabled)\b/i.test(text)||/\b(?:no need (?:for|to (?:use|run))|no|avoid|skip|disable|without|ignore|don['’]?t use|do not use|never use|don['’]?t run|do not run)\s+(?:the\s+)?(?:fmp|first move protocol)\b/i.test(text)||
+  if(!/\b(?:fmp|first (?:move|motion) protocol|no new)\b/i.test(text))return false
+  return /\b(?:keep|leave|turn|switch) (?:the )?(?:fmp|first (?:move|motion) protocol) (?:off|disabled)\b/i.test(text)||/\b(?:no need (?:for|to (?:use|run))|no|avoid|skip|disable|without|ignore|don['’]?t use|do not use|never use|don['’]?t run|do not run)\s+(?:the\s+)?(?:fmp|first (?:move|motion) protocol)\b/i.test(text)||
     /\b(?:before I mention(?:ed)? FMP|did you (?:use|run|invoke|notice|see) FMP|what did FMP (?:do|change)|was FMP (?:active|used)|no new (?:calls|tools|lookups))\b/i.test(text)
 }
 

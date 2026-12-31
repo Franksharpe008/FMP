@@ -1,4 +1,4 @@
 interface:
-  display_name: "FMP · First Move Protocol"
+  display_name: "FMP · First Motion Protocol"
   short_description: "Resume work, verify improvements and save the next step"
   default_prompt: "Use $fmp to resume the relevant project, verify the result and preserve the next step."

@@ -1,4 +1,4 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Identical in the browser and Node. It cannot read a file or contact a service.
 ;(function (root, factory) {
   const api = factory()

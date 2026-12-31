@@ -18,6 +18,13 @@ function connect(){
   const result=document.getElementById('compare-result')
   const entries=[...form.querySelectorAll('textarea')]
   const check=comparator()
+  // One isolated comparison per revision. Locked parts never count as repetition.
+  window.reviewFmpDraft=(previous,current,locks)=>{
+    const point=(id,parts)=>Object.fromEntries([['id',id],...axes.map((axis,i)=>[axis,parts[i]])])
+    const work=point('current',current)
+    return comparator()({brief:'Compare draft sections',required:work,locked:axes.filter((_,i)=>locks[i]),
+      references:previous?[point('prior',previous)]:[],directions:[work]}).rows[0]
+  }
   const clear=()=>{result.classList.remove('error');result.textContent=''}
   const report=(text,bad=false)=>{result.classList.toggle('error',bad);result.textContent=text}
   form.addEventListener('input',clear)

@@ -13,7 +13,7 @@ const run=(args,input='')=>{
   return JSON.parse(r.stdout)
 }
 try {
-  console.log('FMP · First Move Protocol  /  Frank Sharpe\nSynthetic replays in a disposable project. No model calls.\n')
+  console.log('FMP · First Motion Protocol  /  Frank Sharpe\nSynthetic replays in a disposable project. No model calls.\n')
   mkdirSync(join(root,'.git'))
   for (const [name,d] of Object.entries(domains)) {
     const trial=fixture(name), file=join(root,name+'.json')

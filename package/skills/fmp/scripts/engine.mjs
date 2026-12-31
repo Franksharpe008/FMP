@@ -1,4 +1,4 @@
-// FMP · First Move Protocol · Frank Sharpe · MIT
+// FMP · First Motion Protocol · Frank Sharpe · MIT
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 const core = new WebAssembly.Instance(new WebAssembly.Module(
@@ -114,7 +114,7 @@ export function select(prompt,cards=[],model='default') {
   })
 }
 export function brief(card) {
-  const first='FMP · First Move Protocol. Identify the acceptance check before acting. Use the simplest reliable path. For revisions, recheck unchanged work before reuse and rebuild affected steps. For measured optimization, try another safe strategy below target. Pause above 10× and ask before further tuning.'
+  const first='FMP · First Motion Protocol. Identify the acceptance check before acting. Use the simplest reliable path. For revisions, recheck unchanged work before reuse and rebuild affected steps. For measured optimization, try another safe strategy below target. Pause above 10× and ask before further tuning.'
   const last='Verify the result, keep passing cases intact, and report a repeatable miss for review.'
   return card ? [first,'Relevant historical check, only if consistent with the current request:',
     JSON.stringify(card.lesson),last].join(' ') : first+' '+last

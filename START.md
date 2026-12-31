@@ -1,6 +1,6 @@
-# FMP 0.8.0-rc.50
+# FMP 0.8.0-rc.51
 
-**Frank Sharpe** · First Move Protocol · MIT · Release candidate
+**Frank Sharpe** · First Motion Protocol · MIT · Release candidate
 
 Extract the entire folder. With Node.js 20 or newer, open **Install.command** on Mac, open **Install.cmd** on Windows, or run `node install.mjs` from the extracted folder. No package manager, account login, API key or model call is needed for setup. Run `node install.mjs --plan` for a preview. A download alone cannot activate a host.
 

@@ -1,4 +1,4 @@
-# Everything RSI in First Move Protocol
+# Everything RSI in First Motion Protocol
 
 Frank Sharpe · Local guide · FMP 0.7.2-rc.3
 

@@ -1,6 +1,6 @@
 # Connect FMP to a host
 
-**Frank Sharpe · First Move Protocol · MIT**
+**Frank Sharpe · First Motion Protocol · MIT**
 
 ## What is active
 

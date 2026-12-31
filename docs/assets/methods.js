@@ -1,4 +1,4 @@
-// Frank Sharpe · First Move Protocol · MIT
+// Frank Sharpe · First Motion Protocol · MIT
 // Shared by the CLI and the offline page. No execution of arbitrary code or text.
 ;(function(root,factory){
   if(typeof module==='object' && module.exports)module.exports=factory
