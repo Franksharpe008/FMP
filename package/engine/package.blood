@@ -1,0 +1,6 @@
+Package {
+    name: "firstmove"
+    version: "0.8.0"
+    entry: "firstmove.verdict"
+    ffi: Ffi { symbols: ["verdict", "rank", "creative_review", "studio_gate", "reuse", "evidence_gate", "restart_diff", "gain", "live_action", "handoff_gate", "shift_check", "shop_check", "readiness", "task_evidence"] }
+}

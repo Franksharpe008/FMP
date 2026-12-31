@@ -1,0 +1,163 @@
+{
+  "range": [
+    7,
+    22
+  ],
+  "width": 640,
+  "runs": [
+    {
+      "pair": 1,
+      "variant": "baseline",
+      "ms": 1787.926791,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 1,
+      "variant": "orbit",
+      "ms": 635.8305,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 1,
+      "variant": "direct",
+      "ms": 142.318542,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 2,
+      "variant": "baseline",
+      "ms": 1873.051209,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 2,
+      "variant": "direct",
+      "ms": 143.714667,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 2,
+      "variant": "orbit",
+      "ms": 625.404375,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 3,
+      "variant": "orbit",
+      "ms": 571.511625,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 3,
+      "variant": "baseline",
+      "ms": 1879.808667,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 3,
+      "variant": "direct",
+      "ms": 143.885375,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 4,
+      "variant": "orbit",
+      "ms": 703.177209,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 4,
+      "variant": "direct",
+      "ms": 144.893209,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 4,
+      "variant": "baseline",
+      "ms": 1804.124125,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 5,
+      "variant": "direct",
+      "ms": 146.954375,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 5,
+      "variant": "baseline",
+      "ms": 1865.163584,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 5,
+      "variant": "orbit",
+      "ms": 576.930958,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 6,
+      "variant": "direct",
+      "ms": 150.278042,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 6,
+      "variant": "orbit",
+      "ms": 635.213375,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    },
+    {
+      "pair": 6,
+      "variant": "baseline",
+      "ms": 1793.8725,
+      "matched_frames": 16,
+      "identical": true,
+      "sha256": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf"
+    }
+  ],
+  "units": "ms",
+  "medians": {
+    "baseline": 1834.6438545,
+    "orbit": 630.308875,
+    "direct": 144.389292
+  },
+  "ratios": {
+    "baseline": 12.706232083332052,
+    "orbit": 4.365343622572786
+  }
+}

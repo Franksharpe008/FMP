@@ -1,0 +1,13 @@
+{
+ "family":"catalog-labels","version":"v2","seedVersion":"v1","compareSearch":true,
+ "checks":["idempotent","unique","nonblank"],
+ "examples":[
+  {"input":["Zulu"," amber ","  ","zulu"],"expected":["amber","zulu"]},
+  {"input":["B","Z"," a","Z"],"expected":["a","b","z"]},
+  {"input":["  "," sky","SAND","mint "],"expected":["mint","sand","sky"]}
+ ],
+ "holdout":[
+  {"input":[" X ",""," x ","SUN","lake"],"expected":["lake","sun","x"]},
+  {"input":["A","c","    B","  "," C "],"expected":["a","b","c"]}
+ ]
+}

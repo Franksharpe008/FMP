@@ -1,0 +1,7 @@
+{
+  "project": "invoice totals",
+  "version": "1-vs-full",
+  "environment": "v24.21.0",
+  "profile": "cpu",
+  "id": "report-edits"
+}

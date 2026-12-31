@@ -1,0 +1,198 @@
+{
+  "id": "orbit-comparison",
+  "tags": [
+    "orbit",
+    "export"
+  ],
+  "lesson": "Use a direct export only for this silent Orbit scene with identical encoding settings. Compare final files.",
+  "cases": [
+    {
+      "id": "race",
+      "input": [
+        640,
+        7,
+        22
+      ],
+      "expected": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+      "runs": [
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 635.8305,
+          "afterMs": 142.318542
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 625.404375,
+          "afterMs": 143.714667
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 571.511625,
+          "afterMs": 143.885375
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 703.177209,
+          "afterMs": 144.893209
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 576.930958,
+          "afterMs": 146.954375
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 635.213375,
+          "afterMs": 150.278042
+        }
+      ]
+    },
+    {
+      "id": "small",
+      "input": [
+        480,
+        12,
+        27
+      ],
+      "expected": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+      "runs": [
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.938542,
+          "afterMs": 123.257667
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 521.659708,
+          "afterMs": 122.732292
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 604.148166,
+          "afterMs": 122.9405
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 540.324792,
+          "afterMs": 185.161583
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.681291,
+          "afterMs": 121.927875
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.016917,
+          "afterMs": 120.860916
+        }
+      ]
+    },
+    {
+      "id": "medium",
+      "input": [
+        768,
+        45,
+        60
+      ],
+      "expected": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+      "runs": [
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 591.397917,
+          "afterMs": 161.904834
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.963125,
+          "afterMs": 166.437375
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 647.780375,
+          "afterMs": 167.033625
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 663.714667,
+          "afterMs": 166.058417
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.490333,
+          "afterMs": 163.848125
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.456041,
+          "afterMs": 167.302459
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "fresh",
+    "input": [
+      704,
+      72,
+      87
+    ],
+    "expected": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+    "runs": [
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 620.078625,
+        "afterMs": 162.057416
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 641.113083,
+        "afterMs": 148.871417
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 644.48925,
+        "afterMs": 152.590958
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 627.732417,
+        "afterMs": 148.403375
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 577.705583,
+        "afterMs": 151.78675
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 563.56525,
+        "afterMs": 152.340375
+      }
+    ]
+  }
+}

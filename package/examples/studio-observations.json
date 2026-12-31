@@ -1,0 +1,42 @@
+[
+  {
+    "job": "58a562d74e711a6e0ea09f262de79a458dcce9a248192288472c207f11f1cdeb",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "78218a6e17a2ef0ede5e16c49e62e91f7f85c44a7161e4fc051204099edcf48e",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "3f06a90677a5d7925724ac58758474dd7bb8ebd323f6203c952231ac91acef02",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "4940d70ca89646c7d115511bb60b2edd3f0e59a224194a0e96467a204668ea79",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "bec7b6f09513eea57a4633c410c4b03101aa1e4a6a11fc66c746f54882456c5f",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "7130b97ff59c32d191dc8e0d6ee51c3de5a575d6a4d5a231949d1702a3fbbb4f",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "f7cc6c2686b32849c88a8622bf5c6462df89ecd29bd799f4eecc847c4f8fbeb6",
+    "result": "pass",
+    "observation": "Synthetic fixture. Reviewer marked this check as passing."
+  },
+  {
+    "job": "2df98247a15c19c57b7956cceb696a4aca6f67588569d5a8169d2f0ae00ccf5e",
+    "result": "fail",
+    "observation": "Synthetic fixture. Fine lettering disappeared at phone size."
+  }
+]

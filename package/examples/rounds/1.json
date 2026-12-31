@@ -1,0 +1,198 @@
+{
+  "id": "orbit-comparison",
+  "tags": [
+    "orbit",
+    "export"
+  ],
+  "lesson": "Restrict sphere work to its visible bounds and recheck the silent Orbit scene against the original.",
+  "cases": [
+    {
+      "id": "race",
+      "input": [
+        640,
+        7,
+        22
+      ],
+      "expected": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+      "runs": [
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1787.926791,
+          "afterMs": 635.8305
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1873.051209,
+          "afterMs": 625.404375
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1879.808667,
+          "afterMs": 571.511625
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1804.124125,
+          "afterMs": 703.177209
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1865.163584,
+          "afterMs": 576.930958
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 1793.8725,
+          "afterMs": 635.213375
+        }
+      ]
+    },
+    {
+      "id": "small",
+      "input": [
+        480,
+        12,
+        27
+      ],
+      "expected": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+      "runs": [
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1301.16425,
+          "afterMs": 593.938542
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1231.135333,
+          "afterMs": 521.659708
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1229.42075,
+          "afterMs": 604.148166
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1242.664667,
+          "afterMs": 540.324792
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1330.892875,
+          "afterMs": 593.681291
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 1228.599667,
+          "afterMs": 593.016917
+        }
+      ]
+    },
+    {
+      "id": "medium",
+      "input": [
+        768,
+        45,
+        60
+      ],
+      "expected": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+      "runs": [
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2500.724916,
+          "afterMs": 591.397917
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2492.154833,
+          "afterMs": 590.963125
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2444.551041,
+          "afterMs": 647.780375
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2430.314,
+          "afterMs": 663.714667
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2419.766792,
+          "afterMs": 590.490333
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 2437.553875,
+          "afterMs": 590.456041
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "fresh",
+    "input": [
+      704,
+      72,
+      87
+    ],
+    "expected": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+    "runs": [
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2156.91625,
+        "afterMs": 620.078625
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2138.089792,
+        "afterMs": 641.113083
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2059.703,
+        "afterMs": 644.48925
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2082.604042,
+        "afterMs": 627.732417
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2148.655916,
+        "afterMs": 577.705583
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 2061.045334,
+        "afterMs": 563.56525
+      }
+    ]
+  }
+}

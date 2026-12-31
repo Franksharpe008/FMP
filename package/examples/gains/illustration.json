@@ -1,0 +1,140 @@
+{
+  "scope": "illustration-only",
+  "repeats": 3,
+  "roster": [
+    {
+      "id": "check1",
+      "input": 1,
+      "expected": 1,
+      "reserved": false
+    },
+    {
+      "id": "check2",
+      "input": 2,
+      "expected": 4,
+      "reserved": false
+    },
+    {
+      "id": "check3",
+      "input": 3,
+      "expected": 9,
+      "reserved": false
+    },
+    {
+      "id": "check4",
+      "input": 4,
+      "expected": 16,
+      "reserved": true
+    }
+  ],
+  "observations": [
+    {
+      "id": "check1",
+      "input": 1,
+      "repeat": 1,
+      "before": 1,
+      "after": 1,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check1",
+      "input": 1,
+      "repeat": 2,
+      "before": 1,
+      "after": 1,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check1",
+      "input": 1,
+      "repeat": 3,
+      "before": 1,
+      "after": 1,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check2",
+      "input": 2,
+      "repeat": 1,
+      "before": 4,
+      "after": 4,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check2",
+      "input": 2,
+      "repeat": 2,
+      "before": 4,
+      "after": 4,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check2",
+      "input": 2,
+      "repeat": 3,
+      "before": 4,
+      "after": 4,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check3",
+      "input": 3,
+      "repeat": 1,
+      "before": 9,
+      "after": 9,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check3",
+      "input": 3,
+      "repeat": 2,
+      "before": 9,
+      "after": 9,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check3",
+      "input": 3,
+      "repeat": 3,
+      "before": 9,
+      "after": 9,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check4",
+      "input": 4,
+      "repeat": 1,
+      "before": 16,
+      "after": 16,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check4",
+      "input": 4,
+      "repeat": 2,
+      "before": 16,
+      "after": 16,
+      "beforeMs": 100,
+      "afterMs": 70
+    },
+    {
+      "id": "check4",
+      "input": 4,
+      "repeat": 3,
+      "before": 16,
+      "after": 16,
+      "beforeMs": 100,
+      "afterMs": 70
+    }
+  ]
+}

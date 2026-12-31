@@ -1,0 +1,12 @@
+{
+  "brief": "Make a silent short that reveals how a duplicate can conceal a missing order.",
+  "references": [
+    {"id":"old-demo","idea":"numbered orders on a checklist","structure":"list then highlight then total","mechanism":"flash a mark over repeated rows","excerpt":"Every order made it through the system today."}
+  ],
+  "directions": [
+    {"id":"recolor","idea":"numbered orders on a checklist","structure":"list then highlight then total","mechanism":"flash a blue mark over repeated rows","fitsBrief":true},
+    {"id":"empty-seat","idea":"a full count hides an empty seat","structure":"overhead theater seating followed by closeup","mechanism":"two tickets fold into the same seat leaving one open","fitsBrief":true},
+    {"id":"printing-press","idea":"numbers leave a physical impression","structure":"show a gap first then rewind the printing process","mechanism":"overprint one serial number twice while another tile stays clean","fitsBrief":true},
+    {"id":"pulse","idea":"each delivery completes an electrical circuit","structure":"start at a dark bulb and trace its wire","mechanism":"two pulses travel one branch while an unused branch stays dark","fitsBrief":true}
+  ]
+}

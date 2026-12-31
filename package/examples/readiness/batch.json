@@ -1,0 +1,86 @@
+{
+  "protocol": "fmp/readiness/1",
+  "batch": "packing",
+  "revision": 1,
+  "now": 80,
+  "items": [
+    {
+      "id": "price",
+      "work": {
+        "version": "37",
+        "run": "R011",
+        "artifact": "A50"
+      },
+      "proof": {
+        "version": "36",
+        "run": "R011",
+        "artifact": "A50",
+        "expires": 81,
+        "by": "June",
+        "author": "Noel",
+        "checks": {
+          "build": true,
+          "audit": true
+        }
+      },
+      "tests": [
+        "build",
+        "audit"
+      ],
+      "human": false,
+      "needs": []
+    },
+    {
+      "id": "label",
+      "work": {
+        "version": "38",
+        "run": "R012",
+        "artifact": "A52"
+      },
+      "proof": {
+        "version": "38",
+        "run": "R012",
+        "artifact": "A52",
+        "expires": 82,
+        "by": "June",
+        "author": "Noel",
+        "checks": {
+          "build": true,
+          "audit": true
+        }
+      },
+      "tests": [
+        "build",
+        "audit"
+      ],
+      "human": false,
+      "needs": []
+    },
+    {
+      "id": "export",
+      "work": {
+        "version": "39",
+        "run": "R013",
+        "artifact": "A54"
+      },
+      "proof": {
+        "version": "39",
+        "run": "R013",
+        "artifact": "A54",
+        "expires": 83,
+        "by": "June",
+        "author": "Noel",
+        "checks": {
+          "build": true,
+          "audit": true
+        }
+      },
+      "tests": [
+        "build",
+        "audit"
+      ],
+      "human": true,
+      "needs": []
+    }
+  ]
+}

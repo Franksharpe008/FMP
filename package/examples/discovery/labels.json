@@ -1,0 +1,12 @@
+{
+  "family":"catalog-labels","version":"v1","checks":["idempotent","unique","nonblank"],
+  "examples":[
+    {"input":["  Red ","RED","Blue"],"expected":["red","blue"]},
+    {"input":["  ","GOLD"," Teal "],"expected":["gold","teal"]},
+    {"input":["lime","Slate","LIME "],"expected":["lime","slate"]}
+  ],
+  "holdout":[
+    {"input":["JADE "," JADE","", " SunSET  "],"expected":["jade","sunset"]},
+    {"input":["Moss","oak"," MOSS ","  "],"expected":["moss","oak"]}
+  ]
+}

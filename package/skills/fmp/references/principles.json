@@ -1,0 +1,435 @@
+[
+  {
+    "repo": "morluto/rea",
+    "source": "https://github.com/morluto/rea/blob/main/README.md#L29-L33",
+    "position": 3,
+    "stars": 516213,
+    "role": "brief",
+    "domains": [
+      "writing",
+      "visual",
+      "motion"
+    ],
+    "signals": [
+      "observation",
+      "reference",
+      "evidence",
+      "inspect"
+    ],
+    "observation": "Report observations together with the limits of the inspected material.",
+    "move": "Separate what the audience can see from what you inferred.",
+    "check": "Which part has no direct observation?",
+    "application": "Studio distinguishes a recorded observation from an unknown result."
+  },
+  {
+    "repo": "openclaw/openclaw",
+    "source": "https://docs.openclaw.ai/concepts/queue",
+    "position": 7,
+    "stars": 397069,
+    "role": "method",
+    "domains": [
+      "business",
+      "software"
+    ],
+    "signals": [
+      "session",
+      "conflicting",
+      "parallel",
+      "revisions"
+    ],
+    "observation": "Queue related turns by session and bound concurrent work.",
+    "move": "Separate independent drafts and keep one owner for each shared output.",
+    "check": "Can a second task mix work across projects?",
+    "application": "Each comparison owns private state. Studio binds results to project, profile and attempt."
+  },
+  {
+    "repo": "obra/superpowers",
+    "source": "https://github.com/obra/superpowers",
+    "position": 13,
+    "stars": 345715,
+    "role": "check",
+    "domains": [
+      "general",
+      "software",
+      "business"
+    ],
+    "signals": [
+      "requirements",
+      "alternatives",
+      "prototype",
+      "revise"
+    ],
+    "observation": "Clarify a design before implementation and test it against the plan.",
+    "move": "Compare distinct approaches against a passing control.",
+    "check": "Which previously working example could this break?",
+    "application": "Improve retains the best verified round after a regression."
+  },
+  {
+    "repo": "NousResearch/hermes-agent",
+    "source": "https://hermesagent.com/docs/user-guide/features/skills",
+    "position": 18,
+    "stars": 277751,
+    "role": "brief",
+    "domains": [
+      "general",
+      "software"
+    ],
+    "signals": [
+      "skills",
+      "context",
+      "advice",
+      "lesson"
+    ],
+    "observation": "An index advertises skills before complete instructions are loaded.",
+    "move": "Choose a single relevant practice before expanding the context.",
+    "check": "Can the agent decline an irrelevant suggestion?",
+    "application": "Only the selected moves appear in the creative guidance. The full catalog is separately accessible."
+  },
+  {
+    "repo": "torvalds/linux",
+    "source": "https://docs.kernel.org/core-api/workqueue.html",
+    "position": 21,
+    "stars": 258394,
+    "role": "check",
+    "domains": [
+      "software",
+      "motion"
+    ],
+    "signals": [
+      "order",
+      "sequence",
+      "frames",
+      "dependencies"
+    ],
+    "observation": "An ordered workqueue preserves submission order.",
+    "move": "Keep the final sequence stable even when early work finishes late.",
+    "check": "Does the result change if checks arrive out of order?",
+    "application": "Studio resolves observations by job and emits decisions in the original order."
+  },
+  {
+    "repo": "react/react",
+    "source": "https://react.dev/learn/choosing-the-state-structure",
+    "position": 22,
+    "stars": 251713,
+    "role": "brief",
+    "domains": [
+      "interface",
+      "visual",
+      "general"
+    ],
+    "signals": [
+      "state",
+      "content",
+      "components",
+      "layout"
+    ],
+    "observation": "Views can derive from a minimal shared state.",
+    "move": "Keep the facts fixed while changing the first thing a person sees or does.",
+    "check": "Do all directions reflect a changed brief?",
+    "application": "One contract supplies all directions. Revisions recompute decisions from the current brief."
+  },
+  {
+    "repo": "anomalyco/opencode",
+    "source": "https://opencode.ai/docs/snapshots",
+    "position": 24,
+    "stars": 237760,
+    "role": "check",
+    "domains": [
+      "software",
+      "business"
+    ],
+    "signals": [
+      "rollback",
+      "previous",
+      "restore",
+      "undo"
+    ],
+    "observation": "Snapshots capture changes for undo and redo, with exclusions.",
+    "move": "Make a reversible alternative and preserve the last working result.",
+    "check": "Can you recover after a bad edit?",
+    "application": "Improve reports which round survived. The caller retains original artifacts."
+  },
+  {
+    "repo": "firecrawl/firecrawl",
+    "source": "https://docs.firecrawl.dev/features/scrape",
+    "position": 26,
+    "stars": 225663,
+    "role": "brief",
+    "domains": [
+      "interface",
+      "writing",
+      "visual"
+    ],
+    "signals": [
+      "page",
+      "screen",
+      "image",
+      "text",
+      "capture"
+    ],
+    "observation": "One page can yield structured text and visual representations.",
+    "move": "Compare what the words promise with the first thing visible.",
+    "check": "Does each required view have evidence from the same revision?",
+    "application": "Separate content and experience checks use the same versioned input."
+  },
+  {
+    "repo": "n8n-io/n8n",
+    "source": "https://docs.n8n.io/hosting/scaling/queue-mode/",
+    "position": 30,
+    "stars": 216012,
+    "role": "method",
+    "domains": [
+      "software",
+      "business"
+    ],
+    "signals": [
+      "workflow",
+      "batch",
+      "queue",
+      "job"
+    ],
+    "observation": "A queue transmits a job identifier so a worker can retrieve its inputs.",
+    "move": "Make each handoff small and traceable to its exact attempt.",
+    "check": "Could an old response pass after a restart?",
+    "application": "Studio issues a compact job digest per check and ignores stale observations."
+  },
+  {
+    "repo": "anthropics/skills",
+    "source": "https://github.com/anthropics/skills",
+    "position": 32,
+    "stars": 213611,
+    "role": "method",
+    "domains": [
+      "writing",
+      "general",
+      "software"
+    ],
+    "signals": [
+      "skill",
+      "specialist",
+      "instructions",
+      "trigger"
+    ],
+    "observation": "Skills bundle a short description with focused instructions and resources.",
+    "move": "Give each specialty a clear trigger and an explicit way to invoke it.",
+    "check": "Does routine maintenance skip creative exploration?",
+    "application": "Creative guidance uses a narrow trigger and an explicit inspire command."
+  },
+  {
+    "repo": "microsoft/markitdown",
+    "source": "https://github.com/microsoft/markitdown",
+    "position": 35,
+    "stars": 205465,
+    "role": "brief",
+    "domains": [
+      "writing",
+      "business"
+    ],
+    "signals": [
+      "document",
+      "report",
+      "table",
+      "brief"
+    ],
+    "observation": "Format-specific converters preserve text structure in a common representation.",
+    "move": "Extract the key fact, exception and order of the source before changing form.",
+    "check": "Does the new form preserve the essential relationship?",
+    "application": "A shared idea, structure and mechanism schema makes descriptions comparable across media."
+  },
+  {
+    "repo": "tensorflow/tensorflow",
+    "source": "https://www.tensorflow.org/guide/data_performance",
+    "position": 38,
+    "stars": 200448,
+    "role": "method",
+    "domains": [
+      "motion",
+      "sound",
+      "software"
+    ],
+    "signals": [
+      "pipeline",
+      "stream",
+      "prefetch",
+      "speed"
+    ],
+    "observation": "A bounded buffer overlaps input preparation with consumption.",
+    "move": "Prepare only the next independent input while the current one is checked.",
+    "check": "Is the added preparation cheaper than the wait it removes?",
+    "application": "The file sequence reader prepares at most one future revision while retaining ordered decisions."
+  },
+  {
+    "repo": "microsoft/vscode",
+    "source": "https://code.visualstudio.com/api/references/activation-events",
+    "position": 41,
+    "stars": 194861,
+    "role": "check",
+    "domains": [
+      "software",
+      "interface"
+    ],
+    "signals": [
+      "event",
+      "editor",
+      "file",
+      "relevant"
+    ],
+    "observation": "Specialists can activate on matching events.",
+    "move": "Match the intended action before loading a specialized review.",
+    "check": "Does the same file type get a different check for a different task?",
+    "application": "The prompt uses task cues. Studio and improvement code load only for explicit requests."
+  },
+  {
+    "repo": "ollama/ollama",
+    "source": "https://docs.ollama.com/capabilities/structured-outputs",
+    "position": 43,
+    "stars": 191903,
+    "role": "check",
+    "domains": [
+      "software",
+      "writing",
+      "business"
+    ],
+    "signals": [
+      "schema",
+      "format",
+      "response",
+      "model"
+    ],
+    "observation": "A schema constrains response structure and the consumer validates values.",
+    "move": "Require evidence with every pass, fail or unknown.",
+    "check": "Could a valid-looking answer cite the wrong attempt?",
+    "application": "Studio validates observation shape, membership and duplicate identifiers."
+  },
+  {
+    "repo": "flutter/flutter",
+    "source": "https://docs.flutter.dev/ui/layout/constraints",
+    "position": 49,
+    "stars": 181917,
+    "role": "check",
+    "domains": [
+      "interface",
+      "visual"
+    ],
+    "signals": [
+      "mobile",
+      "phone",
+      "viewport",
+      "responsive"
+    ],
+    "observation": "Parents pass constraints down and children return measured sizes.",
+    "move": "Try the narrowest screen or most restrictive format first.",
+    "check": "What happens with a longer label or smaller surface?",
+    "application": "Studio applies shared criteria to each direction and requires an experience result."
+  },
+  {
+    "repo": "huggingface/transformers",
+    "source": "https://huggingface.co/docs/transformers/en/pipeline_tutorial",
+    "position": 55,
+    "stars": 170513,
+    "role": "method",
+    "domains": [
+      "software",
+      "sound",
+      "writing"
+    ],
+    "signals": [
+      "model",
+      "device",
+      "pipeline",
+      "profile"
+    ],
+    "observation": "A task pipeline combines input processing, a model and output handling.",
+    "move": "Keep the same test when switching the model or tool.",
+    "check": "Did the evaluator, device or profile change?",
+    "application": "The environment and profile are bound into studio jobs. Improve rejects mixed profiles."
+  },
+  {
+    "repo": "github/spec-kit",
+    "source": "https://github.com/github/spec-kit",
+    "position": 66,
+    "stars": 157611,
+    "role": "brief",
+    "domains": [
+      "software",
+      "general",
+      "business"
+    ],
+    "signals": [
+      "specification",
+      "acceptance",
+      "test",
+      "constraint"
+    ],
+    "observation": "Specifications precede plans and implementation tasks.",
+    "move": "Write the acceptance condition before preparing alternatives.",
+    "check": "Can a candidate change what counts as success?",
+    "application": "The frozen rubric covers expected answers, distinct inputs, repetitions and the reserved case."
+  },
+  {
+    "repo": "Comfy-Org/ComfyUI",
+    "source": "https://docs.comfy.org/custom-nodes/backend/server_overview",
+    "position": 68,
+    "stars": 153869,
+    "role": "method",
+    "domains": [
+      "visual",
+      "motion",
+      "sound"
+    ],
+    "signals": [
+      "graph",
+      "frame",
+      "render",
+      "cache",
+      "animation"
+    ],
+    "observation": "Output dependencies and change detection determine reusable work.",
+    "move": "Change one visual or sensory relationship while preserving unaffected work.",
+    "check": "Does the partial recheck agree with a clean pass?",
+    "application": "Only unchanged description pairs share comparison work across revisions."
+  },
+  {
+    "repo": "langchain-ai/langchain",
+    "source": "https://docs.langchain.com/oss/python/langchain/middleware/custom",
+    "position": 70,
+    "stars": 151348,
+    "role": "check",
+    "domains": [
+      "general",
+      "software",
+      "sound"
+    ],
+    "signals": [
+      "agent",
+      "latency",
+      "overhead",
+      "retry"
+    ],
+    "observation": "Middleware can wrap a model or tool call and observe its result.",
+    "move": "Measure the complete task including selection, verification and retries.",
+    "check": "How much time remains saved when setup is included?",
+    "application": "The benchmark times processes and in-memory work separately. Studio reports its own review time."
+  },
+  {
+    "repo": "vercel/next.js",
+    "source": "https://github.com/vercel/next.js/blob/canary/docs/01-app/01-getting-started/05-server-and-client-components.mdx",
+    "position": 79,
+    "stars": 144191,
+    "role": "method",
+    "domains": [
+      "interface",
+      "visual"
+    ],
+    "signals": [
+      "website",
+      "interaction",
+      "interactive",
+      "button"
+    ],
+    "observation": "Client boundaries determine what is shipped for interaction.",
+    "move": "Find the smallest interaction that changes the outcome. Keep the rest stable.",
+    "check": "Can the person complete the task with fewer active controls?",
+    "application": "The CLI defers specialized modules until their commands are invoked."
+  }
+]

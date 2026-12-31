@@ -1,0 +1,10 @@
+{
+  "protocol":"fmp/shift/1",
+  "id":"orders",
+  "revision":"003",
+  "task":{
+    "closed":{"A":[1],"B":[],"C":[]},
+    "jobs":[["AB",0,5,2,[]],["C",1,7,1,[0]]]
+  },
+  "proposal":[0,2]
+}

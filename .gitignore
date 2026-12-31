@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+*.node
+*.pyc
+__pycache__/
+.env*
+package/engine/.blood/
+package/engine/.build/

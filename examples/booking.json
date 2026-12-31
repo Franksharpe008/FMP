@@ -1,0 +1,1 @@
+{"input":{"prices":{"region":"North","old":80,"new":95,"protected":["Booked"],"rows":[["New","North",80],["Booked","North",80],["Other","South",80]]}},"candidate":{"prices":[95,95,80]}}

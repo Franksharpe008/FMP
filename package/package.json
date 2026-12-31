@@ -1,0 +1,56 @@
+{
+  "name": "@franksharpe008/first-move-protocol",
+  "version": "0.8.0-rc.50",
+  "description": "FMP brings a tested correction to the next matching agent task before the first action.",
+  "license": "MIT",
+  "author": "Frank Sharpe",
+  "type": "module",
+  "bin": {
+    "fmp": "skills/fmp/scripts/fmp.mjs"
+  },
+  "exports": {
+    ".": "./skills/fmp/scripts/engine.mjs",
+    "./continuity": "./skills/fmp/scripts/continuity.mjs",
+    "./discovery": "./skills/fmp/scripts/discovery.mjs",
+    "./reconcile": "./skills/fmp/scripts/reconcile.mjs",
+    "./ready": "./skills/fmp/scripts/ready.mjs",
+    "./adaptive": "./skills/fmp/scripts/adaptive.mjs",
+    "./agent": "./skills/fmp/scripts/agent.mjs",
+    "./refine": "./skills/fmp/scripts/refine.mjs",
+    "./workflow": "./skills/fmp/scripts/workflow.mjs",
+    "./creative": "./skills/fmp/scripts/creative.mjs",
+    "./resolve": "./skills/fmp/scripts/resolve.mjs",
+    "./adapt": "./skills/fmp/scripts/adapt.mjs",
+    "./gains": "./skills/fmp/scripts/gains.mjs",
+    "./cycle": "./skills/fmp/scripts/cycle.mjs",
+    "./live": "./skills/fmp/scripts/live.mjs",
+    "./lessons": "./skills/fmp/scripts/lessons.mjs",
+    "./retrieval": "./skills/fmp/scripts/retrieval.mjs",
+    "./rates": "./skills/fmp/scripts/rates.mjs",
+    "./exchange": "./skills/fmp/scripts/exchange.mjs",
+    "./development": "./skills/fmp/scripts/development.mjs",
+    "./current": "./skills/fmp/scripts/current.mjs",
+    "./shift": "./skills/fmp/scripts/shift.mjs",
+    "./shop": "./skills/fmp/scripts/shop.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node skills/fmp/scripts/demo.mjs",
+    "build": "node engine/build.mjs"
+  },
+  "files": [
+    "skills",
+    "test",
+    "engine/*.blood",
+    "engine/build.mjs",
+    "engine/native/repository.c",
+    "engine/native/build.sh",
+    "examples",
+    "NOTICE",
+    "LICENSE",
+    "THIRD-PARTY"
+  ]
+}

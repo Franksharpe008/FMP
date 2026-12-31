@@ -1,0 +1,43 @@
+[
+  {
+    "id": "revision",
+    "request": {
+      "goal": "Check run and version",
+      "work": {
+        "input": {
+          "stale": {
+            "run": "R2",
+            "version": "v04",
+            "rows": [
+              [
+                "b",
+                "R2",
+                "v04"
+              ],
+              [
+                "a",
+                "R1",
+                "v04"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "motion",
+    "request": {
+      "goal": "Count frames",
+      "work": {
+        "input": {
+          "frames": {
+            "first": 1,
+            "last": 17,
+            "step": 3
+          }
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f7f8f7">
+<meta name="description" content="First Move Protocol helps AI agents test a correction and reuse it on the next matching task. Try your own examples or compare two CSVs locally.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self'">
+<title>FMP · First Move Protocol by Frank Sharpe</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/font.css">
+<link rel="stylesheet" href="assets/site.css">
+<script defer src="assets/methods.js"></script>
+<script defer src="assets/batch.js"></script>
+<script defer src="assets/angles.js"></script>
+<script defer src="assets/site.js"></script>
+</head>
+<body id="top">
+<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 4V3H3v13h1"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+</svg>
+<a href="#lab" class="skip">Skip to the tools</a>
+<header class="wrap">
+  <a class="logo" href="#top" aria-label="FMP home"><img src="assets/mark.svg" width="37" height="31" alt="">FMP</a>
+  <nav id="links" aria-label="Main"><a href="#lab">Try it</a><a href="#capabilities">Our story</a><a href="https://github.com/Franksharpe008/FMP">GitHub</a><a href="#install">Install</a></nav>
+  <a class="button small dark" href="downloads/FMP-0.8.0-rc.50.zip" download aria-label="Download FMP"><span>Download<span class="brand-end"> FMP</span></span> <svg aria-hidden="true"><use href="#down"/></svg></a>
+  <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Menu"><i></i><i></i></button>
+</header>
+<main>
+<section class="wrap hero" aria-labelledby="headline">
+  <div class="intro">
+    <div class="eyebrow"><b></b>First Move Protocol <span>0.8.0-rc.50</span></div>
+    <h1 id="headline">Keep your<br>idea yours<span>.</span></h1>
+    <p>Give your AI agent new ways to explore a story, a sound or a business idea. Keep the details that matter when the work changes.</p>
+    <div class="actions"><a class="button primary" href="#lab">Try your idea <svg aria-hidden="true"><use href="#arrow"/></svg></a><a class="textlink" href="#install">How to install</a></div>
+    <div class="meta">Open source <i></i> Runs locally <i></i> No sign-in</div>
+  </div>
+  <figure class="product" aria-label="How FMP works">
+    <div class="stage">
+      <div class="origin" aria-hidden="true"></div>
+      <img src="assets/protocol.webp" alt="Exploded view of a vermilion FMP module, glass inspection layer and graphite base." width="1440" height="1440" fetchpriority="high">
+      <img src="assets/inspect.webp" width="1440" height="1440" hidden alt="The clear inspection layer moves into place.">
+      <img src="assets/handoff.webp" width="1440" height="1440" hidden alt="The finished FMP assembly with its layers locked together.">
+    </div>
+    <figcaption>
+      <div class="selector" role="group" aria-label="Explore the three steps">
+        <button type="button" aria-pressed="true">01 <span>Check</span></button>
+        <button type="button" aria-pressed="false">02 <span>Correct</span></button>
+        <button type="button" aria-pressed="false">03 <span>Reuse</span></button>
+      </div>
+      <div id="stage-text" aria-live="polite">Compare the result with what you expected.</div>
+    </figcaption>
+  </figure>
+</section>
+<noscript><div class="wrap">Enable JavaScript to use the local tools. The downloads and installation guide work without it.</div></noscript>
+<section id="lab" class="lab">
+  <div class="wrap">
+    
+    <div class="heading"><h2>Try it on your work.</h2><span class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg> Your inputs stay in this tab.</span></div>
+    <div class="tabs" role="group" aria-label="Choose a tool">
+      <button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button><button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
+      <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false">Check two CSVs</button>
+    </div>
+    <div class="tool" id="angles">
+<div class="tooltitle"><div><h3>Where do you want to take it?</h3><p>Describe something you want to make. FMP offers creative directions you can use with your agent. No sign-in or model required.</p></div></div>
+<form id="brief-form">
+<label for="brief">Your idea</label>
+<textarea id="brief" rows="3" required maxlength="2400" placeholder="A five-second animation for a bakery that only opens after midnight"></textarea>
+<div class="actions"><button type="submit" class="button dark">Explore my idea <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
+<div class="message" role="status" id="direction-status"></div>
+<div id="directions" class="receipt" hidden></div>
+</div><div class="tool" id="teach" hidden>
+      <div class="tooltitle">
+        <div><h3>Show FMP what to change.</h3>
+        <p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div>
+        <div class="edit"><button type="button" id="empty">Clear</button><button type="button" id="sample">Load example</button></div>
+      </div>
+      <form id="training" autocomplete="off">
+        <div class="row rowhead" aria-hidden="true"><span>Case</span><span>Input list</span><span>Expected result</span></div>
+        <div id="pairs"></div>
+        <div class="actions"><button class="button dark" type="submit">Find and test <svg aria-hidden="true"><use href="#arrow"/></svg></button><details class="hint"><summary>What can it learn?</summary><p>It can combine up to six steps from ten text operations. Trim, collapse spaces, change case, drop empty items, remove repeats, keep filenames or stems, sort, or reverse. It tries at most 5,000 candidates.</p></details></div>
+      </form>
+      <div id="method-msg" class="message" role="status"></div>
+      <div id="method-result" class="receipt" hidden>
+        <h4 id="program"></h4><p id="method-details"></p>
+        <div id="challenge" class="challenge" hidden></div>
+        <div id="choice-log" hidden></div>
+        <form id="apply" autocomplete="off">
+          <label for="fresh">Try a new list</label><div class="testline"><input id="fresh" type="text" maxlength="1024" required spellcheck="false"><button class="button dark small" type="submit">Run method</button></div>
+        </form>
+        <p id="prediction" role="status"></p>
+        <button type="button" class="link" id="get-method">Save examples as JSON <svg aria-hidden="true"><use href="#down"/></svg></button>
+        <p id="carry-note">To keep a method across sessions, run <code>fmp discover &lt; fmp-examples.json</code> in your project. The installed version checks your constraints before saving. The JSON contains your examples. Use distinct family and version names for separate tasks.</p>
+      </div>
+    </div>
+    <div id="batch" class="tool" hidden>
+      <div class="tooltitle">
+        <div><h3>Did all the right work come back?</h3><p>Choose two files or paste CSV below. IDs and run numbers match exactly. Mark exceptions with <code>keep</code> set to <code>true</code>.</p></div>
+        <div class="edit"><button type="button" id="clear-csv">Clear</button><button type="button" id="csv-example">Load example</button></div>
+      </div>
+      <form id="checker" autocomplete="off">
+        <div class="inputs">
+          <div><div class="filehead"><label for="expected">Expected</label><label class="upload">Choose file<input type="file" id="ref" aria-label="Choose expected CSV" accept=".csv,text/csv"></label></div>
+            <textarea rows="7" id="expected" spellcheck="false" placeholder="id,run,value,keep&#10;001,R2,Dock 3,false"></textarea></div>
+          <div><div class="filehead"><label for="returned">Returned</label><label class="upload">Choose file<input type="file" id="got" aria-label="Choose returned CSV" accept=".csv,text/csv"></label></div>
+            <textarea rows="7" id="returned" spellcheck="false" placeholder="id,run,value&#10;001,R1,Dock 3"></textarea></div>
+        </div>
+        <div class="actions"><button class="button dark" id="compare" type="submit">Check batch <svg aria-hidden="true"><use href="#arrow"/></svg></button><span class="fine">UTF-8 · Up to 1 MiB and 10,000 rows per file</span></div>
+      </form>
+      <div class="message" role="status" id="csv-msg"></div>
+      <div id="csv-result" class="receipt" hidden>
+        <div id="findings"></div>
+        <button id="corrected" type="button" class="link" hidden>Load corrected example</button>
+        <button id="save-report" type="button" class="link">Save report as JSON <svg aria-hidden="true"><use href="#down"/></svg></button>
+      </div>
+      <details><summary>Get CSV templates and see the rules</summary>
+        <p><a download href="downloads/expected.csv">Expected</a> · <a download href="downloads/returned.csv">Returned with issues</a> · <a download href="downloads/corrected.csv">Corrected</a></p>
+        <p>Use the headers shown in the fields. Each expected ID must appear once. An unexpected return or duplicate is flagged first. With one match, FMP checks the run before the value. An old run can mask a wrong value, so always recheck after correcting the source.</p>
+        <p>The report contains issue types and IDs. FMP leaves both files alone. It cannot tell you whether the expected file itself is correct.</p>
+      </details>
+    </div>
+  </div>
+</section>
+<section class="wrap answers" id="capabilities">
+<h2>Why I built FMP.</h2>
+<div class="questions"><p class="letter">I kept watching my agents drift away from the idea I had in my head. I’d ask for something different and get the same story in different clothes.</p>
+<p class="letter">Sometimes I’m working on music. Sometimes it’s a scene I can already picture, or a problem in my day. I wanted to be able to pull an idea apart, move the pieces around and still recognize it as mine. That’s what I built First Move Protocol for.</p>
+<p class="letter"><strong>Frank Sharpe</strong> · Creator of FMP</p>
+<details><summary>What can it check?</summary><p>Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine.</p></details>
+<details><summary>What does the agent see?</summary><p>A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.</p></details></div></section>
+<div class="get" id="install">
+  <section class="wrap install">
+    <div><div class="eyebrow"><b></b>Local install</div><h2>Take FMP with you.</h2>
+      <p>One ZIP with the installer, source and tests. Requires Node.js 20 or newer. Tested on Mac and Linux. Windows launcher included, native testing pending.</p>
+      <a class="button primary" href="downloads/FMP-0.8.0-rc.50.zip" download>Download 0.8.0-rc.50 <svg aria-hidden="true"><use href="#down"/></svg></a>
+    </div>
+    <div class="terminal">
+      <h3>After downloading</h3>
+      <p>Extract the ZIP. Open Install.command on Mac or Install.cmd on Windows. For Linux or any terminal, open the extracted folder and run the first command. The second checks the price example. Restart your agent after setup.</p>
+      <div class="command"><code id="install-command">node install.mjs</code><button type="button" class="copy" aria-label="Copy install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <div class="command"><code>node launch.mjs resolve examples/booking.json</code><button type="button" class="copy" aria-label="Copy checkup command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
+      <span role="status" id="copy-status"></span>
+      <div class="resources"><a href="https://github.com/Franksharpe008/FMP">GitHub</a><a href="https://github.com/Franksharpe008/FMP/blob/main/START.md">Setup &amp; undo</a><a href="downloads/SHA256.txt">Checksum</a></div>
+    </div>
+  </section>
+</div>
+<section class="wrap answers" aria-label="Before connecting an agent">
+  <h2>Get involved.</h2>
+  <div class="questions">
+    <details open><summary>How can I support FMP?</summary><p><a href="https://github.com/Franksharpe008/FMP/issues/new">Tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
+    <details><summary>What happens when a correction fails?</summary><p>A failed holdout blocks the method. If a new trusted answer contradicts a stored method, the installed tool retires it. Supply corrected examples and new checks to replace it. The browser only explores methods in this tab.</p></details>
+    <details><summary>Can I use it without a model?</summary><p>Yes. The browser tools and the installed CSV check require no model. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
+    <details><summary>Where do my inputs go?</summary><p>This page processes inputs in your browser. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
+  </div>
+</section>
+</main>
+<footer class="wrap"><a class="logo" href="#top" aria-label="Back to top"><img src="assets/mark.svg" alt="" width="30" height="25">FMP</a><span>Created by Frank Sharpe with AI assistance</span><a href="downloads/LICENSE">MIT license</a></footer>
+</body>
+</html>

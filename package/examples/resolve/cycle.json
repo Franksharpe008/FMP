@@ -1,0 +1,17 @@
+{
+  "goal":"Prepare a silent dispatch animation and check restarted deliveries.",
+  "brief":"Create a silent animation where a missing shipment appears as a break in the line.",
+  "work":{
+    "input":{
+      "files":{"names":["A.cSv","B.tsv","C.csv"],"extension":"csv"},
+      "stale":{"rows":[["01","r4","v1"],["02","r5","v1"]],"run":"r5","version":"v1"},
+      "prices":{"rows":[["p1","East",20],["p2","East",20]],"protected":["p2"],"region":"East","old":20,"new":30},
+      "frames":{"first":13,"last":16,"step":1}
+    },
+    "candidate":{"files":["C.csv"],"stale":[],"prices":[30,20],"frames":4}
+  },
+  "batch":{
+    "expected":[{"id":"01","run":"r5","value":"30","keep":false},{"id":"02","run":"r5","value":"20","keep":true}],
+    "returned":[{"id":"01","run":"r5","value":"30"},{"id":"02","run":"r5","value":"20"}]
+  }
+}

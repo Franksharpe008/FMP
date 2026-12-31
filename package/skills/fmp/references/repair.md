@@ -1,0 +1,12 @@
+# Repair preflight
+
+Give the host only Python source files approved for this task, plus the public description. Omit secrets and grading material. The preflight reads one JSON object on standard input and never opens, changes or executes repository files. See [source limits](focus.md).
+
+1. Call `fmp dev repair` with `task`, `issue` and `sources`. For at most three files totaling 32 KiB or less, the complete scope fits a single request. For larger projects, keep the full file list visible to the navigator. Use its suggestions as hints. After selection, supply the original context with a host-approved `selected` list of one to three paths and prepare again. Save the resulting packet.
+2. Provide only the permitted source texts for the returned paths. Request a proposal according to [the response schema](proposal.json). Ask for the expected result and the adjacent behavior to preserve. When context is insufficient, ask the agent to hold with a specific reason and no edits.
+3. Call `fmp dev repair --check` with the freshly read `context`, saved packet in `prior`, and returned `proposal`. A changed scope, task or inventory invalidates that packet. On a hold, clarify the missing context. On a revision request, resubmit a corrected proposal under the task budget. On any exception, stop and investigate. Never substitute a newer packet under an older answer.
+4. A test recommendation permits no delivery. Verify the snapshot again under the host’s current assignment before applying exact replacements to an isolated working copy. The returned digest for each modified file is SHA-256 of its complete JSON-stringified UTF-8 text. Check the resulting texts against those digests. Run syntax, failing-case, regression, review, Git and Blood verification before handing off. The preflight cannot establish semantic correctness, authenticate the host, or authorize publication.
+
+The host owns file permissions, assignment identity, freshness, the original sources, and all external calls. Avoid sending task material outside its designated environment.
+
+For a larger scope, a unique top-level Python name in the title may match the same path, symbol and line range in the reported traceback. The resulting trace mode is a provisional selection only. Recheck the packet against current sources. Ask for more context if needed and return to the full list if the proposal fails. Ambiguous matches require navigation. Redundant replacements produce no changed-file credit. A proposal must change at least one file.

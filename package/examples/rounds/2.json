@@ -1,0 +1,198 @@
+{
+  "id": "orbit-comparison",
+  "tags": [
+    "orbit",
+    "export"
+  ],
+  "lesson": "Test an unbounded redraw as a rollback. Check the same frames and total export time.",
+  "cases": [
+    {
+      "id": "race",
+      "input": [
+        640,
+        7,
+        22
+      ],
+      "expected": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+      "runs": [
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 635.8305,
+          "afterMs": 1787.926791
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 625.404375,
+          "afterMs": 1873.051209
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 571.511625,
+          "afterMs": 1879.808667
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 703.177209,
+          "afterMs": 1804.124125
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 576.930958,
+          "afterMs": 1865.163584
+        },
+        {
+          "before": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "after": "1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf",
+          "beforeMs": 635.213375,
+          "afterMs": 1793.8725
+        }
+      ]
+    },
+    {
+      "id": "small",
+      "input": [
+        480,
+        12,
+        27
+      ],
+      "expected": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+      "runs": [
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.938542,
+          "afterMs": 1301.16425
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 521.659708,
+          "afterMs": 1231.135333
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 604.148166,
+          "afterMs": 1229.42075
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 540.324792,
+          "afterMs": 1242.664667
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.681291,
+          "afterMs": 1330.892875
+        },
+        {
+          "before": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "after": "97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631",
+          "beforeMs": 593.016917,
+          "afterMs": 1228.599667
+        }
+      ]
+    },
+    {
+      "id": "medium",
+      "input": [
+        768,
+        45,
+        60
+      ],
+      "expected": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+      "runs": [
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 591.397917,
+          "afterMs": 2500.724916
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.963125,
+          "afterMs": 2492.154833
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 647.780375,
+          "afterMs": 2444.551041
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 663.714667,
+          "afterMs": 2430.314
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.490333,
+          "afterMs": 2419.766792
+        },
+        {
+          "before": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "after": "6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea",
+          "beforeMs": 590.456041,
+          "afterMs": 2437.553875
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "fresh",
+    "input": [
+      704,
+      72,
+      87
+    ],
+    "expected": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+    "runs": [
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 620.078625,
+        "afterMs": 2156.91625
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 641.113083,
+        "afterMs": 2138.089792
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 644.48925,
+        "afterMs": 2059.703
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 627.732417,
+        "afterMs": 2082.604042
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 577.705583,
+        "afterMs": 2148.655916
+      },
+      {
+        "before": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "after": "30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727",
+        "beforeMs": 563.56525,
+        "afterMs": 2061.045334
+      }
+    ]
+  }
+}

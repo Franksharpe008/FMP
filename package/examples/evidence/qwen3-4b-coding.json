@@ -1,0 +1,80 @@
+{
+  "id": "coding",
+  "tags": [
+    "files",
+    "extension",
+    "import"
+  ],
+  "lesson": "For a CSV import, check the final extension without regard to case. Ignore names ending with another suffix, such as .csv.tmp.",
+  "profile": "qwen3:4b",
+  "cases": [
+    {
+      "id": "case-0",
+      "input": [
+        "a.CSV",
+        "b.csv",
+        "c.txt"
+      ],
+      "expected": 2,
+      "runs": [
+        {
+          "before": 2,
+          "after": 2,
+          "beforeMs": 465.26,
+          "afterMs": 457.74
+        }
+      ]
+    },
+    {
+      "id": "case-1",
+      "input": [
+        "x.csv",
+        "y.csv.tmp"
+      ],
+      "expected": 1,
+      "runs": [
+        {
+          "before": 1,
+          "after": 1,
+          "beforeMs": 409.49,
+          "afterMs": 388.14
+        }
+      ]
+    },
+    {
+      "id": "case-2",
+      "input": [
+        "f.CsV",
+        "v.csv",
+        "w.CsV"
+      ],
+      "expected": 3,
+      "runs": [
+        {
+          "before": 2,
+          "after": 3,
+          "beforeMs": 458.01,
+          "afterMs": 378.62
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "reserved",
+    "input": [
+      "a.csv.bak",
+      "b.Csv",
+      "c.CSV",
+      "d.csv"
+    ],
+    "expected": 3,
+    "runs": [
+      {
+        "before": 3,
+        "after": 3,
+        "beforeMs": 451.35,
+        "afterMs": 366.43
+      }
+    ]
+  }
+}

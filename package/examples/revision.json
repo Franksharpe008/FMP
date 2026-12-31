@@ -1,0 +1,45 @@
+{
+  "project": "story",
+  "environment": "graphics-v1",
+  "profile": "local",
+  "steps": [
+    {
+      "id": "frames",
+      "version": "1",
+      "depends": [],
+      "input": {
+        "scene": "orbit-r1",
+        "range": [
+          0,
+          15
+        ]
+      },
+      "pure": true
+    },
+    {
+      "id": "captions",
+      "version": "1",
+      "depends": [],
+      "input": "Corrected title",
+      "pure": true
+    },
+    {
+      "id": "preview",
+      "version": "1",
+      "depends": [
+        "frames",
+        "captions"
+      ],
+      "input": "1080p",
+      "pure": true
+    },
+    {
+      "id": "approval",
+      "version": "1",
+      "depends": [
+        "preview"
+      ],
+      "input": null
+    }
+  ]
+}

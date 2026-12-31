@@ -1,0 +1,180 @@
+{
+  "project": "invoice totals",
+  "version": "1-vs-full",
+  "environment": "v24.21.0",
+  "trial": {
+    "id": "report-edits",
+    "profile": "cpu",
+    "tags": [
+      "batch",
+      "report"
+    ],
+    "lesson": "Reuse verified work on repeated edits.",
+    "cases": [
+      {
+        "id": "n16",
+        "input": [
+          "invoice totals",
+          16,
+          false
+        ],
+        "expected": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+        "runs": [
+          {
+            "before": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "after": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "beforeMs": 120.590541,
+            "afterMs": 7.324375000000032
+          },
+          {
+            "before": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "after": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "beforeMs": 116.63458299999996,
+            "afterMs": 7.851749999999981
+          },
+          {
+            "before": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "after": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "beforeMs": 118.47937500000006,
+            "afterMs": 8.658166999999935
+          },
+          {
+            "before": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "after": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "beforeMs": 117.80670899999996,
+            "afterMs": 7.255499999999984
+          },
+          {
+            "before": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "after": "781c497cebf34894a3018e443760d1479c34380a96e3587702c356270e6ed56b",
+            "beforeMs": 116.65766600000006,
+            "afterMs": 7.552625000000035
+          }
+        ]
+      },
+      {
+        "id": "n23",
+        "input": [
+          "invoice totals",
+          23,
+          true
+        ],
+        "expected": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+        "runs": [
+          {
+            "before": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "after": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "beforeMs": 165.77920799999993,
+            "afterMs": 15.691124999999829
+          },
+          {
+            "before": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "after": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "beforeMs": 161.79045799999994,
+            "afterMs": 15.039874999999938
+          },
+          {
+            "before": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "after": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "beforeMs": 160.288458,
+            "afterMs": 15.381165999999894
+          },
+          {
+            "before": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "after": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "beforeMs": 156.52475000000004,
+            "afterMs": 13.738334000000123
+          },
+          {
+            "before": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "after": "ab446bff6a97833f3d3657a0c4c2dd10f73a6d59ed206bb3c44bbb5781b79dbd",
+            "beforeMs": 155.2511669999999,
+            "afterMs": 14.028792000000067
+          }
+        ]
+      },
+      {
+        "id": "n31",
+        "input": [
+          "invoice totals",
+          31,
+          false
+        ],
+        "expected": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+        "runs": [
+          {
+            "before": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "after": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "beforeMs": 210.44700000000012,
+            "afterMs": 6.995417000000089
+          },
+          {
+            "before": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "after": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "beforeMs": 213.35029200000008,
+            "afterMs": 7.753833000000213
+          },
+          {
+            "before": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "after": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "beforeMs": 213.79883299999983,
+            "afterMs": 7.38779199999999
+          },
+          {
+            "before": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "after": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "beforeMs": 212.87204199999996,
+            "afterMs": 7.099625000000287
+          },
+          {
+            "before": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "after": "4c93267906676873e06734eece48e6b558434b55a30035e68c329d1d392324ee",
+            "beforeMs": 210.40787499999988,
+            "afterMs": 7.3568750000004
+          }
+        ]
+      }
+    ],
+    "fresh": {
+      "id": "n32",
+      "input": [
+        "invoice totals",
+        32,
+        true
+      ],
+      "expected": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+      "runs": [
+        {
+          "before": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "after": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "beforeMs": 217.26295800000025,
+          "afterMs": 14.318874999999935
+        },
+        {
+          "before": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "after": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "beforeMs": 216.10037499999999,
+          "afterMs": 14.3315419999999
+        },
+        {
+          "before": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "after": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "beforeMs": 215.81595800000014,
+          "afterMs": 13.702374999999847
+        },
+        {
+          "before": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "after": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "beforeMs": 216.62966700000015,
+          "afterMs": 13.866374999999607
+        },
+        {
+          "before": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "after": "da9e72dcf88018cf1b4926f79e38b9691f62d08b2495e0a7454722022e1d8880",
+          "beforeMs": 216.72220800000014,
+          "afterMs": 13.6348339999995
+        }
+      ]
+    }
+  }
+}

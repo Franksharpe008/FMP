@@ -1,0 +1,396 @@
+// First Move Protocol. Copyright 2026 Frank Sharpe. MIT.
+// Inputs are bounded by the caller. Times are paired wall-clock samples.
+namespace firstmove
+
+fn judge(cases: i32, wins: i32, losses: i32, misses: i32, faster: i32, repeats: i32) -> i32 {
+    if cases < 3 || repeats < 1 { return -1 }
+    if losses > 0 { return -2 }
+    if misses > 0 { return -3 }
+    if wins > 0 { return 1 }
+    if repeats >= 3 && faster * 5 >= cases * repeats * 4 { return 2 }
+    0
+}
+
+// Rows hold three interned result codes (expected, original, proposed)
+// and two durations in microseconds. Zero means timing was unavailable.
+fn evaluate(rows: [i32], cases: i32, repeats: i32, mut totals: [i32]) -> i32 {
+    if cases < 1 || cases > 256 || repeats < 1 || repeats > 32 || totals.len() != 5 { return -4 }
+    let i: u64 = 0
+    let count: i32 = 0
+    let all_timed = true
+    let no_spike = true
+    for j in 0..5 { totals[j] = 0 }
+    while i + 5 <= rows.len() {
+        let before = rows[i+1] == rows[i]
+        let after = rows[i+2] == rows[i]
+        let base_us = rows[i+3]
+        let trial_us = rows[i+4]
+        if before { totals[0] += 1 }
+        if after { totals[1] += 1 }
+        if !before && after { totals[2] += 1 }
+        if before && !after { totals[3] += 1 }
+        if base_us > 0 && base_us <= 100000000 && trial_us > 0 && trial_us <= 100000000 {
+            if trial_us * 20 <= base_us * 17 { totals[4] += 1 }
+            if trial_us > base_us * 2 { no_spike = false }
+        } else { all_timed = false }
+        count += 1
+        i += 5
+    }
+    if count != cases * repeats || i != rows.len() { return -4 }
+    if !all_timed || !no_spike {
+        if totals[2] == 0 && totals[3] == 0 && count == totals[1] { return 0 }
+    }
+    judge(cases, totals[2], totals[3], count - totals[1], totals[4], repeats)
+}
+
+@export("verdict")
+pub fn verdict(rows: [i32], cases: i32, repeats: i32, mut totals: [i32]) -> i32 {
+    evaluate(rows, cases, repeats, mut totals)
+}
+
+fn priority(hits: i32, total: i32, exact: i32) -> i32 {
+    if total < 2 || hits < 2 || hits * 2 < total { return 0 }
+    hits * 100 / total + exact * 10 + hits
+}
+
+// Only exact, distinct tokens count. Repeating one word adds no weight.
+fn relevance(words: [i32], tags: [i32], exact: i32) -> i32 {
+    let hits: i32 = 0
+    let total: i32 = 0
+    for tag in tags {
+        total += 1
+        for word in words {
+            if word == tag {
+                hits += 1
+                break
+            }
+        }
+    }
+    priority(hits, total, exact)
+}
+
+@export("rank")
+pub fn rank(words: [i32], tags: [i32], exact: i32) -> i32 {
+    relevance(words, tags, exact)
+}
+
+test "paired evidence" {
+    let rows: [i32; 15] = [1,0,1,100,85, 2,2,2,100,86, 3,3,3,0,0]
+    let out: [i32; 5] = [0,0,0,0,0]
+    assert evaluate(rows,3,1,mut out) == 1
+    assert out[0] == 2 && out[1] == 3 && out[4] == 1
+    assert evaluate(rows,4,1,mut out) == -4
+}
+test "same tag repeated is still one match" {
+    let tags: [i32; 2] = [7,9]
+    let words: [i32; 3] = [7,7,7]
+    assert relevance(words,tags,1) == 0
+    assert relevance(tags,tags,0) == 102
+}
+
+test "no trade of lost correctness for speed" {
+    assert judge(3, 2, 1, 1, 9, 3) == -2
+}
+test "avoid fast lucky runs" {
+    assert judge(3, 0, 0, 0, 3, 1) == 0
+    assert judge(3, 0, 0, 0, 7, 3) == 0
+    assert judge(3, 0, 0, 0, 8, 3) == 2
+}
+test "accuracy first" {
+    assert judge(3, 1, 0, 0, 0, 1) == 1
+    assert judge(2, 1, 0, 0, 0, 1) == -1
+    assert judge(4, 2, 0, 2, 0, 1) == -3
+}
+test "a lone word does not trigger recall" {
+    assert priority(1, 2, 1) == 0
+    assert priority(2, 3, 0) > 0
+}
+
+// Compare only the dimensions that the brief leaves open.
+// 0 no rule fired, 1 reconsider the direction, 2 inspect manually.
+// A clean comparison cannot establish global uniqueness.
+@export("creative_review")
+pub fn creative_review(open_axes: i32, matching_axes: i32, copied_phrase: i32, fits: i32) -> i32 {
+    if fits == 0 || copied_phrase == 1 { return 1 }
+    if open_axes < 2 || open_axes > 3 || matching_axes < 0 || matching_axes > open_axes { return 2 }
+    if matching_axes >= 2 { return 1 }
+    if fits != 1 || copied_phrase != 0 { return 2 }
+    0
+}
+test "changing surface alone does not resolve a repeated direction" {
+    assert creative_review(3,2,0,1) == 1
+    assert creative_review(3,1,0,1) == 0
+    assert creative_review(3,0,1,1) == 1
+}
+test "missing evidence or a fixed brief requires judgment" {
+    assert creative_review(1,1,0,1) == 2
+    assert creative_review(3,0,0,-1) == 2
+    assert creative_review(3,0,0,0) == 1
+}
+
+// Every proposed direction has three evidence classes. Missing, duplicate or
+// out-of-date evidence goes to review. A confirmed failure always wins.
+@export("studio_gate")
+pub fn studio_gate(overlap: i32, passed: i32, required: i32, failures: i32, uncertain: i32) -> i32 {
+    if overlap == 1 || failures > 0 { return 1 }
+    if overlap != 0 || failures != 0 || uncertain != 0 || required < 3 || passed != required { return 2 }
+    0
+}
+test "content cannot certify a missing experience or reserved check" {
+    assert studio_gate(0, 2, 3, 0, 0) == 2
+    assert studio_gate(0, 3, 3, 0, 1) == 2
+    assert studio_gate(0, 3, 3, 0, 0) == 0
+    assert studio_gate(1, 3, 3, 0, 0) == 1
+    assert studio_gate(2, 3, 3, 1, 0) == 1
+}
+
+// 0 run normally, 1 reuse after current validation. Both costs in microseconds.
+// Explicitly pure work only. Reserve margin for cache handling and measurement noise.
+@export("reuse")
+pub fn reuse(pure: i32, matching: i32, verified: i32, build: i32, overhead: i32) -> i32 {
+    if pure != 1 || matching != 1 || verified != 1 { return 0 }
+    if build < 50 || overhead < 0 || build > 1000000000 { return 0 }
+    if overhead >= build - build / 5 { return 0 }
+    1
+}
+test "reuse only when verified and cheaper" {
+    assert reuse(1,1,1,100,79) == 1
+    assert reuse(1,1,1,100,80) == 0
+    assert reuse(1,1,0,100,2) == 0
+    assert reuse(0,1,1,100,2) == 0
+    assert reuse(1,0,1,100,2) == 0
+    assert reuse(1,1,1,2,0) == 0
+}
+
+// A prediction cannot complete a task. Check trusted observations from this run.
+@export("evidence_gate")
+pub fn evidence_gate(observed: i32, same_run: i32, same_input: i32, tool_ok: i32, answer_ok: i32) -> i32 {
+    if observed != 1 { return 1 }
+    if same_run != 1 { return 2 }
+    if same_input != 1 { return 3 }
+    if tool_ok != 1 { return 4 }
+    if answer_ok != 1 { return 5 }
+    0
+}
+test "completion requires observed execution and matching output" {
+    assert evidence_gate(0,1,1,1,1) == 1
+    assert evidence_gate(1,0,1,1,1) == 2
+    assert evidence_gate(1,1,0,1,1) == 3
+    assert evidence_gate(1,1,1,0,1) == 4
+    assert evidence_gate(1,1,1,1,0) == 5
+    assert evidence_gate(1,1,1,1,1) == 0
+}
+
+// Interned labels preserve exact identity, including case and leading zeroes.
+@export("restart_diff")
+pub fn restart_diff(run: i32, version: i32, received_run: i32, received_version: i32) -> i32 {
+    if run < 1 || version < 1 || received_run < 1 || received_version < 1 { return -1 }
+    if run != received_run || version != received_version { return 1 }
+    0
+}
+test "restarted work must match both labels" {
+    assert restart_diff(1,2,1,2) == 0
+    assert restart_diff(1,2,3,2) == 1
+    assert restart_diff(1,2,1,3) == 1
+    assert restart_diff(1,2,3,4) == 1
+    assert restart_diff(1,2,0,2) == -1
+}
+
+// 1 verified repair without a slowdown, 2 verified time saving,
+// 0 unchanged or too small, negative means no gain may be counted.
+// Bound times to keep both products inside signed i32.
+@export("gain")
+pub fn gain(before_ok: i32, after_ok: i32, before_us: i32, after_us: i32) -> i32 {
+    if before_us < 1 || after_us < 1 || before_us > 100000000 || after_us > 100000000 { return -4 }
+    if before_ok < 0 || before_ok > 1 || after_ok < 0 || after_ok > 1 { return -4 }
+    if after_ok == 0 { return -2 }
+    if after_us > before_us { return -1 }
+    if before_ok == 0 { return 1 }
+    if after_us * 20 <= before_us * 17 { return 2 }
+    0
+}
+test "single pair cannot hide a slower repair or an invalid result" {
+    assert gain(0,1,100,100) == 1
+    assert gain(0,1,100,101) == -1
+    assert gain(1,0,100,1) == -2
+    assert gain(0,0,100,1) == -2
+    assert gain(1,1,100,100) == 0
+    assert gain(1,1,100,86) == 0
+    assert gain(1,1,100,85) == 2
+    assert gain(1,1,100000000,85000000) == 2
+    assert gain(1,1,0,1) == -4
+    assert gain(1,1,100000001,1) == -4
+}
+
+// A completed snapshot is reusable only within this worker and before the audit.
+@export("live_action")
+pub fn live_action(same: i32, audit: i32, revision_ok: i32, age: i32) -> i32 {
+    if revision_ok != 1 || age < 0 { return -1 }
+    if same != 1 || audit != 0 || age >= 15 { return 0 }
+    1
+}
+test "an old or changed job cannot skip a new check" {
+    assert live_action(1,0,1,14) == 1
+    assert live_action(0,0,1,1) == 0
+    assert live_action(1,1,1,3) == 0
+    assert live_action(1,0,0,1) == -1
+    assert live_action(1,0,1,15) == 0
+}
+
+// A host can never promote unknown, incomplete or superseded evidence.
+// 0 stop, 1 resolve, 2 human review, 3 matched result (no action permission).
+@export("handoff_gate")
+pub fn handoff_gate(current: i32, complete: i32, human: i32) -> i32 {
+    if current != 1 { return 0 }
+    if complete == 0 { return 1 }
+    if complete != 1 { return 0 }
+    if human == 1 { return 2 }
+    if human != 0 { return 0 }
+    3
+}
+test "a valid old result never grants a current handoff" {
+    assert handoff_gate(0,1,0) == 0
+    assert handoff_gate(1,0,0) == 1
+    assert handoff_gate(1,1,1) == 2
+    assert handoff_gate(1,1,0) == 3
+    assert handoff_gate(1,1,2) == 0
+    assert handoff_gate(1,-1,0) == 0
+}
+
+// Seven columns per interval: start, duration, earliest, deadline, A, B, C.
+// Closures are occupied intervals. Ordered edges store prerequisite ends and child starts.
+@export("shift_check")
+pub fn shift_check(rows: [i32], edges: [i32]) -> i32 {
+    if rows.len() == 0 || rows.len() > 1456 || edges.len() > 240 { return -1 }
+    let i: u64 = 0
+    while i + 7 <= rows.len() {
+        let start = rows[i]
+        let duration = rows[i+1]
+        if start < 0 || start >= 64 || duration < 1 || duration > 64 { return -1 }
+        if rows[i+2] < 0 || rows[i+3] > 64 || start < rows[i+2] || start + duration > rows[i+3] { return -2 }
+        let machines: i32 = 0
+        let k: u64 = 4
+        while k < 7 {
+            if rows[i+k] < 0 || rows[i+k] > 1 { return -1 }
+            machines += rows[i+k]
+            k += 1
+        }
+        if machines == 0 { return -1 }
+        let j: u64 = 0
+        while j < i {
+            if start < rows[j]+rows[j+1] && rows[j] < start+duration {
+                let m: u64 = 4
+                while m < 7 {
+                    if rows[i+m] == 1 && rows[j+m] == 1 { return -3 }
+                    m += 1
+                }
+            }
+            j += 7
+        }
+        i += 7
+    }
+    if i != rows.len() { return -1 }
+    let e: u64 = 0
+    while e + 2 <= edges.len() {
+        if edges[e] < 0 || edges[e+1] > 64 || edges[e] > edges[e+1] { return -4 }
+        e += 2
+    }
+    if e != edges.len() { return -1 }
+    1
+}
+test "machine overlap, touching intervals and dependencies" {
+    let a: [i32; 14] = [0,2,0,2,1,0,0, 2,1,0,4,1,1,0]
+    let b: [i32; 14] = [0,2,0,2,1,0,0, 1,1,0,4,1,1,0]
+    let e: [i32; 2] = [2,2]
+    let f: [i32; 2] = [2,1]
+    assert shift_check(a,e) == 1
+    assert shift_check(b,e) == -3
+    assert shift_check(a,f) == -4
+}
+
+// One record per operation. The host sorts machine queues and supplies both predecessors.
+// A zero-duration milestone can sit on an interval boundary, never inside one.
+@export("shop_check")
+pub fn shop_check(rows: [i32]) -> i32 {
+    if rows.len() == 0 || rows.len() > 4096 { return -1 }
+    let finish: i32 = 0
+    let i: u64 = 0
+    while i + 4 <= rows.len() {
+        let t = rows[i]
+        let d = rows[i+1]
+        if t < 0 || t > 1000000000 || d < 0 || d > 100000 { return -1 }
+        if rows[i+2] < 0 || rows[i+3] < 0 || t < rows[i+2] || t < rows[i+3] { return -2 }
+        if t + d > finish { finish = t + d }
+        i += 4
+    }
+    if i != rows.len() { return -1 }
+    finish
+}
+test "operation needs both predecessor finishes and a valid interval" {
+    let a: [i32; 8] = [5,0,5,4, 5,2,1,5]
+    let b: [i32; 4] = [5,1,6,0]
+    let c: [i32; 4] = [5,0,0,6]
+    let d: [i32; 4] = [5,-1,0,0]
+    assert shop_check(a) == 7
+    assert shop_check(b) == -2
+    assert shop_check(c) == -2
+    assert shop_check(d) == -1
+}
+
+// Agent readiness certificate. Exact strings are interned within one input.
+// An accepted check describes evidence only. A separate host grants permission.
+// 0 absent 1 version 2 attempt 3 artifact 4 expired 5 same reviewer 6 checks
+// 7 predecessor 8 pending human review 9 verified. Invalid tuples never pass.
+@export("readiness")
+pub fn readiness(row: [i32]) -> i32 {
+    if row.len() != 14 { return -1 }
+    if row[0] == 0 { return 0 }
+    if row[0] != 1 { return -1 }
+    for k in 1..7 { if row[k] <= 0 { return -1 } }
+    if row[7] < 0 || row[8] < 0 || row[9] <= 0 || row[10] <= 0 { return -1 }
+    for k in 11..14 { if row[k] < 0 || row[k] > 1 { return -1 } }
+    if row[1] != row[2] { return 1 }
+    if row[3] != row[4] { return 2 }
+    if row[5] != row[6] { return 3 }
+    if row[7] >= row[8] { return 4 }
+    if row[9] == row[10] { return 5 }
+    if row[11] != 1 { return 6 }
+    if row[12] != 1 { return 7 }
+    if row[13] == 1 { return 8 }
+    9
+}
+test "checked facts are current, independent and complete" {
+    let r: [i32;14]=[1,2,2,3,3,4,4,10,11,5,6,1,1,0]
+    assert readiness(r)==9
+    let h: [i32;14]=[1,2,2,3,3,4,4,10,11,5,6,1,1,1]
+    assert readiness(h)==8
+    let x: [i32;14]=[1,2,2,3,3,4,4,11,11,5,6,1,1,0]
+    assert readiness(x)==4
+    let l: [i32;14]=[1,2,2,3,3,4,4,10,11,5,6,1,0,0]
+    assert readiness(l)==7
+}
+
+// A witness for one assigned change. Identifiers are interned within this row.
+// Zero indicates missing evidence. Reasons 1..6 are holds, 9 is checked only.
+@export("task_evidence")
+pub fn task_evidence(row: [i32]) -> i32 {
+    if row.len() != 16 { return -1 }
+    for j in 0..6 { if row[j] <= 0 { return 1 } }
+    for j in 8..14 { if row[j] <= 0 { return 1 } }
+    if row[0] == row[1] || row[0] == row[2] || row[0] == row[3] { return 2 }
+    if row[4] != row[5] || row[6] != 1 || row[7] != 0 { return 3 }
+    if row[8] != row[9] || row[8] != row[10] || row[8] != row[11] { return 4 }
+    if row[12] != row[13] || row[14] != 1 { return 5 }
+    if row[15] != 1 { return 6 }
+    9
+}
+test "completed task still requires matching independent evidence" {
+    let ok: [i32;16]=[1,2,2,3,4,4,1,0,5,5,5,5,6,6,1,1]
+    let own: [i32;16]=[1,2,1,3,4,4,1,0,5,5,5,5,6,6,1,1]
+    let stale: [i32;16]=[1,2,2,3,4,4,1,0,5,5,5,5,6,7,1,1]
+    let missing: [i32;16]=[1,2,2,3,4,4,1,0,5,5,5,5,6,6,1,0]
+    assert task_evidence(ok) == 9
+    assert task_evidence(own) == 2
+    assert task_evidence(stale) == 5
+    assert task_evidence(missing) == 6
+}

@@ -1,0 +1,128 @@
+{
+  "id": "forge-bounds",
+  "tags": [
+    "forge",
+    "spheres",
+    "raster",
+    "render"
+  ],
+  "lesson": "For opaque CPU sphere rendering, intersect each sphere footprint with the viewport before testing pixels. Recheck edge pixels and a fresh camera angle.",
+  "cases": [
+    {
+      "id": "frame-0",
+      "input": [
+        320,
+        180,
+        0
+      ],
+      "expected": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+      "runs": [
+        {
+          "before": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "after": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "beforeMs": 41.294167,
+          "afterMs": 0.9552909999999954
+        },
+        {
+          "before": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "after": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "beforeMs": 21.171290999999997,
+          "afterMs": 1.257290999999995
+        },
+        {
+          "before": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "after": "3805244656d1498c6ce8548b5d90a944cb878a9a7181d26db5ddd87e3aab0b82",
+          "beforeMs": 21.180207999999993,
+          "afterMs": 1.3650420000000025
+        }
+      ]
+    },
+    {
+      "id": "frame-27",
+      "input": [
+        640,
+        360,
+        27
+      ],
+      "expected": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+      "runs": [
+        {
+          "before": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "after": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "beforeMs": 205.54445800000002,
+          "afterMs": 5.926957999999985
+        },
+        {
+          "before": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "after": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "beforeMs": 166.518917,
+          "afterMs": 3.1881670000000213
+        },
+        {
+          "before": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "after": "9bdb939f78e58000806dc9681de87d38b8b1b417507ab83f265b116a53fba334",
+          "beforeMs": 165.65808300000003,
+          "afterMs": 3.2874160000000074
+        }
+      ]
+    },
+    {
+      "id": "frame-48",
+      "input": [
+        960,
+        540,
+        48
+      ],
+      "expected": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+      "runs": [
+        {
+          "before": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "after": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "beforeMs": 374.054084,
+          "afterMs": 6.739417000000003
+        },
+        {
+          "before": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "after": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "beforeMs": 373.36958300000015,
+          "afterMs": 6.757791999999881
+        },
+        {
+          "before": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "after": "a0e58df256802df6bb2580fdb34a9682b0a18918ea9cf8260594547d78bf5f57",
+          "beforeMs": 374.5497089999999,
+          "afterMs": 7.245332999999846
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "frame-81",
+    "input": [
+      704,
+      396,
+      81
+    ],
+    "expected": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+    "runs": [
+      {
+        "before": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "after": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "beforeMs": 201.20787499999983,
+        "afterMs": 3.8102499999999964
+      },
+      {
+        "before": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "after": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "beforeMs": 201.49245900000005,
+        "afterMs": 3.722541999999976
+      },
+      {
+        "before": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "after": "c8b6a19e4bf72d16a138873425870aadab32aee205d9a1e99f448e023189ac2b",
+        "beforeMs": 200.2356249999998,
+        "afterMs": 3.87112500000012
+      }
+    ]
+  }
+}

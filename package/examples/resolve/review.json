@@ -1,0 +1,9 @@
+{
+  "input": {
+    "files": { "extension": "csv", "names": ["list.CsV","feb.csv.bak","APR.CSV"] },
+    "stale": { "run": "A7", "version": "v1", "rows": [["001","A7","v1"],["002","A6","v1"]] },
+    "prices": { "region": "East", "old": 700, "new": 800, "protected": ["ZX"], "rows": [["ZZ","East",700],["ZX","East",700],["ZY","West",700]] },
+    "frames": { "first": 10, "last": 24, "step": 4 }
+  },
+  "candidate": { "files": ["list.CsV","APR.CSV"], "stale": [], "prices": [800,800,700], "frames": 4 }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "animation",
+  "tags": [
+    "animation",
+    "frame",
+    "clip"
+  ],
+  "lesson": "The ending frame is excluded. Subtract one from start plus duration times frames per second to get the last visible frame index.",
+  "profile": "pluely-liquid:2.6b",
+  "cases": [
+    {
+      "id": "case-0",
+      "input": [
+        0,
+        2,
+        24
+      ],
+      "expected": 47,
+      "runs": [
+        {
+          "before": 48,
+          "after": 47,
+          "beforeMs": 321.62,
+          "afterMs": 491.44
+        }
+      ]
+    },
+    {
+      "id": "case-1",
+      "input": [
+        1,
+        1,
+        30
+      ],
+      "expected": 30,
+      "runs": [
+        {
+          "before": 1,
+          "after": 1,
+          "beforeMs": 318.37,
+          "afterMs": 486.29
+        }
+      ]
+    },
+    {
+      "id": "case-2",
+      "input": [
+        12,
+        0.5,
+        24
+      ],
+      "expected": 23,
+      "runs": [
+        {
+          "before": 12,
+          "after": 15,
+          "beforeMs": 374.14,
+          "afterMs": 502.01
+        }
+      ]
+    }
+  ],
+  "fallback": {
+    "input": [
+      8,
+      3,
+      30
+    ],
+    "expected": 97,
+    "used": null,
+    "original": {
+      "answer": 23,
+      "ms": 303.28
+    },
+    "assisted": {
+      "answer": 24,
+      "ms": 414.2
+    }
+  }
+}

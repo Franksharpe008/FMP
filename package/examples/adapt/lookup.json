@@ -1,0 +1,5 @@
+{
+ "language": "Python",
+ "source": "def missing(known, queries):\n    return [k for k in queries if k not in known]",
+ "candidate": "def missing(known, queries):\n    index = set(known)\n    return [k for k in queries if k not in index]"
+}

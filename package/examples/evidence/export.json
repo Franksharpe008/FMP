@@ -1,0 +1,40 @@
+{
+  "range": [
+    7,
+    22
+  ],
+  "width": 640,
+  "runs": [
+    {
+      "variant": "baseline",
+      "seconds": 1.8029502499848604,
+      "matched_frames": 16
+    },
+    {
+      "variant": "orbit",
+      "seconds": 0.6124352919869125,
+      "matched_frames": 16
+    },
+    {
+      "variant": "orbit",
+      "seconds": 0.6739303339272738,
+      "matched_frames": 16
+    },
+    {
+      "variant": "baseline",
+      "seconds": 1.804320374969393,
+      "matched_frames": 16
+    },
+    {
+      "variant": "baseline",
+      "seconds": 1.9774117080960423,
+      "matched_frames": 16
+    },
+    {
+      "variant": "orbit",
+      "seconds": 0.5943917920812964,
+      "matched_frames": 16
+    }
+  ],
+  "ratio": 2.9461404307966474
+}

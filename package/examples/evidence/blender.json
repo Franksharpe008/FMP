@@ -1,0 +1,112 @@
+{
+  "id": "blender-curve",
+  "tags": [
+    "blender",
+    "curve",
+    "keyframe",
+    "fcurve"
+  ],
+  "lesson": "For sorted unique Blender keyframes on an empty curve, compare bulk keyframe_points.add, foreach_set(\"co\") and update against FAST insertion. Check interpolation between frames.",
+  "cases": [
+    {
+      "id": "keys-240",
+      "input": 240,
+      "expected": true,
+      "runs": [
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 0.444916,
+          "afterMs": 0.054458
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 0.324625,
+          "afterMs": 0.045125
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 0.332375,
+          "afterMs": 0.044667
+        }
+      ]
+    },
+    {
+      "id": "keys-720",
+      "input": 720,
+      "expected": true,
+      "runs": [
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 1.816125,
+          "afterMs": 0.131583
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 2.06325,
+          "afterMs": 0.141458
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 1.634,
+          "afterMs": 0.132375
+        }
+      ]
+    },
+    {
+      "id": "keys-2160",
+      "input": 2160,
+      "expected": true,
+      "runs": [
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 18.061875,
+          "afterMs": 0.417917
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 18.5545,
+          "afterMs": 0.3585
+        },
+        {
+          "before": true,
+          "after": true,
+          "beforeMs": 18.225292,
+          "afterMs": 0.38775
+        }
+      ]
+    }
+  ],
+  "fresh": {
+    "id": "keys-1440",
+    "input": 1440,
+    "expected": true,
+    "runs": [
+      {
+        "before": true,
+        "after": true,
+        "beforeMs": 8.376583,
+        "afterMs": 0.244084
+      },
+      {
+        "before": true,
+        "after": true,
+        "beforeMs": 8.598417,
+        "afterMs": 0.249167
+      },
+      {
+        "before": true,
+        "after": true,
+        "beforeMs": 8.104292,
+        "afterMs": 0.253375
+      }
+    ]
+  }
+}

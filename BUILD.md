@@ -1,0 +1,23 @@
+# From source to a working copy
+
+The installer and local examples use the included WebAssembly file. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [compiler commands](package/engine/build.mjs) and the [optional native repository helper](package/engine/native/repository.c).
+
+## Run the software tests
+
+Use Node.js 20 or newer, npm, Python 3, and Git. Start from a clean copy. In the package directory run `npm test`. The main command line tool needs no npm dependencies. A few optional tasks have their own requirements in the companion folders.
+
+## Rebuild the engine
+
+Use Blood 0.0.23 and a WebAssembly linker. The tested linker was Zig 0.14.1 running its wasm-ld command. On a POSIX shell the following example assumes blood and zig are available on PATH. Use absolute paths to your trusted tools if they are elsewhere.
+
+```sh
+cd package
+export BLOOD="$(command -v blood)"
+export BLOOD_WASM_LD="$PWD/engine/link-wasm.sh"
+npm run build
+npm test
+```
+
+If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The build checks and tests the engine, then replaces package/skills/fmp/scripts/engine.wasm. For a modified build, refresh the local runtime file list with `node tools/manifest.mjs` from the repository root after reviewing the changes. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
+
+The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.

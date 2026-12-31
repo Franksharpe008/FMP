@@ -1,0 +1,87 @@
+{
+  "id": "business",
+  "tags": [
+    "orders",
+    "shipment",
+    "batch"
+  ],
+  "lesson": "Count completed orders once per exact identifier. Keep leading zeros. Ignore pending rows. Return only the count.",
+  "profile": "qwen3:4b",
+  "cases": [
+    {
+      "id": "case-0",
+      "input": [
+        "01 done",
+        "1 done",
+        "1 done",
+        "2 pending"
+      ],
+      "expected": 2,
+      "runs": [
+        {
+          "before": 2,
+          "after": 2,
+          "beforeMs": 508.95,
+          "afterMs": 368.21
+        }
+      ]
+    },
+    {
+      "id": "case-1",
+      "input": [
+        "A done",
+        "B done",
+        "C done"
+      ],
+      "expected": 3,
+      "runs": [
+        {
+          "before": 3,
+          "after": 3,
+          "beforeMs": 448.56,
+          "afterMs": 403.77
+        }
+      ]
+    },
+    {
+      "id": "case-2",
+      "input": [
+        "008 done",
+        "8 done",
+        "08 done",
+        "08 done",
+        "D pending",
+        "D done"
+      ],
+      "expected": 4,
+      "runs": [
+        {
+          "before": 3,
+          "after": 2,
+          "beforeMs": 480.89,
+          "afterMs": 363.89
+        }
+      ]
+    }
+  ],
+  "fallback": {
+    "input": [
+      "0006 pending",
+      "6 done",
+      "6 done",
+      "006 done",
+      "07 pending",
+      "007 done"
+    ],
+    "expected": 3,
+    "used": null,
+    "original": {
+      "answer": 2,
+      "ms": 578.14
+    },
+    "assisted": {
+      "answer": 2,
+      "ms": 589.78
+    }
+  }
+}

@@ -1,0 +1,160 @@
+// First Move Protocol · Frank Sharpe · MIT
+// Identical in the browser and Node. It cannot read a file or contact a service.
+;(function (root, factory) {
+  const api = factory()
+  if (typeof module === 'object' && module.exports) module.exports = api
+  else root.FMPBatch = api
+})(globalThis, () => {
+  'use strict'
+  const requireThat = (ok, msg) => { if (!ok) throw Error(msg) }
+  const columns = {expected:['id','run','value','keep'], returned:['id','run','value']}
+  const limit = 10000
+  const maxBytes = 1048576
+  const order = (a,b) => a < b ? -1 : a > b ? 1 : 0
+  const sort = pairs => pairs.sort((a,b) => order(a[0],b[0]) || order(a[1],b[1]))
+  const field = text => typeof text === 'string' && text.length <= 512 && text.trim() &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(text) &&
+    !/[\ud800-\udfff]/u.test(text)
+  function validateRows(rows,side) {
+    const names=columns[side]
+    const seen=new Set()
+    requireThat(Array.isArray(rows) && rows.length<=limit, 'Use up to 10,000 '+side+' rows.')
+    if(side==='expected')requireThat(rows.length, 'Expected needs at least one data row.')
+    for(const [i,row] of rows.entries()){
+      const at=side+' record '+(i+1)
+      requireThat(row && typeof row==='object' && !Array.isArray(row) &&
+        Object.keys(row).length===names.length && names.every(k=>Object.hasOwn(row,k)),
+        at+' must have '+names.join(', ')+'.')
+      for(const k of ['id','run','value']){
+        requireThat(field(row[k]),at+' needs a nonblank text '+k+' (up to 512 characters).')
+        if(k!=='value')requireThat(!/[\r\n\t]/.test(row[k]),at+' needs a single-line '+k+'.')
+      }
+      if(side==='expected'){
+        requireThat(typeof row.keep==='boolean',at+' needs true or false for keep.')
+        requireThat(!seen.has(row.id),at+' repeats an expected ID. Supply one reference per ID.')
+        seen.add(row.id)
+      }
+    }
+    return rows
+  }
+  function validate(batch) {
+    requireThat(batch && Object.keys(batch).length===2 && Object.hasOwn(batch,'expected') &&
+      Object.hasOwn(batch,'returned'),'Supply just expected and returned arrays.')
+    for(const side of Object.keys(columns))validateRows(batch[side],side)
+  }
+
+  // Parse CSV as text. Whitespace, leading zeros and embedded line endings are significant.
+  function parseCSV(text,side){return decodeCSV(text,side)}
+  // Optional mapping is used only by the separate onboarding command.
+  function decodeCSV(text,side,select){
+    requireThat(Object.hasOwn(columns,side),'Choose expected or returned.')
+    requireThat(typeof text==='string' && text.length<=maxBytes &&
+      new TextEncoder().encode(text).length<=maxBytes,side+' CSV exceeds 1 MiB.')
+    text=text.replace(/^\ufeff/,'')
+    const keys=columns[side]
+    let width=select?128:keys.length,indices
+    const rows=[]
+    let fields=[], token='', state='start', header=false
+    const fail=msg=>{throw Error(side+' CSV record '+(header?rows.length+2:1)+'. '+msg)}
+    function push(){
+      if(fields.length>=width)fail('Too many columns.')
+      fields.push(token)
+      token='';state='start'
+    }
+    function end(){
+      push()
+      if(!header){
+        if(select){
+          indices=select([...fields],keys.slice())
+          width=fields.length
+        }else if(keys.length!==fields.length||keys.some((k,i)=>k!==fields[i]))fail('Start with '+keys.join(',')+'.')
+        header=true
+      }else{
+        if(fields.length!==width)fail('Expected '+keys.length+' columns.')
+        if(rows.length>=limit)fail('Use up to 10,000 rows.')
+        if(indices)fields=indices.map(i=>fields[i])
+        if(keys.length===4&&(!select||indices)){
+          if(!['true','false'].includes(fields[3]))fail('Use true or false for keep.')
+          fields[3]=fields[3]==='true'
+        }
+        rows.push(select&&!indices?null:Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
+      }
+      fields=[]
+    }
+    for(let i=0;i<text.length;i++){
+      const ch=text[i]
+      if(state==='quoted'){
+        if(ch!=='"')token+=ch
+        else if(text[i+1]==='"'){token+='"';i++}
+        else state='closed'
+      }else if(ch===',')push()
+      else if(ch==='\r'||ch==='\n'){
+        end()
+        if(ch==='\r'&&text[i+1]==='\n')i++
+      }else if(state==='closed')fail('Unexpected text after a closing quote.')
+      else if(ch==='"'){
+        if(state!=='start')fail('Unexpected quote.')
+        state='quoted'
+      }else{state='bare';token+=ch}
+      if(token.length>512)fail('A field exceeds 512 characters.')
+    }
+    if(state==='quoted')fail('Unclosed quote.')
+    if(fields.length||state!=='start'||!header)end()
+    return select&&!indices?rows.length:validateRows(rows,side)
+  }
+  function indexed({expected,returned}){
+    const byId=new Map(),found=[]
+    for(const row of returned)byId.set(row.id,byId.has(row.id)?null:row)
+    for(const [id,row] of byId)if(!row)found.push(['duplicate',id])
+    for(const wanted of expected){
+      const {id}=wanted,got=byId.get(id)
+      byId.delete(id)
+      if(got===undefined)found.push(['missing',id])
+      else if(got){
+        if(got.run!==wanted.run)found.push(['stale',id])
+        else if(got.value!==wanted.value)found.push([wanted.keep?'protected':'wrong',id])
+      }
+    }
+    for(const id of byId.keys())found.push(['unexpected',id])
+    return sort(found)
+  }
+  // Separate sorted merge. The CLI supplies Blood's exact run comparison here.
+  function merged({expected,returned},restart){
+    const cmp=(a,b)=>order(a.id,b.id)
+    const left=expected.slice().sort(cmp),right=returned.slice().sort(cmp)
+    const findings=[],matches=[]
+    let i=0,j=0
+    while(i<left.length||j<right.length){
+      if(j===right.length || (i<left.length && cmp(left[i],right[j])<0)){
+        findings.push(['missing',left[i++].id]);continue
+      }
+      const row=right[j],first=j++
+      while(j<right.length&&right[j].id===row.id)j++
+      if(j-first>1)findings.push(['duplicate',row.id])
+      if(i===left.length||left[i].id!==row.id)findings.push(['unexpected',row.id])
+      else{
+        if(j-first===1)matches.push([left[i],row])
+        i++
+      }
+    }
+    const flags = matches.length && restart
+      ? restart(matches.map(([a,b])=>[a.id,a.run,b.id,b.run]))
+      : matches.map(([a,b])=>a.run!==b.run)
+    requireThat(Array.isArray(flags) && flags.length===matches.length,'Run check incomplete.')
+    for(const [idx,[a,b]] of matches.entries()){
+      requireThat(typeof flags[idx]==='boolean','Run check unavailable.')
+      if(flags[idx])findings.push(['stale',b.id])
+      else if(a.value!==b.value)findings.push([a.keep?'protected':'wrong',b.id])
+    }
+    return sort(findings)
+  }
+  function reconcile(batch,restart){
+    validate(batch)
+    const findings=indexed(batch)
+    requireThat(JSON.stringify(findings)===JSON.stringify(merged(batch,restart)),
+      'Independent checks disagree. Review the source before proceeding.')
+    return {state:findings.length?'review':'clean',expected:batch.expected.length,
+      returned:batch.returned.length,findings}
+  }
+  return Object.freeze({maxBytes,parseCSV,decodeCSV,validate,indexed,merged,reconcile})
+})

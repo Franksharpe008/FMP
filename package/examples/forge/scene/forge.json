@@ -1,0 +1,5 @@
+{
+  "name": "First Move / Orbit",
+  "width": 960, "height": 540, "fps": 24, "frames": 96, "poster": 18,
+  "controls": [], "target": {"api":"cpu"}
+}

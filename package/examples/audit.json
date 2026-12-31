@@ -1,0 +1,14 @@
+{
+  "repositories": [{"name":"example/tool","readme":true,"testScript":true}],
+  "checkouts": [{"name":"example/tool","partial":false,"tests":true}],
+  "messages": [
+    {"subject":"Run failed","repo":"example/tool","workflow":"Check","ref":"main","commit":"aaaaaaa"},
+    {"subject":"Run failed","repo":"example/tool","workflow":"Check","ref":"v1","commit":"aaaaaaa"},
+    {"subject":"Delivery Status Notification (Failure)"}
+  ],
+  "runs": [
+    {"repo":"example/tool","workflow":"Check","ref":"main","commit":"aaaaaaa","order":1,"status":"failure"},
+    {"repo":"example/tool","workflow":"Check","ref":"v1","commit":"aaaaaaa","order":2,"status":"failure"},
+    {"repo":"example/tool","workflow":"Check","ref":"main","commit":"bbbbbbb","order":3,"status":"success"}
+  ]
+}
