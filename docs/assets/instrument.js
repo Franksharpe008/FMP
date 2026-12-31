@@ -130,6 +130,16 @@ function board(z){
   ctx.restore()
  }
 }
+let charge=0,activity='idle',inChat=false
+addEventListener('fmp-visibility',()=>{
+ inChat=document.getElementById('guide').open
+ if(inChat)stop();else refresh()
+})
+addEventListener('fmp-power',e=>{
+ const {state,percent}=e.detail
+ activity=state;charge=percent/100
+ refresh()
+})
 function lid(z){
  shell(z,18,32,['#8f240a','#f64a16','#c3330c','#a52107','#ec3e12','#c4310e','#982204'],
   shade(-224,118,180,-166,'#ff7741','#ff5925','#ff470e','#ec390c','#ff5d2c'),'#ff916c')
@@ -145,6 +155,11 @@ function lid(z){
    for(let i=0;i<27;i++)box(80+i*2.6,-149, i%3===0?2:1,18,0,'#fff8f0ca')
    label('0 8    /    5 1',80,-122,7,'#fff6f0')
    for(let i=0;i<3;i++)disc(123+12*i,139,3.4,step===i?'white':'#aa300d')
+   if(activity!=='idle'&&activity!=='error'){
+     box(-86,94,170,6,3,'#9c260d89')
+     if(charge>0)box(-86,94,Math.max(5,170*charge),6,3,'#fff8e6')
+     if(playing&&(activity==='thinking'||activity==='starting'))box(-83+(t*113)%133,94,31,6,3,'#ffce80')
+   }
    const x=Math.sin(t*.66)*380
    box(-194,-173,388,346,31,shade(x-138,-80,x+127,70,'#fff0','#fff0','#ffffff23','#fff0','#fff0'))
  })
@@ -178,7 +193,7 @@ function tick(now){
  if(playing&&visible)frame=requestAnimationFrame(tick)
 }
 function refresh(){
- if(visible&&!frame)frame=requestAnimationFrame(tick)
+ if(!inChat&&visible&&!frame)frame=requestAnimationFrame(tick)
 }
 function size(){
  const r=el.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1)

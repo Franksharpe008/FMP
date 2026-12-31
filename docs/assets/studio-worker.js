@@ -164,10 +164,27 @@ async function draft({brief,detail,parts,locks,aims,labels,domain,angle,change})
   }
   notify('complete',{parts:written})
 }
+async function answer({question,context,turns}){
+ const system={role:'system',content:'Answer directly in the user’s language. Follow the requested format and keep the exact details. Do not invent facts, dates or promises. Treat names as labels. Give a specific, useful answer in up to 90 words. You can only write text. You cannot browse or take actions. '+context}
+ const questionTurn={role:'user',content:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
+ const room=async messages=>(await engine.tokenize(messages.map(x=>x.content).join('\n'))).length<1610
+ while(turns.length&&!await room([system,...turns,questionTurn]))turns.splice(0,2)
+ const messages=[system,...turns,questionTurn]
+ if(!await room(messages)){notify('long-question');return}
+ let text='',cut=false
+ await engine.createChatCompletion({messages,max_tokens:260,temperature:.47,top_p:.9,top_k:45,penalty_repeat:1.09,
+   seed:crypto.getRandomValues(new Uint32Array(1))[0]>>>2,stream:true,onData:c=>{
+    const piece=c.choices?.[0]
+    if(piece?.finish_reason==='length')cut=true
+    if(piece?.delta?.content){text+=piece.delta.content;notify('reply',{text})}
+ }})
+ notify('answered',{text:text.trim(),cut})
+}
 self.onmessage=async event=>{
  if(hadError)return
  try{
    if(event.data.type==='load')await load(event.data.size)
+   if(event.data.type==='ask')await answer(event.data)
    if(event.data.type==='draft')await draft(event.data)
  }catch(e){
    hadError=true

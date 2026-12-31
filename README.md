@@ -4,7 +4,7 @@
 
 **An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
 
-[**Open the AI studio**](https://franksharpe008.github.io/FMP/#studio) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
+[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 
@@ -18,13 +18,17 @@ So I built FMP. When my wife asked what I wanted to do for my birthday, I told h
 
 ## Keep the opening. Change the ending.
 
-Open the [AI studio](https://franksharpe008.github.io/FMP/#studio) and bring one idea. Try a scene, a sound design or a small business experiment.
+Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Ask a follow-up, copy the answer or turn it into a brief. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
+
+This is one live example of FMP with a small edge model running in your browser. The full skill works with your own agent and its tools, including handoffs and checks across sessions.
+
+In the [draft editor](https://franksharpe008.github.io/FMP/#studio) you can work on a scene, a sound design or a small business experiment.
 
 1. Choose a direction from FMP. The studio drafts three editable parts on your device.
 2. Change a line yourself and lock it. Ask for a different ending. The locked line stays exactly as you left it.
 3. Read the new take. Blood checks the unlocked parts for repeated wording. Copy the draft, save it as text or go back to the previous take.
 
-On first use, Quick downloads about 240 MB and Detailed about 745 MB. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
+On supported connections Quick starts in the background and downloads about 245 MB on first use. Stop it from the FMP chip or turn off auto-load in AI Studio. Detailed is optional and downloads about 745 MB. Reloading clears your chats and drafts. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
 
 ## Five seconds. One bakery. No moon, no clock, no loaf of bread.
 

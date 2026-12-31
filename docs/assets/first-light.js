@@ -98,7 +98,7 @@
    frame=requestAnimationFrame(draw)
  }
  dialog.addEventListener('cancel',close)
- dialog.querySelector('button').onclick=close
+ dialog.querySelector('button[autofocus]').onclick=close
  motion.addEventListener('change',close)
  addEventListener('hashchange',close)
  addEventListener('pagehide',close)

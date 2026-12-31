@@ -46,7 +46,20 @@ const formats={
 const size=$('model-size'),field=$('request'), select=$('format'), status=$('run-status'), controls=[...$('lens-buttons').children]
 const note=$('blood-note'), paper=$('paper'), tools=document.querySelector('.draft-tools')
 let sample=0,generation=0,lens=0,domain='general',plan,worker,loaded=false,busy=false,active=null,history=[],timer,pending,cacheHint=false
-if(matchMedia('(min-width: 901px)').matches&&!navigator.connection?.saveData&&(navigator.deviceMemory||8)>=6)size.value='detail'
+let asking=null, queued=false, powerState='idle', pct=0
+const idleMode=()=>size.value==='detail'?'Detailed':'Quick'
+let auto=true
+try{auto=localStorage.getItem('fmp.autoload')!=='off'}catch{}
+function power(state,percent=0,label=''){
+ powerState=state;pct=percent
+ const info={state,percent,label,auto,mode:idleMode(),drafting:busy,chat:!!asking}
+ window.dispatchEvent(new CustomEvent('fmp-power',{detail:info}))
+}
+function setAuto(value){
+ auto=value
+ try{localStorage.setItem('fmp.autoload',value?'on':'off')}catch{}
+}
+
 let reviseOnly=null
 const ideas={
  motion:['Let the shadow move a moment before its owner.','Reveal the whole scene in a reflection.','End where the first frame began, with one tiny change.'],
@@ -141,20 +154,20 @@ function format(){
 }
 function updateButtons(){
  lines.forEach(({remix,area,label})=>{
-   remix.hidden=!active||area.readOnly||busy
+   remix.hidden=!active||area.readOnly||busy||!!asking
    remix.setAttribute('aria-label','Rethink only '+label.textContent)
  })
  const all=locks().every(Boolean)
- $('make').disabled=all||busy
- $('make').firstChild.textContent=all?'All parts locked':active?'Rewrite unlocked':loaded||cacheHint?'Draft with AI':'Load AI & draft'
+ $('make').disabled=all||busy||!!asking
+ $('make').firstChild.textContent=all?'All parts locked':active?'Rewrite unlocked':worker||cacheHint?'Draft with AI':'Load AI & draft'
  $('make').hidden=busy
  $('stop').hidden=!busy
- $('erase').disabled=busy
+ $('erase').disabled=busy||!!asking
  $('studio-example').hidden=!!active
  $('format').disabled=busy||!!active
  $('change-line').hidden=!active
  $('undo-draft').hidden=!history.length
- size.disabled=busy
+ size.disabled=busy||!!asking
  $('nudge').disabled=busy
  $('nudge').hidden=!!$('change').value&&$('change').value!==$('change').dataset.previous
  $('weight').textContent=loaded?'Ready on this device':cacheHint?'Model saved in this browser':size.value==='detail'?'741–748 MB on first use':'240–247 MB on first use'
@@ -164,7 +177,7 @@ async function cacheState(){
  try{cacheHint=!!(await caches.keys()).includes('fmp-studio-v1')&&(await (await caches.open('fmp-studio-v1')).keys()).some(r=>r.url.includes(size.value==='detail'?'/LFM2.5-1.2B-':'/LFM2.5-350M-'))}catch{cacheHint=false}
  updateButtons()
 }
-size.onchange=()=>{unload();cacheHint=false;updateButtons();cacheState();report()}
+size.onchange=()=>{unload();cacheHint=false;updateButtons();cacheState();report('Choose Draft with AI to use this mode.')}
 function showLens(){
  const preserve=plan?.scope==='preserve'
  $('lenses').hidden=!plan
@@ -203,7 +216,7 @@ function historyURL(id){window.history.pushState(null,'','#'+id)}
 window.openFmpStudio=brief=>{
  if(!busy&&brief.trim()){
    if(brief.length>700)report('The AI studio accepts up to 700 characters. Shorten the brief in Explore an idea first.',true)
-   else if(!active||brief.trim()===field.value.trim()){field.value=brief;newInput()}
+   else if(!active||brief.trim()===field.value.trim()){if(field.value.trim()&&brief.trim()!==field.value.trim()&&!confirm('Replace the current brief in the draft editor?'))return;field.value=brief;newInput()}
    else report('Your existing draft is still here. Use Start over to take in a new brief.',true)
  }
  visit('studio')
@@ -248,13 +261,23 @@ function paint(parts,flags){
 function unload(){
  clearTimeout(timer)
  worker?.terminate()
- worker=null;loaded=false;updateButtons()
+ worker=null;loaded=false;queued=false;updateButtons();power('idle')
+
 }
 function rollback(msg,bad=true){
+ const chat=asking
+ asking=null
+ const writing=busy
  unload()
+ if(!writing){
+   if(chat)chat.done(null,msg)
+   if(bad)power('error',0,'AI unavailable')
+   report(msg,bad);cacheState()
+   return
+ }
  if(active)paint(active.parts,active.locks)
  else paint()
- freeze(false);report(msg,bad);cacheState()
+ freeze(false);report(msg,bad);cacheState();power(bad?'error':'idle')
 }
 function guard(ms=90000){
  clearTimeout(timer)
@@ -262,7 +285,7 @@ function guard(ms=90000){
 }
 $('stop').onclick=()=>rollback('Stopped. Your last complete draft and brief are unchanged.',false)
 $('erase').onclick=async()=>{
- unload();cacheHint=false
+ setAuto(false);unload();cacheHint=false
  try{await caches.delete('fmp-studio-v1');report('Model unloaded and its saved files removed. Your draft is still here.')}
  catch{report('AI unloaded. This browser does not allow access to the model cache.',true)}
  updateButtons()
@@ -281,15 +304,55 @@ function compare(prior,parts,flags){
  note.textContent=reviseOnly!==null?'Only '+formats[domain][reviseOnly][0].toLowerCase()+' selected. Both other parts stayed exactly as written.'+(duplicate?' Check repeated wording.':''):(total?total+(total===1?' locked section kept exactly. ':' locked sections kept exactly. '):'')+summary
  note.classList.toggle('flagged',duplicate||!!repeated?.length);note.hidden=false
 }
+function startWorker(){
+ if(worker)return
+ try{
+   guard()
+   power('loading',0,'Preparing '+idleMode()+' AI')
+   const current=new Worker('assets/studio-worker.js?v=52',{type:'module'})
+   worker=current
+   current.onmessage=event=>{if(worker===current)receive(event)}
+   current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
+   current.postMessage({type:'load',size:size.value})
+   updateButtons()
+ }catch{rollback('This device couldn’t start local AI. The other tools still work.')}
+}
+function beginChat(){
+ guard()
+ power('thinking',100,'Writing a reply')
+ worker.postMessage(asking.input)
+}
+function finishChat(text,message){
+ clearTimeout(timer)
+ const chat=asking;asking=null
+ updateButtons();power('ready',100,'Ready on this device')
+ chat?.done(text,message)
+}
 function run(){
+ queued=false
+ power('thinking',100,'Drafting')
  $('progress').removeAttribute('value')
  worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:keep(),
    brief:field.value.trim(),detail:detail.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
    domain,angle:$('lens-text').textContent,change:active?$('change').value.trim():''})
 }
 function receive({data:d}){
- if(!busy)return
+ if(d.phase==='reply'){guard();asking?.stream(d.text);return}
+ if(d.phase==='answered')return finishChat(d.text,d.cut?'Reply reached the length limit. Ask a follow-up to continue.':d.text?'':'Try asking in fewer words.')
+ if(d.phase==='long-question')return finishChat(null,'Shorten this question and try again.')
+ if(d.phase==='ready'){
+   clearTimeout(timer);loaded=true;updateButtons()
+   power('ready',100,'Ready on this device')
+   if(!busy&&status.classList.contains('problem')&&/model|local AI|device/.test(status.textContent))report()
+   if(asking)beginChat()
+   else if(queued){guard();run()}
+   return
+ }
  guard()
+ if(d.phase==='progress')power('loading',d.percent,(d.saved?'Reading saved AI':'Loading AI')+' · '+Math.floor(d.bytes/1e6)+' / '+Math.ceil(d.total/1e6)+' MB')
+ if(d.phase==='checking')power('checking',pct,'Verifying files')
+ if(d.phase==='starting')power('starting',100,'Starting AI')
+ if(!busy&&d.phase!=='failed')return
  const i=d.i
  switch(d.phase){
  case 'progress':
@@ -298,7 +361,7 @@ function receive({data:d}){
    break
  case 'checking': report('Checking the downloaded file…');break
  case 'starting': report('Starting the studio on this device…');break
- case 'ready':loaded=true;updateButtons();run();break
+
  case 'retry':report(d.missing?'Looking for a way to keep your detail…':'Trying a different take…');break
  case 'part':{
    const {hint,area,row}=lines[i]
@@ -321,7 +384,7 @@ function receive({data:d}){
    if(active){history.push(active);if(history.length>10)history.shift()}
    active={parts:d.parts,locks:flags,number:(active?.number||0)+1,brief:field.value,detail:detail.value,domain,lens}
    $('change').value=''
-   paint(active.parts,flags);freeze(false)
+   paint(active.parts,flags);freeze(false);power('ready',100,'Ready on this device')
    report('Draft ready. '+plan.verification)
    if(!$('studio').hidden&&matchMedia('(max-width:800px)').matches&&$('draft-form').getBoundingClientRect().bottom>innerHeight*0.5)$('manuscript').scrollIntoView({block:'start'})
    break
@@ -332,6 +395,7 @@ function receive({data:d}){
 }
 $('draft-form').onsubmit=async e=>{
  e.preventDefault()
+ if(asking)return report('Finish or stop the current reply in Ask FMP first.',true)
  if(busy||locks().every(Boolean))return
  if(!field.value.trim()){field.focus();return report('Add a short brief first.',true)}
  if(active&&!values().every(valid))return report('Give each part a few words before rewriting.',true)
@@ -343,13 +407,38 @@ $('draft-form').onsubmit=async e=>{
  if(!plan){freeze(false);return report('Unable to prepare the brief. Try the HTTPS site in a recent browser.',true)}
  guard()
  if(loaded)return run()
- try{
-   report('Preparing the local model…')
-   worker=new Worker('assets/studio-worker.js?v=51a',{type:'module'})
-   worker.onmessage=receive
-   worker.onerror=()=>rollback('This browser couldn’t start the AI worker. Try a recent browser or use FMP alone.')
-   worker.postMessage({type:'load',size:size.value})
- }catch{rollback('This device doesn’t support local generation. Use FMP alone.')}
+ queued=true
+ report('Your draft will start as soon as AI is ready.')
+ startWorker()
+}
+function background(){
+ const c=navigator.connection
+ const hold=location.protocol==='file:'||!auto||!navigator.onLine||c?.saveData||c?.type==='cellular'||/2g|3g/.test(c?.effectiveType||'')||
+   navigator.deviceMemory<4||matchMedia('(prefers-reduced-data: reduce)').matches
+ if(worker)return
+ if(hold){power('idle',0,'Load when needed');return}
+ if(document.hidden){
+   document.addEventListener('visibilitychange',()=>{if(!worker&&auto&&!document.hidden)background()},{once:true})
+   return
+ }
+ if(!worker)startWorker()
+}
+window.fmpSession={
+ background,
+ ask(input,stream,done){
+   if(asking||busy)return false
+   asking={input,stream,done}
+   updateButtons()
+   if(loaded)beginChat();else startWorker()
+   return true
+ },
+ stop(manual=false){
+   if(manual)setAuto(false)
+   if(busy||asking)rollback('Stopped. Your work is still here.',false)
+   else{unload();report('AI stopped. You can load it again when you need it.')}
+ },
+ auto(value){setAuto(value);if(!value)this.stop(true);else if(!worker)startWorker();else power(powerState,pct,loaded?'Ready on this device':'Loading AI')},
+ get state(){return {auto,loaded,busy,chat:!!asking,mode:idleMode(),state:powerState}}
 }
 function draftText(){return values().map((v,i)=>formats[domain][i][0]+'\n'+v).join('\n\n')}
 $('copy-draft').onclick=async()=>{
