@@ -18,7 +18,7 @@ function paint(){
  if(!active)return
  const {field,phase}=active
  const time=Math.max(0,45-Math.floor((Date.now()-active.start)/1000))
- const status=phase==='listen'?'Listening · '+time+'s left · Tap to stop':phase==='wait'?'Allow microphone access to speak':'Finishing…'
+ const status=phase==='listen'?'Listening · '+time+'s · Send now or stop to edit':phase==='wait'?'Allow microphone access to speak':active.submit?'Finishing your message…':'Finishing…'
  field.note.textContent=status+(!ready?' · Loading voice '+percent+'%':'')
 }
 function shut(a){
@@ -43,6 +43,8 @@ function release(message='',keep=false){
  paint()
  if(keep){
    input.dispatchEvent(new Event('input',{bubbles:true}))
+   note.textContent=message
+   if(a.submit&&!message){form.requestSubmit();return}
    input.focus({preventScroll:true})
    input.setSelectionRange(input.value.length,input.value.length)
  }
@@ -74,7 +76,7 @@ function warm(){
      input.scrollTop=input.scrollHeight
      if(m.phase==='done'){
        if(!m.text)return release('No speech heard. Tap the mic to try again.')
-       release(cut?'Text limit reached. Check the ending before sending.':'Review your words, then send.',true)
+       release(cut?'Text limit reached. Check the ending before sending.':a.submit?'':'Review your words, then send.',true)
      }
    }
  }catch{failed()}
@@ -144,8 +146,13 @@ function attach(input,before){
  mic.onclick=()=>start(f);cancel.onclick=()=>release()
  input.addEventListener('input',()=>{if(active?.field!==f)note.textContent=''})
  form.addEventListener('submit',e=>{
-   if(active?.field===f){e.preventDefault();e.stopImmediatePropagation();finish(active)}
-   else note.textContent=''
+   if(active?.field!==f){note.textContent='';return}
+   e.preventDefault();e.stopImmediatePropagation()
+   // Submit once, only when the worker returns final text for this recording.
+   if(active.phase==='wait'||active.submit||before.disabled)return
+   active.submit=true
+   if(active.phase==='listen')finish(active)
+   else paint()
  },true)
  paint()
 }

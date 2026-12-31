@@ -73,20 +73,29 @@ const rows=preset.map((unused,i)=>{
     return field
   })
 })
-let evidence=null,program=null,choices=[]
+let evidence=null,program=null,choices=[],methodNote=''
+let sampleMethod=null
+function methodFields(){return [...rows.flat().map(field=>field.value),byId('fresh').value]}
+function announceTool(key){
+  byId(key).dispatchEvent(new Event('fmp-change'))
+}
 function resetMethod(keepChoices=false){
   if(keepChoices!==true)choices=[]
   byId('choice-log').hidden=true
-  evidence=null;program=null
+  evidence=null;program=null;methodNote=''
+  byId('program').textContent=''
   byId('method-result').hidden=true
   message(byId('method-msg'))
   byId('prediction').textContent=''
   byId('challenge').textContent=''
+  announceTool('teach')
 }
-function fillMethod(sample){
+function fillMethod(sample,data=preset,trial='Sky| Ocean |SKY| |SAND'){
   resetMethod()
-  rows.forEach((pair,i)=>pair.forEach((el,j)=>{el.value=sample?preset[i][j]:''}))
-  byId('fresh').value=sample?'Sky| Ocean |SKY| |SAND':''
+  rows.forEach((pair,i)=>pair.forEach((el,j)=>{el.value=sample?data[i][j]:''}))
+  byId('fresh').value=sample?trial:''
+  sampleMethod=methodFields()
+  announceTool('teach')
 }
 fillMethod(true)
 byId('sample').onclick=()=>fillMethod(true)
@@ -114,7 +123,7 @@ function chooseQuestion(q){
   box.append(options)
 }
 byId('training').onsubmit=e=>{e.preventDefault();solve(false)}
-function solve(refining){
+function solve(refining,scroll=true){
   resetMethod(refining)
   const output=byId('method-msg')
   try{
@@ -124,6 +133,14 @@ function solve(refining){
     if(!result.program){
       message(output,'No match after '+result.evaluated+' candidates. Check the examples or use simpler operations.',true)
     }else if(!result.passed){
+      methodNote=result.failed.map(k=>{
+        const wanted=holdout[k].expected,actual=result.predictions[k]
+        const sameWith=fn=>actual.length===wanted.length&&actual.every((v,i)=>fn(v)===fn(wanted[i]))
+        const difference=actual.length!==wanted.length?'different item counts':
+          sameWith(v=>v.trim())?'outer spaces differ':sameWith(v=>v.toLowerCase())?'capitalization differs':
+          JSON.stringify([...actual].sort())===JSON.stringify([...wanted].sort())?'the order differs':'the values differ'
+        return 'Test '+(k+1)+' failed ('+difference+').'
+      }).join(' ')+' Rejected steps: '+(result.program.map(n=>words[n]).join(' then ')||'no changes')+'.'
       const failed=result.failed.map(k=>'Test '+(k+1)+' produced '+JSON.stringify(result.predictions[k])).join('. ')
       message(output,'Method rejected. '+failed+'. Check the expected values and the training examples.',true)
     }else{
@@ -151,11 +168,13 @@ function solve(refining){
   if(refining && !program && choices.length){
     choices.pop()
     const reason=output.textContent
-    solve(choices.length>0)
+    solve(choices.length>0,scroll)
     message(output,reason+' Prior result retained.',true)
+    announceTool('teach')
     return
   }
-  output.scrollIntoView({block:'start'})
+  announceTool('teach')
+  if(scroll)output.scrollIntoView({block:'start'})
 }
 byId('fresh').oninput=()=>{byId('prediction').textContent=''}
 byId('apply').onsubmit=e=>{
@@ -174,7 +193,7 @@ const fixture=['id,run,value,keep\n001,R2,Dock 3,false\n002,R2,Dock 4,true\n003,
   'id,run,value\n001,R1,Dock 3\n002,R2,Dock 9\n003,R2,Dock 2\n003,R2,Dock 2',
   'id,run,value\n003,R2,Dock 2\n004,R2,Dock 5\n002,R2,Dock 4\n001,R2,Dock 3']
 const meanings={duplicate:'Repeated return. Identify the valid result.',missing:'No return. Check the original job.',stale:'Run does not match. Get the current result.',wrong:'Value changed. Check the expected value.',protected:'A protected value changed. Review the exception.',unexpected:'No expected ID. Check case and spelling.'}
-let report=null,previous=null
+let report=null,previous=null,activeFixture=fixture
 const originals=new Map(),pending=new Map()
 function resetBatch(){
   byId('csv-result').hidden=true
@@ -182,11 +201,13 @@ function resetBatch(){
   byId('compare').disabled=pending.size>0
   message(byId('csv-msg'))
   report=null
+  announceTool('batch')
 }
-function setExample(sample){
+function setExample(sample,example=fixture){
+  activeFixture=example
   pending.clear();originals.clear();previous=null
-  ref.value=sample?fixture[0]:''
-  got.value=sample?fixture[1]:''
+  ref.value=sample?example[0]:''
+  got.value=sample?example[1]:''
   resetBatch()
 }
 byId('csv-example').onclick=()=>setExample(true)
@@ -211,11 +232,16 @@ for(const [file,area] of [[byId('ref'),ref],[byId('got'),got]]){
     }finally{
       if(pending.get(area)===ticket)pending.delete(area)
       byId('compare').disabled=pending.size>0
+      announceTool('batch')
     }
   }
 }
-byId('checker').onsubmit=e=>{
-  e.preventDefault();resetBatch()
+function hasExample(){
+  return originals.size===0&&ref.value===activeFixture[0]&&got.value===activeFixture[1]
+}
+byId('checker').onsubmit=e=>{e.preventDefault();checkBatch()}
+function checkBatch(scroll=true){
+  resetBatch()
   if(pending.size)return
   const output=byId('csv-msg')
   try{
@@ -232,7 +258,7 @@ byId('checker').onsubmit=e=>{
     previous=next
     message(output,expected.length+' expected · '+returned.length+' returned · '+(count===0?'All records match.':count+(count===1?' issue.':' issues.'))+delta,count>0)
     byId('csv-result').hidden=false
-    byId('corrected').hidden=!(ref.value===fixture[0]&&got.value===fixture[1])
+    byId('corrected').hidden=!hasExample()
     if(count){
       const ul=document.createElement('ul')
       for(const [code,id] of report.findings.slice(0,30)){
@@ -244,12 +270,14 @@ byId('checker').onsubmit=e=>{
       if(count>30)byId('findings').append('First 30 shown. Save the report for all findings.')
     }else byId('findings').textContent='Both independent checks agree with the expected file.'
   }catch(err){message(output,err.message,true)}
-  output.scrollIntoView({block:'start'})
+  announceTool('batch')
+  if(scroll)output.scrollIntoView({block:'start'})
 }
 byId('corrected').onclick=()=>{
-  if(ref.value!==fixture[0]||got.value!==fixture[1])return
-  got.value=fixture[2];originals.delete(got);resetBatch()
+  if(!hasExample())return
+  got.value=activeFixture[2];originals.delete(got);resetBatch()
   message(byId('csv-msg'),'Corrected example loaded. Check the batch again.')
+  announceTool('batch')
   byId('compare').focus()
 }
 byId('save-report').onclick=()=>{if(report)save('fmp-report.json',report)}
@@ -268,3 +296,206 @@ for(const button of all('.copy'))button.onclick=async()=>{
     byId('copy-status').textContent='Command selected. Copy it with your keyboard or device menu.'
   }
 }
+
+// Assistants receive the checker’s result and aggregate counts. Keep raw CSV rows,
+// IDs and example values out of their context. Suggestions never decide a check.
+const toolHelp=(()=>{
+  const pick=(items,last)=>{
+    const rest=items.filter(item=>item!==last)
+    return rest[Math.floor(Math.random()*rest.length)]
+  }
+  const shuffle=items=>{
+    const pool=items.slice(),out=[]
+    while(pool.length)out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0])
+    return out
+  }
+  const sampleRules=[
+    ['Clean track titles','Echo Chorus Loop Piano Drums Bass Vocals Bridge Intro Verse Guitar Strings', (a,b)=>[' '+a+' |'+a.toUpperCase()+'|'+b+' ',a.toLowerCase()+'|'+b.toLowerCase()]],
+    ['Extract file names','Forest River Snow Porch Beach Alley Station Cafe Sunrise Rain Storm Harbor', (a,b)=>['raw/'+a+'.jpg|edits/'+b+'.png',a+'|'+b]],
+    ['Sort a guest list','Inez Miles Sam Zoe Devin Mona Rio Blake Emma Kai April Dan', (a,b)=>{const [x,y]=[a,b].sort();return [y+'|'+x+'|'+y,x+'|'+y]}],
+    ['Make inventory codes','cap mug bag pin pen tag mat kit tee hat pad jar', (a,b)=>[' '+a+'|'+b+' ',a.toUpperCase()+'|'+b.toUpperCase()]],
+    ['Reverse a shot list','Close Wide Drone Door Street Room Cut Fade Pan Tilt Zoom Dolly', (a,b)=>[a+'|'+b+'|Hold','Hold|'+b+'|'+a]],
+    ['Remove blank stops','Hill Market Port School Park Square Plaza Cafe Gate Station Lake Garden', (a,b)=>['|'+a+'| |'+b+'|',a+'|'+b]]
+  ]
+  const sampleBatches=[
+    ['Concert check-in','Seat',['duplicate','missing','stale']],
+    ['Bakery orders','Box',['wrong','protected','missing']],
+    ['Warehouse deliveries','Dock',['stale','unexpected','wrong']],
+    ['School pickup','Bus',['unexpected','duplicate','protected']],
+    ['Film deliveries','Take',['stale','wrong','protected','duplicate']]
+  ]
+  const tasks={
+    protected:['protected change','Confirm the original protected value with its owner before any edits.'],
+    duplicate:['duplicate','Identify the authorized return before comparing values.'],
+    unexpected:['unexpected ID','Check spelling and leading zeros against the expected list.'],
+    missing:['missing return','Request the missing record for the expected run.'],
+    stale:['stale run','Ask for the current run and compare again before deciding whether the value is wrong.'],
+    wrong:['changed value','Check the value against the trusted source.']
+  }
+  let lastRule,lastBatch
+  function changeMethod(selected){
+    const fields=methodFields()
+    if((choices.length||(fields.some(Boolean)&&fields.some((v,i)=>v!==sampleMethod[i])))&&
+        !confirm('Replace your current examples and test list with a practice set?'))return
+    const rule=lastRule=selected||pick(sampleRules,lastRule)
+    const names=shuffle(rule[1].split(' '))
+    const cases=Array.from({length:6},(_,i)=>rule[2](names[i*2],names[i*2+1]))
+    fillMethod(true,cases,cases[5][0])
+    solve(false,false)
+    return rule[0]
+  }
+  function changeBatch(){
+    if(pending.size)return
+    const corrected=ref.value===activeFixture[0]&&got.value===activeFixture[2]&&!originals.size
+    if((ref.value||got.value)&&!hasExample()&&!corrected&&
+       !confirm('Replace both inputs with practice data? Your original files will stay unchanged.'))return
+    const example=lastBatch=pick(sampleBatches,lastBatch)
+    const start=Math.floor(100+Math.random()*800),version=2+Math.floor(7*Math.random())
+    const defects=shuffle([...example[2],null,null])
+    const left=['id,run,value,keep'],right=['id,run,value'],clean=right.slice()
+    defects.forEach((issue,i)=>{
+      const id=String(start+i),value=example[1]+' '+(i+1)
+      const row=[id,'R'+version,value]
+      left.push([...row,issue==='protected'].join(','))
+      clean.push(row.join(','))
+      if(issue==='missing')return
+      if(issue==='stale')row[1]='R'+(version-1)
+      if(issue==='wrong'||issue==='protected')row[2]=example[1]+' 8'
+      if(issue==='unexpected')right.push((start+9)+',R'+version+','+example[1]+' 9')
+      if(issue==='duplicate')right.push(row.join(','))
+      right.push(row.join(','))
+    })
+    setExample(true,[left,right,clean].map(lines=>lines.join('\n')))
+    checkBatch(false)
+    return example[0]
+  }
+  function outcome(label,summary,question,kind='ready',extra=''){
+    return {label,summary,question,kind,detail:[summary,extra].filter(Boolean).join(' ')}
+  }
+  function method(){
+    const msg=byId('method-msg').textContent
+    if(program){
+      const label=byId('program').textContent
+      const example=['Zoo','Ant','Zoo']
+      if(program.some(op=>op==='basename'||op==='stem'))example[0]='Trip/Zoo.jpg'
+      if(program.includes('trim'))example.push(' Ant ')
+      if(program.includes('compact'))example.push('Tree   frog')
+      if(program.includes('nonempty'))example.splice(1,0,'')
+      const proof='Example · '+visibleList(example)+' → '+visibleList(FMPMethods.transform(example,program))
+      const explain=byId('challenge').hidden?'':'Two rules fit. The result buttons let the visitor choose.'
+      return outcome('Explain my method','Both tests passed · '+label+'. '+proof,
+        'Use only these exact steps. Suggest one edge case I can try in the test list.','pass',explain+(byId('method-msg').classList.contains('error')?' The latest refinement failed. Prior method retained.':''))
+    }
+    if(msg)return outcome('Explain the failure',methodNote||msg,
+      'Give one invented example word for testing a difference. Reply with just one plain word.','review')
+    const filled=rows.flat().filter(el=>el.value).length
+    if(filled===10)return outcome('Find & explain','Five pairs ready. Find the rule and check it on the last two.',
+      'How do these three learning pairs and two tests work?')
+    return outcome('Help me get started','Fill both columns for all five rows. Use | between items.',
+      'Give me a very simple example of removing repeated labels, showing one input list and expected list separated with | characters.')
+  }
+  function batch(){
+    if(pending.size)return outcome('Reading files…','Wait for both files to finish loading.','How do the two files work?','pending')
+    if(report){
+      const counts={}
+      for(const [type] of report.findings)counts[type]=(counts[type]||0)+1
+      const head=report.expected+' expected, '+report.returned+' returned. '
+      const types=Object.keys(tasks).filter(k=>counts[k])
+      if(!types.length)return outcome('Explain what passed','All records match · '+head+'The files agree. Check the source separately.',
+        'Choose one field for a spot check. Reply with one word only: id, run or value.','pass')
+      const summary=types.map(k=>counts[k]+' '+tasks[k][0]+(counts[k]>1?'s':'')).join(' · ')
+      return outcome('What should I fix first?',summary+' · '+tasks[types[0]][1],
+        'Give me a short checklist based only on these issues. Start with the priority action. Do not invent IDs or claim you fixed anything.',
+        'review',head+'Priority action. '+tasks[types[0]][1])
+    }
+    const msg=byId('csv-msg')
+    if(msg.textContent&&msg.classList.contains('error'))return outcome('Explain this error',msg.textContent,
+      'Explain the format error and show a correct example for that file using invented data. Keep the exact column order.','review')
+    if(ref.value&&got.value)return outcome('Check & explain','Both lists are ready. The assistant sees issue counts and types only.',
+      'What should I check first when these lists disagree?')
+    return outcome('Show me the format',!ref.value&&!got.value?'Choose two files or try a practice batch.':!ref.value?'Add the expected list.':'Add the returned list.',
+      'Show one small pair of matching CSV examples using the exact headers. Explain what keep means.')
+  }
+  // For a rejected rule the model may suggest a practice word, never a diagnosis.
+  function explainFailure(){
+    if(!methodNote)return
+    const reason=methodNote.split(' Rejected steps:')[0]
+    return text=>{
+      const proposed=text.trim().replace(/[.!]$/,'')
+      const generated=/^[a-z]{3,15}$/i.test(proposed)&&!['error','failed','test','example','word','unknown'].includes(proposed.toLowerCase())
+      const word=generated?proposed.toLowerCase():'mango'
+      const examples=[
+        ['capitalization',word+' and '+word.toUpperCase(),'Check whether the result should keep its original case.'],
+        ['spaces','“ '+word+' ” and “'+word+'”','Compare the spaces at each end.'],
+        ['counts',word+'|'+word+' and '+word,'Check the treatment of blanks and repeats.'],
+        ['order',word+'|lime and lime|'+word,'Check which item should come first.']
+      ]
+      const match=examples.find(([kind])=>reason.includes(kind))
+      const advice=match?match[2]+' Try comparing '+match[1]+'.':'Compare the first different item with your original example.'
+      return reason+' '+advice+' Keep the expected answer unless you find an error in it.'
+    }
+  }
+  function explainMatch(){
+    if(!report||report.findings.length)return
+    return text=>{
+      const name=text.toLowerCase().match(/\b(id|run|value)\b/)?.[0]||'value'
+      const what={id:'ID, including any leading zeros',run:'run label',value:'value'}[name]
+      return 'The two files agree on the checked fields. They could still share the same mistake. Pick one record and verify its '+what+' against the original source.'
+    }
+  }
+  function receiveMethod(raw){
+    const text=raw.trim()
+    if(!text.includes('\n')&&text.includes('|')&&text.length<=byId('fresh').maxLength&&!text.includes('?')){
+      if(!program&&rows.flat().every(e=>e.value))solve(false,false)
+      if(program){
+        const trial=byId('fresh')
+        if(trial.value&&trial.value!==sampleMethod.at(-1)&&trial.value!==text&&!confirm('Replace your test list?'))return false
+        trial.value=raw
+        byId('apply').requestSubmit()
+        byId('prediction').scrollIntoView({block:'center'})
+        return 'The checker ran my list locally. Give just one more invented test list with three names separated by |. No commentary.'
+      }
+    }
+    // Build practice rows only for a positive request with known operations.
+    if(!/^(please |can you |show me how to |help me |i want to |i need to )?(sort|reverse|clean|remove|drop|trim|dedup|uppercase|lowercase|extract|capitalize|make |turn |strip |put |keep |convert |use |get )/i.test(text)||
+      /\b(not|never|without|except|instead|don.t|no|descending|numeric|numbers|last|first|dates|why|explain)\b/i.test(text))return
+    const steps=[
+      ['trim',/\btrim|outer spaces/i],['compact',/extra spaces|condense/i],
+      ['basename',/file ?names?|paths?/i],['stem',/extensions?/i],
+      ['lower',/lowercase|lower case/i],['upper',/uppercase|upper case|all caps/i],
+      ['nonempty',/empty|blank/i],['unique',/dedup|duplicate|repeat|unique/i],
+      ['sort',/\bsort|alphabeti/i],['reverse',/\breverse/i]
+    ].filter(([,pattern])=>pattern.test(text)).map(([op])=>op)
+    if(!steps.length||steps.length>5||steps.includes('upper')&&steps.includes('lower')||steps.includes('sort')&&steps.includes('reverse'))return
+    const label=steps.map(s=>words[s]).join(' → ')
+    const rule=[label,'Amber Jade Ivory Coral Teal Plum Gold Navy Blue Pine Onyx Sage',(a,b)=>{
+      const seq=steps.some(s=>s==='basename'||s==='stem')?['img/'+a+'.png','photos/'+b+'.jpg','img/'+a+'.png']:[a,b,a]
+      if(steps.includes('trim'))seq[1]=' '+seq[1]+'  '
+      if(steps.includes('compact'))seq[0]+='   sky'
+      if(steps.includes('nonempty'))seq.splice(1,0,'')
+      if(steps.includes('sort'))seq.sort().reverse()
+      return [seq.join('|'),FMPMethods.transform(seq,steps).join('|')]
+    }]
+    if(!changeMethod(rule))return false
+    return 'I asked for '+label+'. Explain what the checker found in the practice rows. How could I test this on my own list?'
+  }
+  function receiveCSV(raw){
+    // Paste a complete table here and route it directly to the local checker.
+    const left=/^id,run,value,keep(?:\r?\n|$)/i.test(raw)
+    if(!left&&!/^id,run,value(?:\r?\n|$)/i.test(raw)){
+      if(raw.includes('\n')&&raw.includes(',')){
+        return {error:'Paste one CSV into Expected or Returned below to check its format. Your text is still here.'}
+      }
+      return
+    }
+    const area=left?ref:got
+    if(area.value&&area.value!==raw&&!hasExample()&&!confirm('Replace the '+(left?'expected':'returned')+' table with the pasted CSV?'))return false
+    area.value=raw
+    area.dispatchEvent(new Event('input',{bubbles:true}))
+    return 'I added the '+(left?'expected':'returned')+' CSV. What should I check next?'
+  }
+  return {
+    teach:{state:method,receive:receiveMethod,explainFailure,shuffle:changeMethod,check:()=>{if(!byId('method-msg').textContent&&rows.flat().every(e=>e.value))solve(false,false)}},
+    batch:{state:batch,receive:receiveCSV,explainMatch,shuffle:changeBatch,check:()=>{if(!pending.size&&!report&&ref.value&&got.value)checkBatch(false)}}
+  }
+})()

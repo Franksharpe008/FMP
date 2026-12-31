@@ -4,7 +4,8 @@ const field=document.querySelector('#brief'), dest=document.querySelector('#dire
 let turn=0
 function clear(){++turn;dest.hidden=true;dest.replaceChildren();status.textContent=''}
 field.oninput=clear
-document.querySelector('#story-sample').onclick=()=>{clear();field.value=field.placeholder;field.focus()}
+const example=field.placeholder
+document.querySelector('#story-sample').onclick=()=>{clear();field.value=example;field.focus()}
 function line(label,text){
  const p=document.createElement('p'), s=document.createElement('strong')
  s.textContent=label+'  ';p.append(s,document.createTextNode(text));dest.append(p)

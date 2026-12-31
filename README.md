@@ -18,7 +18,11 @@ So I built FMP. When my wife asked what I wanted to do for my birthday, I told h
 
 ## Keep the opening. Change the ending.
 
-Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Type a question or tap the microphone, speak, and tap again to stop. Review the words before you send. Ask a follow-up, copy the answer or turn it into a brief. Each tool also has its own question box so you can get help without leaving your work. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
+Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Type or tap the mic. Press Send while speaking to finish and send in one tap. Tap the square to edit first, or Cancel to keep your earlier text. Ask a follow-up, copy the answer or turn it into a brief. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
+
+Try [Explore an idea](https://franksharpe008.github.io/FMP/#angles). Say your idea once and press Send. FMP fills the form and shows three directions. Choose **Ask only** for follow-ups, or **Explore reply** to put an answer back into the tool.
+
+In [Compare ideas](https://franksharpe008.github.io/FMP/#blood), tell FMP what to compare. **Build two ideas** drafts both versions, then Blood checks them. You can edit any field and run the check again. [Find a method](https://franksharpe008.github.io/FMP/#teach) and [Check two CSVs](https://franksharpe008.github.io/FMP/#batch) offer shuffled practice sets and help with your own examples. The CSV checker shares a summary with the assistant. Uploaded rows stay in the checker.
 
 This is one live example of FMP with a small edge model running in your browser. The full skill works with your own agent and its tools, including handoffs and checks across sessions.
 

@@ -111,13 +111,17 @@ const cases={
  studio:['Refine the brief','The draft editor writes three sections. Lock any you want to keep exactly.','Help me sharpen my brief while keeping its original intent.','request'],
  angles:['Explore another direction','FMP offers three creative directions for your idea.','Give me a surprising alternative that keeps the original purpose.','brief'],
  blood:['Rethink the reveal','Blood checks for matching words in two or more of three fields. Similar structure can hide behind new wording.','What could I change about the timing or cause of the second reveal?','compare-result'],
- teach:['Explain the method','FMP uses three before-and-after examples to find a rule, then checks two more.','How could I test this rule with one more example?','program'],
- batch:['Understand a mismatch','FMP checks IDs, duplicates, run labels and values. Your CSV rows stay out of this chat.','What should I check first if two deliveries disagree?','csv-msg'],
+ teach:['Explain the method','FMP learns a list transformation from three pairs and checks two more. Use | between items. Explain only the operations in the current result. Use the checker’s exact test numbers and differences.','How could I test this rule with one more example?','program'],
+ batch:['Understand a mismatch','FMP matches text IDs exactly. The Expected CSV header is id,run,value,keep and Returned is id,run,value. True protects the value. You only see a summary. Matching files do not prove source accuracy. Never invent records or tell the visitor to overwrite a protected value.','What should I check first if two deliveries disagree?','csv-msg'],
  capabilities:['Discover FMP','The Blood engine can flag repeated creative choices and stale handoffs. The full skill can carry verified work between sessions.','How would FMP help me move a project between agents?'],
  install:['Get started','The ZIP includes the skill, Blood, source and tests. Install Node.js 20 or later, extract the ZIP and open Install.command on Mac or Install.cmd on Windows. On Linux run node install.mjs inside the extracted folder. Windows verification is pending. Never invent commands.','What can the installed skill do that this browser example can’t?']
 }
 function contextFor(key){
  const [title,info,example,id]=cases[key]
+ if(toolHelp[key]){
+   const {question,detail}=toolHelp[key].state()
+   return {title,info,question,detail}
+ }
  const raw=key==='ideas'?scenes[index].slice(2,4).join(' '):id?($(id).value??$(id).textContent).trim():''
  const detail=key==='blood'?['A','B'].map((name,i)=>'Idea '+name+' — '+[0,1,2].map(j=>$('idea-'+i+'-'+j).value.slice(0,70)).join(', ')).join(' / '):''
  const detailText=[raw.slice(0,275),detail].filter(Boolean).join(' · ')
@@ -136,6 +140,136 @@ const prompts={
  install:'Walk me through installation',
  support:'Help me report a problem'
 }
+// Choose a destination before sending. Only a visitor action writes to a tool.
+// Remember just the last automatic write and invalidate it on manual changes.
+function linkTool(aid,panel){
+ const {key,field}=aid
+ const editor=key==='studio',compare=key==='blood'
+ const targets=compare?[...document.querySelectorAll('#compare-form textarea')]:[$(editor?'request':'brief')]
+ const destination=compare?'compare-form':editor?'request':'brief-form'
+ const values=()=>targets.map(t=>t.value)
+ const same=before=>before.every((s,i)=>s===targets[i].value)
+ const preset=()=>targets.every(t=>!t.value.trim())||targets.every(t=>t.value===t.defaultValue)
+ const dock=el('div','aid-bind'),hint=el('span','aid-caption')
+ const name=compare?'Build two ideas':editor?'Fill my brief':'Fill & explore'
+ const live=button(name,()=>mode(true)),ask=button('Ask only',()=>mode(false))
+ const undo=button('Undo',()=>{
+   if(!last||!same(last.after)||targets.some(t=>t.disabled))return
+   const before=last.before
+   last=null
+   put(before,false)
+   mode(preset())
+   hint.textContent='Previous text restored.'
+ })
+ undo.hidden=true;undo.className='aid-undo'
+ let linked=true,last=null,writing=false,revision=0
+ function mode(on){
+   linked=on
+   live.setAttribute('aria-pressed',String(on));ask.setAttribute('aria-pressed',String(!on))
+   field.placeholder=on?compare?'Describe what to compare…':editor?'Tell me what to draft…':'Type or say your idea…':'Ask about the work below…'
+   hint.textContent=on?(compare?'Send fills both ideas and runs Blood.':editor?'Send puts your words in Your brief.':'Send fills Your idea and explores it below.'):'Ask a question without changing the fields.'
+ }
+ function put(next,run=true){
+   writing=true
+   targets.forEach((field,i)=>{field.value=next[i]})
+   targets[0].dispatchEvent(new Event('input',{bubbles:true}))
+   if(run&&!editor)$(destination).requestSubmit()
+   writing=false
+   revision++
+   undo.hidden=!last
+   mode(false)
+   if(run){
+     hint.textContent=compare?'Both ideas filled. '+$('compare-result').textContent:editor?'Brief filled. Review it before drafting.':'Your idea is in the tool below.'
+     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+       for(const t of targets)t.animate([{boxShadow:'0 0 0 3px #ff612b88'},{boxShadow:'0 0 0 0 #ff612b00'}],{duration:950})
+   }
+ }
+ function apply(next,confirmed=false){
+   if(targets.some((t,i)=>t.disabled||t.readOnly||!next[i]?.trim()||next[i].length>t.maxLength)){
+     aid.status.textContent='Check the field lengths or wait for the draft to finish. Your work is unchanged.'
+     return false
+   }
+   if(!confirmed&&!preset()&&!same(next)&&!confirm(compare?'Replace the two current ideas?':'Replace the current '+(editor?'brief?':'idea?')))return false
+   if(!same(next))last={before:values(),after:next}
+   put(next)
+   return true
+ }
+ const changed=()=>{
+   if(writing)return
+   revision++
+   last=null;undo.hidden=true
+   mode(preset())
+ }
+ targets.forEach(t=>t.addEventListener('input',changed))
+ for(const b of $(key).querySelectorAll('#compare-change,#compare-reset,#compare-clear,#studio-example,#story-sample'))b.addEventListener('click',changed)
+ aid.prepare=text=>{
+   if(!linked)return {}
+   if(!compare)return apply([text])?{entered:true}:null
+   if(!preset()&&!confirm('Replace both current ideas with a new comparison?'))return null
+   const before=values(),ticket=revision
+   return {pair:true,finish:cells=>{
+     if(!cells||revision!==ticket||!same(before)||!linked)return false
+     return apply(cells,true)
+   }}
+ }
+ aid.linked=()=>linked
+ aid.writing=()=>writing
+ aid.use=(text,cells)=>{
+   if(!apply(compare?cells:[text]))return
+   if(aid.item)aid.item.ctx=contextFor(key)
+   if(chat.open)close()
+   if($(key).hidden)$(key+'-tab').click()
+   $(destination).scrollIntoView({block:'center'})
+ }
+ aid.jump=()=>{
+   if(chat.open)close()
+   if($(key).hidden)$(key+'-tab').click()
+   $(destination).scrollIntoView({block:'center'})
+ }
+ aid.sync=()=>{if(last&&!same(last.after))changed();else if(linked&&!preset())mode(false)}
+ dock.append(live,ask,hint,undo);panel.insertBefore(dock,aid.reply)
+ mode(preset())
+}
+function shortcuts(aid,pair,full=false){
+ const row=el('div','aid-actions')
+ const copy=button('Copy reply',async()=>{
+   try{await navigator.clipboard.writeText(pair.text);copy.textContent='Copied'}
+   catch{
+     const range=document.createRange()
+     range.selectNodeContents(aid.reply)
+     const sel=getSelection();sel.removeAllRanges();sel.addRange(range)
+     copy.textContent='Selected · copy manually'
+   }
+   setTimeout(()=>copy.textContent='Copy reply',2200)
+ })
+ if(!full)row.append(copy)
+ const {key}=aid
+ if(key==='studio'||key==='angles'){
+   const idea=key==='angles'
+   const use=text=>()=>aid.use(text)
+   if(pair.text.length<=(idea?2400:700))row.append(button(idea?'Explore reply ↓':'Use reply as brief ↓',use(pair.text)))
+   if(!pair.sample&&pair.prompt!==$(idea?'brief':'request').value)row.append(button('Use my words ↓',use(pair.prompt)))
+   row.append(button(idea?'See directions ↓':'View brief ↓',aid.jump))
+ }else if(key==='blood'){
+   if(pair.cells&&!pair.cells.every((v,i)=>v===$('idea-'+Math.floor(i/3)+'-'+i%3).value))row.append(button('Use both ideas ↓',()=>aid.use('',pair.cells)))
+   else if(!pair.cells&&pair.text.length<=300)row.append(button('Use as ending B ↓',()=>{
+     const next=[...document.querySelectorAll('#compare-form textarea')].map(t=>t.value)
+     next[5]=pair.text
+     aid.use('',next)
+   }))
+   row.append(button('See comparison ↓',aid.jump))
+ }else if(key==='batch'||key==='teach'){
+   const teach=key==='teach'
+   row.append(button(teach?'See method ↓':'See checks ↓',()=>{
+     if(chat.open)close()
+     if($(key).hidden)$(key+'-tab').click()
+     const msg=$(teach?'method-msg':'csv-msg')
+     const dest=msg.textContent?msg:$(teach?'training':'checker')
+     dest.scrollIntoView({block:'center'})
+   }))
+ }else if(pair.text.length<=700)row.append(button('Use as brief ↗',()=>{if(chat.open)close();window.openFmpStudio(pair.text)}))
+ return row
+}
 function installAid(key){
  const [title]=cases[key]
  const panel=el('div','aid-panel'),top=el('div','aid-top'),box=el('form','aid-form')
@@ -145,6 +279,7 @@ function installAid(key){
  const stop=button('Stop',()=>session.stop(!session.state.loaded))
  const aid={key,field,reply,send,suggest,stop,status,item:null}
  const open=button('Full chat ↗',()=>{
+   toolHelp[key]?.check()
    const item=conversation()
    if(field.value.trim()&&!item.draft&&!(item===current&&input.value.trim())){
      if(item===current)input.value=field.value
@@ -181,15 +316,27 @@ function installAid(key){
    return aid.item
  }
  function submit(sample){
-   if(running||session.state.busy)return
+   if(running||session.state.busy||aid.reading)return
    voice?.cancel()
+   let question=field.value.trim()
+   if(!sample&&!question){field.focus();status.textContent='Type a question or tap the mic.';return}
+   const action=!sample&&aid.prepare?aid.prepare(question):{}
+   if(!action)return
+   if(!sample&&toolHelp[key]?.receive){
+     const result=toolHelp[key].receive(field.value)
+     if(result===false)return
+     if(result?.error){status.textContent=result.error;return}
+     if(result)question=result
+   }
+   toolHelp[key]?.check()
    const item=conversation()
-   const question=sample?(item.ctx.detail?item.ctx.question:prompts[key]):field.value.trim()
-   if(!question){field.focus();status.textContent='Type a question or tap the mic.';return}
+   if(sample&&key==='teach')action.explain=toolHelp.teach.explainFailure()
+   if(sample&&key==='batch')action.explain=toolHelp.batch.explainMatch()
+   if(sample)question=item.ctx.detail?item.ctx.question:prompts[key]
    if(!sample)field.value=''
    box.querySelector('.voice-note span')?.replaceChildren()
-   field.placeholder='Ask a follow-up…'
-   respond(item,question,sample)
+   if(!aid.linked&&!toolHelp[key])field.placeholder='Ask a follow-up…'
+   respond(item,question,sample,action)
  }
  box.onsubmit=e=>{e.preventDefault();submit(false)}
  field.onkeydown=e=>{
@@ -198,18 +345,76 @@ function installAid(key){
  aid.reset=()=>{
    if(aid.item)delete aid.item.aid
    aid.item=null;reply.hidden=true;reply.textContent='';status.textContent=''
-   field.placeholder='Ask here…'
+   panel.querySelector('.aid-actions')?.remove()
+   if(!aid.linked&&!toolHelp[key])field.placeholder='Ask here…'
  }
  const invalidate=()=>{
+   if(aid.writing?.())return
    if(aid.item&&aid.item.ctx.detail!==contextFor(key).detail)aid.reset()
  }
- if(['studio','angles','blood','teach','batch'].includes(key)){
-   target.addEventListener('input',e=>{if(!panel.contains(e.target))invalidate()})
+ if(toolHelp[key]){
+   field.placeholder=key==='batch'?'Ask or paste CSV…':'Try “sort my list”…'
+   field.addEventListener('paste',e=>{
+     const text=e.clipboardData?.getData('text/plain')
+     if(!text||field.value.length-field.selectionEnd+field.selectionStart+text.length<=field.maxLength)return
+     e.preventDefault()
+     status.textContent=key==='batch'?'That table is longer than the chat box. Paste it below in Expected or Returned.':'Use the list fields below for longer examples.'
+   })
+   const helper=toolHelp[key]
+   const tray=el('div','aid-tray'),fact=el('div','aid-fact')
+   const random=button('Shuffle example',()=>{
+     const name=helper.shuffle()
+     if(!name)return
+     scenario=name
+     refresh()
+   })
+   random.className='aid-shuffle'
+   const dice=one('#spark svg').cloneNode(true)
+   random.prepend(dice)
+   const near=button('',()=>{
+     submit(true)
+     panel.scrollIntoView({block:'center'})
+     if(matchMedia('(pointer:fine)').matches)field.focus({preventScroll:true})
+   })
+   let scenario=''
+   const message=$(key==='teach'?'method-msg':'csv-msg')
+   near.className='aid-near'
+   message.after(near)
+   panel.classList.add('aid-check')
+   fact.setAttribute('role','status')
+   tray.append(suggest,random)
+   panel.insertBefore(tray,reply)
+   tray.append(fact)
+   const refresh=()=>{
+     const current=helper.state()
+     aid.reading=current.kind==='pending'
+     random.disabled=aid.reading
+     near.hidden=!message.textContent||aid.reading
+     fact.textContent=(scenario?scenario+' · ':'')+current.summary
+     fact.dataset.kind=current.kind
+     suggest.textContent=current.label
+     near.textContent='Ask FMP · '+current.label+' ↑'
+     controls()
+   }
+   aid.near=near
+   // A changed input can leave the same counts. Discard the old explanation anyway.
+   target.addEventListener('fmp-change',()=>{
+     scenario=''
+     if(aid.item)aid.reset()
+     refresh()
+   })
+   aid.refresh=refresh
+ }else if(['studio','angles','blood'].includes(key)){
+   linkTool(aid,panel)
+   target.addEventListener('input',e=>{if(!panel.contains(e.target)&&!aid.writing())aid.reset()})
    target.addEventListener('click',e=>{if(e.target.closest('button')&&!panel.contains(e.target))requestAnimationFrame(invalidate)})
    const data=$(cases[key][3])
    if(data&&data.tagName!=='TEXTAREA')new MutationObserver(invalidate).observe(data,{childList:true,subtree:true})
+   const tab=$(key+'-tab')
+   tab.addEventListener('click',()=>{aid.sync();invalidate()})
  }
  aids.push(aid)
+ aid.refresh?.()
 }
 // A tab holds the conversations. Nothing in the transcript is placed in a URL or in storage.
 const fresh=ctx=>({ctx,pairs:[],pending:'',draft:''})
@@ -302,6 +507,11 @@ function actions(row,pair){
  else a.append(copy,button('Shorten',()=>launch('Summarize your previous answer in 50 words as a brief.',null,true)))
  a.append(button('Try again',()=>launch(pair.prompt,null,true)))
  row.append(a)
+ if(current.aid?.use||toolHelp[current.aid?.key])row.append(shortcuts(current.aid,pair,true))
+ else if(!current.ctx&&pair.text.length<=2400)a.append(button('Explore reply ↗',()=>{
+   const tool=aids.find(a=>a.key==='angles')
+   tool.use(pair.text)
+ }))
 }
 function line(prompt){
  thread.append(el('p','from-you',prompt))
@@ -375,7 +585,8 @@ function controls(){
  const state=session.state
  for(const aid of aids){
    const live=!!running&&aid.item===running
-   aid.send.disabled=aid.suggest.disabled=!!running||state.busy
+   aid.send.disabled=aid.suggest.disabled=!!running||state.busy||!!aid.reading
+   if(aid.near)aid.near.disabled=aid.send.disabled
    aid.stop.hidden=!live
    if(live&&!running.preview)aid.reply.textContent=['loading','checking','starting'].includes(state.state)?$('ai-state').textContent:'Preparing a reply…'
  }
@@ -394,9 +605,11 @@ $('ask-form').onsubmit=async e=>{
  input.value=''
  respond(current,question)
 }
-async function respond(item,question,standalone=false){
+async function respond(item,question,standalone=false,action={}){
  if(item.pairs.at(-1)?.prompt===question&&!item.pairs.at(-1).text)item.pairs.pop()
  if(item.aid){
+   item.aid.reply.parentNode.querySelector('.aid-actions')?.remove()
+   item.aid.reply.classList.remove('checked-advice')
    item.aid.reply.hidden=false;item.aid.reply.textContent='Preparing a reply…'
    item.aid.status.textContent=''
  }
@@ -407,11 +620,12 @@ async function respond(item,question,standalone=false){
  else{recent();controls()}
  const snapshot=item.ctx
  const context=[]
- if(snapshot||/\b(fmp|first motion protocol|blood engine)\b/i.test(question))context.push(facts)
- if(snapshot)context.push(snapshot.info)
+ if(/\b(fmp|first motion protocol|blood engine)\b/i.test(question))context.push(facts)
+ if(snapshot&&!action.entered)context.push(snapshot.info)
  if(/\b(invitation|invite|announcement|flyer)\b/i.test(question))
    context.push('Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.')
  const stream=text=>{
+   if(action.explain)return
    item.preview=text
    if(item.aid)item.aid.reply.textContent=text
    if(item!==current)return
@@ -419,14 +633,22 @@ async function respond(item,question,standalone=false){
    item.inFlight.part.textContent=text
    if(bottom)scroll()
  }
- const done=(text,message)=>{
+ const done=(text,message,cells)=>{
    running=null;item.pending='';item.preview='';delete item.inFlight
+   if(text&&action.explain)text=action.explain(text)
    if(text)message=[message,checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
-   item.pairs.push({prompt:question,text:text||'',message})
+   if(action.pair&&cells){
+     if(item.aid&&action.finish(cells))item.ctx=contextFor('blood')
+     else message='The comparison changed. Use both ideas to apply this suggestion.'
+   }
+   const pair={prompt:question,text:text||'',message,sample:standalone,cells}
+   item.pairs.push(pair)
    if(item.aid){
      const {field,reply,status}=item.aid
+     reply.classList.toggle('checked-advice',!!action.explain)
      reply.hidden=!text
      display(reply,text||'')
+     if(text)reply.after(shortcuts(item.aid,pair))
      status.textContent=message||''
      if(!text&&!field.value&&!field.readOnly)field.value=question
    }
@@ -435,15 +657,23 @@ async function respond(item,question,standalone=false){
     switchTo(item)
    }else controls()
  }
+ if(action.entered&&item.aid?.key==='angles'){
+   try{
+     const plan=await window.fmpPlan(question)
+     context.push('Offer one concrete variation on this idea using this direction: '+(plan.scope==='preserve'?'Change only the requested detail.':plan.question))
+   }catch{}
+ }
+ if(action.entered&&item.aid?.key==='studio')context.push('Rewrite this as one short, clear working brief. Keep the visitor’s constraints.')
  if(!snapshot&&/\b(write|create|imagine|design|brainstorm|suggest|story|film|scene|business|sound)\b/i.test(question)){
    try{
      const plan=await window.fmpPlan(question)
      if(plan.scope==='explore'&&plan.domain!=='general')context.push('Consider silently: '+plan.question)
    }catch{}
  }
- const detail=snapshot?.detail?'Reference from the current tool:\n'+snapshot.detail+'\n\nQuestion: ':''
+ const detail=snapshot?.detail&&!action.entered&&!action.pair?'Reference from the current tool:\n'+snapshot.detail+'\n\nQuestion: ':''
  if(running!==item||item.pending!==question)return
- const ok=session.ask({type:'ask',question:detail+question,context:context.join(' '),turns},stream,done)
+ const request=action.entered?(item.aid?.key==='angles'?'Show me one concrete, surprising way to bring this idea to life in two sentences. Keep the details. ':'Turn this into a clear, usable brief. ')+question:detail+question
+ const ok=session.ask({type:'ask',buildPair:!!action.pair,question:request,context:context.join(' '),turns},stream,done)
  if(!ok)done(null,'Finish the current draft first, then retry.')
 }
 function power({state,percent=0,label,auto,mode}){
@@ -476,22 +706,26 @@ function positionChip(){
  slot.classList.toggle('docked',docked)
  // Keep the floating shortcut clear of the actual controls, including after an inline reply grows.
  const chip=runner.getBoundingClientRect()
- const covers=!docked&&aids.some(({field})=>{
-   const bounds=field.closest('.aid-panel').getBoundingClientRect()
+ const covers=!docked&&protectedAreas.some(area=>{
+   const bounds=area.getBoundingClientRect()
    return bounds.right>chip.left-6&&bounds.bottom>chip.top-6&&bounds.top<chip.bottom+6
  })
  runner.classList.toggle('out-of-way',covers&&!runner.contains(document.activeElement))
 }
+let protectedAreas=[]
 narrow.addEventListener('change',positionChip)
 window.addEventListener('scroll',positionChip,{passive:true})
 window.addEventListener('resize',positionChip)
 if(window.ResizeObserver){
  const observer=new ResizeObserver(positionChip)
  observer.observe(runner)
- document.querySelectorAll('.aid-panel').forEach(el=>observer.observe(el))
 }
-positionChip()
 Object.keys(cases).forEach(installAid)
+protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.command')]
+if(window.ResizeObserver){
+ const refresh=new ResizeObserver(positionChip)
+ document.querySelectorAll('.aid-panel,.tool').forEach(p=>refresh.observe(p))
+}
 positionChip()
 $('scene-options').addEventListener('click',()=>aids.find(a=>a.key==='ideas').reset())
 $('companion').hidden=false

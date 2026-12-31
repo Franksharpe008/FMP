@@ -213,14 +213,14 @@ html:has(#guide[open]){overflow:hidden}
 .voice-mic:hover{background:#363f45}
 .launchline .voice-mic{margin-left:auto}
 .voice-mic[data-state=loading]{box-shadow:inset 0 0 0 2px #fa6e32}
-.voice-mic[aria-pressed=true]{background:#ff602c;color:#101416}
+.voice-mic[aria-pressed=true]{background:#1b2024;color:#ff7548}
 .voice-mic[aria-pressed=true] svg{display:none}
 .voice-mic[aria-pressed=true]:after{content:'';width:14px;height:14px;border-radius:3px;background:currentColor}
 .voice-note{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:550;line-height:1.4;color:var(--deep)}
 .voice-note:has(span:empty){display:none}
 .voice-note span:not(:empty){display:block;padding:7px 0 1px}
 .voice-note button{min-height:38px;text-decoration:underline;text-underline-offset:3px}
-form[data-dictating] button:not(.voice-mic,.voice-note button){pointer-events:none;opacity:.45}
+form[data-dictating] button:not(.voice-mic,.voice-note button,#send,.aid-send,[type=submit]){pointer-events:none;opacity:.45}
 form[data-dictating] .voice-note span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#ee490f;margin-right:7px}
 form[data-dictating] textarea{caret-color:transparent}
 @media(prefers-reduced-motion:no-preference){
@@ -295,3 +295,115 @@ form[data-dictating] textarea{caret-color:transparent}
 .runner.out-of-way{visibility:hidden;pointer-events:none}
 #blood .aid-input,.aid-panel .aid-input{margin:0;padding:0;min-height:24px;font:inherit;font-size:16px;line-height:1.4;background:transparent}
 .aid-panel .aid-input:focus{background:transparent}
+
+/* Put the action, measured result and free question together. */
+.aid-check{padding:14px 18px;gap:10px 24px}
+.aid-check .aid-top{justify-content:space-between}
+.aid-check .aid-form{grid-row:1}
+.aid-tray{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:9px 12px;padding-top:12px;border-top:1px solid #e0e5e2}
+.aid-tray button,.aid-near{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:7px 14px;font-size:14px;font-weight:610;letter-spacing:-.015em;line-height:1.3;border-radius:22px}
+.aid-tray .aid-suggest{color:#fff;background:var(--ink)}
+.aid-tray .aid-suggest:before,.aid-near:before{content:'';width:15px;height:14px;background:center / contain no-repeat url(mark.svg)}
+.aid-tray .aid-suggest:hover{background:#343e42}
+.aid-shuffle,.aid-near{background:#fff;border:1px solid #cbd4d0}
+.aid-shuffle svg{width:17px}
+.aid-shuffle:hover,.aid-near:hover{background:#fff5ee;border-color:#ed6734}
+.aid-near{margin:10px 0 15px}
+.aid-fact{flex:1 1 245px;min-width:0;color:#4d5a58;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.aid-fact[data-kind=review]{color:#953408}
+.aid-fact[data-kind=pass]{color:#066347}
+.aid-check .aid-reply:not([hidden]){padding:4px 0 6px}
+.aid-check .aid-reply:not([hidden]):before{content:'AI suggestion';display:block;font-size:13px;font-weight:650;color:var(--deep);margin-bottom:4px}
+@media(prefers-reduced-motion:no-preference){
+ .aid-shuffle svg{transition:transform .35s cubic-bezier(.2,.8,.25,1)}
+ .aid-shuffle:hover svg{transform:rotate(28deg)}
+ .aid-shuffle:active svg{transform:rotate(118deg)}
+}
+@media(max-width:834px){
+ .aid-check{padding:5px 13px 12px;gap:6px}
+ .aid-check .aid-form{order:1}
+ .aid-tray{padding:0 0 5px;border-top:0;gap:8px}
+ .aid-tray button{font-size:13px;padding:7px 11px}
+ .aid-fact{flex-basis:100%}
+}
+@media(max-width:620px){
+ #teach .tooltitle,#batch .tooltitle{flex-direction:column;gap:6px}
+ #teach .edit,#batch .edit{width:100%;justify-content:space-between}
+ .aid-tray button{flex:1 1 auto}
+}
+@media(max-width:410px){
+ .aid-tray{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+ .aid-tray button{padding-inline:5px;min-height:44px;gap:4px;font-size:13px}
+ .aid-fact{grid-column:1/-1}
+ .aid-tray .aid-suggest:before{display:none}
+}
+
+/* Inline composer. The destination stays visible before a voice or text send. */
+.aid-bind,.aid-actions{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;grid-column:1/-1;min-width:0}
+.aid-bind{margin-top:8px;border-top:1px solid var(--rule);padding-top:10px;gap:5px}
+.aid-bind button,.aid-actions button{display:inline-flex;align-items:center;justify-content:center;border-radius:20px;padding:7px 13px;font-size:14px;font-weight:600;letter-spacing:-.015em;min-height:37px;line-height:1.25}
+.aid-bind button[aria-pressed=true]{background:var(--ink);color:white}
+.aid-bind button[aria-pressed=true]:before{content:'';background:var(--orange);width:7px;height:7px;transform:skewX(-19deg);margin-right:8px}
+.aid-bind button[aria-pressed=false]{color:var(--soft)}
+.aid-bind button[aria-pressed=false]:hover{background:var(--accent)}
+.aid-caption{flex:1 1 215px;font-size:14px;line-height:1.4;color:var(--soft);margin-left:10px}
+.aid-undo{color:var(--deep);text-decoration:underline;text-underline-offset:4px}
+.aid-actions{gap:6px;margin-bottom:5px}
+.aid-actions button{color:var(--ink);background:#f4f6f5;border:1px solid #d5dcda}
+.aid-actions button:hover{border-color:var(--orange);background:#fff5ee}
+.aid-actions button:first-child:before{content:'';display:block;width:12px;height:13px;border:1.4px solid currentColor;border-radius:2px;box-shadow:-3px -3px 0 -1px #f4f6f5,-3px -3px 0 0 currentColor;margin:3px 7px 0 3px}
+.from-fmp .aid-actions{margin:7px 0}
+.from-fmp .aid-actions button:first-child:before{display:none}
+.aid-form .aid-input:placeholder-shown{height:26px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;mask-image:linear-gradient(90deg,#000 92%,transparent)}
+.aid-form .aid-input:placeholder-shown::placeholder{white-space:nowrap;text-overflow:ellipsis}
+.aid-input:read-only::placeholder,#question:read-only::placeholder,#seed:read-only::placeholder{color:transparent}
+@media(max-width:900px){
+ .tool .aid-form{order:1}
+ .aid-bind{margin-top:0;padding:7px 0;gap:5px 4px}
+ .aid-caption{flex-basis:100%;margin:3px 0 0}
+ .aid-undo{margin-left:auto}
+ .aid-bind button,.aid-actions button{font-size:13px;padding:7px 11px;min-height:40px}
+}
+@media(max-width:450px){
+ .aid-undo{order:0;margin:0}
+ .aid-actions{gap:5px}
+ .aid-actions button{padding-inline:10px}
+}
+/* The diagonal of the FMP mark runs through the navigation and install section. */
+header nav a,.tabs button{position:relative}
+header nav a:after,.tabs button:not([aria-pressed=true]):after{content:'';position:absolute;left:0;right:0;bottom:1px;height:3px;background:linear-gradient(90deg,#f24c18 0 80%,transparent 80% 84%,#ff7138 84% 94%,transparent 94% 97%,#f24c18 97%);transform:skewX(-21deg) scaleX(0);transform-origin:left}
+header nav a:is(:hover,:focus-visible):after,.tabs button[aria-pressed=false]:is(:hover,:focus-visible):after{transform:skewX(-21deg) scaleX(1)}
+header nav a:is(:hover,:focus-visible){color:#ab2f0c}
+#install{position:relative;isolation:isolate;background:radial-gradient(ellipse at 7% 0,#ed56141b,transparent 48%),var(--ink)}
+#install:before{content:'';position:absolute;top:0;left:0;width:100%;height:3px;background:linear-gradient(90deg,transparent 0,#e74e1f 15%,#ff8a48 31%,#ff5916 48%,transparent 85%);transform-origin:left}
+.install .eyebrow{color:#ff986c}
+.install .eyebrow b{box-shadow:5px -6px 0 -1px #ff7845,10px -12px 0 -2px #ff9764;margin-right:9px}
+.install .command:is(:hover,:focus-within){border-color:#ff8054;box-shadow:0 3px 25px #fa54151c}
+.install .copy:hover{color:#ff925e}
+@media(hover:hover){
+ :is(.button.dark,.voice-mic[aria-pressed=false],.aid-tray .aid-suggest,.aid-bind [aria-pressed=true],.runner,.launch-mode [aria-pressed=true],#scene-options [aria-pressed=true]):hover:not(:disabled){
+   box-shadow:0 0 0 1.5px #ff6628,0 4px 15px #f34b1240,0 0 28px #ff6d221f;background-color:#181d20;color:white
+ }
+ .runner:hover #assistant-open img,header .button:hover svg{color:#ff7738;filter:drop-shadow(0 0 6px #ff5c27aa)}
+ .install .primary:hover,.aid-send:hover,#send:hover{box-shadow:0 4px 20px #ff621945}
+}
+@media(prefers-reduced-motion:no-preference){
+ header nav a,.tabs button,.install .resources a,.install .command,.button,.runner,.aid-bind button,.voice-mic,.aid-tray button,.aid-actions button,.aid-send,#send,.launch-mode button,#scene-options button{transition:color .2s,transform .24s cubic-bezier(.22,.7,.25,1),box-shadow .24s,border-color .22s,background-color .2s}
+ header nav a:after,.tabs button:after{transition:transform .28s cubic-bezier(.2,.78,.25,1)}
+ header nav a:hover,.install .resources a:hover,.button.dark:hover,.aid-tray button:hover{transform:translateY(-2px)}
+ header .logo img{transition:transform .32s cubic-bezier(.22,.8,.28,1.4)}
+ header .logo:hover img{transform:translateX(3px) skewX(-8deg)}
+ .runner:is([data-power=ready],[data-power=idle]) #assistant-open img{animation:markBeat 5.4s ease-in-out infinite}
+ .runner:hover #assistant-open img{animation-play-state:paused}
+ @keyframes markBeat{0%,72%,100%{transform:none}80%{transform:translateY(-2px) scale(1.15);filter:drop-shadow(0 0 6px #ff5c28ae)}87%{transform:translateY(1px) scale(.98)}94%{transform:translateY(-1px) scale(1.07)}}
+ @keyframes installRise{from{transform:translateY(16px);opacity:.45}}
+ @keyframes lineSweep{from{transform:scaleX(.04);opacity:.4}}
+ #install.arriving:before{animation:lineSweep .8s cubic-bezier(.14,.73,.2,1)}
+ #install .eyebrow,#install h2,#install .terminal,#install .primary{--beat:0ms}
+ #install.arriving :is(.eyebrow,h2,.terminal,.primary){animation:installRise .57s cubic-bezier(.21,.73,.26,1) var(--beat) backwards}
+ #install h2{--beat:65ms}
+ #install .primary{--beat:125ms}
+ #install .terminal{--beat:155ms}
+ .aid-actions{animation:installRise .28s ease-out}
+}
+.aid-check .aid-reply.checked-advice:not([hidden]):before{content:'From the checker'}

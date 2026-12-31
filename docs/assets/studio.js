@@ -309,7 +309,7 @@ function startWorker(){
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=52',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=54',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
@@ -322,11 +322,11 @@ function beginChat(){
  power('thinking',100,'Writing a reply')
  worker.postMessage(asking.input)
 }
-function finishChat(text,message){
+function finishChat(text,message,cells){
  clearTimeout(timer)
  const chat=asking;asking=null
  updateButtons();power('ready',100,'Ready on this device')
- chat?.done(text,message)
+ chat?.done(text,message,cells)
 }
 function run(){
  queued=false
@@ -338,7 +338,7 @@ function run(){
 }
 function receive({data:d}){
  if(d.phase==='reply'){guard();asking?.stream(d.text);return}
- if(d.phase==='answered')return finishChat(d.text,d.cut?'Reply reached the length limit. Ask a follow-up to continue.':d.text?'':'Try asking in fewer words.')
+ if(d.phase==='answered')return finishChat(d.text,d.cut?'Reply reached the length limit. Ask a follow-up to continue.':d.text?'':'Try asking in fewer words.',d.cells)
  if(d.phase==='long-question')return finishChat(null,'Shorten this question and try again.')
  if(d.phase==='ready'){
    clearTimeout(timer);loaded=true;updateButtons()

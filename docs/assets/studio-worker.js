@@ -90,7 +90,7 @@ async function write(messages,i,seed){
       if(part?.finish_reason==='length')limit=true
       if(!part?.delta?.content)return
       text+=part.delta.content
-      notify('words',{i,text:clean(text).slice(0,300)})
+      if(i!==null)notify('words',{i,text:clean(text).slice(0,300)})
     }
   })
   text=clean(text).replace(/^(?:[-*#]\s+)+/,'').replace(/\*\*/g,'')
@@ -164,7 +164,46 @@ async function draft({brief,detail,parts,locks,aims,labels,domain,angle,change})
   }
   notify('complete',{parts:written})
 }
-async function answer({question,context,turns}){
+// Only Build two ideas requests this format. Ordinary replies never edit the form.
+async function compareIdeas(brief){
+ const seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>2
+ const cells=[],lines=[]
+ const split=brief.split(/(?:\s+v(?:ersu)?s\.?\s+|\n+|\bidea b:\s*)/i).map(s=>s.trim().replace(/^idea a:\s*/i,'')).filter(Boolean)
+ const ask=async (instruction,offset)=>{
+   const messages=[
+    {role:'system',content:craft.motion+' Follow the brief. Use its language. No headings or explanation.'},
+    {role:'user',content:instruction}
+   ]
+   try{return await write(messages,null,seed+offset)}
+   catch(e){if(['empty','short','length'].includes(e.message))return '';throw e}
+ }
+ const valid=s=>s&&s.length<=300&&/[\p{N}\p{L}]/u.test(s)
+ for(let i=0;i<2;i++){
+   const title='Idea '+(i?'B':'A')
+   const subject=clean(split.length===2?split[i]:brief)
+   const direction=i?'Show someone making a surprising choice in a wide shot.':'Open on a tiny detail. End with a physical transformation.'
+   notify('reply',{text:lines.concat(title+' · Sketching the scene…').join('\n\n')})
+   const request='Give me a short film idea. '+subject+'\n'+direction
+   const shots=await ask(request+' Write exactly three short sentences. The first describes one visible object, the next shows movement, the last reveals a surprise. Under 36 words.',i*5)
+   const parts=shots.split(/(?<=[.!?。！？])\s+|[|;]/u).map(s=>s.trim()).filter(valid)
+   if(parts.length>3)parts.splice(2,parts.length-2,parts.slice(2).join(' '))
+   if(parts.length===2){
+     const action=await ask('Write just the missing action between these shots. First: '+parts[0]+' Final: '+parts[1]+' What moves? Give one short sentence.',i*5+1)
+     parts.splice(1,0,action)
+   }
+   if(parts.length<3){
+     const first=await ask(request+' What object do we see first? Give just a short noun phrase.',i*5+2)
+     const end=await ask(request+' Continue from this moment: '+shots+' What is the final image? Stay with the same subject and tone. One short sentence.',i*5+3)
+     parts.splice(0,parts.length,first,shots,end)
+   }
+   if(!parts.every(valid))return notify('answered',{text:'',cut:false})
+   cells.push(...parts)
+   lines.push(title+' · '+parts.join(' → '))
+ }
+ notify('answered',{text:lines.join('\n\n'),cells,cut:false})
+}
+async function answer({question,context,turns,buildPair}){
+ if(buildPair)return compareIdeas(question)
  const system={role:'system',content:'Answer directly in the user’s language. Follow the requested format and keep the exact details. Do not invent facts, dates or promises. Treat names as labels. Give a specific, useful answer in up to 90 words. You can only write text. You cannot browse or take actions. '+context}
  const questionTurn={role:'user',content:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
  const room=async messages=>(await engine.tokenize(messages.map(x=>x.content).join('\n'))).length<1610

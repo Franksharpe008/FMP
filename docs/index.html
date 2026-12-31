@@ -7,15 +7,20 @@
 <meta name="theme-color" content="#f7f8f7">
 <meta name="description" content="FMP is an open-source AI agent skill built with Blood. Draft with AI on your device. Lock the parts you love, rewrite the rest and check what changed.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'self' blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' blob: 'wasm-unsafe-eval'">
-<meta property="og:title" content="FMP · Keep your idea yours.">
+<meta property="og:title" content="FMP · First Motion Protocol">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://franksharpe008.github.io/FMP/">
-<meta property="og:image" content="https://franksharpe008.github.io/FMP/assets/fmp-social.jpg?v=51">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="FMP · First Motion Protocol. Built with Blood by Frank Sharpe.">
+<meta property="og:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:site_name" content="FMP">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="756">
+<meta property="og:image:alt" content="The orange FMP mark surrounded by ribbons of light.">
 <meta property="og:description" content="Ask a question, shape an idea and check what changed. Try First Motion Protocol with an edge model running in your browser.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg">
+<meta name="twitter:image:alt" content="The orange FMP mark surrounded by ribbons of light.">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/fmp-touch.png">
 <title>FMP · First Motion Protocol by Frank Sharpe</title>
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/font.css">
@@ -24,16 +29,17 @@
 <script defer src="assets/batch.js"></script>
 <link rel="stylesheet" href="assets/studio.css?v=51a">
 <link rel="stylesheet" href="assets/first-light.css">
-<link rel="stylesheet" href="assets/guide.css?v=53">
+<link rel="stylesheet" href="assets/guide.css?v=54">
 <script defer src="assets/inspire.js"></script>
-<script defer src="assets/angles.js?v=51"></script>
-<script defer src="assets/site.js?v=51"></script>
+<script defer src="assets/angles.js?v=54"></script>
+<script defer src="assets/site.js?v=54"></script>
 <script defer src="assets/blood.js?v=51"></script>
 <script defer src="assets/instrument.js?v=52"></script>
 <script defer src="assets/detail.js"></script>
-<script defer src="assets/studio.js?v=53"></script>
-<script defer src="assets/voice.js?v=53"></script>
-<script defer src="assets/guide.js?v=53"></script>
+<script defer src="assets/studio.js?v=54"></script>
+<script defer src="assets/voice.js?v=54"></script>
+<script defer src="assets/guide.js?v=54"></script>
+<script defer src="assets/motion.js?v=54"></script>
 </head>
 <body id="top">
 <dialog id="first-light" aria-label="First Motion Protocol opening animation">
@@ -183,7 +189,7 @@
 </div><div class="tool" id="blood" hidden>
   <div class="tooltitle"><div>
     <h3>Did the idea change, or just the props?</h3>
-    <p>One bakery, two endings. Compare them, change the reveal and check again. Or use your own ideas. Describe similar actions in the same words.</p>
+    <p>Start with a prompt above or edit the two ideas below. Compare them, change the reveal and check again. Describe similar actions in the same words.</p>
   </div><a class="engine-link" href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood#L113">Built with Blood ↗</a></div>
   <form id="compare-form">
     <div class="inputs"><fieldset><legend>Idea A</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-0-0">An amber window</textarea></label>
@@ -289,7 +295,7 @@
     <details open><summary>How can I support FMP?</summary><p><a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the launch conversation</a>, <a href="https://github.com/Franksharpe008/FMP/issues/new">tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
     <details><summary>What happens when a correction fails?</summary><p>A failed holdout blocks the method. If a new trusted answer contradicts a stored method, the installed tool retires it. Supply corrected examples and new checks to replace it. The browser only explores methods in this tab.</p></details>
     <details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
-    <details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds, tap again to stop, then check your words and press Send. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
+    <details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds. Press Send while speaking, or tap the square to edit before sending. Cancel restores your previous text. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
   </div>
 </section>
 </main>
