@@ -22,14 +22,15 @@
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/methods.js"></script>
 <script defer src="assets/batch.js"></script>
-<link rel="stylesheet" href="assets/studio.css">
+<link rel="stylesheet" href="assets/studio.css?v=51a">
 <link rel="stylesheet" href="assets/first-light.css">
 <script defer src="assets/inspire.js"></script>
 <script defer src="assets/angles.js?v=51"></script>
 <script defer src="assets/site.js?v=51"></script>
 <script defer src="assets/blood.js?v=51"></script>
 <script defer src="assets/instrument.js"></script>
-<script defer src="assets/studio.js"></script>
+<script defer src="assets/detail.js"></script>
+<script defer src="assets/studio.js?v=51a"></script>
 </head>
 <body id="top">
 <dialog id="first-light" aria-label="First Motion Protocol opening animation">
@@ -103,6 +104,10 @@
         <form id="draft-form" autocomplete="off">
           <div class="brief-title"><label for="request">Your brief</label><button type="button" class="link" id="studio-example">Try an example</button></div>
           <textarea id="request" maxlength="700" rows="3" required placeholder="Describe a scene, a story or a business idea…"></textarea>
+          <div class="must-keep"><label for="detail">Keep a detail <small>Optional</small></label>
+            <input type="text" maxlength="54" id="detail" placeholder="A word or phrase, like a train ticket" aria-describedby="keep-help">
+            <small id="keep-help">FMP will look for these words in the draft.</small>
+          </div>
           <div class="format-line"><label for="format">Format</label><select id="format">
             <option value="auto">Choose for me</option><option value="motion">Storyboard</option><option value="writing">Story</option><option value="business">Business test</option><option value="sound">Sound design</option><option value="visual">Art direction</option><option value="interface">Interface</option><option value="software">Software plan</option><option value="general">Concept</option>
           </select></div>
@@ -134,6 +139,7 @@
         <div id="manuscript">
           <div class="draft-title"><h3 id="draft-name">Your first draft</h3><span id="edition">3 parts</span></div>
           <p id="draft-hint">Write a brief or try an example. Each part can be edited and locked separately.</p>
+          <p id="detail-result" role="status" hidden></p>
           <div id="paper"></div>
           <p id="blood-note" role="status" hidden></p>
           <div class="draft-tools" hidden>

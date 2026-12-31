@@ -68,6 +68,17 @@ $('nudge').onclick=()=>{
 $('change').oninput=()=>{$('nudge').hidden=!!$('change').value}
 
 const keep=()=>locks().map((v,i)=>v||(reviseOnly!==null&&reviseOnly!==i))
+const detail=$('detail'), detailResult=$('detail-result')
+function checkDetail(){
+ const phrase=detail.value.trim()
+ detailResult.hidden=busy||!active||!phrase
+ if(detailResult.hidden)return
+ const hits=values().map((v,i)=>window.hasFmpDetail(v,phrase)?formats[domain][i][0]:'').filter(Boolean)
+ detailResult.classList.toggle('missing',!hits.length)
+ detailResult.textContent=hits.length?'Found “'+phrase+'” in '+hits.join(', ')+'.':
+   '“'+phrase+'” is missing. Edit a line or rethink an unlocked section.'
+}
+detail.oninput=checkDetail
 const axes=['idea','structure','mechanism']
 const valid=text=>text.length<=300&&/[\p{L}\p{N}]/u.test(text)
 const values=()=>lines.map(row=>row.area.value)
@@ -103,7 +114,7 @@ const lines=[0,1,2].map(i=>{
    report(area.readOnly?'Locked. The next pass will keep this wording.':'Unlocked for revision.')
    updateButtons()
  }
- area.oninput=()=>{fit(area);note.hidden=true;$('draft-action').textContent='';report('Edited by you. Run another pass to compare.')}
+ area.oninput=()=>{fit(area);checkDetail();note.hidden=true;$('draft-action').textContent='';report('Edited by you. Run another pass to compare.')}
  return refs
 })
 function fit(area){
@@ -210,8 +221,9 @@ $('no-model').onclick=()=>{
 }
 function freeze(value){
  busy=value
+ checkDetail()
  if(!value)reviseOnly=null
- for(const thing of [field,$('studio-example'),$('change'),$('no-model'),...controls,...tools.children,...lines.flatMap(l=>[l.area,l.pin])])thing.disabled=value
+ for(const thing of [field,detail,$('studio-example'),$('change'),$('no-model'),...controls,...tools.children,...lines.flatMap(l=>[l.area,l.pin])])thing.disabled=value
  $('manuscript').setAttribute('aria-busy',String(value))
  $('meter').hidden=!value
  $('progress').removeAttribute('value')
@@ -230,6 +242,7 @@ function paint(parts,flags){
  $('edition').textContent=active?'Take '+active.number:'3 parts'
  $('draft-hint').textContent=active?'Edit any line. Rethink just one, or lock your favorites and rewrite the rest.':'Write a brief or try an example. Each part can be edited and locked separately.'
  tools.hidden=!active
+ checkDetail()
  resize()
 }
 function unload(){
@@ -271,7 +284,7 @@ function compare(prior,parts,flags){
 function run(){
  $('progress').removeAttribute('value')
  worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:keep(),
-   brief:field.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
+   brief:field.value.trim(),detail:detail.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
    domain,angle:$('lens-text').textContent,change:active?$('change').value.trim():''})
 }
 function receive({data:d}){
@@ -286,7 +299,7 @@ function receive({data:d}){
  case 'checking': report('Checking the downloaded file…');break
  case 'starting': report('Starting the studio on this device…');break
  case 'ready':loaded=true;updateButtons();run();break
- case 'retry':report('Repeated wording. Trying a different take…');break
+ case 'retry':report(d.missing?'Looking for a way to keep your detail…':'Trying a different take…');break
  case 'part':{
    const {hint,area,row}=lines[i]
    area.hidden=false;area.value='';hint.hidden=true;row.classList.add('writing')
@@ -306,7 +319,7 @@ function receive({data:d}){
      compare(active?.parts,d.parts,keep())
    }catch{return rollback('The draft could not be verified. Your previous work is unchanged. Try again.',true)}
    if(active){history.push(active);if(history.length>10)history.shift()}
-   active={parts:d.parts,locks:flags,number:(active?.number||0)+1,brief:field.value,domain,lens}
+   active={parts:d.parts,locks:flags,number:(active?.number||0)+1,brief:field.value,detail:detail.value,domain,lens}
    $('change').value=''
    paint(active.parts,flags);freeze(false)
    report('Draft ready. '+plan.verification)
@@ -332,7 +345,7 @@ $('draft-form').onsubmit=async e=>{
  if(loaded)return run()
  try{
    report('Preparing the local model…')
-   worker=new Worker('assets/studio-worker.js',{type:'module'})
+   worker=new Worker('assets/studio-worker.js?v=51a',{type:'module'})
    worker.onmessage=receive
    worker.onerror=()=>rollback('This browser couldn’t start the AI worker. Try a recent browser or use FMP alone.')
    worker.postMessage({type:'load',size:size.value})
@@ -351,12 +364,12 @@ $('save-draft').onclick=()=>{
 }
 $('undo-draft').onclick=()=>{
  if(!history.length)return
- active=history.pop();field.value=active.brief;domain=active.domain;lens=active.lens
+ active=history.pop();field.value=active.brief;detail.value=active.detail;domain=active.domain;lens=active.lens
  paint(active.parts,active.locks);newInput();updateButtons();report('Previous draft restored.')
 }
 $('clear-draft').onclick=()=>{
  if(!confirm('Clear this draft, its earlier takes and the brief?'))return
- active=null;history=[];field.value=$('seed').value=$('change').value=''
+ active=null;history=[];detail.value=field.value=$('seed').value=$('change').value=''
  select.value='auto';paint();newInput();updateButtons();field.focus()
 }
 newInput();cacheState()

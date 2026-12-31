@@ -1,6 +1,7 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Model requests are constant. Only the two pinned binaries travel over the network.
 // Keep inference inside this worker so Stop can release a partial load or running inference.
+import './detail.js'
 import { Wllama } from './wllama-4.1.0.js'
 const small={
   url:'https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_K_M.gguf',
@@ -118,7 +119,7 @@ const craft={
  interface:'Write for a person using the screen for the first time. Use exact labels.',
  visual:'Work like an art director. Specify materials, color, position and scale.'
 }
-async function draft({brief,parts,locks,aims,labels,domain,angle,change}){
+async function draft({brief,detail,parts,locks,aims,labels,domain,angle,change}){
   const written=parts.slice(),seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>2
   for(let i=0;i<3;i++){
     if(locks[i])continue
@@ -131,6 +132,9 @@ async function draft({brief,parts,locks,aims,labels,domain,angle,change}){
     }
     if(change)instructions.push('Requested change: '+clean(change))
     instructions.push('For this brief: '+clean(brief)+'\n'+aims[i])
+    const needed=detail&&!written.some((v,j)=>(j<i||locks[j])&&self.hasFmpDetail(v,detail))
+    const requirement=needed?'Include “'+clean(detail)+'” in a full sentence that describes a specific action.':''
+    if(needed)instructions.splice(-1,0,requirement)
     notify('part',{i})
     const messages=[
       {role:'system',content:(craft[domain]||'You are a creative director.')+' Follow the brief. Reply in its language with only one vivid sentence under 32 words. No labels or commentary.'},
@@ -138,10 +142,22 @@ async function draft({brief,parts,locks,aims,labels,domain,angle,change}){
     ]
     let text=await write(messages,i,seed+i)
     const repeats=v=>written.some((line,j)=>line&&(j<=i||locks[j])&&nearDuplicate(line,v))
-    if(repeats(text)||(domain==='business'&&i===2&&!/\d|one|two|three|four|five/i.test(text))){
-      notify('retry',{i})
+    const bare=v=>!!needed&&v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')===clean(detail).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+    const missing=!!needed&&(!self.hasFmpDetail(text,detail)||bare(text))
+    const ungrounded=i===0&&!detail&&clean(brief).split(' ').length>5&&
+      /[a-z]{5}/i.test(brief)&&!(brief.toLowerCase().match(/[a-z]{4,}/g)||[]).some(w=>text.toLowerCase().includes(w))
+    if(missing||ungrounded||repeats(text)||(domain==='business'&&i===2&&!/\d|one|two|three|four|five/i.test(text))){
+      notify('retry',{i,missing})
       messages[1].content='Brief: '+clean(brief)+'\n'+(change?'Request: '+clean(change)+'\n':'')+existing.join('\n')+'\nUse a new detail and different wording. '+aims[i]
-      text=await write(messages,i,seed+i+1000)
+      if(needed)messages[1].content+='\n'+requirement+' Give one vivid sentence of 12 to 24 words.'
+      if(ungrounded)messages[1].content+='\nName the main subject from the brief in the first five words.'
+      const alternative=await write(messages,i,seed+i+1000)
+      if(!bare(alternative)&&(!needed||missing||self.hasFmpDetail(alternative,detail)))text=alternative
+      if(bare(text)){
+        messages[1].content='Brief: '+clean(brief)+'\n'+existing.join('\n')+'\n'+aims[i]+' Describe one specific action in a complete sentence.'
+        text=await write(messages,i,seed+i+2000)
+        if(bare(text))throw Error('short')
+      }
     }
     written[i]=text
     notify('written',{i,text:written[i]})
