@@ -4,7 +4,7 @@
 
 I built FMP because I kept seeing two things. My agent would lose track of what mattered to me, and different ideas would come back looking almost the same. I wanted room to explore, a way to check the work, and a way to carry a correction into the next task. — Frank Sharpe
 
-[**Download FMP for Mac, Linux and Windows**](https://github.com/Franksharpe008/FMP/raw/refs/heads/main/docs/downloads/FMP-0.8.0-rc.50.zip) · [Installation](START.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [Contribute](CONTRIBUTING.md)
+[**Try FMP in your browser**](https://franksharpe008.github.io/FMP/) · [**Download FMP for Mac, Linux and Windows**](https://github.com/Franksharpe008/FMP/raw/refs/heads/main/docs/downloads/FMP-0.8.0-rc.50.zip) · [Installation](START.md) · [All capabilities](package/skills/fmp/references/capabilities.md) · [Contribute](CONTRIBUTING.md)
 
 ### Take it for a spin
 
