@@ -11,6 +11,9 @@ const button=(label,action)=>{
 const el=(tag,cls,copy='')=>{
  const e=document.createElement(tag);e.className=cls;e.textContent=copy;return e
 }
+const voice=window.FMPVoice
+voice?.attach(input,$('send'))
+voice?.attach($('seed'),one('#launch-studio [type=submit]'))
 const scenes=[
  ['Business','Who would buy it?','My coworkers love my hot sauce. How could I test demand with $30 before I order bottles?',
  'Label one empty bottle with a price. Ask coworkers and strangers separately to reserve one. Count reservations, then check how many turn into purchases before ordering more.','Draft a business test','studio'],
@@ -103,30 +106,111 @@ $('launch-studio').onsubmit=e=>{
 $('scene-try').onclick=()=>launch(scenes[index][2])
 const facts='FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.'
 const cases={
+ ideas:['Make it your own','This is a sample situation. Help adapt the example to the visitor’s needs.','How could I try a simpler version today?'],
+ support:['Get involved','Visitors can share feedback or contribute through GitHub. Never include personal or private information in a public report.','How can I describe a problem so someone can reproduce it?'],
  studio:['Refine the brief','The draft editor writes three sections. Lock any you want to keep exactly.','Help me sharpen my brief while keeping its original intent.','request'],
  angles:['Explore another direction','FMP offers three creative directions for your idea.','Give me a surprising alternative that keeps the original purpose.','brief'],
  blood:['Rethink the reveal','Blood checks for matching words in two or more of three fields. Similar structure can hide behind new wording.','What could I change about the timing or cause of the second reveal?','compare-result'],
  teach:['Explain the method','FMP uses three before-and-after examples to find a rule, then checks two more.','How could I test this rule with one more example?','program'],
  batch:['Understand a mismatch','FMP checks IDs, duplicates, run labels and values. Your CSV rows stay out of this chat.','What should I check first if two deliveries disagree?','csv-msg'],
  capabilities:['Discover FMP','The Blood engine can flag repeated creative choices and stale handoffs. The full skill can carry verified work between sessions.','How would FMP help me move a project between agents?'],
- install:['Get started','The ZIP contains the skill, Blood engine, source and tests. The install section has the exact steps. Mac and Linux have been tested. Windows testing is pending.','What can the installed skill do that this browser example can’t?']
+ install:['Get started','The ZIP includes the skill, Blood, source and tests. Install Node.js 20 or later, extract the ZIP and open Install.command on Mac or Install.cmd on Windows. On Linux run node install.mjs inside the extracted folder. Windows verification is pending. Never invent commands.','What can the installed skill do that this browser example can’t?']
 }
-function offer(key){
+function contextFor(key){
  const [title,info,example,id]=cases[key]
- const raw=id?($(id).value??$(id).textContent).trim():''
+ const raw=key==='ideas'?scenes[index].slice(2,4).join(' '):id?($(id).value??$(id).textContent).trim():''
  const detail=key==='blood'?['A','B'].map((name,i)=>'Idea '+name+' — '+[0,1,2].map(j=>$('idea-'+i+'-'+j).value.slice(0,70)).join(', ')).join(' / '):''
  const detailText=[raw.slice(0,275),detail].filter(Boolean).join(' · ')
  const question=(!id||detailText)?example:'How do I get started with this tool?'
- launch('',{title,info,question,detail:detailText})
+ return {title,info,question,detail:detailText}
 }
-Object.entries(cases).forEach(([key,[title]])=>{
- const b=button('Ask FMP',()=>offer(key))
- b.append(el('span','',title+' ↗'));b.className='tool-aid'
- const target=key==='install'?one('.install>div'):key==='capabilities'?one('#capabilities .questions'):$(key)
- if(key==='install'||key==='capabilities')target.append(b)
- else target.prepend(b)
-})
-
+const aids=[]
+const prompts={
+ ideas:'Adapt this example to my life',
+ studio:'Make my brief clearer',
+ angles:'Help me find a fresh angle',
+ blood:'Give the second idea a different ending',
+ teach:'Explain how to test a rule',
+ batch:'Help me understand a mismatch',
+ capabilities:'What could I do with FMP?',
+ install:'Walk me through installation',
+ support:'Help me report a problem'
+}
+function installAid(key){
+ const [title]=cases[key]
+ const panel=el('div','aid-panel'),top=el('div','aid-top'),box=el('form','aid-form')
+ const reply=el('div','aid-reply'),status=el('div','aid-status')
+ const field=el('textarea','aid-input'),line=el('div','aid-line')
+ const send=button('',null),suggest=button(prompts[key],()=>submit(true))
+ const stop=button('Stop',()=>session.stop(!session.state.loaded))
+ const aid={key,field,reply,send,suggest,stop,status,item:null}
+ const open=button('Full chat ↗',()=>{
+   const item=conversation()
+   if(field.value.trim()&&!item.draft&&!(item===current&&input.value.trim())){
+     if(item===current)input.value=field.value
+     else item.draft=field.value
+     field.value=''
+   }
+   switchTo(item);show()
+ })
+ open.className='tool-aid'
+ open.setAttribute('aria-label','Open AI Studio · '+title)
+ const heading=el('b','speaker','Ask FMP here')
+ suggest.className='aid-suggest';stop.className='aid-stop';stop.hidden=true
+ top.append(heading,suggest,stop,open)
+ field.rows=1;field.maxLength=700;field.id='ask-'+key
+ field.setAttribute('aria-label','Ask FMP · '+title)
+ field.placeholder='Ask here…'
+ box.autocomplete='off'
+ send.onclick=()=>box.requestSubmit();send.className='aid-send';send.setAttribute('aria-label','Send question here')
+ send.append($('send').firstElementChild.cloneNode(true))
+ line.append(field,send);box.append(line)
+ voice?.attach(field,send)
+ status.setAttribute('role','status')
+ reply.setAttribute('aria-label','FMP answer');reply.hidden=true
+ panel.append(top,reply,status,box)
+ const target=key==='install'?one('.install>div'):key==='ideas'?one('.cue-sheet'):$(key).querySelector('.questions')||$(key)
+ if(target.classList.contains('tool'))target.prepend(panel)
+ else target.append(panel)
+ function conversation(){
+   const ctx=contextFor(key)
+   if(!aid.item||(!aid.item.pending&&aid.item.ctx.detail!==ctx.detail)){
+     if(aid.item)delete aid.item.aid
+     aid.item=fresh(ctx);aid.item.aid=aid
+   }
+   return aid.item
+ }
+ function submit(sample){
+   if(running||session.state.busy)return
+   voice?.cancel()
+   const item=conversation()
+   const question=sample?(item.ctx.detail?item.ctx.question:prompts[key]):field.value.trim()
+   if(!question){field.focus();status.textContent='Type a question or tap the mic.';return}
+   if(!sample)field.value=''
+   box.querySelector('.voice-note span')?.replaceChildren()
+   field.placeholder='Ask a follow-up…'
+   respond(item,question,sample)
+ }
+ box.onsubmit=e=>{e.preventDefault();submit(false)}
+ field.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();box.requestSubmit()}
+ }
+ aid.reset=()=>{
+   if(aid.item)delete aid.item.aid
+   aid.item=null;reply.hidden=true;reply.textContent='';status.textContent=''
+   field.placeholder='Ask here…'
+ }
+ const invalidate=()=>{
+   if(aid.item&&aid.item.ctx.detail!==contextFor(key).detail)aid.reset()
+ }
+ if(['studio','angles','blood','teach','batch'].includes(key)){
+   target.addEventListener('input',e=>{if(!panel.contains(e.target))invalidate()})
+   target.addEventListener('click',e=>{if(e.target.closest('button')&&!panel.contains(e.target))requestAnimationFrame(invalidate)})
+   const data=$(cases[key][3])
+   if(data&&data.tagName!=='TEXTAREA')new MutationObserver(invalidate).observe(data,{childList:true,subtree:true})
+ }
+ aids.push(aid)
+}
 // A tab holds the conversations. Nothing in the transcript is placed in a URL or in storage.
 const fresh=ctx=>({ctx,pairs:[],pending:'',draft:''})
 let current=fresh(),chats=[],running=null,returnHash='',priorFocus=null
@@ -140,8 +224,10 @@ $('rail-open').onclick=()=>rail(!$('rail').classList.contains('shown'))
 $('rail-cover').onclick=()=>rail(false)
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>visit(b.dataset.view))
 one('#rail a').onclick=e=>{e.preventDefault();visit('install')}
+let leaving
 function show(){
  if(!chat.open){
+   voice?.cancel()
    priorFocus=document.activeElement
    returnHash=location.hash==='#chat'?'':location.hash
    if(location.hash!=='#chat')history.replaceState(history.state,'','#chat')
@@ -154,13 +240,33 @@ function show(){
 }
 function close(){
  if(!chat.open)return
+ voice?.cancel()
+ if(leaving){leaving.cancel();leaving=null}
+ chat.classList.remove('leaving')
  rail(false);chat.close();window.dispatchEvent(new Event('fmp-visibility'))
  if(location.hash==='#chat')history.replaceState(history.state,'',location.pathname+location.search+returnHash)
  $('assistant-open').setAttribute('aria-expanded','false')
  priorFocus?.focus({preventScroll:true})
 }
-chat.oncancel=e=>{e.preventDefault();if(!$('rail-cover').hidden)rail(false);else close()}
-$('dismiss').onclick=close
+function leave(home=false){
+ if(leaving||!chat.open)return
+ voice?.cancel()
+ if(home){
+   returnHash='';priorFocus=one('header .logo')
+   window.scrollTo({top:0,behavior:'instant'})
+ }
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches||!chat.animate){close();return}
+ chat.classList.add('leaving')
+ leaving=chat.animate([
+   {transform:'translateY(0)',borderRadius:'0'},
+   {transform:'translateY(5%)',borderRadius:'26px 26px 0 0',offset:.26},
+   {transform:'translateY(102%)',borderRadius:'28px 28px 0 0'}
+ ],{duration:340,easing:'cubic-bezier(.55,.02,.25,1)',fill:'forwards'})
+ leaving.onfinish=close
+}
+chat.oncancel=e=>{e.preventDefault();if(!$('rail-cover').hidden)rail(false);else leave()}
+$('dismiss').onclick=()=>leave()
+$('chat-home').onclick=e=>{e.preventDefault();leave(true)}
 $('assistant-open').onclick=show
 one('#links a[href="#chat"]').onclick=e=>{e.preventDefault();show()}
 window.addEventListener('hashchange',()=>{if(location.hash==='#chat')show();else close()})
@@ -213,6 +319,7 @@ function display(node,text){
  }
 }
 function switchTo(item){
+ if(current!==item)voice?.cancel()
  if(current!==item&&input.value.trim()&&!chats.includes(current))chats.unshift(current)
  current.draft=input.value;current=item;input.value=item.draft;input.setCustomValidity('')
  thread.replaceChildren()
@@ -255,6 +362,7 @@ function launch(prompt='',ctx=null,reuse=false){
 $('fresh-chat').onclick=()=>{switchTo(fresh());show()}
 $('wipe').onclick=()=>{
  if(current===running||!confirm('Clear this conversation from this tab?'))return
+ current.aid?.reset()
  chats=chats.filter(x=>x!==current);input.value='';switchTo(fresh())
 }
 input.oninput=()=>input.setCustomValidity('')
@@ -265,6 +373,12 @@ input.onkeydown=e=>{
 }
 function controls(){
  const state=session.state
+ for(const aid of aids){
+   const live=!!running&&aid.item===running
+   aid.send.disabled=aid.suggest.disabled=!!running||state.busy
+   aid.stop.hidden=!live
+   if(live&&!running.preview)aid.reply.textContent=['loading','checking','starting'].includes(state.state)?$('ai-state').textContent:'Preparing a reply…'
+ }
  $('send').disabled=!!running||state.busy
  $('chat-mode').disabled=!!running||state.busy
  $('auto-set').disabled=state.busy||!!running
@@ -277,13 +391,20 @@ $('ask-form').onsubmit=async e=>{
  if(running||session.state.busy)return
  const question=input.value.trim()
  if(!question){input.setCustomValidity('Enter a question first.');input.reportValidity();return}
- const item=current
+ input.value=''
+ respond(current,question)
+}
+async function respond(item,question,standalone=false){
  if(item.pairs.at(-1)?.prompt===question&&!item.pairs.at(-1).text)item.pairs.pop()
- const turns=item.pairs.filter(p=>p.text).slice(-2).flatMap(p=>[{role:'user',content:p.prompt},{role:'assistant',content:p.text}])
+ if(item.aid){
+   item.aid.reply.hidden=false;item.aid.reply.textContent='Preparing a reply…'
+   item.aid.status.textContent=''
+ }
+ const turns=standalone?[]:item.pairs.filter(p=>p.text).slice(-2).flatMap(p=>[{role:'user',content:p.prompt},{role:'assistant',content:p.text}])
  running=item;item.pending=question;item.preview=''
  chats=[item,...chats.filter(x=>x!==item)]
- input.value=''
- switchTo(item)
+ if(item===current)switchTo(item)
+ else{recent();controls()}
  const snapshot=item.ctx
  const context=[]
  if(snapshot||/\b(fmp|first motion protocol|blood engine)\b/i.test(question))context.push(facts)
@@ -292,6 +413,7 @@ $('ask-form').onsubmit=async e=>{
    context.push('Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.')
  const stream=text=>{
    item.preview=text
+   if(item.aid)item.aid.reply.textContent=text
    if(item!==current)return
    const bottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80
    item.inFlight.part.textContent=text
@@ -301,8 +423,15 @@ $('ask-form').onsubmit=async e=>{
    running=null;item.pending='';item.preview='';delete item.inFlight
    if(text)message=[message,checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
    item.pairs.push({prompt:question,text:text||'',message})
+   if(item.aid){
+     const {field,reply,status}=item.aid
+     reply.hidden=!text
+     display(reply,text||'')
+     status.textContent=message||''
+     if(!text&&!field.value&&!field.readOnly)field.value=question
+   }
    if(item===current){
-    if(!text&&!input.value)input.value=question
+    if(!text&&!input.value&&!input.readOnly)input.value=question
     switchTo(item)
    }else controls()
  }
@@ -312,9 +441,9 @@ $('ask-form').onsubmit=async e=>{
      if(plan.scope==='explore'&&plan.domain!=='general')context.push('Consider silently: '+plan.question)
    }catch{}
  }
- const detail=snapshot?.detail?'\nCurrent tool data for reference:\n'+snapshot.detail:''
+ const detail=snapshot?.detail?'Reference from the current tool:\n'+snapshot.detail+'\n\nQuestion: ':''
  if(running!==item||item.pending!==question)return
- const ok=session.ask({type:'ask',question:question+detail,context:context.join(' '),turns},stream,done)
+ const ok=session.ask({type:'ask',question:detail+question,context:context.join(' '),turns},stream,done)
  if(!ok)done(null,'Finish the current draft first, then retry.')
 }
 function power({state,percent=0,label,auto,mode}){
@@ -343,11 +472,28 @@ const slot=$('chip-slot'),runner=one('.runner'),narrow=matchMedia('(max-width:76
 function positionChip(){
  const target=narrow.matches?slot:$('companion')
  if(runner.parentElement!==target)target.prepend(runner)
- slot.classList.toggle('docked',narrow.matches&&slot.getBoundingClientRect().bottom>0)
+ const docked=narrow.matches&&slot.getBoundingClientRect().bottom>0
+ slot.classList.toggle('docked',docked)
+ // Keep the floating shortcut clear of the actual controls, including after an inline reply grows.
+ const chip=runner.getBoundingClientRect()
+ const covers=!docked&&aids.some(({field})=>{
+   const bounds=field.closest('.aid-panel').getBoundingClientRect()
+   return bounds.right>chip.left-6&&bounds.bottom>chip.top-6&&bounds.top<chip.bottom+6
+ })
+ runner.classList.toggle('out-of-way',covers&&!runner.contains(document.activeElement))
 }
 narrow.addEventListener('change',positionChip)
 window.addEventListener('scroll',positionChip,{passive:true})
+window.addEventListener('resize',positionChip)
+if(window.ResizeObserver){
+ const observer=new ResizeObserver(positionChip)
+ observer.observe(runner)
+ document.querySelectorAll('.aid-panel').forEach(el=>observer.observe(el))
+}
 positionChip()
+Object.keys(cases).forEach(installAid)
+positionChip()
+$('scene-options').addEventListener('click',()=>aids.find(a=>a.key==='ideas').reset())
 $('companion').hidden=false
 switchTo(current)
 power(session.state)

@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#f7f8f7">
 <meta name="description" content="FMP is an open-source AI agent skill built with Blood. Draft with AI on your device. Lock the parts you love, rewrite the rest and check what changed.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'self' blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' blob: 'wasm-unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'self' blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' blob: 'wasm-unsafe-eval'">
 <meta property="og:title" content="FMP · Keep your idea yours.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://franksharpe008.github.io/FMP/">
@@ -24,15 +24,16 @@
 <script defer src="assets/batch.js"></script>
 <link rel="stylesheet" href="assets/studio.css?v=51a">
 <link rel="stylesheet" href="assets/first-light.css">
-<link rel="stylesheet" href="assets/guide.css?v=52b">
+<link rel="stylesheet" href="assets/guide.css?v=53">
 <script defer src="assets/inspire.js"></script>
 <script defer src="assets/angles.js?v=51"></script>
 <script defer src="assets/site.js?v=51"></script>
 <script defer src="assets/blood.js?v=51"></script>
 <script defer src="assets/instrument.js?v=52"></script>
 <script defer src="assets/detail.js"></script>
-<script defer src="assets/studio.js?v=52"></script>
-<script defer src="assets/guide.js"></script>
+<script defer src="assets/studio.js?v=53"></script>
+<script defer src="assets/voice.js?v=53"></script>
+<script defer src="assets/guide.js?v=53"></script>
 </head>
 <body id="top">
 <dialog id="first-light" aria-label="First Motion Protocol opening animation">
@@ -149,7 +150,7 @@
           <div id="meter" hidden><progress id="progress" max="100"></progress></div>
           <p id="run-status" role="status"></p>
           <details class="model-info"><summary>How it runs and what it saves</summary>
-            <p>Quick starts in the background on eligible connections. It downloads about 245 MB on first use. Detailed is optional and needs about 745 MB. Files come from Hugging Face and jsDelivr. Stop the download at any time. Your browser checks both files before running them. Only those files are cached when space allows. Your words stay in this tab. Reloading clears the draft.</p>
+            <p>On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background. Detailed is optional and needs about 745 MB. Files come from Hugging Face, jsDelivr and GitHub. Stop the download at any time. Your browser checks the files and can save them for next time. Reloading clears the draft.</p>
             <p>FMP picks a direction. The studio writes three short sections. Lock any section to leave it exactly as written on the next pass. Blood checks for similar wording across unlocked sections of consecutive drafts. You decide whether the draft works. Try Quick first on phones. Detailed needs more memory. Check the facts, wording and costs before using a draft.</p>
             <p><a href="assets/model-license.txt">Model license</a> · <a href="assets/wllama-LICENSE.txt">wllama license</a></p>
             <button type="button" class="link" id="erase">Unload AI and clear model cache</button>
@@ -282,13 +283,13 @@
     </div>
   </section>
 </div>
-<section class="wrap answers" aria-label="Before connecting an agent">
+<section class="wrap answers" id="support" aria-label="Before connecting an agent">
   <h2>Get involved.</h2>
   <div class="questions">
     <details open><summary>How can I support FMP?</summary><p><a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the launch conversation</a>, <a href="https://github.com/Franksharpe008/FMP/issues/new">tell us what worked or went wrong</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">contribute a fix</a>, or <a href="https://github.com/Franksharpe008/FMP">star the project on GitHub</a>. A small example helps. Keep private information out of public reports.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
     <details><summary>What happens when a correction fails?</summary><p>A failed holdout blocks the method. If a new trusted answer contradicts a stored method, the installed tool retires it. Supply corrected examples and new checks to replace it. The browser only explores methods in this tab.</p></details>
-    <details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Only chat and drafting need a model. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
-    <details><summary>Where do my inputs go?</summary><p>This page processes your inputs in your browser. Quick loads about 245 MB from Hugging Face and jsDelivr on first use and saves those files locally when space allows. Chat and drafts disappear when you reload. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
+    <details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
+    <details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds, tap again to stop, then check your words and press Send. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
   </div>
 </section>
 </main>
@@ -303,10 +304,10 @@
  <dialog id="guide" aria-label="FMP AI Studio">
   <div id="chat" class="guide-head">
    <button id="rail-open" aria-label="Show chats and tools" aria-expanded="false" aria-controls="rail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
-   <img src="assets/mark.svg" alt="" width="27" height="23"><h2>FMP <span>AI Studio</span></h2>
+   <h2><a href="#top" id="chat-home" aria-label="FMP home" title="Back to home"><img src="assets/mark.svg" alt="" width="27" height="23">FMP <span>AI Studio</span></a></h2>
    <select id="chat-mode" aria-label="AI mode for chat and drafts" title="AI mode for chat and drafts"><option value="quick">Quick</option><option value="detail">Detailed</option></select>
    <button type="button" id="fresh-chat" aria-label="New chat" title="New chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span>New chat</span></button>
-   <button type="button" id="dismiss" aria-label="Back to site" title="Back to site"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+   <button type="button" id="dismiss" aria-label="Close chat and return to the site" title="Close chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
   </div>
   <button id="rail-cover" hidden aria-label="Hide sidebar"></button>
   <div id="rail">

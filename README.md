@@ -18,7 +18,7 @@ So I built FMP. When my wife asked what I wanted to do for my birthday, I told h
 
 ## Keep the opening. Change the ending.
 
-Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Ask a follow-up, copy the answer or turn it into a brief. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
+Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Type a question or tap the microphone, speak, and tap again to stop. Review the words before you send. Ask a follow-up, copy the answer or turn it into a brief. Each tool also has its own question box so you can get help without leaving your work. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
 
 This is one live example of FMP with a small edge model running in your browser. The full skill works with your own agent and its tools, including handoffs and checks across sessions.
 
@@ -28,7 +28,7 @@ In the [draft editor](https://franksharpe008.github.io/FMP/#studio) you can work
 2. Change a line yourself and lock it. Ask for a different ending. The locked line stays exactly as you left it.
 3. Read the new take. Blood checks the unlocked parts for repeated wording. Copy the draft, save it as text or go back to the previous take.
 
-On supported connections Quick starts in the background and downloads about 245 MB on first use. Stop it from the FMP chip or turn off auto-load in AI Studio. Detailed is optional and downloads about 745 MB. Reloading clears your chats and drafts. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
+On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background on first use. The mic only listens when you tap it. Your browser transcribes up to 45 seconds at a time on your device. Stop loading from the FMP chip or turn off auto-load in AI Studio. Detailed is optional and downloads about 745 MB. Reloading clears your chats and drafts. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
 
 ## Five seconds. One bakery. No moon, no clock, no loaf of bread.
 

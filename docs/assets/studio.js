@@ -285,8 +285,8 @@ function guard(ms=90000){
 }
 $('stop').onclick=()=>rollback('Stopped. Your last complete draft and brief are unchanged.',false)
 $('erase').onclick=async()=>{
- setAuto(false);unload();cacheHint=false
- try{await caches.delete('fmp-studio-v1');report('Model unloaded and its saved files removed. Your draft is still here.')}
+ setAuto(false);window.FMPVoice?.unload();unload();cacheHint=false
+ try{await Promise.all(['fmp-studio-v1','fmp-voice-v1'].map(k=>caches.delete(k)));report('Model unloaded and its saved files removed. Your draft is still here.')}
  catch{report('AI unloaded. This browser does not allow access to the model cache.',true)}
  updateButtons()
 }
@@ -421,6 +421,7 @@ function background(){
    document.addEventListener('visibilitychange',()=>{if(!worker&&auto&&!document.hidden)background()},{once:true})
    return
  }
+ window.FMPVoice?.warm()
  if(!worker)startWorker()
 }
 window.fmpSession={
@@ -433,11 +434,11 @@ window.fmpSession={
    return true
  },
  stop(manual=false){
-   if(manual)setAuto(false)
+   if(manual){setAuto(false);window.FMPVoice?.unload()}
    if(busy||asking)rollback('Stopped. Your work is still here.',false)
    else{unload();report('AI stopped. You can load it again when you need it.')}
  },
- auto(value){setAuto(value);if(!value)this.stop(true);else if(!worker)startWorker();else power(powerState,pct,loaded?'Ready on this device':'Loading AI')},
+ auto(value){setAuto(value);if(value)window.FMPVoice?.warm();if(!value)this.stop(true);else if(!worker)startWorker();else power(powerState,pct,loaded?'Ready on this device':'Loading AI')},
  get state(){return {auto,loaded,busy,chat:!!asking,mode:idleMode(),state:powerState}}
 }
 function draftText(){return values().map((v,i)=>formats[domain][i][0]+'\n'+v).join('\n\n')}
