@@ -1,0 +1,222 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A request is a description, never a record of permission, resources or
+// execution. Only consider a two-job estimate. Keep uncertainty explicit.
+namespace agent
+
+@derive(Copy,std.Json)
+struct PairMinutes {
+    first:u64,
+    second:u64,
+    handoff:u64,
+}
+
+@derive(std.Json)
+struct SplitRead {
+    mode:str,
+    reason:str,
+    guidance:str,
+    @std.Json(omit_empty:true) estimate:Option<PairMinutes>,
+    @std.Json(omit_empty:true) saved:Option<u64>,
+    permission:bool,
+}
+
+fn split_read(mode:str,reason:str,guidance:str) -> SplitRead {
+    SplitRead {mode:mode.clone(),reason:reason.clone(),guidance:guidance.clone(),
+        estimate:.None,saved:.None,permission:false}
+}
+
+fn minute_value(token:str) -> Option<u64> {
+    let numerals="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split_whitespace()
+    if token.len==0 {return .None}
+    let bytes:[u8]=token
+    if bytes[0]<48 || bytes[0]>57 {
+        for i in 0..numerals.len() {if token==numerals[i] {return .Some(i)}}
+        return .None
+    }
+    if bytes.len()>4 || (bytes.len()>1 && bytes[0]==48) {return .None}
+    let value=0u64
+    for c in bytes {
+        if c<48 || c>57 {return .None}
+        value=value*10+(c-48).to_u64()
+    }
+    if value>1440 {return .None}
+    .Some(value)
+}
+
+fn unit(token:str) -> bool {
+    token=="min" || token=="mins" || token=="minute" || token=="minutes"
+}
+
+fn contrast_cost(t:str) -> bool {
+    any_word(t,"handoff|hand off|overhead|coordination|consolidation|reconciliation|consolidating|merging|joining|splitting|splitting the jobs|delegating|setting up|setup adds|assigning|overhead costs")
+}
+
+// Do not infer a half-hour from "30", or collapse 1.5 to 5. Text is
+// bounded before lexical work. A standalone handoff amount needs a unit.
+fn unclear_time(raw:str,t:str) -> bool {
+    if any_word(t,"hours|hour|hr|hrs|seconds|second per|secs|days|day|weeks|week|milliseconds|ms|about|roughly|approximately|around|at least|at most|between|up to|or more|or less|unknown|maximum|minimum|either|instead of|not sure") {return true}
+    let bytes:[u8]=raw
+    for i in 0..bytes.len() {
+        let c=bytes[i]
+        if c==45 && i+1<bytes.len() && bytes[i+1]>=48 && bytes[i+1]<=57 {return true}
+        if (c==46 || c==44 || c==58 || c==47) && i+1<bytes.len() && bytes[i+1]>=48 && bytes[i+1]<=57 {return true}
+    }
+    raw.contains("–") || raw.contains("±") || raw.contains("−") || raw.contains("~")
+}
+
+fn minute_phrase(part:str,mut times:Vec<u64>,mut cost:Vec<u64>) -> bool {
+    let t=words(part)
+    if !any_word(t,"minutes|minute|mins|min") {return true}
+    let list=t.split_whitespace()
+    let amounts=Vec.new<u64>()
+    for i in 0..list.len() {
+        if !unit(list[i]) {continue}
+        if i==0 {return false}
+        let n=minute_value(list[i-1]) ?? 1441
+        if n>1440 {return false}
+        if i>=3 && list[i-2]=="and" && !unit(list[i-3]) {
+            match minute_value(list[i-3]) {
+                .Some(first) => {amounts.push(first)},
+                .None => {},
+            }
+        }
+        amounts.push(n)
+    }
+    if contrast_cost(t) && amounts.len()>1 {return false}
+    if amounts.len()==1 && contrast_cost(t) {
+        cost.push(amounts[0])
+        return true
+    }
+    if amounts.len()==1 && any_word(t,"each|apiece|per task|per job|per person|per worker|per report") {
+        amounts.push(amounts[0])
+    }
+    for n in amounts {times.push(n)}
+    true
+}
+
+fn time_facts(raw:str,t:str) -> Option<PairMinutes> {
+    if raw.len>4096 || unclear_time(raw,t) {return .None}
+    let times=Vec.new<u64>()
+    let cost=Vec.new<u64>()
+    let phrases=raw.replace("\n",".").replace(";",".").replace(",",".").replace("?",".")
+        .replace(" plus ",".").replace(" and handoff ",".handoff ").replace(" and coordination ",".coordination ")
+        .replace(" with a handoff ",".handoff ").replace(" with a ",".")
+    for part in phrases.split(".") {
+        if !minute_phrase(part,mut times,mut cost) {return .None}
+        if times.len()>2 || cost.len()>1 {return .None}
+    }
+    if cost.len()!=1 || times.len()!=2 || times[0]==0 || times[1]==0 {return .None}
+    .Some(PairMinutes {first:times[0],second:times[1],handoff:cost[0]})
+}
+
+fn known_interference(t:str) -> bool {
+    if any_word(t,"separate copies|different copies|separate versions|private copies|separate drafts|different drafts|draft alternatives|independent alternatives|independent drafts|alternative headlines|their own copy") {return false}
+    let exact=any_word(t,"same output|same file|same sentence|same paragraph|same last sentence|same shared|same row|same document|same line|same block|same title|same function|same field|same value|same status|same record|same text|one live destination|one shared output|same branch|same database row|one live file|one shared file|same heading")
+    if !exact {return false}
+    if any_word(t,"no shared writes|neither edits|neither changes|without editing|do not edit|do not change|read only|read the same|only read|both read|locked reference|read from") &&
+        !any_word(t,"also edit|both edit|both replace|also replace|both update|both write|both change|both modify|both overwrite") {return false}
+    any_word(t,"editing|write|writing|write to|edit|edits|editors|replace|change|overwrite|publish|rewrite|adjust|update|updating|modify|modifying|patch|merge into|save to|save into|save over")
+}
+
+fn prerequisite(t:str) -> bool {
+    any_word(t,"depends on|blocked by|must wait|needs the result|requires the result|can only start|cannot start|must finish|needs that|needs their|needs its|needs the output|needs a result|must first|only after|after the first|can t start|until the first|until the other|depends upon|before the second|feeds into|needs the final|requires the output|waiting for the")
+}
+
+fn disjoint(t:str) -> bool {
+    if any_word(t,"same destination|shared write|shared writes to|share an output|not independent|dependent jobs|separate but|overlapping outputs|share a file|common output|both publish|same folder|also edit|merge conflict") {return false}
+    any_word(t,"separate reports|separate report|separate logs|separate log|separate lists|separate outputs|separate files|different files|separate transcripts|different outputs|own reports|own report|own log|separate drafts|private copies|different private|different documents|separate translations|different tasks with no dependencies|no shared writes|independent jobs|independent tasks with separate|unrelated tasks|work is independent|separate proofreads|separate translation|separate notes|isolated outputs")
+}
+
+fn estimate_wave(minutes:PairMinutes) -> Option<Wave> {
+    // Estimate only. Synthetic labels never imply access to real files.
+    let a=WorkUnit {id:"left",reads:[],writes:["first"],minutes:.Some(minutes.first)}
+    let b=WorkUnit {id:"right",reads:[],writes:["second"],minutes:.Some(minutes.second)}
+    plan_group(WorkGroup {jobs:[a,b],slots:.Some(2),handoff:.Some(minutes.handoff.to_f64())})
+}
+
+fn read_split(raw:str,t:str) -> SplitRead {
+    if any_word(t,"stale evidence|waiting for approval|pending approval|pending review|failed verification|blocked by approval|outdated evidence|needs human review") {
+        return split_read("hold","evidence","Recheck the evidence or outstanding review before handing work off.")
+    }
+    if any_word(t,"no additional workers|no workers available|no available slots|one slot|only one worker|single available worker|no delegation|do not delegate|no subagents|do not spawn|do not launch agents|no agent access") {
+        return split_read("solo","availability","Keep one owner. The stated limits rule out another worker.")
+    }
+    if known_interference(t) {
+        return split_read("solo","write-conflict","Use serial work for a shared edit. Two people changing one destination could overwrite each other. Keep one final writer.")
+    }
+    if prerequisite(t) {
+        return split_read("solo","prerequisite","Use serial work. Complete and check the prerequisite before starting the dependent task.")
+    }
+    if any_word(t,"three jobs|three tasks|three editors|three workers|three agents|3 jobs|3 tasks|3 agents|3 workers|four jobs|four tasks|four workers|four agents|4 jobs|4 tasks|4 agents|4 workers") {
+        return split_read("review","group","Use the full team planner. Check the read and write sets of every job before choosing a wave.")
+    }
+    let cautious=split_read("review","scope","Confirm independent outputs. Two reads can share a source. A shared edit or dependency requires one owner at a time.")
+    if raw.len>4096 {return cautious}
+    match time_facts(raw,t) {
+        .None => {
+            if !disjoint(t) {return cautious}
+            split_read("solo","timing","Keep one owner until both task estimates and the cost of handing work off are known.")
+        },
+        .Some(minutes) => {
+            let wave=estimate_wave(minutes)
+            if wave is Option.None {return cautious}
+            let budget=if minutes.first<minutes.second {minutes.first} else {minutes.second}
+            if budget<=minutes.handoff {
+                let result=split_read("solo","handoff","Use serial work. The handoff takes at least as long as the overlap would save.")
+                result.estimate=.Some(minutes)
+                result.saved=.Some(0)
+                return result
+            }
+            if !disjoint(t) {return cautious}
+            match wave {
+                .Some(plan) => {
+                    if plan.permission || plan.mode!="consider-parallel" || plan.savedMinutes!=(budget-minutes.handoff).to_f64() {return cautious}
+                    let result=split_read("consider-parallel","savings","Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.")
+                    result.estimate=.Some(minutes)
+                    result.saved=.Some(budget-minutes.handoff)
+                    result
+                },
+                .None => cautious,
+            }
+        },
+    }
+}
+
+fn split_request(text:str) -> str {
+    if text.trim().len==0 || text.utf16_count()>32768 {return "invalid-team"}
+    let lower=std.text.lower(text)
+    let t=words(lower)
+    if opted_out(t) {return std.json.encode(split_read("skip","opt-out",""))}
+    std.json.encode(read_split(lower,t))
+}
+
+test "a shared target and a dependent job both override estimated savings" {
+    let a="Both editors replace the same heading. Each takes 12 minutes. Handoff takes 2 minutes."
+    assert split_request(a).contains("write-conflict")
+    assert split_request("One draft needs the output from the first. Independent tasks take 8 and 7 minutes. Coordination adds one minute.").contains("prerequisite")
+    assert split_request("Two people edit separate reports. Each takes eight minutes. Handoff costs one minute. Pending review.").contains("evidence")
+    assert split_request("Do not use FMP. ${a}").contains("opt-out")
+}
+
+test "team reading distinguishes a shared input, an ambiguous estimate and a break even split" {
+    let shared="two editors read the same document and write separate reports. each takes 10 minutes."
+    let overhead=" handoff costs 2 minutes."
+    let offer=read_split("${shared}${overhead}",words("${shared}${overhead}"))
+    assert offer.mode=="consider-parallel" && offer.saved==.Some(8) && !offer.permission
+    let tied="${shared} handoff costs ten minutes."
+    assert read_split(tied,words(tied)).reason=="handoff"
+    let unclear="${shared} handoff costs 2.5 minutes."
+    assert read_split(unclear,words(unclear)).mode=="solo"
+    assert !split_request("${shared} overhead is unknown.").contains("consider-parallel")
+    assert !split_request("${shared} coordination costs -1 minute.").contains("consider-parallel")
+    assert !split_request("two unrelated tasks take 20 minutes. handoff costs 1 minute.").contains("consider-parallel")
+}
+
+test "estimated clock bounds never override an unknown owner or extra jobs" {
+    let time=" tasks take 10 and 8 minutes. overhead takes 3 minutes."
+    assert !split_request("one working document.${time}").contains("consider-parallel")
+    assert !split_request("three tasks have separate outputs.${time}").contains("consider-parallel")
+    assert split_request("independent jobs.${time}").contains("\"saved\":5")
+    assert !split_request("independent jobs. tasks take 2 hours and 8 minutes. overhead takes 3 minutes.").contains("consider-parallel")
+    assert !split_request("independent jobs. tasks take 9 and 8 minutes. overhead takes 3 seconds.").contains("consider-parallel")
+}

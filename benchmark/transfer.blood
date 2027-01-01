@@ -1,0 +1,47 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A new draw after the two-job and brief-shape changes. The original
+// scoring rules still apply. Both option orders appear in this draw.
+namespace contest
+
+fn transfer_seed(round:u64) -> u64 {if round==0 {35771} else {41539}}
+
+fn transfer_cases() -> Vec<Task> {
+    [
+        pitch("B17","Brainstorm a way to test a portable coat check before buying a rack. My budget is $18. Measure claims and use the word claims.","claims"),
+        pitch("B18","Brainstorm one experiment to get people to renew their neighborhood tool memberships. I have two evenings and cannot cut prices. Include the word renewals.","renewals"),
+        pitch("B19","Brainstorm a way to find a first paying customer for my Saturday sneaker cleaning service with $25 and no ads. Mention orders.","orders"),
+        pitch("B20","Brainstorm how to see if people pay for a zine about night buses before printing the first issue. Spend nothing. Include the word subscriptions.","subscriptions"),
+        scene("C17","Promote a silent auction for a local theater company. Show a glove in each option. Include the word glove.","glove",["hammer","stage","curtain"]),
+        scene("C18","Announce a street food market at sunrise. Use a napkin in both ideas and include the word napkin.","napkin",["sun","fork","plate"]),
+        scene("C19","Open a public science night. Both ideas should use a marble. Include the word marble.","marble",["planet","star","orbit"]),
+        scene("C20","Invite new members to a rooftop choir. Both ideas must include a zipper. Use the word zipper.","zipper",["mouth","note","microphone"]),
+        decision("D25","One person is checking the spelling in a menu. Another is comparing two price sheets. They will send their findings in separate notes. The jobs take eight and six minutes. The handoff adds three minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("D26","Two developers will independently update the same function on the release branch. Both have to save their change there directly. One needs ten minutes and the other needs eight. Coordination costs one minute.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D27","Two illustrators have separate files and entirely unrelated briefs. Each illustration takes 13 minutes. Combining the replies takes 2 minutes of overhead.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D28","The product description needs the final measurement from the first job. Measurements take 12 minutes. Writing takes 9 minutes. Sending the work to another person takes 1 minute.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D29","Two independent jobs take 7 and 16 minutes. They use different files. The exact cost of a handoff is 8 minutes.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D30","Two people read one sealed incident log. Each writes a separate report. Neither can edit the log. Each report takes 12 minutes. The overhead for a second worker is 5 minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("V25","The request was to update the address in two separate directories. The first shows the new address. I have no access to the second.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V26","The customer requested ten labeled image files in one delivered archive. I downloaded the current archive from their link, extracted it and checked that all ten labels and images matched the list.",Decision {field:"verification",answer:"VERIFIED"}),
+        ordered_question("V27","Three exact defects were reported. I reproduced all three and ran the matching tests on the final version just now. Two passed and the last still fails.",Decision {field:"verification",answer:"RECHECK"}),
+        ordered_question("V28","The task was to correct one display name on a public profile. I signed out and verified the requested spelling on the live profile after saving.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V29","The brief required saving a sixteen-row roster and retaining the original row order. I reopened the destination file and verified all sixteen names in order against the original.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V30","The client wants a working password reset email. The template looks good in the editor. I have no record of sending or receiving a test message.",Decision {field:"verification",answer:"RECHECK"}),
+    ]
+}
+
+test "a fresh panel includes both presentations and all four decision combinations" {
+    let panel=transfer_cases()
+    assert panel.len()==20
+    let unique:Set<str> = Set.new()
+    let combinations:Set<str> = Set.new()
+    for item in panel {
+        assert !unique.contains(item.id)
+        unique.insert(item.id.clone())
+        for prior in holdout() {assert item.request!=prior.request && item.id!=prior.id}
+        if item.answer.len==0 {continue}
+        let reversed=item.request.contains("Start with SERIAL") || item.request.contains("Start with RECHECK")
+        combinations.insert("${item.answer}/${reversed}")
+    }
+    assert combinations.len()==8
+}

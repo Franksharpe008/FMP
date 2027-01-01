@@ -73,8 +73,10 @@ fn line_item(rate:Rate,label:str) -> str {
     html
 }
 
-fn guide_table(data:str,context:str,holdout:str) -> str fails {std.json.Bad} {
-    let rows=std.json.decode<Vec<GuidePair>>(data)?
+struct GuideSeries {matched:str,context:str,holdout:str,transfer:str}
+
+fn guide_table(series:GuideSeries) -> str fails {std.json.Bad} {
+    let rows=std.json.decode<Vec<GuidePair>>(series.matched)?
     if !reliable(rows,68917,87619) { return "" }
     let ideas=guide_rate(rows,"brainstorming")
     let scenes=guide_rate(rows,"creative")
@@ -93,12 +95,15 @@ fn guide_table(data:str,context:str,holdout:str) -> str fails {std.json.Bad} {
     html.push(line_item(proof,"Is it finished?"))
     html.push(line_item(scenes,"Storyboard format"))
     html.push("</tbody></table><p>Each ratio compares Superpowers time with FMP time where both passed. Shorter prompts, caching and reply length affect timing. These were single replies with no tools.</p>")
-    let panel=context_panel(context)?
+    let panel=context_panel(series.context)?
     if panel.len==0 {return ""}
     html.push(panel)
-    let reversed=order_panel(holdout)?
+    let reversed=order_panel(series.holdout)?
     if reversed.len==0 {return ""}
     html.push(reversed)
+    let revised=transfer_panel(series.transfer)?
+    if revised.len==0 {return ""}
+    html.push(revised)
     html.push("</div></div>")
     html
 }

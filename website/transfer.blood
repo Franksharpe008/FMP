@@ -1,0 +1,73 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Generate the same disclosure for wins, losses and missing comparisons.
+namespace motion
+
+fn transfer_row(rows:Vec<GuidePair>,field:str,title:str) -> str {
+    let rate=guide_rate(rows,field)
+    let n=rate.count
+    let left=rate.fmp
+    let right=rate.peer
+    let matches=rate.matched
+    let ratio=rate.factor
+    let label=esc(title)
+    let speed=if matches==0 {"No joint pass to time."} else if matches==1 {"${ratio} on one joint pass."}
+        else {"${ratio} across ${matches} joint passes."}
+    "<li><b>${label}</b> FMP ${left}/${n}, Superpowers ${right}/${n}. ${speed}</li>"
+}
+
+// Validate exact case membership. Every prompt must have two seeds and the
+// opposite running order, even if both responses missed the requirement.
+fn transfer_shape(rows:Vec<GuidePair>) -> bool {
+    if !reliable(rows,35771,41539) {return false}
+    let wanted:Map<str,str> = Map.new()
+    for i in 17..21 {
+        wanted.insert("B${i}","brainstorming")
+        wanted.insert("C${i}","creative")
+    }
+    for i in 25..31 {
+        wanted.insert("D${i}","coordination")
+        wanted.insert("V${i}","verification")
+    }
+    for row in rows {
+        let key=wanted.get(row.task) ?? "absent"
+        if key=="absent" || row.field!=key {return false}
+    }
+    true
+}
+
+fn transfer_panel(data:str) -> str fails {std.json.Bad} {
+    let rows=std.json.decode<Vec<GuidePair>>(data)?
+    if !transfer_shape(rows) {return ""}
+    let html="<details class=\"with-hooks\"><summary>How did the revised guidance score?</summary>"
+    html.push("<p>We taught FMP to count requested sections and check for shared edits, dependencies and handoff time. We then tried 20 fresh requests with both plugins and two seeds. The prompts vary, so compare the two sides within this round.</p>")
+    html.push("<ul>")
+    html.push(transfer_row(rows,"brainstorming","Design an experiment."))
+    html.push(transfer_row(rows,"creative","Follow a storyboard brief."))
+    html.push(transfer_row(rows,"coordination","Choose when to split work."))
+    html.push(transfer_row(rows,"verification","Give the right verdict first."))
+    html.push("</ul>")
+    html.push("<p>We timed the same local model and counted only pairs where both replies passed. These checks score the requested structure and decision. A director still has to judge the story. The team test asks for a recommendation and never starts a worker.</p>")
+    html.push("<a href=\"downloads/guide-transfer.json\" download>Download all 40 comparisons</a></details>")
+    html
+}
+
+test "pairing requires the same cases and leaves losses visible" {
+    let rows=Vec.new<GuidePair>()
+    for i in 0..20 {
+        let prefix=if i<4 {"B"} else if i<8 {"C"} else if i<14 {"D"} else {"V"}
+        let offset=if i<4 {17+i} else if i<8 {13+i} else if i<14 {17+i} else {11+i}
+        let topic=if i<4 {"brainstorming"} else if i<8 {"creative"} else if i<14 {"coordination"} else {"verification"}
+        let r=GuidePair {task:"${prefix}${offset}",field:topic,seed:35771,first:"FMP",
+            fmp_pass:false,peer_pass:true,fmp_misses:["incomplete"],peer_misses:[],
+            fmp_ns:400,peer_ns:200,fmp_cached:0,peer_cached:0,fmp_tokens:2,peer_tokens:1}
+        rows.push(r.clone())
+        r.first="Superpowers"
+        r.seed=41539
+        rows.push(r)
+    }
+    assert transfer_shape(rows)
+    let line=transfer_row(rows,"coordination","Split?")
+    assert line.contains("FMP 0/12, Superpowers 12/12") && line.contains("No joint pass")
+    rows[2].field="creative"
+    assert !transfer_shape(rows)
+}

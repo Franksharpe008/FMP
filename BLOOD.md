@@ -89,4 +89,6 @@ The first mixed in-memory search replay regressed to 0.95× when every call seri
 
 The [CSV scanner](package/engine/csv.blood) preserves quoted line breaks and exact identifiers for the site and package. The [native record reader](package/engine/reconcile.blood) checks the index against a separate ordered merge. A replay used 128 paired files up to 10,000 records, the same records as structured input and three failures. The scanner matched the prior reader on 6,000 generated edge cases. The [gains checker](package/engine/gains.blood) matched the previous reports on 240 replays and a test with 8,192 missing observations.
 
-The inclusive project count is **339,243 / 1,793,105 bytes (18.92% Blood)**. See the separate [Superpowers comparison](BENCHMARKS.md) for matched workflow tests.
+At the 20% checkpoint, the [two-job reader](package/agent/team_read.blood) checks dependencies, shared edits and the time needed to coordinate. The [outline reader](package/agent/structure.blood) counts explicit sections without putting private text in a startup instruction. Run `fmp team check` with a description on standard input to inspect the advice before inference. Across 1,456 two-job estimates the minutes saved matched an independent calculation. The agent can still ignore correct advice.
+
+The inclusive project count is **367,923 / 1,823,200 bytes (20.18% Blood)**. See the separate [Superpowers comparison](BENCHMARKS.md) for matched workflow tests.

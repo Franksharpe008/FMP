@@ -30,17 +30,10 @@ fn finish_question(t:str) -> bool {
          any_word(t,"verified|finished|complete|done"))
 }
 
-fn teamwork_tip(t:str) -> str {
-    let intro="FMP entry · team · "
-    let rule=if any_word(t,"same output|same file|same sentence|same paragraph|same last sentence|same shared|same row|same document|same line|same block|same title|same function") {
-        "Check for a shared edit first. If both change one output, sequence the edits under one owner. Two reads are safe."
-    } else if any_word(t,"depends on|blocked by|must wait|needs the result|requires the result|can only start|cannot start|must finish") {
-        "An unfinished prerequisite prevents a simultaneous start. Finish the dependency first."
-    } else {
-        "Confirm independent outputs. Two reads can share a source. Any shared write or dependency requires one owner at a time."
-    }
-    let time="Only split if the shorter task saves more than the handoff costs. Unknown timing or a tie means stay solo."
-    "${intro}${rule} ${time} Use team swarm for supplied schedules. Guidance only. No launch or approval."
+fn teamwork_tip(raw:str,t:str) -> str {
+    let advice=read_split(raw,t)
+    let rule=advice.guidance
+    "FMP entry · team · ${rule} Split only for a net time saving. Unknown timing or a tie means stay solo. Use team swarm for supplied schedules. Guidance only. No launch or approval."
 }
 
 fn delivery_tip() -> str {
@@ -48,6 +41,8 @@ fn delivery_tip() -> str {
 }
 
 fn format_tip(t:str) -> str {
+    let shape=shape_hint(t)
+    if shape.len>0 {return shape}
     if !any_word(t,"labeled|labelled|exact lines|lines per|lines each|line for each|separate lines") {return ""}
     if !any_word(t,"line|lines|rows|fields") {return ""}
     if any_word(t,"two|both|each|three|per") {
@@ -92,7 +87,7 @@ fn automatic(task:str) -> str {
         let list=std.text.join(names,", ")
         let first="FMP entry · choices · ${list}. Confirm scope first. No action taken."
         if split_question(t) && names.contains("team") {
-            let advice=teamwork_tip(t).replace("FMP entry · team · ","")
+            let advice=teamwork_tip(raw,t).replace("FMP entry · team · ","")
             return "${first} ${advice}"
         }
         if finish_question(t) && names.contains("dev verify-handoff") {
@@ -104,7 +99,7 @@ fn automatic(task:str) -> str {
     if d.options.len()==1 && d.options[0].name=="inspire" {return entry_inspiration(raw,t)}
     match d.choice {
         .None => {
-            if d.options.len()==1 && d.options[0].name=="team" && split_question(t) {return teamwork_tip(t)}
+            if d.options.len()==1 && d.options[0].name=="team" && split_question(t) {return teamwork_tip(raw,t)}
             if d.options.len()==1 && d.options[0].name=="dev verify-handoff" && finish_question(t) {return delivery_tip()}
             ""
         },
@@ -116,7 +111,7 @@ fn automatic(task:str) -> str {
             if proc.name=="dev status" && any_word(t,"review|inspect|audit|look over") {
                 return "FMP entry · dev status · For code review, check the intended behavior, changes and regression evidence. Read references/development.md. Guidance only."
             }
-            if proc.name=="team" {return teamwork_tip(t)}
+            if proc.name=="team" {return teamwork_tip(raw,t)}
             if proc.name=="dev verify-handoff" {return delivery_tip()}
             "FMP entry · ${proc.name} · ${proc.purpose} Guide: ${proc.guide}. Check scope, permissions and results. Guidance only."
         },

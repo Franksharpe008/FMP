@@ -66,3 +66,9 @@ Use the fourth set of 20 fresh questions. Team and completion prompts reverse th
     "$run/contest" ballot-holdout "$SHUFFLE" < "$run/holdout.jsonl" > "$run/review.md" 2> "$run/key.csv"
 
 Use a fresh private value of 16–256 bytes for SHUFFLE. Answer order alone cannot explain an outcome when the tasks also differ across rounds.
+
+## Repeat the transfer round
+
+Follow the preceding commands in a fresh directory, replacing each occurrence of `holdout` with `transfer`. Use the agent build and guides from the same revision as the benchmark. The fifth set uses two new seeds, six new team questions, six new verification questions and eight new business and storyboard briefs. Keep the request hashes and captured hook text before running inference. Confirm the hashes afterwards.
+
+For a separate check of the team's advice, pipe the request text of each D case from `transfer-probes` to `fmp team check`. Compare its mode with the expected decision in [the case list](transfer.blood). This examines the advice before inference. Report what the model actually answered separately. Neither step authorizes starting workers.

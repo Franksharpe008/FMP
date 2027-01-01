@@ -51,9 +51,10 @@ fn context_text(messages:Messages, task:Task, left:bool, guide:str) -> str {
 
 fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.Malformed,std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
     let alternate=args[0]=="holdout" || args[0]=="holdout-inputs"
-    let panel=if alternate {holdout()} else {situations()}
+    let transfer=args[0]=="transfer" || args[0]=="transfer-inputs"
+    let panel=if transfer {transfer_cases()} else if alternate {holdout()} else {situations()}
     let messages=std.json.decode<Messages>(std.sys.Fs.read_text(args[3])?)?
-    let preview=args[0]=="inputs" || args[0]=="holdout-inputs"
+    let preview=args[0]=="transfer-inputs" || args[0]=="inputs" || args[0]=="holdout-inputs"
     if !preview {
         let warm=prompt(panel[0],"",7)
         warm.messages[1].content="Answer only READY."
@@ -64,7 +65,7 @@ fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process
         }
     }
     for round in 0..2 {
-        let seed=if alternate {presentation_seed(round)} else {host_seed(round)}
+        let seed=if transfer {transfer_seed(round)} else if alternate {presentation_seed(round)} else {host_seed(round)}
         for i in 0..panel.len() {
             let task=panel[i]
             for order in 0..2 {

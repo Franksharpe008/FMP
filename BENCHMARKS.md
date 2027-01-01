@@ -71,6 +71,25 @@ FMP was quicker in all nine pairs that passed on both sides. Three pairs are a s
 
 We checked the request manifest before and after inference. Its SHA-256 is `7c58ed6105700f12844ad5f47bde9c446943b9aa0777204bd130d73e18a47f48`. Times use the median of Superpowers time divided by FMP time within passing pairs. Guidance length, caching, response length and other local work during this test can affect the ratio.
 
+### What happened when the assistant gave more specific advice?
+
+We changed FMP to count the parts of a brief and to check for conflicting edits, missing inputs and handoff time. We tried 20 new prompts with the same model and both plugins. Each workflow went first once per prompt. Here are all 40 pairs, including a loss on brainstorming.
+
+| First reply | FMP | Superpowers | Both passed | Median time ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm a measurable experiment | 1/8 | **3/8** | 0 | — |
+| Deliver the requested seven storyboard lines | **2/8** | 0/8 | 0 | — |
+| Decide whether to split work | 6/12 | 6/12 | 6 | 4.10× |
+| Lead with the right completion verdict | **8/12** | 2/12 | 0 | — |
+
+**A correct recommendation can get lost.** On the six distinct team cases, FMP’s own check gave the right advice six times. It correctly kept two edits to the same function with one writer. The model then suggested running those edits in parallel. In fact both workflows answered parallel every time. The 4.10× ratio times six successful recommendations to split work. It says nothing about the speed of running a team. The older team questions are useful controls too. FMP’s check scored 11/12 on those, keeping one job solo because its handoff estimate lacked a unit.
+
+**Where people still have to look.** Six FMP brainstorming replies missed required labels. One suggested a discount despite a fixed-price brief. The grader does not test every business constraint. Two FMP storyboards passed the form check, one about a glove and one about a marble. An original, usable story is a separate judgment. Six Superpowers verification replies began with “Using” and failed the first-word check. None of the three rows without a joint pass supports a speed claim.
+
+[Full pairs](docs/downloads/guide-transfer.json) · [FMP advice before generation](docs/downloads/guide-decisions.json) · [Questions and expected decisions](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/transfer.blood) · [Repeat the test](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
+
+We used seeds 35771 and 41539, mixing both answer orders within the round. The request manifest matched before and after the run. Its SHA-256 is `0c6b93bc6ff75b798e3ddb71c0959361d8b4c45e667497f911fccc07b394cd00`. A second tally reproduced the counts and timing from the original responses. New prompts and seeds mean the differences between rounds can have more than one cause.
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.

@@ -1,0 +1,146 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Derive the shape of a requested deliverable without inserting the brief,
+// arbitrary labels or example content into a host instruction.
+namespace agent
+
+@derive(std.Json)
+struct Outline {
+    groups:u64,
+    perGroup:u64,
+    closingLine:bool,
+    total:u64,
+    labels:Vec<str>,
+    closingLabel:str,
+}
+
+fn layout_count(term:str) -> Option<u64> {
+    let n=minute_value(term)?
+    if n<1 || n>8 {return .None}
+    .Some(n)
+}
+
+fn group_total(parts:Vec<str>,stop:u64) -> Option<u64> {
+    let total=0u64
+    for i in 0..stop {
+        let amount=layout_count(parts[i]) ?? 0
+        if amount==0 {continue}
+        let last=if stop-i>7 {i+7} else {stop}
+        for j in i+1..last {
+            let token=parts[j]
+            if token=="second" || token=="seconds" || token=="minute" || token=="minutes" ||
+                token=="word" || token=="words" || token=="line" || token=="lines" {
+                if j==i+1 {break}
+                continue
+            }
+            if token=="ideas" || token=="options" || token=="alternatives" || token=="versions" ||
+                token=="treatments" || token=="concepts" || token=="pitches" || token=="endings" ||
+                token=="proposals" || token=="approaches" || token=="experiments" || token=="stories" ||
+                token=="variations" || token=="variants" || token=="drafts" || token=="routes" {
+                if total!=0 && total!=amount {return .None}
+                total=amount
+                break
+            }
+        }
+    }
+    if total<2 {return .None}
+    .Some(total)
+}
+
+// This is a closed vocabulary for automatic hints. A private project name,
+// an unknown heading or a multiword label falls back to positional guidance.
+fn public_label(token:str) -> str {
+    let labels="First Motion Reveal Start End Finish Frame Turn Beat Scene Shot Last Change Action Result Payoff Surprise Hook Setup Ending Opening Close Pick Why Choice Recommendation Title Cost Plan Test Risk Goal Try Measure Stop Signal Owner Time Budget Limit Next Check Need Idea Proof Offer Audience Constraint Method Problem Solution Question Answer Decision Step Expect Benefit Impact Value Outcome"
+    for label in labels.split_whitespace() {
+        if std.text.lower(label)==token {return label.clone()}
+    }
+    ""
+}
+
+fn block_labels(parts:Vec<str>,at:u64,count:u64) -> Vec<str> {
+    let names=Vec.new<str>()
+    let i=at
+    while i<parts.len() && names.len()<count {
+        if parts[i]=="and" {i+=1;continue}
+        let name=public_label(parts[i])
+        if name.len==0 || names.contains(name) {return []}
+        names.push(name)
+        i+=1
+    }
+    if names.len()!=count {return []}
+    if i<parts.len() && public_label(parts[i]).len>0 && !(i+1<parts.len() && parts[i]=="end" && parts[i+1]=="with") {return []}
+    names
+}
+
+fn brief_outline(t:str) -> Option<Outline> {
+    if t.len>8192 || !any_word(t,"lines|line") || !any_word(t,"labeled|labelled|labels") {return .None}
+    let parts=t.split_whitespace()
+    let n=parts.len()
+    let label=n
+    let lines=0u64
+    for i in 1..n {
+        if parts[i]!="labeled" && parts[i]!="labelled" {continue}
+        if parts[i-1]!="lines" && parts[i-1]!="line" {continue}
+        if label!=n {return .None}
+        let j=i-1
+        if j>0 && parts[j-1]=="short" {j-=1}
+        if j==0 {return .None}
+        lines=layout_count(parts[j-1])?
+        label=i
+    }
+    if label==n {return .None}
+    let many=any_word(t,"for each|per idea|per option|per concept|each use|lines each|each should have")
+    let groups=if many {group_total(parts,label)?} else {1u64}
+    let names=block_labels(parts,label+1,lines)
+    let closing=false
+    let final_label=""
+    for i in label+1..n {
+        if parts[i]!="line" || i<2 {continue}
+        if parts[i-2]!="one" && parts[i-2]!="single" && parts[i-2]!="final" {continue}
+        if closing {return .None}
+        closing=true
+        final_label=public_label(parts[i-1])
+    }
+    let size=groups*lines+(if closing {1u64} else {0u64})
+    if size>24 {return .None}
+    .Some(Outline {groups:groups,perGroup:lines,closingLine:closing,
+        total:size,labels:names,closingLabel:final_label})
+}
+
+fn shape_hint(t:str) -> str {
+    match brief_outline(t) {
+        .None => "",
+        .Some(outline) => {
+            let end=if outline.closingLine {" Save the final choice for the last line only."} else {""}
+            let order=Vec.new<str>()
+            if outline.labels.len()==outline.perGroup &&
+               (!outline.closingLine || outline.closingLabel.len>0) {
+                for _ in 0..outline.groups {for name in outline.labels {order.push(name.clone())}}
+                if outline.closingLine {order.push(outline.closingLabel.clone())}
+            }
+            let guide=if order.len()==outline.total && order.len()<=10 {let names=std.text.join(order," / ");" Labels in order are ${names}."}
+                else {""}
+            let total=outline.total
+            let groups=outline.groups
+            let rows=outline.perGroup
+            let repeated=if groups>1 {" ${groups} groups of ${rows}."} else {""}
+            let extra=if any_word(t,"mention|use the word|include the word|include the phrase") {" Check the required wording."} else {""}
+            "Use exactly ${total} labels, one per line.${repeated}${guide}${end} No extra headings.${extra}"
+        },
+    }
+}
+
+test "count brief groups without mistaking the clip duration for a choice count" {
+    let t=words("Give three different ten second animation concepts. For each use two lines labeled Start and Finish. End with one choice line.")
+    let cue=shape_hint(t)
+    assert cue.contains("exactly 7") && cue.contains("Start / Finish / Start / Finish / Start / Finish / Choice")
+    let private=shape_hint(words("Two ideas. For each use three lines labeled First, unreleasedproject123 and Finish."))
+    assert private.contains("exactly 6") && !private.contains("unreleasedproject123")
+    assert shape_hint(words("Use four short lines labeled Cost, Risk, Goal and Check.")).contains("Cost / Risk / Goal / Check")
+    assert shape_hint(words("Use 100 lines labeled at random."))==""
+}
+
+test "no guessed outline from a duration or an ambiguous count" {
+    assert shape_hint(words("For each use two lines labeled start and end."))==""
+    assert shape_hint(words("Try two ideas or three endings. For each use two lines labeled start and end."))==""
+    assert shape_hint(words("Describe five second clips. For each use two lines labeled start and end."))==""
+}

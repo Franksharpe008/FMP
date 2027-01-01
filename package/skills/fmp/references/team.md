@@ -48,3 +48,11 @@ The jobs share only a read. The estimated saving is 4.5 minutes. Change the seco
 Supply the complete set of reads and writes using lowercase resource IDs. Map aliases to one ID first. Mark each unfinished prerequisite in requires, a list of job IDs. Job state defaults to open and also accepts running, hold and done. Slots include running jobs. Jobs need positive whole-minute estimates. Handoff is the one-time cost of combining this group, in minutes. Missing costs, unknown worker capacity, ties and work assigned to a worker stay solo. Evidence marked review or recheck stops the plan.
 
 The planner checks up to 64 jobs, considers at most 16 ready jobs at once and selects up to eight owners. It compares the sum of the selected job times with the longest job plus handoff. These are estimates for one wave. Recalculate when a job, resource or estimate changes. The result cannot tell you that the host actually sent an assignment.
+
+## Before dividing two jobs
+
+Ask whether it makes sense to split the work. The entry check can flag a shared edit or an unfinished prerequisite before any worker starts. For an explicit review, pipe a short description into `fmp team check` or `fmp-agent team-check`.
+
+    printf '%s' 'Two editors read the same document and write separate reports. Each takes 10 minutes. Handoff costs 2 minutes.' | fmp team check
+
+The estimate saves eight minutes if two workers are available. It assumes the estimates and the description of the outputs are accurate. The check reads simple whole-minute estimates. Give the unit for the handoff as well. It can miss implied constraints or misread a complicated sentence. Confirm the actual resources, permissions and prerequisites before acting. For a full schedule use `team swarm`. Neither route starts a worker.

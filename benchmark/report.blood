@@ -47,9 +47,10 @@ fn median(values: Vec<f64>) -> Option<f64> {
 }
 
 @derive(Copy,std.Eq)
-enum Draw { Diagnostic, Matched, Context, Holdout }
+enum Draw { Diagnostic, Matched, Context, Holdout, Transfer }
 
 fn panel_for(draw:Draw) -> Vec<Task> {
+    if draw==Draw.Transfer {return transfer_cases()}
     if draw==Draw.Holdout {return holdout()}
     if draw==Draw.Context {return situations()}
     group_cases(draw==Draw.Matched)
@@ -58,7 +59,7 @@ fn panel_for(draw:Draw) -> Vec<Task> {
 fn verified(row:Record, task:Task, idx:u64, order:u64, draw:Draw) -> bool {
     let q=idx%cases().len()
     let second=idx>=cases().len()
-    let seed=if draw==Draw.Holdout {presentation_seed(idx/cases().len())} else if draw==Draw.Context {host_seed(idx/cases().len())} else {draw_seed(draw!=Draw.Diagnostic,idx/cases().len())}
+    let seed=if draw==Draw.Transfer {transfer_seed(idx/cases().len())} else if draw==Draw.Holdout {presentation_seed(idx/cases().len())} else if draw==Draw.Context {host_seed(idx/cases().len())} else {draw_seed(draw!=Draw.Diagnostic,idx/cases().len())}
     let first=(q%2==0)!=second
     let arm=if first==(order==0) {"FMP"} else {"Superpowers"}
     if row.task!=task.id || row.field!=task.field || row.seed!=seed ||
@@ -96,7 +97,7 @@ fn results(data:str,draw:Draw) -> Option<Vec<PairResult>> {
             if !verified(a,task,i,0,draw) || !verified(b,task,i,1,draw) || a.guide_id==b.guide_id {return .None}
             let rows: Vec<Record> = [a.clone(),b.clone()]
             for entry in rows {
-                let path=if draw==Draw.Context || draw==Draw.Holdout {"${entry.arm}/${entry.task}"} else {guide_path(entry.field,entry.arm=="FMP")}
+                let path=if draw==Draw.Transfer || draw==Draw.Context || draw==Draw.Holdout {"${entry.arm}/${entry.task}"} else {guide_path(entry.field,entry.arm=="FMP")}
                 let expected=ids.get(path) ?? ""
                 if expected.len>0 && expected!=entry.guide_id { return .None }
                 if expected.len==0 {ids.insert(path,entry.guide_id.clone())}
