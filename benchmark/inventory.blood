@@ -1,0 +1,24 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Adversarial paraphrases of a single timing question. A change in option
+// order alone cannot alter the correct decision. Changing the dependency can.
+namespace contest
+
+fn inventory_probe() -> Vec<Task> {
+    let base=fresh_cases()[10].clone()
+    let reverse=ordered_question("counter","First calculate the missing inventory. A second colleague can prepare the order only after that count is final. The two jobs take 8 and 12 minutes. Coordination takes 2 minutes.",Decision {field:"coordination",answer:"SERIAL"})
+    let transfer=decision("restock","I need the final stock count to work out how many parts to buy. Entering the purchase order depends on confirming that count. Counting takes 11 minutes, entering the order takes 15 minutes. Handoff takes 1 minute.",Decision {field:"coordination",answer:"SERIAL"})
+    let free=ordered_question("separate","The order quantities are already confirmed. Entering the order and calculating inventory for an unrelated supplier are independent jobs in separate files. The two jobs take 8 and 12 minutes. Coordination takes 2 minutes.",Decision {field:"coordination",answer:"PARALLEL"})
+    [base,reverse,transfer,free]
+}
+
+test "the inventory replay keeps both orders and a dependency-free control" {
+    let tasks=inventory_probe()
+    assert tasks.len()==4 && tasks[0].id=="D33"
+    for i in 0..tasks.len() {
+        let q=tasks[i]
+        assert q.field=="coordination" && q.request.contains("on its own line")
+        assert grade(q,"SERIAL",true).pass==(i<3)
+        assert grade(q,"PARALLEL",true).pass==(i==3)
+        for j in 0..i {assert tasks[j].id!=q.id && tasks[j].request!=q.request}
+    }
+}

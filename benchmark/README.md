@@ -90,3 +90,11 @@ The review pass reads the exact request and the raw reply, with no grade, produc
 For this round use `fresh-probes` to write the questions. Run `context.mjs` with the FMP skill directory, the pinned checkout and that question file. Save the output outside the repo. Use `fresh-inputs` with the two directories and that capture to freeze the 80 requests. Use `fresh` with the same arguments for the actual run. Feed the complete log on standard input to `report-fresh` or `ballot-fresh` with a private shuffle string. Keep the answer key on standard error separate from the ballot.
 
 For each of the 56 business, scene and team answers, apply the frozen checks above without retuning on this draw. Join by case, seed and arm only after evaluating the answer. Test durations include the model call only. A missing or interrupted answer cannot be silently replaced.
+
+## Inventory replay
+
+This is a practice set. Keep the original unseen results in place. The order decision, two paraphrase controls and the independent counterexample each have two seeds. The matched score uses the original decision grader. Review the explanations separately. Only the matching skill changes between the arms.
+
+Use the same model, two skill roots and plugin bridge as in the fresh draw. Write the questions with `inventory-probes`, capture context with `context.mjs`, then call `inventory-inputs` with the FMP root, pinned Superpowers root and capture. Freeze the input list before running `inventory` with those arguments. Pass the complete log to `report-inventory` on standard input. The final input list SHA-256 was `265dd9081bd5d417c24e6bdf63e80e52217312b13fc8d69ba22de59ec67b1959`. Keep the two decisions for a single question separate from evidence on independent tasks.
+
+To export the tuning history, run `inventory-practice` with the ordered file stems of the single-arm attempts. Each stem requires a two-line .inputs capture and a matching two-row .jsonl record. The command rechecks the task, order, model, seed and original decision grades. It exports a decision and fingerprints for each reply. It cannot verify the contents of a prompt from its fingerprint alone.

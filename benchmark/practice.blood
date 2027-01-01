@@ -1,0 +1,78 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Record every isolated attempt separately from the paired comparison.
+// Include evidence fingerprints, never the local response body or paths.
+namespace contest
+
+fn hex_digest(s:str) -> bool {
+    if s.len!=64 {return false}
+    let bytes:[u8]=s
+    for c in bytes {
+        if (c<48 || c>57) && (c<97 || c>102) {return false}
+    }
+    true
+}
+
+fn practice_rows(attempt:u64,raw:str,inputs:str) -> Option<str> {
+    let cases=inventory_probe()
+    let rows=raw.trim().split("\n")
+    let keys=inputs.trim().split("\n")
+    if rows.len()!=2 || keys.len()!=2 {return .None}
+    let text=""
+    let same=""
+    let advice=""
+    try {
+        for i in 0..2 {
+            let row=std.json.decode<Record>(rows[i])?
+            let key=keys[i].split_whitespace()
+            if key.len()!=4 || key[0]!=row.task || key[1]!="${row.seed}" || key[2]!="FMP" ||
+               !hex_digest(key[3]) || !hex_digest(row.guide_id) {return .None}
+            if i==0 {
+                same=row.task.clone()
+                advice=row.guide_id.clone()
+            }
+            if row.task!=same || row.guide_id!=advice || row.arm!="FMP" {return .None}
+            let index=cases.len()
+            for k in 0..cases.len() {if cases[k].id==row.task {index=k}}
+            if index==cases.len() || !verified(row,cases[index],index+i*cases.len(),row.order,Draw.Inventory) {
+                return .None
+            }
+            let decision=decision_label(row)
+            let answer=digest(row.answer.message.content)
+            let passed=if row.grade.pass {"yes"} else {"no"}
+            text.push("${attempt},${row.task},${row.seed},${decision},${passed},${key[3]},${answer}\n")
+        }
+    } catch {std.json.Bad { .. } => {return .None}}
+    .Some(text)
+}
+
+fn practice_export(files:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let output="attempt,case,seed,decision,decision_correct,request_sha256,reply_sha256\n"
+    let seen:Map<str,bool> = Map.new()
+    for i in 1..files.len() {
+        let f=files[i]
+        if (seen.get(f) ?? false) {
+            std.sys.Stdio.write_err_bytes("Duplicate practice file. No report written.\n")?
+            std.sys.Process.exit(1)
+            return
+        }
+        seen.insert(f.clone(),true)
+        let raw=std.sys.Fs.read_regular_bounded("${f}.jsonl",131072)?
+        let inputs=std.sys.Fs.read_regular_bounded("${f}.inputs",4096)?
+        let entry=practice_rows(i,std.text.from_utf8_slice(raw.view_of())?,std.text.from_utf8_slice(inputs.view_of())?)
+        match entry {
+            .Some(text) => output.push(text),
+            .None => {
+                std.sys.Stdio.write_err_bytes("Check practice pair ${i}. No report written.\n")?
+                std.sys.Process.exit(1)
+                return
+            },
+        }
+    }
+    std.sys.Stdio.write_out(output)?
+}
+
+test "an incomplete practice pair cannot enter the public record" {
+    assert practice_rows(1,"{}","") is Option.None
+    assert practice_rows(2,"{}\n{}","D33 1 FMP x\nD33 2 FMP y") is Option.None
+    assert !hex_digest("a") && hex_digest(digest("local"))
+}

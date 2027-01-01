@@ -47,9 +47,10 @@ fn median(values: Vec<f64>) -> Option<f64> {
 }
 
 @derive(Copy,std.Eq)
-enum Draw { Diagnostic, Matched, Context, Holdout, Transfer, Fresh }
+enum Draw { Diagnostic, Matched, Context, Holdout, Transfer, Fresh, Inventory }
 
 fn panel_for(draw:Draw) -> Vec<Task> {
+    if draw==Draw.Inventory {return inventory_probe()}
     if draw==Draw.Fresh {return fresh_cases()}
     if draw==Draw.Transfer {return transfer_cases()}
     if draw==Draw.Holdout {return holdout()}
@@ -58,9 +59,11 @@ fn panel_for(draw:Draw) -> Vec<Task> {
 }
 
 fn verified(row:Record, task:Task, idx:u64, order:u64, draw:Draw) -> bool {
-    let q=idx%cases().len()
-    let second=idx>=cases().len()
-    let seed=if draw==Draw.Fresh {fresh_seed(idx/cases().len())} else if draw==Draw.Transfer {transfer_seed(idx/cases().len())} else if draw==Draw.Holdout {presentation_seed(idx/cases().len())} else if draw==Draw.Context {host_seed(idx/cases().len())} else {draw_seed(draw!=Draw.Diagnostic,idx/cases().len())}
+    let size=panel_for(draw).len()
+    let q=idx%size
+    let second=idx>=size
+    let round=idx/size
+    let seed=if draw==Draw.Inventory || draw==Draw.Fresh {fresh_seed(round)} else if draw==Draw.Transfer {transfer_seed(round)} else if draw==Draw.Holdout {presentation_seed(round)} else if draw==Draw.Context {host_seed(round)} else {draw_seed(draw!=Draw.Diagnostic,round)}
     let first=(q%2==0)!=second
     let arm=if first==(order==0) {"FMP"} else {"Superpowers"}
     if row.task!=task.id || row.field!=task.field || row.seed!=seed ||
@@ -98,7 +101,7 @@ fn results(data:str,draw:Draw) -> Option<Vec<PairResult>> {
             if !verified(a,task,i,0,draw) || !verified(b,task,i,1,draw) || a.guide_id==b.guide_id {return .None}
             let rows: Vec<Record> = [a.clone(),b.clone()]
             for entry in rows {
-                let path=if draw==Draw.Fresh || draw==Draw.Transfer || draw==Draw.Context || draw==Draw.Holdout {"${entry.arm}/${entry.task}"} else {guide_path(entry.field,entry.arm=="FMP")}
+                let path=if draw==Draw.Inventory || draw==Draw.Fresh || draw==Draw.Transfer || draw==Draw.Context || draw==Draw.Holdout {"${entry.arm}/${entry.task}"} else {guide_path(entry.field,entry.arm=="FMP")}
                 let expected=ids.get(path) ?? ""
                 if expected.len>0 && expected!=entry.guide_id { return .None }
                 if expected.len==0 {ids.insert(path,entry.guide_id.clone())}
@@ -140,6 +143,7 @@ fn report(draw:Draw) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoErro
         },
         .Some(table) => {
             for field in "brainstorming creative coordination verification".split_whitespace() {
+                if draw==Draw.Inventory && field!="coordination" {continue}
                 std.sys.Stdio.write_err_bytes("${std.json.encode(summary(table,field))}\n")?
             }
             std.sys.Stdio.write_out("${std.json.encode(table)}\n")?

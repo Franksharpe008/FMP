@@ -62,3 +62,7 @@ The estimate saves eight minutes if two workers are available. It assumes the es
 Send one object on standard input to `fmp team check --reply`. For example, use `{"request":"Two independent jobs take 10 and 15 minutes. Handoff takes 3 minutes. Should we work in parallel?","reply":"SERIAL"}`. State the units. A missing unit can call for clarification. The check compares the proposed choice with the ownership, dependencies and elapsed time it can identify. Exit 2 means recheck, clarify or review. No worker starts. No result authorizes a split.
 
 For a board snapshot, the native `fmp-agent board` reads a phase, a team flag and tasks with IDs, states, dependencies and resources. It identifies available work, conflicting assignments and the effects of reopening an earlier task. The host still checks the real repository and writes the journal.
+
+If the user asks for a decision on its own line and one sentence of explanation, name the input the next job needs. When both outputs are independent and workers are available, compare the shorter job with the handoff cost. For two jobs that take 9 and 16 minutes with a 3-minute handoff, the overlap saves 6 minutes. When one job needs the other's result, that calculation does not apply.
+
+The optional reply check flags a combined heading and reason, extra sentences, some contradictory explanations and explicit claims such as “saves 9 minutes” that disagree with a two-job estimate. Verify the actual dependency and the units yourself. A correct opening word alone can hide a mistake in the explanation.

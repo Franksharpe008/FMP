@@ -163,6 +163,26 @@ We applied the existing answer checker to both workflows after recording the sco
 
 The input list was frozen before scoring. Its SHA-256 is `c1171eccb1e95ce621e3be43df6b5d040f4d7403d41edc3978e39dea9415947f`. We rechecked the 26 frozen files afterwards. [Questions and keys](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/fresh.blood) · [Download all 40 pairs](docs/downloads/guide-fresh.json) · [Check the 56 reviews](docs/downloads/fresh-check.json)
 
+### Can the order start before the count is in?
+
+**The model tried to start both jobs twice.** It treated two minutes of coordination as two minutes saved. In this case a buyer has to wait for a final inventory count. Starting the order early would mean guessing how many parts to buy.
+
+We changed FMP to make the missing input the reason for the decision. When separate jobs can overlap, FMP checks whether the shorter job takes longer than the handoff. A separate reply check flags contradictory reasons, some incorrect time savings and a decision buried in the explanation. It runs after a draft and never changes the first score.
+
+| Practice question, two runs each | FMP first revision | FMP final replay | Superpowers final replay |
+| --- | ---: | ---: | ---: |
+| Wait for the final inventory count | 2/2 | 2/2 | 0/2 |
+| Same work, choices reversed | 2/2 | 2/2 | 0/2 |
+| Same dependency, different wording and times | 0/2 | 2/2 | 0/2 |
+| Quantities confirmed, unrelated count | 2/2 | 2/2 | 2/2 |
+| **Correct first decisions** | **6/8** | **8/8** | **2/8** |
+
+Both workflows used the same local model, prompts and two seeds with alternating order. We adjusted FMP after seeing these tasks. The score checks only the opening decision. All eight final FMP replies also gave a consistent reason in the requested two-line format on inspection. We kept the original results above. The [practice log](docs/downloads/order-practice.csv) contains the two original misses and 84 single-workflow development answers, including rejected revisions. Forty-five of those 86 decisions were right. The two paired replays are separate.
+
+On the only two joint decision passes, the median ratio of Superpowers time to FMP time was **4.33×**. Both were repeats of the same independent-work question. Both Superpowers replies got the choice right and overstated the saving. The two jobs take 20 minutes in sequence and 14 together including handoff, which saves six minutes. We have no matched time for the dependent jobs. This small timing sample measures a model response with different guide lengths and cache use. It cannot establish a general speed advantage or the time to do the jobs.
+
+[Questions and keys](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/inventory.blood) · [First revision](docs/downloads/order-first.json) · [Final replay](docs/downloads/order-replay.json) · [How to reproduce](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/README.md#inventory-replay)
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.

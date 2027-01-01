@@ -48,8 +48,12 @@ fn guide_rate(rows:Vec<GuidePair>,field:str) -> Rate {
 }
 
 fn reliable(rows:Vec<GuidePair>,a:u64,b:u64) -> bool {
+    paired_rows(rows,a,b,40)
+}
+
+fn paired_rows(rows:Vec<GuidePair>,a:u64,b:u64,count:u64) -> bool {
     let seen: Map<str,str> = Map.new()
-    if rows.len()!=40 {return false}
+    if rows.len()!=count {return false}
     for r in rows {
         if r.fmp_pass!=(r.fmp_misses.len()==0) || r.peer_pass!=(r.peer_misses.len()==0) { return false }
         if r.fmp_ns==0 || r.peer_ns==0 || r.fmp_ns>600000000000 || r.peer_ns>600000000000 { return false }

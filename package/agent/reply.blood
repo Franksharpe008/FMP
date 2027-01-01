@@ -32,7 +32,57 @@ fn blank_check() -> DraftCheck {
         limit:"A text check can miss context, price changes and paraphrases. Confirm meaning, feasibility and authority separately."}
 }
 
-fn check_team_answer(brief:str,t:str,answer:str,mut status:DraftCheck) {
+// A correct first token can still introduce a contradictory explanation.
+// Restrict this check to explicit two-line questions. The full planner
+// and free-form recommendations do not inherit their formatting rules.
+fn inspect_split(lines:Vec<str>,advice:SplitRead,mut report:DraftCheck) {
+    report.checked.push("standalone decision and reason")
+    report.expectedLines=.Some(2)
+    if lines.len()!=2 {
+        report.issues.push("Put just the decision on line one and its reason on line two.")
+        return
+    }
+    let first=std.text.lower(lines[0].trim())
+    if first!="serial" && first!="parallel" {
+        report.issues.push("Use the requested decision alone on the first line.")
+    }
+    let explanation=lines[1].trim()
+    let reason=words(explanation)
+    if reason.split_whitespace().len()<2 {
+        report.issues.push("State what must wait or what can overlap.")
+    }
+    if explanation.contains(". ") || explanation.contains("! ") || explanation.contains("? ") {
+        report.issues.push("Keep the explanation to a single sentence. Check for an extra sentence after the reason.")
+    }
+    if advice.reason=="prerequisite" {
+        report.checked.push("dependency conflicts")
+        if any_word(reason,"are independent|are unrelated|can start together|both can start|both jobs can start|can begin simultaneously|have no dependency|no dependencies|neither task needs|must both finish first|cannot start until both|can t start until both|neither task can start until both|cannot begin until both") {
+            report.issues.push("Identify the missing input. The producer can start first and the dependent job must wait.")
+        }
+    }
+    if advice.reason=="savings" {
+        if any_word(reason,"both jobs have to wait|both tasks have to wait|must wait for each other|cannot overlap|cannot start together|no time saved|saves no time|no time savings|are not independent") {
+            report.issues.push("The explanation conflicts with the proposed overlap. Recheck whether either worker needs the other result.")
+        }
+        if advice.saved is Option.Some(saved) {
+            report.checked.push("claimed minutes saved")
+            let tokens=reason.split_whitespace()
+            for i in 0..tokens.len() {
+                if i+2>=tokens.len() || !unit(tokens[i+2]) {continue}
+                let verb=tokens[i]
+                if verb!="saves" && verb!="save" && verb!="saving" {continue}
+                if minute_value(tokens[i+1]) is Option.Some(claim) {
+                    if claim!=saved {
+                        report.issues.push("The two-job estimate saves ${saved} minutes. Subtract handoff from the shorter job before claiming a saving.")
+                        break
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn check_team_answer(brief:str,t:str,answer:str,lines:Vec<str>,mut status:DraftCheck) {
     let advice=read_split(brief,t)
     let parts=answer.split_whitespace()
     let selected=if parts.len()==0 {""} else {parts[0].clone()}
@@ -52,6 +102,9 @@ fn check_team_answer(brief:str,t:str,answer:str,mut status:DraftCheck) {
         let serial=e.first+e.second
         let concurrent=if e.first>=e.second {e.first+e.handoff} else {e.second+e.handoff}
         status.checked.push("serial ${serial} minutes, concurrent ${concurrent} minutes including handoff")
+    }
+    if split_format(t) && expected!="" {
+        inspect_split(lines,advice,mut status)
     }
     status.team=.Some(advice)
 }
@@ -133,7 +186,7 @@ fn review_answer(input:DraftRequest,team:bool) -> Option<DraftCheck> {
     report.wordCount=input.reply.split_whitespace().len()
     if lines.len()==0 {report.issues.push("The answer is empty.")}
     let answer=words(input.reply)
-    if team {check_team_answer(input.request,t,answer,mut report)}
+    if team {check_team_answer(input.request,t,answer,lines,mut report)}
     else {
         if brief_outline(t) is Option.Some(shape) {check_fields(shape,lines,mut report)}
         offer_checks(t,answer,mut report)
@@ -279,4 +332,27 @@ test "missing estimates lead to a question and not a false verdict" {
     assert state.contains("\"state\":\"clarify\"") && !state.contains("disagrees")
     record.request="Two independent jobs take 6 and 9 minutes. Handoff takes 1 minute."
     assert reply_request(std.json.encode(record),true).contains("no conflict flagged")
+}
+
+test "a split recommendation needs the requested layout and a consistent reason" {
+    let brief="Start with SERIAL or PARALLEL on its own line, then give one sentence explaining why."
+    let item=DraftRequest {request:"Preparing a shipment depends on confirming the quantity. ${brief}",reply:""}
+    for bad in ["SERIAL","SERIAL. Wait for the quantity.","SERIAL\nNeither task can start until both are finished.",
+                "SERIAL\nBoth tasks are independent.","SERIAL\nWait for the count. Both jobs can start now.",
+                "SERIAL\nThe tasks are unrelated.\nSchedule both."] {
+        item.reply=bad.clone()
+        assert reply_request(std.json.encode(item),true).contains("recheck")
+    }
+    item.reply="SERIAL  \nShipping must wait for the confirmed quantity."
+    assert reply_request(std.json.encode(item),true).contains("no conflict flagged")
+    item.request="Two separate reports take 8 and 12 minutes. Coordination costs 2 minutes. ${brief}"
+    for bad in ["PARALLEL\nDoing both saves 10 minutes.","PARALLEL\nThis plan saves two minutes after handoff.",
+                "PARALLEL\nBoth jobs have to wait for the other to finish."] {
+        item.reply=bad.clone()
+        assert reply_request(std.json.encode(item),true).contains("recheck")
+    }
+    item.reply="PARALLEL\nFinishing in 14 minutes instead of 20 saves six minutes including handoff."
+    assert reply_request(std.json.encode(item),true).contains("no conflict flagged")
+    item.reply="PARALLEL\nThe two reports are independent, with enough overlap to cover the handoff."
+    assert reply_request(std.json.encode(item),true).contains("no conflict flagged")
 }

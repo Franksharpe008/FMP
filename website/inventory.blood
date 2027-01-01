@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The two repeats of the independent control are the only joint passes
+// in the recorded replay. Keep practice scores out of the unseen totals.
+namespace motion
+
+fn count_replay(rows:Vec<GuidePair>) -> Option<Rate> {
+    if !paired_rows(rows,53117,61861,8) {return .None}
+    for item in rows {
+        if item.field!="coordination" {return .None}
+        if item.task!="D33" && item.task!="counter" && item.task!="restock" && item.task!="separate" {return .None}
+    }
+    .Some(guide_rate(rows,"coordination"))
+}
+
+fn inventory_card(original:Vec<GuidePair>,before:Vec<GuidePair>,after:Vec<GuidePair>) -> str {
+    let first=count_replay(before) ?? return ""
+    let last=count_replay(after) ?? return ""
+    let misses=0u64
+    let seen=0u64
+    for item in original {
+        if item.task=="D33" && item.field=="coordination" {
+            seen+=1
+            if !item.fmp_pass {misses+=1}
+        }
+    }
+    if seen!=2 {return ""}
+    let card="<details class=\"checks\"><summary>Can the order start before the count is in?</summary>"
+    card.push("<p>In the original test FMP missed ${misses} of 2 decisions. The buyer needs the final count. A second pair of hands can’t supply a missing number.</p>")
+    card.push("<p>We changed the guidance to name the input that has to arrive first. We also tried the opposite case. The buyer already has confirmed quantities and the other person is counting stock for a different supplier. Now both can start.</p>")
+    card.push("<p>We asked four questions twice each. Here’s how often each workflow chose the right order.</p><ul>")
+    card.push("<li>First revision · FMP ${first.fmp}/8 · Superpowers ${first.peer}/8</li>")
+    card.push("<li>Final replay · FMP ${last.fmp}/8 · Superpowers ${last.peer}/8</li></ul>")
+    card.push("<p>We refined FMP on these examples. The score counts the decision only. It doesn’t measure how fast a team works.</p>")
+    card.push("<a href=\"downloads/order-first.json\" download>First revision</a><br><a href=\"downloads/order-replay.json\" download>Final replay</a><br><a href=\"downloads/order-practice.csv\" download>Practice record</a></details>")
+    card
+}
+
+test "inventory practice cannot substitute a different question or reuse a result" {
+    let pairs=Vec.new<GuidePair>()
+    for name in ["D33","counter","restock","separate"] {
+        for seed in [53117u64,61861u64] {
+            let first=if seed==53117 {"FMP"} else {"Superpowers"}
+            pairs.push(GuidePair {task:name.clone(),field:"coordination",seed:seed,first:first.clone(),fmp_pass:true,peer_pass:true,
+                fmp_ns:300,peer_ns:200,fmp_tokens:40,peer_tokens:50,fmp_misses:[],peer_misses:[],fmp_cached:0,peer_cached:0})
+        }
+    }
+    assert count_replay(pairs) is Option.Some(_)
+    assert inventory_card([],pairs,pairs)==""
+    pairs[0].task="B21"
+    assert count_replay(pairs) is Option.None
+    pairs[0].task="D33"
+    pairs[0].seed=61861
+    assert count_replay(pairs) is Option.None
+}

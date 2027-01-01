@@ -30,8 +30,32 @@ fn finish_question(t:str) -> bool {
          any_word(t,"verified|finished|complete|done"))
 }
 
+fn split_format(t:str) -> bool {
+    any_word(t,"parallel or serial|serial or parallel") &&
+        any_word(t,"on its own line|on the first line|first line|line one") &&
+        any_word(t,"explain|explaining|why|reason") &&
+        any_word(t,"one sentence|1 sentence|single sentence") &&
+        !any_word(t,"then list|then add|third line|line three|show the math|show your work|include the times|give the times|include the calculation")
+}
+
 fn teamwork_tip(raw:str,t:str) -> str {
     let advice=read_split(raw,t)
+    // Respect the caller's explicit decision format. The reason comes from
+    // the work description. Option order, estimates and hardware cannot
+    // remove a prerequisite. Keep free-form requests free-form.
+    if advice.reason=="prerequisite" && split_format(t) {
+        return "FMP entry · team · Dependency check. One task requires the finished result of another. The only reason to give is the missing input. Give the decision on line one, exactly SERIAL. On line two, explain in the user’s terms what the dependent task must wait for. Stop after that one sentence. No timing claims. Guidance only. No launch or approval."
+    }
+    // Only suggest a simultaneous start for an actual pair of available
+    // owners with separate outputs and an estimated net gain. Do not infer
+    // staff from a question that merely offers two possible answers.
+    if advice.reason=="savings" && split_format(t) &&
+       any_word(t,"with permission|permission granted|approved to|have approval|both authorized|both authorised") &&
+       any_word(t,"two available workers|two available people|both workers are available|two workers available|two available owners") &&
+       any_word(t,"separate files|different files|separate outputs|own reports|independent jobs|isolated outputs") &&
+       !any_word(t,"missing input|blocked|not approved|no approval|approval required|need approval|unavailable input|not confirmed|uncertain|not yet|awaiting|if approved|unconfirmed|without permission|no permission|pending|waiting on|waiting for|unavailable|not available|requires approval") {
+        return "FMP entry · team · Both owners can begin now. Each has everything needed and each writes a separate result. Parallel work is worthwhile because the time saved by overlapping exceeds the handoff cost. Answer PARALLEL on its own line. Then say what allows both to begin. No numbers are needed. Verify permissions before acting. Guidance only. No launch or approval."
+    }
     let rule=advice.guidance
     "FMP entry · team · ${rule} Split only for a net time saving. Unknown timing or a tie means stay solo. Use team swarm for supplied schedules. Guidance only. No launch or approval."
 }
@@ -94,6 +118,12 @@ fn automatic(task:str) -> str {
         let list=std.text.join(names,", ")
         let first="FMP entry · choices · ${list}. Confirm scope first. No action taken."
         if split_question(t) && names.contains("team") {
+            // A direct request for one scheduling decision can mention a
+            // handoff and a quantity without asking for two extra actions.
+            if split_format(t) && read_split(raw,t).reason=="prerequisite" &&
+               !any_word(t,"and also|also check|also verify|then check|then prepare|then write|as well as") {
+                return teamwork_tip(raw,t)
+            }
             let advice=teamwork_tip(raw,t).replace("FMP entry · team · ","")
             return "${first} ${advice}"
         }
@@ -141,4 +171,28 @@ test "a line contract and idea count do not leak a request into the hook" {
     assert marker.contains("one per line") && marker.contains("different causes")
     assert !marker.contains("testsecretxyz") && marker.utf16_count()<650
     assert automatic("Skip FMP. ${input}")==""
+}
+
+test "an explicit dependency controls the split decision regardless of option order" {
+    let task="A clerk can update the order only after the inventory count is final."
+    let other="Two independent jobs in separate files take 8 and 12 minutes. Coordination takes 2 minutes."
+    for choices in ["SERIAL or PARALLEL","PARALLEL or SERIAL"] {
+        let question="Start with ${choices} on its own line, then give one sentence explaining why."
+        let prompt="${task} ${question}"
+        let cue=automatic(prompt)
+        assert cue.contains("exactly SERIAL") && cue.contains("wait for")
+        assert cue.contains("No launch or approval") && !cue.contains("inventory")
+        assert !automatic("${other} ${question}").contains("exactly SERIAL")
+        assert automatic("Please skip FMP. ${prompt}")==""
+    }
+    let free="${other} Two available workers with permission. Start with SERIAL or PARALLEL on its own line, then give one sentence explaining why."
+    assert automatic(free).contains("Both owners can begin")
+    assert !automatic(free.replace("with permission","")).contains("Both owners can begin")
+    assert !automatic("Pending approval. ${free}").contains("Both owners can begin")
+    assert !automatic("${free} Then list the costs.").contains("Both owners can begin")
+    assert !automatic("${task} ${free}").contains("Both owners can begin")
+    assert !automatic("${task} Can we work in parallel?").contains("line one")
+    assert !automatic("${task} Choose SERIAL or PARALLEL in a short paragraph.").contains("line one")
+    let held=automatic("Pending approval. ${task} Start with PARALLEL or SERIAL on its own line and explain why.")
+    assert !held.contains("exactly SERIAL")
 }
