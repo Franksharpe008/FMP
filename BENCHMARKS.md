@@ -212,6 +212,21 @@ The new checks compare a stated trial cost with a single clear dollar cap, keep 
 
 [Original draw](docs/downloads/guide-fresh.json) · [Eight paired replays](docs/downloads/business-replay.json) · [All practice grades and later checks](docs/downloads/business-practice.csv) · [Replay method](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
 
+### Finding the right first check in a project
+
+We compared three FMP commands on one Apple silicon Mac. Each looked at file names and directory entries to identify the stack, testing and benchmark signals, and a suggested first check. Every timed result matched the old command after parsing. We rejected partial scans. No model was involved.
+
+| Per fresh process | Previous FMP | Portable update | Native Blood | Median paired speed ratio, previous / native |
+| --- | ---: | ---: | ---: | ---: |
+| One folder | 48.32 ms | 52.90 ms | 4.23 ms | 11.46× |
+| Five folders in one request | 58.05 ms | 54.04 ms | 4.28 ms | 13.61× |
+
+The native scanner finished before the old command in 48 of 48 trials. Startup and output capture are included. Direct calls inside a running process were close and the portable single-folder update was slower. These results describe FMP’s launch paths. They do not predict model response time or performance against Superpowers.
+
+We launched the [previous FMP command](https://github.com/Franksharpe008/FMP/tree/d76c889) (0), the revised portable command (1) and the [native agent](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/package/agent/scan.blood) (2). All read the same checkout. One request scanned the agent folder. The batch added the engine, website, package tests and benchmark folders. After checking one response per command, we used all six launch orders four times per workload. Take the median of the 24 individual time ratios. A ratio of the two median times answers a different question.
+
+[Download the run order, microseconds and output fingerprints](docs/downloads/project-scans.csv)
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
