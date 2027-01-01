@@ -80,3 +80,7 @@ Capture both runs independently with the transfer procedure and compare the two 
     "$run/contest" audit-replay "$first/transfer.jsonl" "$second/transfer.jsonl" > "$run/changes.json"
 
 Use the two transfer response paths in place of the example filenames. Keep raw replies private. The audit checks each record and recomputes each grade. It refuses swapped order, missing rows, and changed control guides. It reports whether response text changed even when the score stayed the same. Digest comparisons record equality of saved text. They cannot establish why an agent picked an answer.
+
+## Check the same replies independently
+
+The review pass reads the exact request and the raw reply, with no grade, product name, seed or answer key. Use `fmp inspire --check` for a brief or storyboard and `fmp team check --reply` for a split decision. Both accept a JSON object on standard input with the two string fields `request` and `reply`. Keep the result even on exit 2. The native equivalents are `fmp-agent draft-check` and `fmp-agent team-reply`, which return the state in the JSON. Match by draw, case, seed, arm and digest before joining to the original grades. Keep the initial check separate from a revision using those cases. The saved checks contain no new model turns.

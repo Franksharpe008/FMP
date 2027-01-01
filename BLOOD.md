@@ -97,4 +97,8 @@ Use `fmp originality` with the original brief file and `fmp studio` with the pla
 
 We matched 1,000 comparisons against the earlier build, including modified descriptions, reordered inputs and repeated phrases. All 72 browser combinations of prior work, similarity and locks agreed. The studio agreed on 400 valid and 140 invalid inputs. These are compatibility checks. The model comparison below includes a regression on when to split work.
 
-The inclusive project count is **404,181 / 1,855,438 bytes (21.78% Blood)**. See the separate [Superpowers comparison](BENCHMARKS.md) for matched workflow tests.
+That checkpoint measured **404,181 / 1,855,438 bytes (21.78% Blood)**. See the separate [Superpowers comparison](BENCHMARKS.md) for matched workflow tests.
+
+The [work board](package/agent/board.blood) calculates readiness, ownership, prerequisites and which tasks lose their evidence on reopening. We compared 2,000 generated boards with the earlier readiness rules and a separate dependency traversal. The [reply check](package/agent/reply.blood) accepts proposed team decisions and creative drafts without granting permission. Use `fmp team check --reply` and `fmp inspire --check` with a request and reply on standard input as JSON.
+
+This checkpoint measured **432,720 / 1,884,900 bytes (22.96% Blood)**. All 383 package checks, 58 agent checks and 11 site checks passed. Six-worker timing and the saved reply review are [separate experiments](BENCHMARKS.md).

@@ -1,0 +1,239 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The workspace owner supplies a current snapshot. All recommendations use
+// that one snapshot. No ticket, assignment or prior approval can start a job.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct BoardItem {
+    id:str,
+    state:str,
+    depends:Vec<str> = [],
+    resources:Vec<str> = [],
+    worker:str="",
+    failedFirst:bool=false,
+}
+
+@derive(std.Json)
+struct ProposedOwner {id:str,by:str}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct BoardRequest {
+    phase:str,
+    tasks:Vec<BoardItem>,
+    team:bool,
+    reviewed:bool=false,
+    assignments:Option<Vec<ProposedOwner>>,
+    reopen:str="",
+}
+
+@derive(std.Json)
+struct ActiveOwner {
+    index:u64,
+    next:str,
+}
+
+@derive(std.Json)
+struct Reopened {
+    index:u64,
+    state:str,
+}
+
+@derive(std.Json)
+struct BoardDecision {
+    ready:Vec<str>,
+    available:Vec<str>,
+    active:Vec<ActiveOwner>,
+    done:Vec<str>,
+    blocked:Vec<str>,
+    selected:Vec<ProposedOwner>,
+    invalidated:Vec<Reopened>,
+    branchReview:str,
+    permission:bool,
+}
+
+fn next_step(state:str) -> str {
+    if state=="claimed" {return "failing-test"}
+    if state=="red" {return "repair"}
+    if state=="spec" {return "requirements-review"}
+    if state=="quality" {return "quality-review"}
+    if state=="fix" {return "respond"}
+    if state=="diagnose" {return "investigate"}
+    ""
+}
+
+fn unique_ids(names:Vec<str>) -> bool {
+    if names.len()>32 {return false}
+    let set=Set.new<str>()
+    for name in names {
+        if !short_id(name) || set.contains(name) {return false}
+        set.insert(name.clone())
+    }
+    true
+}
+
+fn board_valid(input:BoardRequest) -> bool {
+    if input.tasks.len()>32 || input.phase.len==0 {return false}
+    if !has(" investigate design approval baseline build verify finish closed stale ",input.phase) ||
+        input.phase.contains(" ") {return false}
+    let seen=Set.new<str>()
+    for t in input.tasks {
+        if !short_id(t.id) || seen.contains(t.id) || !unique_ids(t.resources) || !unique_ids(t.depends) {return false}
+        for name in t.depends {if !seen.contains(name) {return false}}
+        if t.worker.len>0 && !short_id(t.worker) {return false}
+        if t.state!="open" && t.state!="done" && next_step(t.state)=="" {return false}
+        seen.insert(t.id.clone())
+    }
+    if input.reopen.len>0 && (!seen.contains(input.reopen) || input.assignments is Option.Some) {return false}
+    true
+}
+
+fn board_ready(request:BoardRequest) -> Vec<str> {
+    let ready=Vec.new<str>()
+    if request.phase!="build" {return ready}
+    let done=Set.new<str>()
+    let used=Set.new<str>()
+    let workers=Set.new<str>()
+    for t in request.tasks {
+        if t.state=="done" {done.insert(t.id.clone())}
+    }
+    // Existing owners take priority. The second pass preserves plan order
+    // and reserves all resources of a proposed job atomically.
+    for assignable in [false,true] {
+        for task in request.tasks {
+            if task.state=="done" || (task.state=="open")!=assignable {continue}
+            if assignable || request.team {
+                if !assignable && workers.contains(task.worker) {continue}
+                let complete=for d in task.depends {if !done.contains(d) {break false}} else {true}
+                if !complete {continue}
+                let free=for resource in task.resources {if used.contains(resource) {break false}} else {true}
+                if !free {continue}
+            }
+            ready.push(task.id.clone())
+            if !assignable {workers.insert(task.worker.clone())}
+            for id in task.resources {used.insert(id.clone())}
+        }
+    }
+    ready
+}
+
+fn clear_dependents(tasks:Vec<BoardItem>,target:str) -> Vec<Reopened> {
+    let changes=Vec.new<Reopened>()
+    if target.len==0 {return changes}
+    let affected=Set.new<str>()
+    affected.insert(target.clone())
+    for i in 0..tasks.len() {
+        let job=tasks[i]
+        for dependency in job.depends {
+            if affected.contains(dependency) {affected.insert(job.id.clone());break}
+        }
+        if affected.contains(job.id) {
+            let state=if job.failedFirst {"diagnose"} else {"open"}
+            changes.push(Reopened {index:i,state:state})
+        }
+    }
+    changes
+}
+
+fn select_owners(req:BoardRequest,available:Vec<str>,rows:Vec<ProposedOwner>) -> str {
+    if !req.team || req.phase!="build" {return "Start a team design and pass the baseline first"}
+    if rows.len()==0 || rows.len()>req.tasks.len() {return "Give a nonempty assignment list"}
+    let active=Set.new<str>()
+    let eligible=Set.new<str>()
+    for job in req.tasks {
+        if job.state!="done" && job.worker.len()>0 {active.insert(job.worker.clone())}
+        if job.worker.len()==0 && job.state=="open" && available.contains(job.id) {eligible.insert(job.id.clone())}
+    }
+    let taken=Set.new<str>()
+    for row in rows {
+        if !short_id(row.by) {return "Expected a short ID"}
+        if taken.contains(row.id) || !eligible.contains(row.id) {
+            return "A dependency, resource or existing assignment blocks this task"
+        }
+        if active.contains(row.by) {return "Give each active task its own worker"}
+        taken.insert(row.id.clone())
+        active.insert(row.by.clone())
+    }
+    ""
+}
+
+@derive(std.Json)
+struct BoardError {error:str,permission:bool}
+
+fn reject_board(message:str) -> str {
+    std.json.encode(BoardError {error:message.clone(),permission:false})
+}
+
+fn inspect_board(req:BoardRequest) -> str {
+    if !board_valid(req) {return reject_board("Check the work plan, owners and earlier prerequisites")}
+    let phase=if req.reviewed {"accepted"} else if req.phase=="finish" {"required"} else {"pending"}
+    let result=BoardDecision {ready:board_ready(req),available:[],active:[],done:[],blocked:[],
+        selected:[],invalidated:clear_dependents(req.tasks,req.reopen),branchReview:phase,permission:false}
+    let eligible=Set.new<str>()
+    for name in result.ready {eligible.insert(name.clone())}
+    for i in 0..req.tasks.len() {
+        let task=req.tasks[i]
+        if task.state=="done" {result.done.push(task.id.clone())}
+        else if !eligible.contains(task.id) && (task.state=="open" || req.phase=="build") {
+            result.blocked.push(task.id.clone())
+        } else if task.state=="open" {result.available.push(task.id.clone())}
+        else {result.active.push(ActiveOwner {index:i,next:next_step(task.state)})}
+    }
+    if req.assignments is Option.Some(rows) {
+        let error=select_owners(req,result.available,rows)
+        if error.len>0 {return reject_board(error)}
+        result.selected=rows.clone()
+    }
+    std.json.encode(result)
+}
+
+fn board_request(data:str) -> str {
+    if data.len>2097152 {return "invalid-board"}
+    try {
+        inspect_board(std.json.decode<BoardRequest>(data)?)
+    } catch {std.json.Bad { .. } => "invalid-board"}
+}
+
+test "a busy resource wins even over a pending job earlier on the board" {
+    let tasks:Vec<BoardItem> = [
+        BoardItem {id:"opening",state:"open",resources:["screen"]},
+        BoardItem {id:"middle",state:"spec",resources:["screen"],worker:"artist"},
+        BoardItem {id:"closing",state:"open",depends:["middle"]},
+        BoardItem {id:"audio",state:"open",resources:["song"]}]
+    let req=BoardRequest {phase:"build",tasks:tasks,team:true,assignments:.None}
+    assert board_ready(req)==["middle","audio"]
+    assert inspect_board(req).contains("\"blocked\":[\"opening\",\"closing\"]")
+    assert inspect_board(req).contains("requirements-review")
+    req.assignments=.Some([ProposedOwner {id:"audio",by:"artist"}])
+    assert inspect_board(req).contains("own worker")
+    req.assignments=.Some([ProposedOwner {id:"audio",by:"editor"}])
+    assert inspect_board(req).contains("\"selected\":[{\"id\":\"audio\",\"by\":\"editor\"}]")
+    req.phase="closed"
+    assert board_ready(req).len()==0 && inspect_board(req).contains("baseline")
+}
+
+test "duplicate tasks cannot slip through a dispatch with two names" {
+    let req=BoardRequest {phase:"build",team:true,
+        tasks:[BoardItem {id:"first",state:"open"},BoardItem {id:"other",state:"open"}],
+        assignments:.Some([ProposedOwner {id:"first",by:"x"},ProposedOwner {id:"first",by:"y"}])}
+    let report=inspect_board(req)
+    assert report.contains("blocks this task") && !report.contains("selected")
+    assert req.tasks[0].state=="open" && req.tasks[0].worker==""
+    req.assignments=.None
+    req.tasks[1].depends=["first","first"]
+    assert !board_valid(req)
+    req.tasks[1].depends=[]
+    req.tasks[0].depends=["other"]
+    assert !board_valid(req)
+}
+
+test "a reopened task clears only dependent work and preserves its failing check" {
+    let jobs:Vec<BoardItem> = [BoardItem {id:"proof",state:"done",failedFirst:true},
+        BoardItem {id:"outro",state:"done"},BoardItem {id:"middle",state:"done",depends:["proof"]},
+        BoardItem {id:"mix",state:"done",depends:["outro","middle"],failedFirst:true}]
+    let edits=clear_dependents(jobs,"proof")
+    assert edits.len()==3 && edits[0].index==0 && edits[1].index==2 && edits[2].index==3
+    assert edits[0].state=="diagnose" && edits[1].state=="open" && edits[2].state=="diagnose"
+    assert clear_dependents(jobs,"").len()==0
+}

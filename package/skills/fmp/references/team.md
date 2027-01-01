@@ -56,3 +56,9 @@ Ask whether it makes sense to split the work. The entry check can flag a shared 
     printf '%s' 'Two editors read the same document and write separate reports. Each takes 10 minutes. Handoff costs 2 minutes.' | fmp team check
 
 The estimate saves eight minutes if two workers are available. It assumes the estimates and the description of the outputs are accurate. The check reads simple whole-minute estimates. Give the unit for the handoff as well. It can miss implied constraints or misread a complicated sentence. Confirm the actual resources, permissions and prerequisites before acting. For a full schedule use `team swarm`. Neither route starts a worker.
+
+## Check a proposed split
+
+Send one object on standard input to `fmp team check --reply`. For example, use `{"request":"Two independent jobs take 10 and 15 minutes. Handoff takes 3 minutes. Should we work in parallel?","reply":"SERIAL"}`. State the units. A missing unit can call for clarification. The check compares the proposed choice with the ownership, dependencies and elapsed time it can identify. Exit 2 means recheck, clarify or review. No worker starts. No result authorizes a split.
+
+For a board snapshot, the native `fmp-agent board` reads a phase, a team flag and tasks with IDs, states, dependencies and resources. It identifies available work, conflicting assignments and the effects of reopening an earlier task. The host still checks the real repository and writes the journal.

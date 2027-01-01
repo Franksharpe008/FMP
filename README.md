@@ -16,7 +16,7 @@ Try [brainstorming in Blood](package/agent/brainstorm.blood). Give it a decision
 
 The migration is in progress. The website and ZIP links above serve the stable release. JavaScript still connects the engine to the browser and runs much of the skill and CLI. The project also uses HTML, CSS, Python, shell scripts, an optional C helper and third-party runtimes.
 
-[**Field tests**](BENCHMARKS.md) · FMP finished first in 46 of 46 six-worker trials against Superpowers’ helpers, with a median speed ratio of **1.50×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
+[**Field tests**](BENCHMARKS.md) · The FMP development build finished first in 46 of 46 six-worker coordination trials against Superpowers’ helpers, with a median speed ratio of **1.65×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 

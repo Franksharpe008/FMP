@@ -134,6 +134,6 @@ fn specific_help(name: str) -> str {
     if name=="dev focus" { return "Supply an approved Python source packet on stdin. See fmp help dev focus." }
     if name=="dev repair" { return "Use the current approved source packet on stdin. See fmp help dev repair." }
     if name=="checkpoint" { return "Re-read fmp resume and confirm the latest revision before saving." }
-    if name=="inspire" { return "Use a short brief on stdin. Add --brainstorm to compare mechanisms, costs and verification steps." }
+    if name=="inspire" { return "Use a short brief on stdin. Use --brainstorm to explore or --check to review a supplied reply." }
     ""
 }

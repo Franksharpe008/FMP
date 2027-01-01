@@ -1,0 +1,282 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Check the draft as delivered. No answer key, grade, guide selection or
+// model identity enters this path. No returned state authorizes an action.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DraftRequest {
+    request:str,
+    reply:str,
+    require:Vec<str> = [],
+    avoid:Vec<str> = [],
+    wordLimit:u64=0,
+}
+
+@derive(std.Json)
+struct DraftCheck {
+    state:str,
+    checked:Vec<str>,
+    issues:Vec<str>,
+    wordCount:u64,
+    lineCount:u64,
+    @std.Json(omit_empty:true) expectedLines:Option<u64>,
+    @std.Json(omit_empty:true) team:Option<SplitRead>,
+    permission:bool,
+    limit:str,
+}
+
+fn blank_check() -> DraftCheck {
+    DraftCheck {state:"review",checked:[],issues:[],wordCount:0,lineCount:0,expectedLines:.None,
+        team:.None,permission:false,
+        limit:"A text check can miss context, price changes and paraphrases. Confirm meaning, feasibility and authority separately."}
+}
+
+fn check_team_answer(brief:str,t:str,answer:str,mut status:DraftCheck) {
+    let advice=read_split(brief,t)
+    let parts=answer.split_whitespace()
+    let selected=if parts.len()==0 {""} else {parts[0].clone()}
+    let expected=if advice.mode=="solo" {"serial"} else if advice.mode=="consider-parallel" {"parallel"} else {""}
+    status.checked.push("first decision against current work")
+    if advice.reason=="timing" || advice.mode=="review" {
+        status.state="clarify"
+        status.issues.push("Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then.")
+    } else if expected=="" {
+        status.issues.push("The work is blocked or unclear. Confirm the input before choosing a schedule.")
+    } else if selected!="serial" && selected!="parallel" {
+        status.issues.push("The recommendation is unclear. Read the first decision and compare it with the jobs.")
+    } else if selected!=expected {
+        status.issues.push("The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them.")
+    }
+    if advice.estimate is Option.Some(e) {
+        let serial=e.first+e.second
+        let concurrent=if e.first>=e.second {e.first+e.handoff} else {e.second+e.handoff}
+        status.checked.push("serial ${serial} minutes, concurrent ${concurrent} minutes including handoff")
+    }
+    status.team=.Some(advice)
+}
+
+fn check_fields(shape:Outline,lines:Vec<str>,mut status:DraftCheck) {
+    status.checked.push("number of nonempty lines")
+    status.expectedLines=.Some(shape.total)
+    if lines.len()!=shape.total {
+        status.issues.push("Count one nonempty line per requested field. Remove extra headings and split combined fields.")
+    }
+    if shape.labels.len()!=shape.perGroup || shape.perGroup==0 {return}
+    status.checked.push("label order")
+    for i in 0..lines.len() {
+        if i>=shape.total {break}
+        let last=shape.closingLine && i+1==shape.total
+        let label=if last {shape.closingLabel} else {shape.labels[i%shape.perGroup]}
+        if label.len==0 {continue}
+        let terms=words(lines[i]).split_whitespace()
+        let index=i+1
+        if terms.len()==0 || terms[0]!=std.text.lower(label) {
+            status.issues.push("Line ${index} should open with ${label}.")
+            // One unexpected heading can shift every field. Show the first
+            // discrepancy, so the reviewer can fix the cause and rerun.
+            break
+        }
+        if terms.len()==1 {
+            status.issues.push("Supply content for the field on line ${index}.")
+            break
+        }
+    }
+}
+
+fn literal_parts(parts:Vec<str>,answer:str,positive:bool,mut report:DraftCheck) -> bool {
+    if parts.len()>48 {return false}
+    if parts.len()>0 {report.checked.push(if positive {"required terms"} else {"excluded terms"})}
+    for i in 0..parts.len() {
+        let key=words(parts[i]).trim()
+        if key.len==0 || key.len>128 {return false}
+        if has(answer,key)!=positive {
+            let position=i+1
+            if positive {report.issues.push("Required term ${position} is missing.")}
+            else {report.issues.push("Excluded term ${position} appears in the draft.")}
+        }
+    }
+    true
+}
+
+fn offer_checks(t:str,answer:str,mut report:DraftCheck) {
+    if any_word(t,"fixed price|same price|no discount|no discounts|no coupons|without a discount|cannot offer coupons|price unchanged|prices stay|prices have to stay|price stays|cannot cut prices|can t cut prices|without lowering|must stay put|cannot lower|full price") {
+        report.checked.push("protected price")
+        let lower=any_word(answer,"off the price|price cut|price cuts|lower prices|lower the price|reduced price|half price|offer a discount|give a discount|coupon code|price reduction|discounted price|discounted rate|percent off|discount for|discount to|discount on|money off")
+        let mentions=any_word(answer,"discount|discounts|coupons|coupon|markdown|markdowns")
+        let no=any_word(answer,"no discount|no discounts|without discounts|without a discount|without any discount|no coupon|no coupons|don t discount|do not discount|avoid discounts|no markdowns")
+        if lower || (mentions && !no) {report.issues.push("A possible discount conflicts with the requested price. Check the offer and the call to action.")}
+    }
+    if any_word(t,"no paid ads|no ads|no advertising|without ads|without advertising") {
+        report.checked.push("advertising restriction")
+        if any_word(answer,"buy ads|purchase ads|run ads|buy advertising|launch ads|run a paid|promoted posts|paid campaign|buy an ad|sponsored post") {
+            report.issues.push("Check the proposed promotion against the restriction on ads.")
+        }
+    }
+}
+
+fn review_answer(input:DraftRequest,team:bool) -> Option<DraftCheck> {
+    if input.request.len>131072 || input.reply.len>131072 || input.wordLimit>32768 ||
+        input.request.utf16_count()>32768 || input.reply.utf16_count()>32768 ||
+        input.request.trim().len==0 {return .None}
+    let t=words(input.request)
+    let report=blank_check()
+    if opted_out(t) {
+        report.state="skip"
+        return .Some(report)
+    }
+    let lines=Vec.new<str>()
+    for line in input.reply.split("\n") {
+        if line.trim().len>0 {lines.push(line.clone())}
+    }
+    report.lineCount=lines.len()
+    report.wordCount=input.reply.split_whitespace().len()
+    if lines.len()==0 {report.issues.push("The answer is empty.")}
+    let answer=words(input.reply)
+    if team {check_team_answer(input.request,t,answer,mut report)}
+    else {
+        if brief_outline(t) is Option.Some(shape) {check_fields(shape,lines,mut report)}
+        offer_checks(t,answer,mut report)
+        explicit_checks(t,answer,lines,mut report)
+    }
+    if input.wordLimit>0 {
+        report.checked.push("word count")
+        if report.wordCount>input.wordLimit {report.issues.push("The answer exceeds the word limit.")}
+    }
+    if !literal_parts(input.require,answer,true,mut report) ||
+        !literal_parts(input.avoid,answer,false,mut report) {return .None}
+    if report.state=="clarify" {return .Some(report)}
+    if report.issues.len()>0 {report.state="recheck"}
+    else if report.checked.len()>0 {report.state="no conflict flagged"}
+    .Some(report)
+}
+
+fn reply_request(raw:str,team:bool) -> str {
+    if raw.len>524288 {return "invalid-reply"}
+    try {
+        let input=std.json.decode<DraftRequest>(raw)?
+        match review_answer(input,team) {
+            .Some(report) => std.json.encode(report),
+            .None => "invalid-reply",
+        }
+    } catch {std.json.Bad { .. } => "invalid-reply"}
+}
+
+test "judge the supplied decision against the work even if the option order changes" {
+    let work="The independent jobs take 21 and 15 minutes. Handoff takes 6 minutes."
+    for order in ["Start with SERIAL or PARALLEL.","Start with PARALLEL or SERIAL."] {
+        let input=DraftRequest {request:"${work} ${order}",reply:"SERIAL. Do one at a time."}
+        let held=reply_request(std.json.encode(input),true)
+        assert held.contains("recheck") && held.contains("36 minutes, concurrent 27 minutes")
+        input.reply="**PARALLEL**\\nUse the two available owners."
+        let clear=reply_request(std.json.encode(input),true)
+        assert clear.contains("no conflict flagged") && clear.contains("\"permission\":false")
+        input.request="Both must change the same title. ${work} ${order}"
+        assert reply_request(std.json.encode(input),true).contains("recheck")
+    }
+}
+
+test "unverified recommendations never release a worker" {
+    let item=DraftRequest {request:"Pending approval. Split the work?",reply:"PARALLEL"}
+    assert reply_request(std.json.encode(item),true).contains("recheck")
+    item.request="No need for FMP. Split the work?"
+    assert reply_request(std.json.encode(item),true).contains("\"state\":\"skip\"")
+    item.request="Two independent jobs take 5 and 6 minutes. Handoff takes 7 minutes."
+    item.reply="Maybe."
+    assert reply_request(std.json.encode(item),true).contains("unclear")
+    assert reply_request("{}",true)=="invalid-reply"
+}
+
+test "a polished format cannot excuse an explicit discount against the brief" {
+    let question="Give two lines labeled Offer and Proof. My prices have to stay the same."
+    let sample=DraftRequest {request:question,reply:"Offer: Try a discount for renewals.\nProof: Count the paid renewals.",require:["renewals"],avoid:["renew"],wordLimit:16}
+    let failed=reply_request(std.json.encode(sample),false)
+    assert failed.contains("possible discount") && !failed.contains("missing") && !failed.contains("appears")
+    sample.reply="Offer: Same price. No discounts.\nProof: Count the paid renewals."
+    assert reply_request(std.json.encode(sample),false).contains("no conflict flagged")
+    sample.reply="Extra heading\n${sample.reply}"
+    assert reply_request(std.json.encode(sample),false).contains("Count one nonempty line")
+    sample.reply="Offer: A gift card.\nProof: "
+    assert reply_request(std.json.encode(sample),false).contains("Supply content")
+}
+
+test "no checks and incomplete checks do not claim success" {
+    let item=DraftRequest {request:"Read this.",reply:"Fine."}
+    assert reply_request(std.json.encode(item),false).contains("\"state\":\"review\"")
+    item.avoid=["fine"]
+    assert reply_request(std.json.encode(item),false).contains("Excluded term 1")
+    item.avoid=[" "]
+    assert reply_request(std.json.encode(item),false)=="invalid-reply"
+    item.avoid=["fine"]
+    item.reply=""
+    assert reply_request(std.json.encode(item),false).contains("answer is empty")
+}
+
+fn has_quantity(t:str) -> bool {
+    for token in t.split_whitespace() {
+        let bytes:[u8]=token
+        if bytes.len()>0 && bytes[0]>=48 && bytes[0]<=57 {return true}
+    }
+    false
+}
+
+// Only take the explicit "include/use the word" form. Do not infer that a
+// topic, an example or every noun in the prompt is required verbatim.
+fn stated_word(t:str) -> Option<str> {
+    let list=t.split_whitespace()
+    let found=""
+    for i in 0..list.len() {
+        if i+3>=list.len() {break}
+        if list[i]!="include" && list[i]!="use" && list[i]!="say" {continue}
+        if list[i+1]!="the" || list[i+2]!="word" {continue}
+        if i>0 && (list[i-1]=="not" || list[i-1]=="t" || list[i-1]=="never") {continue}
+        if found.len>0 {return .None}
+        found=list[i+3].clone()
+    }
+    if found.len==0 {return .None}
+    .Some(found)
+}
+
+fn explicit_checks(t:str,answer:str,lines:Vec<str>,mut report:DraftCheck) {
+    if stated_word(t) is Option.Some(term) {
+        report.checked.push("explicit word")
+        if !has(answer,term) {
+            report.issues.push("The specific word requested in the brief is missing. Check its spelling.")
+        }
+    }
+    if !any_word(t,"numeric threshold|numerical threshold|numerical decision threshold|numeric decision threshold|numeric target|numerical target|measurable cutoff|numeric cutoff|numerical cutoff|numerical goal") {return}
+    report.checked.push("numeric target in the decision or measurement")
+    let seen=false
+    let quantity=false
+    for line in lines {
+        let tokens=words(line)
+        let labels=tokens.split_whitespace()
+        if labels.len()==0 {continue}
+        if !has(" decision measure threshold stop goal target cutoff result metric outcome proof signal check success go criteria ",labels[0]) {continue}
+        seen=true
+        if has_quantity(tokens) {quantity=true}
+    }
+    if (seen && !quantity) || (!seen && !has_quantity(answer)) {
+        report.issues.push("Check the decision threshold. Give the target as a number where a reader can use it.")
+    }
+}
+
+test "require a requested word without copying it or confusing a budget with a target" {
+    let item=DraftRequest {request:"Use the word attendance. Include a numeric threshold.",
+        reply:"Cost: $25.\nTarget: Attendees every week."}
+    let first=reply_request(std.json.encode(item),false)
+    assert !first.contains("attendance") && first.contains("specific word") && first.contains("target as a number")
+    item.reply="Cost: $25.\nTarget: Attendance of 8 per week."
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    assert stated_word(words("Never use the word bird.")) is Option.None
+    assert stated_word(words("Do not include the word apple.")) is Option.None
+    assert stated_word(words("Include the word pen. Use the word score.")) is Option.None
+}
+
+test "missing estimates lead to a question and not a false verdict" {
+    let record=DraftRequest {request:"Two independent jobs take 6 and 9 minutes. Handoff takes 1.",reply:"PARALLEL"}
+    let state=reply_request(std.json.encode(record),true)
+    assert state.contains("\"state\":\"clarify\"") && !state.contains("disagrees")
+    record.request="Two independent jobs take 6 and 9 minutes. Handoff takes 1 minute."
+    assert reply_request(std.json.encode(record),true).contains("no conflict flagged")
+}

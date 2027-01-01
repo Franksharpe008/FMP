@@ -1,8 +1,9 @@
 // Frank Sharpe · First Move Protocol · MIT
 // Assignments and labels are coordination data, never authority or identity proof.
 import {checkTaskEvidence} from './dev-evidence.mjs'
+import {advise} from './advisor.mjs'
 import {handoffGate} from './engine.mjs'
-import {git,lineage,stamp,snapshot,need,id,sessionOperation,checkLiveHead} from './dev-workspace.mjs'
+import {git,lineage,stamp,snapshot,need,sessionOperation,checkLiveHead} from './dev-workspace.mjs'
 export function currentBranch(root){
  const name=git(root,'branch','--show-current')
  need(name&&!['main','master','trunk'].includes(name.toLowerCase()),'Use a named feature branch in an isolated worktree')
@@ -31,32 +32,32 @@ export function assertBranch(root,s){
 export function ticket(s,t){
  return stamp([s.team,s.revision,t.id,t.worker,t.state,t.green?.files,t.spec?.by])
 }
-export function assign(s,available,assignments){
- need(s.team&&s.phase==='build','Start a team design and pass the baseline first')
- need(Array.isArray(assignments)&&assignments.length>0&&assignments.length<=s.tasks.length,'Give a nonempty assignment list')
- const active=new Set(s.tasks.filter(t=>t.state!=='done'&&t.worker).map(t=>t.worker))
- const selected=[]
- for(const row of assignments){
-  const worker=id(row.by),t=s.tasks.find(x=>x.id===row.id)
-  need(t&&available.includes(t.id)&&t.state==='open'&&!t.worker,'A dependency, resource or existing assignment blocks this task')
-  need(!active.has(worker),'Give each active task its own worker')
-  active.add(worker);selected.push(t)
-  t.worker=worker;t.state='claimed'
- }
- return selected
+// Keep journal entries, credentials, proof contents and file paths out of
+// the scheduling call. Only this adapter can change the host-owned journal.
+export function inspectBoard(s,options={}){
+ const tasks=s.tasks.map(t=>({id:t.id,state:t.state,depends:t.depends,resources:t.resources,
+   worker:t.worker??'',failedFirst:!!t.red}))
+ const input={tasks,team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true,...options}
+ const result=advise(28,JSON.stringify(input),65536)
+ need(!result.error&&result.permission===false,result.error||'Check the board')
+ return result
 }
-export function board(s,ready){
+export function assign(s,assignments){
+ need(Array.isArray(assignments),'Give a nonempty assignment list')
+ const {selected}=inspectBoard(s,{assignments})
+ // No partial claim on duplicate owners, a blocked job or bad input.
+ const result=selected.map(row=>s.tasks.find(t=>t.id===row.id))
+ for(const [i,t] of result.entries()){t.worker=selected[i].by;t.state='claimed'}
+ return result
+}
+export function board(s){
  need(s?.team,'Start a team design before requesting the board')
- const available=[],active=[],blocked=[],done=[]
- for(const t of s.tasks){
-  if(t.state==='done')done.push(t.id)
-  else if(t.state==='open')(ready.includes(t.id)?available:blocked).push(t.id)
-  else if(s.phase==='build'&&!ready.includes(t.id))blocked.push(t.id)
-  else active.push({id:t.id,worker:t.worker,state:t.state,token:ticket(s,t),
-   next:{claimed:'failing-test',red:'repair',spec:'requirements-review',quality:'quality-review',fix:'respond',diagnose:'investigate'}[t.state]})
- }
- return {revision:s.revision,phase:s.phase,branch:s.team.branch,available,active,blocked,done,
-   branchReview:s.team.review?.pass?'accepted':s.phase==='finish'?'required':'pending',permission:false}
+ const {available,active,blocked,done,branchReview}=inspectBoard(s)
+ const owners=active.map(({index,next})=>{
+  const t=s.tasks[index]
+  return {id:t.id,worker:t.worker,state:t.state,token:ticket(s,t),next}
+ })
+ return {revision:s.revision,phase:s.phase,branch:s.team.branch,available,active:owners,blocked,done,branchReview,permission:false}
 }
 export function branchPacket(root,s,checkEvidence=false){
  need(s.team&&s.final&&['finish','closed'].includes(s.phase),'Complete the integrated tests before branch review')

@@ -1,4 +1,4 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Trusted hosts supply decisions, reviewers and explicit tests. Stored text never runs as an action.
 import fs from 'node:fs'
 import {execFile} from 'node:child_process'
@@ -6,7 +6,7 @@ import {git,matchesTree,unchangedRecord,sessionOperation,overlapReview,groupBoun
 import {need,id,rel,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
 import {digest,handoffGate} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
-import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,branchPacket,approvedBranch} from './coordination.mjs'
+import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
 import {profile} from './engine.mjs'
 const phases={
  investigate:'Reopen the failing task and investigate the integrated failure.',
@@ -54,24 +54,7 @@ function plan(tasks){
   return {id:key,outcome:line(v.outcome),files,tests,depends,resources:list(v.resources||[],id,0),check:line(v.check),state:'open'}
  })
 }
-function ready(s){
- if(s.phase!=='build')return []
- const done=new Set(s.tasks.filter(t=>t.state==='done').map(t=>t.id))
- const active=[],busy=new Set(),workers=new Set()
- for(const t of s.tasks){
-  if(['open','done'].includes(t.state))continue
-  if(s.team&&(t.depends.some(d=>!done.has(d))||t.resources.some(r=>busy.has(r))||workers.has(t.worker)))continue
-  active.push(t)
-  workers.add(t.worker)
-  t.resources.forEach(r=>busy.add(r))
- }
- const result=active.map(t=>t.id)
- for(const t of s.tasks){
-  if(t.state!=='open'||t.depends.some(d=>!done.has(d))||t.resources.some(r=>busy.has(r)))continue
-  result.push(t.id);t.resources.forEach(r=>busy.add(r))
- }
- return result
-}
+const ready=s=>s.phase==='build'?inspectBoard(s).ready:[]
 function report(s,root,full=false){
  if(!s)return {phase:'idle',revision:0,ready:[],tasks:[]}
  let phase=!s.team&&s.final&&['closed','finish'].includes(s.phase)&&stamp(snapshot(root))!==s.final?.snapshot?'stale':s.phase
@@ -113,13 +96,11 @@ function packet(s,t){
 }
 function task(s,key){const t=s.tasks.find(x=>x.id===key);need(t&&ready(s).includes(key),'Task is not ready');return t}
 function invalidate(s,target){
- const affected=new Set([target.id])
- for(const t of s.tasks){
-  if(t.depends.some(d=>affected.has(d)))affected.add(t.id)
-  if(!affected.has(t.id))continue
-  t.state=t.red?'diagnose':'open';delete t.confirm
-  if(t.state==='open')delete t.worker
-  delete t.green;delete t.spec;delete t.quality
+ for(const {index,state} of inspectBoard(s,{reopen:target.id}).invalidated){
+  const t=s.tasks[index]
+  t.state=state
+  if(state==='open')delete t.worker
+  delete t.confirm;delete t.green;delete t.spec;delete t.quality
  }
  if(s.team){delete s.team.review;delete s.team.testedHead}
  s.phase='build';delete s.final;delete s.decision
@@ -216,7 +197,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  let s=load(file)
  if(s?.team&&!(op==='design'&&s.phase==='closed')&&op!=='park')assertBranch(root,s)
  if(op==='board'){
-  const r=board(s,ready(s))
+  const r=board(s)
   if(s.final)try{branchPacket(root,s)}catch{r.phase='stale';r.branchReview='stale'}
   return r
  }
@@ -296,7 +277,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   proof=runCheck(s,root,args,x)
   Object.assign(event,{action:args[1],task:args[2]==='--'?undefined:args[2],exit:proof.exit,ms:proof.elapsedMs,proof})
  }else if(op==='dispatch'){
-  assigned=assign(s,ready(s),x.assignments)
+  assigned=assign(s,x.assignments)
   event.assignments=assigned.map(t=>({id:t.id,by:t.worker}))
  }else if(op==='branch-review'){
   need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')

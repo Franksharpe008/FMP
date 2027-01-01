@@ -33,15 +33,6 @@ fn finish_question(t:str) -> bool {
 fn teamwork_tip(raw:str,t:str) -> str {
     let advice=read_split(raw,t)
     let rule=advice.guidance
-    if advice.mode=="solo" {
-        return "FMP entry · team · Recommendation SERIAL. ${rule} Keep one owner for now. Check the actual constraint in the request before reporting. Guidance only. No launch or approval."
-    }
-    if advice.mode=="consider-parallel" {
-        return "FMP entry · team · Recommendation PARALLEL if the facts hold. ${rule} Stop for shared edits, missing access or changed inputs. Guidance only. No launch or approval."
-    }
-    if advice.mode=="hold" {
-        return "FMP entry · team · Hold the handoff. ${rule} Guidance only. No launch or approval."
-    }
     "FMP entry · team · ${rule} Split only for a net time saving. Unknown timing or a tie means stay solo. Use team swarm for supplied schedules. Guidance only. No launch or approval."
 }
 

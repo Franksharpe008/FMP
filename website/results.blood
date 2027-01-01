@@ -118,7 +118,7 @@ fn trace_pairs(runs: Vec<FieldRun>) -> str {
     canvas
 }
 
-struct Series { csv:str, prior:str, guide:str }
+struct Series {csv:str,prior:str,january:str="",guide:str,draft:str=""}
 fn results(data:Series, github:str) -> str {
     let prior=data.prior
     let csv=data.csv
@@ -127,23 +127,24 @@ fn results(data:Series, github:str) -> str {
     if before.count!=46 || before.values!=53673 || before.wins!=46 || before.factor!="1.53" || guide.len==0 {return ""}
     let runs = parse_runs(csv)
     let report = count_pairs(runs)
-    // Fail the build if the measured sample no longer supports this copy.
-    if report.count!=46 || report.values!=55247 || report.wins!=46 ||
-        report.large!=14 || report.triple!=0 || report.factor!="1.50" ||
-        report.heavy_fmp!="1.92" || report.heavy_sp!="3.08" { return "" }
+    let first=earlier_sample(count_pairs(parse_runs(data.january)))
+    if !workload(runs) || first.len==0 || data.draft.len==0 {return ""}
+    let checked=show_count(report.values)
     let page = "<section class=\"wrap field-test\" id=\"results\" aria-labelledby=\"results-title\">"
     page.push("<div><div class=\"eyebrow\"><b></b>Field tests · Jan 2027</div>")
     page.push("<h2 id=\"results-title\">How fast can a team hand off the work?</h2>")
     page.push("<p>Give six workers the same set of changes. Time how long it takes to bring everything together and verify the result.</p>")
-    page.push("<p>The FMP development build finished first in all ${report.count} paired runs on one Mac. Both sides returned the same 55,247 checked values, including repeats.</p>")
+    page.push("<p>With the Blood work board, the FMP development build finished first in ${report.wins} of ${report.count} paired runs on one Mac. Both sides returned the same ${checked} checked values, including repeats.</p>")
     page.push("<a class=\"compare-link\" href=\"${esc(github)}/blob/main/BENCHMARKS.md\">Read the test notes <svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a></div>")
     page.push("<div class=\"duel\"><div class=\"duel-top\"><strong>${report.factor}×</strong><span>Median speed ratio <br>FMP vs. Superpowers helpers</span></div>")
     page.push("<figure>${trace_pairs(runs)}<figcaption><span>FMP</span><span>Superpowers</span><span>Shorter is faster</span></figcaption></figure>")
     page.push("<details><summary>What did the test measure?</summary>")
     page.push("<p>Each pair of bars shows elapsed time for one job, ordered by task count. The test supplied the edits. It measured coordination and checking, with up to six workers on each side.</p>")
-    page.push("<p>On the ten heavy runs, the median times were ${report.heavy_fmp} seconds for FMP and ${report.heavy_sp} for Superpowers. Our next target is 3–5× on matched parallel work. No pair reached 3×.</p>")
+    page.push("<p>On the ten heavy runs, the median times were ${report.heavy_fmp} seconds for FMP and ${report.heavy_sp} for Superpowers. Our next target is 3–5× on matched parallel work. Pairs at or above 3× · ${report.triple} of ${report.count}.</p>")
     page.push("<p>In a separate blind repair test, Superpowers solved four of ten issues on the first attempt. FMP solved two.</p>")
-    page.push("<a href=\"downloads/coordination-2027-01.csv\" download>Download the 46 pairs (CSV)</a></details>")
+    page.push("<a href=\"downloads/coordination-board.csv\" download>Download the 46 pairs (CSV)</a></details>")
+    page.push(first)
+    page.push(data.draft)
     page.push("<details><summary>How did the December runs compare?</summary>")
     page.push("<p>In the earlier round, FMP finished first in all 46 pairs at a median ratio of 1.53×. Both sides returned 53,673 matching values. The ten heavy jobs took a median 1.98 seconds for FMP and 3.19 for Superpowers.</p>")
     page.push("<a href=\"downloads/coordination.csv\" download>Download the December pairs (CSV)</a></details>")

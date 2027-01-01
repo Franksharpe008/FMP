@@ -164,6 +164,14 @@ async function run(){
     if(r.state==='review')process.exitCode=2
     return print(r)
   }
+  if((command==='team'&&arg==='check'&&arg2==='--reply')||(command==='inspire'&&arg==='--check')){
+    const team=command==='team'
+    need(process.argv.length===(team?5:4)&&!process.stdin.isTTY,'Supply a JSON object containing request and reply on stdin.')
+    const {advise}=await import('./advisor.mjs')
+    const result=advise(team?26:27,await stdin(true),65536)
+    if(['recheck','review','clarify'].includes(result.state))process.exitCode=2
+    return print(result)
+  }
   if(command==='team'&&arg==='check'){
     need(process.argv.length===4&&!process.stdin.isTTY,'Supply a two-job description on stdin. See references/team.md')
     const {advise}=await import('./advisor.mjs')
@@ -599,7 +607,7 @@ Schedules and coordination
   onboard EXPECTED.csv RETURNED.csv [--template map.json | --map map.json]
                                Propose column names or check using a reviewed map
   team assess | receive | route  Check current batch facts with Blood, optionally --stream
-  team check                  Check a two-job brief for conflicts, dependencies and time savings
+  team check [--reply]        Check a two-job brief for conflicts, dependencies and time savings
   team swarm                  Estimate a safe wave from shared reads, writes and costs\n  team gather -- EXEC          Collect isolated, untrusted worker proposals
   team export PATH             Create an isolated opt-in agent connector
   dev session [TESTS]          Reuse a local controller with fixed test commands
@@ -643,7 +651,7 @@ Inspect and improve
   scan [directory] | scan-many DIR... | start | review FILE | adopt FILE CODE
   list | retire ID | revert ID | check-runs [FILE] | headroom [FILE]
   restart PLAN | audit [FILE] | route SCOPE RECORD | plan FILE [EDIT]
-  inspire [variation | --brainstorm] | originality FILE... | studio PLAN [OBSERVATIONS]
+  inspire [variation | --brainstorm | --check] | originality FILE... | studio PLAN [OBSERVATIONS]
   improve FILE... | principles | demo | library
 
 Connect a host

@@ -1,0 +1,141 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// Build the new field-test section from its pairs and validate the full
+// workload mix. Losses, ties and failed checks stay visible.
+namespace motion
+
+fn workload(rows:Vec<FieldRun>) -> bool {
+    if rows.len()!=46 {return false}
+    let counts:Map<str,u64> = Map.new()
+    let total=0u64
+    for r in rows {
+        let key="${r.group}/${r.tasks}"
+        let count=counts.get(key) ?? 0
+        counts.insert(key,count+1)
+        total+=r.tasks
+    }
+    if counts.len()!=7 || total!=980 {return false}
+    for key in ["reference/12","reference/24","heavy/32"] {
+        if (counts.get(key) ?? 0)!=10 {return false}
+    }
+    for key in ["mixed/7","mixed/13","mixed/23","mixed/32"] {
+        if (counts.get(key) ?? 0)!=4 {return false}
+    }
+    true
+}
+
+fn show_count(n:u64) -> str {
+    let text="${n}"
+    let result=""
+    let bytes:[u8]=text
+    for i in 0..bytes.len() {
+        if i>0 && (bytes.len()-i)%3==0 {result.push_byte(44)}
+        result.push(text[i..i+1])
+    }
+    result
+}
+
+fn earlier_sample(summary:Summary) -> str {
+    if summary.count!=46 || summary.values!=55247 || summary.wins!=46 ||
+        summary.large!=14 || summary.triple!=0 || summary.factor!="1.50" ||
+        summary.heavy_fmp!="1.92" || summary.heavy_sp!="3.08" {return ""}
+    let html="<details><summary>What did the first January test show?</summary>"
+    html.push("<p>Before the Blood work board, FMP finished first in 46 of 46 pairs. The median ratio was 1.50×. Both sides returned 55,247 matching values. The two rounds have the same workload sizes and different inputs.</p>")
+    html.push("<a href=\"downloads/coordination-2027-01.csv\" download>Download the earlier January pairs (CSV)</a></details>")
+    html
+}
+
+@derive(std.Json)
+struct DraftObservation {
+    draw:str,
+    r#case:str,
+    seed:u64,
+    field:str,
+    arm:str,
+    firstPass:bool,
+    state:str,
+    issues:Vec<str>,
+    replyDigest:str,
+}
+
+@derive(Copy)
+struct FollowUp {
+    missed:u64,
+    caught:u64,
+    asked:u64,
+    extra:u64,
+    uncertain:u64,
+}
+
+fn check_id(row:DraftObservation) -> str {
+    "${row.draw}/${row.r#case}/${row.seed}/${row.arm}"
+}
+
+fn draft_outcomes(first:Vec<DraftObservation>,now:Vec<DraftObservation>) -> Option<FollowUp> {
+    if now.len()!=224 || first.len()!=now.len() {return .None}
+    let names=Map.new<str,u64>()
+    let sizes=Map.new<str,u64>()
+    for i in 0..first.len() {
+        let row=first[i]
+        let key=check_id(row)
+        if names.contains(key) || row.replyDigest.len!=64 {return .None}
+        names.insert(key,i)
+    }
+    let result=FollowUp {missed:0,caught:0,asked:0,extra:0,uncertain:0}
+    let checked=Set.new<str>()
+    for row in now {
+        let key=check_id(row)
+        if checked.contains(key) {return .None}
+        checked.insert(key.clone())
+        let index=names.get(key) ?? first.len()
+        if index==first.len() {return .None}
+        let prior=first[index]
+        if prior.replyDigest!=row.replyDigest || prior.field!=row.field || prior.firstPass!=row.firstPass {return .None}
+        let group="${row.draw}/${row.arm}/${row.field}"
+        let recorded=sizes.get(group) ?? 0
+        sizes.insert(group,recorded+1)
+        let flag=row.state=="recheck"
+        let question=row.state=="clarify"
+        if !flag && !question && row.state!="no conflict flagged" {return .None}
+        if (flag || question)!=(row.issues.len()>0) {return .None}
+        if row.firstPass {
+            if flag {result.extra+=1}
+            if question {result.uncertain+=1}
+        } else {
+            result.missed+=1
+            if flag {result.caught+=1}
+            if question {result.asked+=1}
+        }
+    }
+    for stage in ["context","holdout","transfer","replay"] {
+        for role in ["FMP","Superpowers"] {
+            for field in ["brainstorming","creative","coordination"] {
+                let count=sizes.get("${stage}/${role}/${field}") ?? 0
+                if count!=if field=="coordination" {12u64} else {8u64} {return .None}
+            }
+        }
+    }
+    .Some(result)
+}
+
+fn draft_panel(original:str,final_data:str) -> str fails {std.json.Bad} {
+    let first=std.json.decode<Vec<DraftObservation>>(original)?
+    let latest=std.json.decode<Vec<DraftObservation>>(final_data)?
+    let tally=match draft_outcomes(first,latest) {
+        .None => {return ""},
+        .Some(value) => value,
+    }
+    let rest=tally.missed-tally.caught-tally.asked
+    let html="<details class=\"with-hooks\"><summary>Would a second check catch a bad answer?</summary>"
+    html.push("<p>We ran the same Blood check on 224 saved replies from both workflows. We used these examples to improve it. The replies and original scores stayed unchanged.</p>")
+    html.push("<p>Out of ${tally.missed} earlier misses, the revised check flagged ${tally.caught}, asked for clarification on ${tally.asked}, and missed ${rest}. It also questioned ${tally.uncertain} passing decisions and flagged ${tally.extra} passing proposal for a discount that the customer had ruled out.</p>")
+    html.push("<p>A flag tells you where to look. A person still has to check the work. These figures measure review of familiar replies, separate from the first-answer results.</p>")
+    html.push("<a href=\"downloads/first-draft-check.json\" download>Initial checks</a> · <a href=\"downloads/draft-check.json\" download>Revised checks</a></details>")
+    html
+}
+
+test "don't promote a partial report or lose the scale of a checked result" {
+    assert !workload([])
+    assert draft_outcomes([],[]) is Option.None
+    assert show_count(0)=="0" && show_count(123)=="123"
+    assert show_count(12500)=="12,500" && show_count(1000000)=="1,000,000"
+}

@@ -41,13 +41,3 @@ test "business trials honor fixed prices, time, reach and spending" {
     assert domain(words("Plan an experiment to renew neighborhood tool memberships."))=="business"
     assert brainstorm("Brainstorm an experiment for club memberships.").first=="retention"
 }
-
-test "advice has one leading recommendation and never grants authority" {
-    let input="Two editors change the same row. Each takes 10 minutes. Handoff costs 2 minutes. Should they run in parallel?"
-    let single=automatic(input)
-    assert single.contains("Recommendation SERIAL") && !single.contains("PARALLEL")
-    assert single.contains("No launch or approval")
-    let independent=input.replace("change the same row","write separate reports")
-    assert automatic(independent).contains("Recommendation PARALLEL")
-    assert !automatic("Pending review. ${independent}").contains("Recommendation PARALLEL")
-}

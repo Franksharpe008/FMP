@@ -39,3 +39,9 @@ Use `fitsBrief` only after checking the constraints yourself. False means revise
 The screen compares word sets on each free dimension. It marks a match at 70% intersection over union, or a complete shared subset of at least three words. Two matching dimensions trigger revision. Each optional `excerpt` is compared with other supplied excerpts. Identical normalized text or seven consecutive shared words trigger a flag. Leave out required boilerplate. Alternatives are checked symmetrically, so review a flagged pair together before deciding which to revise.
 
 No prior examples means comparison coverage is unknown. A clear result means only that the configured rules found no overlap. The CLI cannot see rendered files, hear recordings, detect all paraphrases, judge intent, determine legal rights or search the world. Compare the actual artifacts side by side. In particular, check a different audience, screen size, point of view or input. The agent should explain what changed for the person using the work. Keep intentional brand elements and direct user constraints intact.
+
+## Check an answer before showing it
+
+Pipe a JSON object with `request` and `reply` strings into `fmp inspire --check`. You can add `require` and `avoid` lists of terms and a positive `wordLimit`. For example, use `{"request":"Keep the price fixed.","reply":"Try a discount for renewals.","wordLimit":12}`. Read the specific issues and revise only the affected parts. The check can catch a missing heading, an empty line of content, a price change or a missing numeric target. Review names and implied promises yourself.
+
+The check runs only when called. Exit 2 signals recheck, clarify or review. “No conflict flagged” covers the checks named in this result. It says nothing about creative quality or permission to act.
