@@ -1,0 +1,19 @@
+// Match each third of the dial to the selected layer. A soft drift echoes
+// the camera orbit. Reduced motion snaps to the selected detent.
+namespace motion
+@export("dial_offset")
+pub fn dial_offset(current:f64,step:i32,seconds:f64,delta_ms:f64,playing:i32) -> f64 {
+    if step<0 || step>2 {return current}
+    let stop= -100.0*step.to_f64()
+    if playing!=1 {return stop}
+    let target=stop+4.0*(seconds*0.72).sin()
+    let dt=std.num.clamp(delta_ms,0.0,50.0)*0.001
+    current+(target-current)*(1.0-(-dt*7.0).exp())
+}
+
+test "dial follows a turn without overshoot and stops on every layer" {
+    let v=dial_offset(0.0,1,0.0,16.0,1)
+    assert v<0.0 && v> -100.0
+    assert dial_offset(v,3,0.0,16.0,1)==v
+    for i in 0..3 {assert dial_offset(v,i.to_i32(),3.0,16.0,0)== -100.0*i.to_f64()}
+}

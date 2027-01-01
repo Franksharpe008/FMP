@@ -1,0 +1,161 @@
+// FMP · First Motion Protocol · Frank Sharpe · MIT
+// A frame is numeric Canvas commands. The browser owns no particle state.
+// Tap/replay starts at zero. Rendering a time twice is deterministic.
+namespace motion
+
+fn unit(n: f64) -> f64 { std.num.clamp(n, 0.0, 1.0) }
+fn ease(n: f64) -> f64 {
+    let x = 1.0 - unit(n)
+    1.0 - x*x*x*x
+}
+fn bezier(t: f64, a: f64, b: f64) -> f64 {
+    let s = 1.0 - t
+    3.0*s*t*(s*a+t*b)+t*t*t
+}
+fn curve(time: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    if time <= 0.0 || time >= 1.0 { return unit(time) }
+    let lo = 0.0
+    let hi = 1.0
+    for i in 0..24 {
+        let mid = (hi+lo)*0.5
+        if bezier(mid,ax,bx) < time { lo = mid } else { hi = mid }
+    }
+    bezier((hi+lo)*0.5,ay,by)
+}
+
+// Each output block starts with an opcode. See the browser binding for the
+// argument order. The bound includes a spare word for the terminator.
+@export("frame_size")
+pub fn frame_size() -> i32 { 24576 }
+
+@export("first_light")
+pub fn first_light(w: f64, h: f64, t: f64, mut cmd: [f64]) -> i32 {
+    if cmd.len() < frame_size().to_u64() || !(w > 0.0 && h > 0.0 && w <= 100000.0 && h <= 100000.0 && t >= 0.0 && t <= 10.0) { return -1 }
+    let cx = w/2.0
+    let cy = h*0.46
+    let scale = std.num.min(w*0.0056,h*0.0066)
+    let radius = (w*w+h*h).sqrt()*0.64
+    let charge = ease(t/0.97)
+    let pulse = ease((t-0.91)/1.5)
+    let burst = (t-0.98)*5.0
+    let at: u64 = 0
+    cmd[at] = 1.0
+    cmd[at+1] = cx
+    cmd[at+2] = cy
+    cmd[at+3] = radius
+    cmd[at+4] = 0.14+0.44*(-(burst*burst)).exp()
+    at += 5
+    // Braided waves converge on the same point as the three strokes.
+    let amplitude = std.num.min(w,h)*(0.3-0.24*charge+0.21*pulse)
+    let denom = std.num.max(w*0.42,260.0)
+    let fade = 1.0-0.78*ease((t-0.86)/1.6)
+    for k in 0..3 {
+        let dir = if k == 1 { -1.0 } else { 1.0 }
+        let x0 = cx+dir*(1.0-charge)*w*0.4
+        let y0 = cy+(k.to_f64()-1.0)*scale*13.0
+        for line in 0..32 {
+            let v = line.to_f64()/32.0
+            cmd[at] = 2.0
+            cmd[at+1] = k.to_f64()
+            cmd[at+2] = if line%11 == 0 { 1.35 } else { 0.65 }
+            cmd[at+3] = (0.16+0.35*(1.0-v))*fade
+            cmd[at+4] = 99.0
+            at += 5
+            for j in 0..99 {
+                let x = w*j.to_f64()/98.0
+                let dx = (x-x0)/denom
+                let spread = unit(dx.abs()*1.6+0.5*(1.0-charge))
+                let drift = (dx*3.1+v*0.99-t*1.65+k.to_f64()*1.95).sin()
+                let fold = (dx*6.3+v*1.9+k.to_f64()+1.25*t).cos()
+                cmd[at] = x
+                cmd[at+1] = y0+amplitude*spread*(drift+fold*0.49-0.25)
+                at += 2
+            }
+        }
+    }
+    for i in 0..370 {
+        let b = (i*137%367).to_f64()/367.0
+        let z = (i*83%211).to_f64()/211.0
+        let speed = unit((t-0.89)*(0.65+z))
+        let distance = (0.025+(1.0-charge)*b+ease(speed)*b)*radius
+        let (y,x) = (i.to_f64()*2.39996+t*0.09).sin_cos()
+        let tail = distance+1.0+z*(12.0*(1.0-charge)+36.0*speed*(1.0-speed))
+        cmd[at] = 2.0
+        cmd[at+1] = if z > 0.77 { 3.0 } else { 4.0 }
+        cmd[at+2] = z*1.55
+        cmd[at+3] = 0.65*z*(1.0-0.7*speed)
+        cmd[at+4] = 2.0
+        cmd[at+5] = cx+x*distance
+        cmd[at+6] = cy+y*distance
+        cmd[at+7] = cx+x*tail
+        cmd[at+8] = cy+y*tail
+        at += 9
+    }
+    // Vertices match the three paths of the original FMP mark.
+    let shape: [f64;24] = [15.0,1.0,48.0,1.0,44.0,10.0,11.0,10.0,
+        10.0,14.0,35.0,14.0,31.0,23.0,6.0,23.0,5.0,27.0,16.0,27.0,11.0,39.0,0.0,39.0]
+    for i in 0..3 {
+        let off = 1.0-ease((t-0.12-i.to_f64()*0.11)/0.82)
+        let sign = if i == 1 { 1.0 } else { -1.0 }
+        let x = cx+sign*off*w*0.71
+        let y = cy+(i.to_f64()-1.0)*off*h*0.35
+        for j in 0..10 {
+            let n = 9.0-j.to_f64()
+            let sx = x+sign*n*scale*(off*6.0+0.28)
+            let sy = y+n*scale*0.26
+            cmd[at] = if j == 9 { 4.0 } else { 3.0 }
+            cmd[at+1] = 0.48*(1.0-n/10.0)*unit(5.0*off+0.4*(1.0-pulse))
+            at += 2
+            for p in 0..4 {
+                cmd[at] = sx+(shape[i*8+p*2]-24.0)*scale
+                cmd[at+1] = sy+(shape[i*8+p*2+1]-20.0)*scale
+                at += 2
+            }
+            if j == 9 {
+                let sweep = x+(t-1.43-i.to_f64()*0.08)*scale*115.0
+                cmd[at] = x-24.0*scale
+                cmd[at+1] = y
+                cmd[at+2] = x+24.0*scale
+                cmd[at+3] = y
+                cmd[at+4] = sweep-9.0*scale
+                cmd[at+5] = y
+                cmd[at+6] = sweep+6.0*scale
+                cmd[at+7] = y+6.0*scale
+                cmd[at+8] = x-25.0*scale
+                cmd[at+9] = y-23.0*scale
+                cmd[at+10] = 52.0*scale
+                cmd[at+11] = 46.0*scale
+                at += 12
+            }
+        }
+    }
+    for i in 0..3 {
+        let v = curve((t-1.04-i.to_f64()*0.08)/0.62,0.27,0.86,0.32,1.0)
+        cmd[at] = 5.0
+        cmd[at+1] = i.to_f64()
+        cmd[at+2] = v
+        cmd[at+3] = 105.0*(1.0-v)
+        cmd[at+4] = -10.0*(1.0-v)
+        at += 5
+    }
+    let curtain = curve((t-2.72)/0.62,0.8,0.0,0.25,1.0)
+    cmd[at] = 6.0
+    cmd[at+1] = 140.0*(1.0-curtain)
+    cmd[at+2] = 100.0-140.0*curtain
+    cmd[at+3] = 0.0
+    (at+4).to_i32()
+}
+
+test "opening frame fits its host buffer and title lands before the exit" {
+    let image = Vec.filled<f64>(frame_size().to_u64(),0.0)
+    assert first_light(0.0,850.0,0.0,mut image) == -1
+    assert first_light(390.0,850.0,0.0,mut image) == 23178
+    assert image[1] == 195.0 && image[23161] == 0.0
+    assert first_light(1366.0,850.0,2.2,mut image) == 23178
+    assert image[1] == 683.0 && image[23161] == 1.0 && image[23171] == 1.0
+    assert image[23175] == 140.0 && image[23176] == 100.0
+    assert first_light(390.0,850.0,3.35,mut image) == 23178
+    assert image[23175] == 0.0 && image[23176] == -40.0
+    let small = Vec.filled<f64>(34,0.0)
+    assert first_light(390.0,850.0,0.1,mut small) == -1
+}

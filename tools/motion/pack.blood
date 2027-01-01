@@ -1,0 +1,23 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Embed the compiled module in the browser binding so opening a local page
+// needs no network, and the first frame has no asynchronous dependency.
+namespace motion
+
+pub fn main() fails {std.sys.IoError,std.Malformed} {
+    provide {std.sys.Host} {
+        let args=std.os.args()
+        if args.len()!=1 {fail std.Malformed {at:0}}
+        let bytes=std.sys.Fs.read(args[0])?
+        let wasm=bytes.view_of()
+        let template=std.sys.Fs.read_text("canvas.js")?
+        let key="__BLOOD_MODULE__"
+        if wasm.len()<=8 || !std.bytes.eq(wasm[0..8],"\x00asm\x01\x00\x00\x00") || template.split(key).len()!=2 {
+            fail std.Malformed {at:0}
+        }
+        let n=std.enc.base64_encoded_len(wasm.len(),.Standard)
+        let out=Vec.filled<u8>(n,0)
+        let _count=std.enc.base64_encode_into(wasm,.Standard,mut out)
+        let payload=std.text.from_utf8_slice(out)?
+        std.sys.write_text("../../docs/assets/first-light.js",template.replace(key,payload))?
+    }
+}

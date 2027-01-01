@@ -34,10 +34,9 @@
 .product:has(.selector button:first-child[aria-pressed=true]) .stage-actions a:first-child,
 .product:has(.selector button:nth-child(2)[aria-pressed=true]) .stage-actions a:nth-child(2),
 .product:has(.selector button:nth-child(3)[aria-pressed=true]) .stage-actions a:nth-child(3) {display:inline-flex}
-.product:has(.selector button:nth-child(2)[aria-pressed=true]) .sweep {stroke-dashoffset:-100}
-.product:has(.selector button:nth-child(3)[aria-pressed=true]) .sweep {stroke-dashoffset:-200}
+.product:has(.selector button:nth-child(2)[aria-pressed=true]) .sweep:not([stroke-dashoffset]) {stroke-dashoffset:-100}
+.product:has(.selector button:nth-child(3)[aria-pressed=true]) .sweep:not([stroke-dashoffset]) {stroke-dashoffset:-200}
 @media(prefers-reduced-motion:no-preference) {
- .sweep {transition:stroke-dashoffset .62s cubic-bezier(.22,.72,.21,1)}
  .stage-actions a {animation:act-in .3s ease-out}
  .stage-actions svg {transition:transform .22s}
  .stage-actions a:hover svg {transform:translateX(4px)}
@@ -63,3 +62,4 @@
 @media(min-width:1020px) {
  .hero .product {justify-self:center;max-width:min(100%,clamp(490px,64vh,616px))}
 }
+.product .stage:not(.live) img {width:88%;max-height:99%;object-fit:contain;pointer-events:none}
