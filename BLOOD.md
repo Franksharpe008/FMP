@@ -1,5 +1,17 @@
 # What runs in Blood
 
+## Development builds
+
+The next release candidate is in development. Each tested checkpoint gets a new development number. For a report, include the result of `node launch.mjs --version` and the commit from `git rev-parse HEAD`. The release ZIP has its own number.
+
+| Development build | What changed | Evidence |
+| --- | --- | --- |
+| `0.8.0-rc.52.dev.1` | Shared command, bridge and native version reporting. First numbered build after the [30% checkpoint](https://github.com/Franksharpe008/FMP/commit/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631). | 100 agent checks, 383 package checks and 31 startup checks passed. Of 296 command comparisons, 295 stayed identical and the version answer changed as intended. |
+
+A clean install of release candidate 51 upgraded to the first development build and rolled back, then installed again. The command and bridge agreed on each version. A deliberately mismatched package number failed the build check. [Earlier timings and command results](BENCHMARKS.md) remain tied to the builds tested.
+
+## Migration record
+
 The native [page builder](website/page.blood) turns the [HTML template](website/shell.html) into the landing page. It pairs each tool button with its panel, generates both sets of fields in the comparison form, and binds the three chip controls to their instructions. The [animation module](website/first_light.blood) computes frame geometry and timing. The [browser adapter](website/canvas.js) draws it.
 
 The [engine](package/engine/package.blood) compiles to WebAssembly. The website and CLI use the same build for the comparison of ideas and the indexed check of returned work. The host normalizes text, assigns exact word or record IDs and performs a second independent merge for records. The [native command](package/engine/cli.blood) handles run and version checks directly in Blood, including reading JSON and writing the receipt.

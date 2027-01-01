@@ -164,19 +164,22 @@ fn creative_plan(line:CommandLine) -> CommandPlan {
     CommandPlan {op:"inspire",input:"plain"}
 }
 
+// Keep command, bridge and native reports tied to the compiled build.
+fn build_version() -> str { "0.8.0-rc.52.dev.1" }
+
 fn command_plan(line:CommandLine) -> CommandPlan {
     let args=line.args
     let n=args.len()
     let name=if n>0 {args[0].clone()} else {""}
     let arg=if n>1 {args[1].clone()} else {""}
     let second=n>2 && args[2]!=""
-    if name=="--version" && arg=="" {return CommandPlan {op:"version"}}
+    if name=="--version" && arg=="" {return CommandPlan {op:"version",note:build_version()}}
     if name=="find" || (name=="help" && arg!="") {
         return CommandPlan {op:"directory",mode:name}
     }
     if name=="connect" || name=="bridge" {
         if arg!="" {return cli_problem("No arguments expected")}
-        return CommandPlan {op:name}
+        return CommandPlan {op:name.clone(),note:if name=="bridge" {build_version()} else {""}}
     }
     if name=="suggest" || name=="prompt" {return suggestion_plan(line)}
     if name=="inspire" {return creative_plan(line)}
@@ -347,4 +350,18 @@ test "keep file input, terminal input and explicit learning separate" {
     assert checked_command(["dev","design"]).input=="json"
     assert checked_command(["dev","focus","--rank-verify"]).op=="verify-focus"
     assert checked_command(["dev","repair","--screen"]).mode=="lean"
+}
+
+@derive(std.Json)
+priv struct BuildLabel {version:str}
+
+test "the packaged release, host plugin and compiled advice name the same build" {
+    provide {std.sys.Host} {
+        let version=checked_command(["--version"]).note
+        assert version.len>0 && checked_command(["bridge"]).note==version
+        for file in ["../package.json","../skills/fmp/scripts/opencode/package.json"] {
+            let text=std.sys.Fs.read_text(file)?
+            assert std.json.decode<BuildLabel>(text)?.version==version
+        }
+    }
 }

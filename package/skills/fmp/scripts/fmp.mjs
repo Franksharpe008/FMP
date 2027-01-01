@@ -347,10 +347,10 @@ async function run(){
       console.log(p.mode)
       if(p.note){console.error(p.note);process.exitCode=2}
       return
-    case 'version':return console.log('FMP 0.8.0-rc.51')
+    case 'version':return console.log('FMP '+p.note)
     case 'directory':return console.log((await import('./entry.mjs')).directory(flags,p.mode==='help'))
     case 'connect':return print({mcpServers:{fmp:{command:process.execPath,args:[here,'bridge']}}})
-    case 'bridge':return (await import('./bridge.mjs')).bridge('0.8.0-rc.51')
+    case 'bridge':return (await import('./bridge.mjs')).bridge(p.note)
     case 'short':case 'suggest':case 'prompt':{
       const text=await input(p.input)
       need(text.trim() && text.length<=8192,'Supply 1 to 8192 characters of plain task text')

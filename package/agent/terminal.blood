@@ -88,7 +88,7 @@ fn terminal_command(args:Vec<str>) -> TerminalReply
     if plan.op=="usage" {
         return TerminalReply {output:terminal_help(),error:plan.note.clone(),code:if plan.note.len>0 {2} else {0}}
     }
-    if plan.op=="version" {return TerminalReply {output:"FMP 0.8.0-rc.51"}}
+    if plan.op=="version" {return TerminalReply {output:"FMP ${plan.note}"}}
     if plan.op=="directory" {return native_topics(args,plan.mode=="help")}
     if plan.op=="scan" {
         match visit_projects(args) {

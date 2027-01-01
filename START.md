@@ -1,6 +1,8 @@
-# FMP 0.8.0-rc.51
+# FMP 0.8.0-rc.52.dev.1
 
-**Frank Sharpe** · First Motion Protocol · MIT · Release candidate
+**Frank Sharpe** · First Motion Protocol · MIT · Blood development build
+
+This checkout is for testing. [Download the public release](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) for everyday use.
 
 Extract the entire folder. With Node.js 20 or newer, open **Install.command** on Mac, open **Install.cmd** on Windows, or run `node install.mjs` from the extracted folder. No package manager, account login, API key or model call is needed for setup. Run `node install.mjs --plan` for a preview. A download alone cannot activate a host.
 
