@@ -1,0 +1,156 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Inspect an excerpt as data. The host removes quoted strings and comments
+// and folds runs of ECMAScript whitespace before this bounded lexical pass.
+namespace agent
+
+@derive(std.Json)
+struct SourceExcerpt {id:str,text:str}
+
+@derive(std.Json)
+struct SourceSignal {
+    id:str,
+    signal:str,
+    @std.Json(omit_empty:true) idea:str="",
+}
+
+@derive(std.Json)
+struct SourceVerdict {decision:str,eligible:bool,evidence:std.json.Value}
+
+@derive(std.Json)
+struct SourceReview {
+    language:str,
+    before:SourceExcerpt,
+    after:Option<SourceExcerpt>,
+    verdict:Option<SourceVerdict> = .None,
+}
+
+@derive(std.Json)
+struct SourceAssessment {
+    language:str,
+    before:SourceSignal,
+    after:Option<SourceSignal>,
+    automaticEdits:bool=false,
+    decision:str="unverified",
+    eligible:bool=false,
+    next:str,
+    @std.Json(omit_empty:true) evidence:Option<std.json.Value> = .None,
+}
+
+fn variable_byte(c:u8) -> bool {
+    let a=std.text.ascii_lower(c)
+    (a>=97 && a<=122) || (a>=48 && a<=57) || a==95
+}
+
+fn source_call(t:str,key:str,end:str) -> bool {
+    if !t.starts_with(key) {return false}
+    let data:[u8]=t
+    let j=key.len
+    if j<t.len && data[j]==32 {j+=1}
+    t[j..t.len].starts_with(end)
+}
+
+fn source_word(t:str,key:str) -> bool {
+    let data:[u8]=t
+    t.starts_with(key) && (key.len==t.len || !variable_byte(data[key.len]))
+}
+
+fn membership_header(t:str,condition:bool) -> bool {
+    let prefix=if condition {"if "} else {"for "}
+    if !t.starts_with(prefix) {return false}
+    let b:[u8]=t
+    let i=prefix.len
+    while i<t.len && variable_byte(b[i]) {i+=1}
+    if i==prefix.len {return false}
+    if condition && t[i..t.len].starts_with(" not ") {i+=4}
+    if !t[i..t.len].starts_with(" in ") {return false}
+    !condition || (i+4<t.len && variable_byte(b[i+4]))
+}
+
+fn lookup_idea(lang:str) -> str {
+    if lang=="python" {return "Build a set outside the loop."}
+    if lang=="javascript" {return "Build one Set and check has inside the loop."}
+    if lang=="ruby" {return "Build a Set once and use include? on the set."}
+    if lang=="c++" {return "Build std::unordered_set once and use count or contains."}
+    if lang=="rust" {return "Build a HashSet once and check membership by reference."}
+    if lang=="swift" {return "Build one Set and call contains on it."}
+    ""
+}
+
+fn lookup_signal(lang:str,src:SourceExcerpt) -> SourceSignal {
+    let idea=lookup_idea(lang)
+    let result=SourceSignal {id:src.id.clone(),signal:"unknown"}
+    if idea=="" {return result}
+    let b:[u8]=src.text
+    let loop_seen=false
+    let lookup_seen=false
+    result.signal="no matching pattern"
+    for i in 0..b.len() {
+        if b[i]!=46 && (!variable_byte(b[i]) || (i>0 && variable_byte(b[i-1]))) {continue}
+        let t=src.text[i..src.text.len]
+        let indexed=false
+        if lang=="python" {
+            indexed=source_call(t,"set","(") || source_call(t,"frozenset","(")
+            if membership_header(t,false) {loop_seen=true}
+            if loop_seen && membership_header(t,true) {lookup_seen=true}
+        } else if lang=="javascript" {
+            indexed=source_call(t,"new Set","(")
+            if source_call(t,"for","(") || source_call(t,"filter","(") || source_call(t,"map","(") {loop_seen=true}
+            if loop_seen && (source_call(t,".includes","(") || source_call(t,".indexOf","(")) {lookup_seen=true}
+        } else if lang=="ruby" {
+            indexed=source_word(t,".to_set") || source_word(t,"Set.new")
+            for key in ["each","select","reject","map"] {
+                if source_call(t,key,"do") || source_call(t,key,"{") {loop_seen=true;break}
+            }
+            if loop_seen && t.starts_with(".include?") {lookup_seen=true}
+        } else if lang=="c++" {
+            // A qualified name also starts a token immediately after "::".
+            indexed=source_call(t,"unordered_set","<")
+            if source_call(t,"for","(") {loop_seen=true}
+            if loop_seen && source_call(t,"find","(") {lookup_seen=true}
+        } else {
+            let rust=lang=="rust"
+            indexed=if rust {source_word(t,"HashSet")} else {source_call(t,"Set","(") || source_call(t,"Set","<")}
+            if membership_header(t,false) || source_call(t,".filter",if rust {"("} else {"{"}) {loop_seen=true}
+            if loop_seen && source_call(t,".contains","(") {lookup_seen=true}
+        }
+        // Presence of an index anywhere takes precedence over a possible lookup.
+        if indexed {result.signal="index present";return result}
+    }
+    if lookup_seen {result.signal="possible repeated lookup";result.idea=idea}
+    result
+}
+
+fn review_source(q:SourceReview) -> str {
+    let before=lookup_signal(q.language,q.before)
+    let after:Option<SourceSignal> = match q.after {
+        .Some(candidate) => .Some(lookup_signal(q.language,candidate)),
+        .None => .None,
+    }
+    let next=if before.idea!="" {
+        "Check equality, leading zeros, duplicates, stable order and index memory. Include index construction in the timings."
+    } else {"Use a profiler or language-native test to identify a candidate. Supply paired observations."}
+    let out=SourceAssessment {language:q.language.clone(),before,after,next}
+    if q.verdict is Option.Some(v) {
+        out.decision=v.decision.clone()
+        out.eligible=v.eligible
+        out.evidence=.Some(v.evidence.clone())
+        out.next=if v.eligible {"Eligible only for these measurements. Review memory, full workflow cost and scope before use."}
+            else {"Keep the original. Inspect regressions and measure another approach."}
+    }
+    std.json.encode(out)
+}
+
+test "a lookup must follow a loop and any existing index takes precedence" {
+    let source=SourceExcerpt {id:"example",text:"if n in values: for k in keys"}
+    assert lookup_signal("python",source).signal=="no matching pattern"
+    source.text="for x in data: if x not in allowed"
+    assert lookup_signal("python",source).idea!=""
+    source.text="items.filter (x => a.includes (x)); new Set (a)"
+    assert lookup_signal("javascript",source).signal=="index present"
+    source.text="x.filter { a.contains (x) }"
+    assert lookup_signal("swift",source).idea!="" && lookup_signal("rust",source).idea==""
+    source.text="for (auto x : keys) std::find (a,b,x)"
+    assert lookup_signal("c++",source).idea!=""
+    source.text="items.each do |x| seen.include? x"
+    assert lookup_signal("ruby",source).idea!="" && lookup_signal("other",source).signal=="unknown"
+}

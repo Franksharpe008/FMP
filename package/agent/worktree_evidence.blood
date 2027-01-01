@@ -1,0 +1,172 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Prepare task witnesses for the existing Blood receipt checker. Missing
+// fields stay missing. Never infer a passing observation from a task label.
+namespace agent
+
+fn proof_field(data:std.json.Value,key:str) -> std.json.Value {
+    data.get(key) ?? .Null
+}
+
+fn proof_string(data:std.json.Value,key:str) -> str {
+    let field=data.get_view(key) ?? return ""
+    field.as_str() ?? ""
+}
+
+fn proof_passed(data:std.json.Value) -> bool {
+    let field=data.get_view("pass") ?? return false
+    field.as_bool() ?? false
+}
+
+fn proof_exit(data:std.json.Value) -> i64 {
+    let field=data.get_view("exit") ?? return -1
+    field.as_i64() ?? -1
+}
+
+fn observed_label(s:str) -> bool {
+    for c:u32 in s.chars() {
+        if !(c>=9 && c<=13) && !edge_space(c) {return true}
+    }
+    false
+}
+
+// Only equivalence within the witness matters. Whitespace-only values
+// have no code. Other IDs and digests retain every byte, including case.
+fn label_code(s:str,mut labels:Map<str,i32>) -> i32 {
+    if !observed_label(s) {return 0}
+    let value=labels.get(s) ?? 0
+    if value!=0 {return value}
+    let result=labels.len().to_i32()+1
+    labels.insert(s.clone(),result)
+    result
+}
+
+fn earlier_tasks(task:std.json.Value,seen:Set<str>) -> bool {
+    let id=proof_string(task,"id")
+    if id.len==0 || seen.contains(id) {return false}
+    let dependencies=task.get_view("depends") ?? return false
+    match dependencies {
+        .List {items} => {
+            for i in 0..items.len() {
+                let key=items[i].as_str() ?? return false
+                if !seen.contains(key) {return false}
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct EvidenceChecks {
+    tasks:Vec<std.json.Value>,
+    baseline:std.json.Value,
+    finalRun:std.json.Value,
+    reviewer:std.json.Value,
+}
+
+@derive(std.Json)
+struct TaskWitnesses {rows:Vec<Vec<i32>>,permission:bool=false}
+
+fn task_witnesses(input:EvidenceChecks) -> str {
+    if input.tasks.len()==0 || input.tasks.len()>32 {return reject_board("No assigned tasks")}
+    let labels=Map.new<str,i32>()
+    let seen=Set.new<str>()
+    let rows=Vec.new<Vec<i32>>()
+    let finalCommand=proof_string(input.finalRun,"command")
+    let finalTree=proof_string(input.finalRun,"snapshot")
+    let suite=proof_exit(input.finalRun)==0 && proof_exit(input.baseline)==0 &&
+        observed_label(finalCommand) && finalCommand==proof_string(input.baseline,"command") &&
+        observed_label(proof_string(input.finalRun,"output"))
+    for task in input.tasks {
+        let red=proof_field(task,"red")
+        let green=proof_field(task,"green")
+        let spec=proof_field(task,"spec")
+        let quality=proof_field(task,"quality")
+        let confirm=if input.tasks.len()==1 && task.get_view("confirm") is Option.None {
+            proof_string(green,"snapshot")
+        } else {proof_string(task,"confirm")}
+        let complete=suite && proof_string(task,"state")=="done" && proof_passed(spec) && proof_passed(quality) &&
+            observed_label(proof_string(red,"output")) && observed_label(proof_string(green,"output")) &&
+            proof_string(task,"currentTests").len>0 && proof_string(red,"tests")==proof_string(task,"currentTests")
+        let row=Vec.new<i32>()
+        for value in [proof_string(task,"worker"),proof_string(spec,"by"),proof_string(quality,"by"),
+            input.reviewer.as_str() ?? "",proof_string(red,"command"),proof_string(green,"command")] {
+            row.push(label_code(value,mut labels))
+        }
+        row.push(if proof_exit(red)==1 {1} else {2})
+        row.push(if proof_exit(green)==0 {0} else {2})
+        for value in [proof_string(task,"currentFiles"),proof_string(green,"files"),proof_string(spec,"files"),
+            proof_string(quality,"files"),finalTree.clone(),confirm] {row.push(label_code(value,mut labels))}
+        row.push(if complete {1} else {0})
+        row.push(if earlier_tasks(task,seen) {1} else {0})
+        seen.insert(proof_string(task,"id"))
+        rows.push(row)
+    }
+    std.json.encode(TaskWitnesses {rows})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct BranchCheck {
+    head:str,
+    tested:str,
+    tree:str,
+    finalRun:std.json.Value,
+    tasks:Vec<std.json.Value>,
+}
+
+@derive(std.Json)
+struct BranchFacts {
+    tasks:Vec<std.json.Value>,
+    complete:bool,
+    permission:bool=false,
+}
+
+// Preserve the established packet property order. The proof token covers
+// the serialized packet, including nested review records in their own order.
+fn branch_facts(input:BranchCheck) -> str {
+    if input.head.len==0 || input.tree.len==0 || input.head!=input.tested ||
+        input.tree!=proof_string(input.finalRun,"snapshot") {
+        return reject_board("Stale branch evidence. Recheck the integrated work.")
+    }
+    let complete=proof_exit(input.finalRun)==0
+    let tasks=Vec.new<std.json.Value>()
+    for task in input.tasks {
+        let green=proof_field(task,"green")
+        if green.is_null() {
+            let id=proof_string(task,"id")
+            return reject_board("Recheck task ${id} • missing evidence")
+        }
+        if proof_string(task,"state")!="done" || proof_exit(green)!=0 ||
+            !proof_passed(proof_field(task,"spec")) || !proof_passed(proof_field(task,"quality")) {
+            complete=false
+        }
+        let row=std.json.object()
+        for key in ["id","outcome","worker","files","tests","spec","quality"] {
+            if task.get_view(key) is Option.Some(field) {row.push(key,field)}
+        }
+        if green.get_view("files") is Option.Some(digest) {row.push("green",digest)}
+        tasks.push(row.finish())
+    }
+    std.json.encode(BranchFacts {tasks,complete})
+}
+
+test "single-job confirmation may be absent but a null or stale observation never passes" {
+    let raw="{\"id\":\"x\",\"worker\":\"maker\",\"state\":\"done\",\"depends\":[],\"currentFiles\":\"file\",\"currentTests\":\"tests\",\"red\":{\"exit\":1,\"command\":\"job\",\"output\":\"bad\",\"tests\":\"tests\"},\"green\":{\"exit\":0,\"command\":\"job\",\"output\":\"ok\",\"snapshot\":\"tree\",\"files\":\"file\"},\"spec\":{\"pass\":true,\"by\":\"peer\",\"files\":\"file\"},\"quality\":{\"pass\":true,\"by\":\"peer\",\"files\":\"file\"}}"
+    let suite=std.json.Value.parse("{\"command\":\"all\",\"snapshot\":\"tree\",\"output\":\"ok\",\"exit\":0}")?
+    let proof=EvidenceChecks {baseline:suite.clone(),finalRun:suite.clone(),reviewer:.Str {value:"judge"},tasks:[std.json.Value.parse(raw)?]}
+    let complete=std.json.decode<TaskWitnesses>(task_witnesses(proof))?
+    assert !complete.permission && complete.rows[0]==[1,2,2,3,4,4,1,0,5,5,5,5,6,6,1,1]
+    let packet=BranchCheck {head:"head",tested:"head",tree:"tree",finalRun:suite,tasks:proof.tasks.clone()}
+    let branch=std.json.decode<BranchFacts>(branch_facts(packet))?
+    assert branch.complete && branch.tasks[0].get("green")?.as_str()==.Some("file")
+    packet.tree="changed"
+    assert branch_facts(packet).contains("Stale branch evidence")
+    proof.tasks[0]=std.json.Value.parse(raw.replace("\"depends\":[]","\"confirm\":null,\"depends\":[\"later\"]"))?
+    let bad=std.json.decode<TaskWitnesses>(task_witnesses(proof))?
+    assert bad.rows[0][13]==0 && bad.rows[0][15]==0
+    proof.tasks.push(std.json.Value.parse(raw)?)
+    let multiple=std.json.decode<TaskWitnesses>(task_witnesses(proof))?
+    assert multiple.rows[1][13]==0 && multiple.rows[1][15]==0
+}

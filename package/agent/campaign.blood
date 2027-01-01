@@ -1,0 +1,240 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Decide from supplied evidence. The host retains the private journal,
+// exact input bytes, lock and original revision for its conditional commit.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CampaignTask {id:str,input:str,fresh:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CampaignPrior {
+    binding:str,
+    retained:str,
+    promoted:bool,
+    nextGoal:u64,
+    policy:str,
+    suggested:str,
+    seen:Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CampaignStart {
+    binding:str,
+    incumbent:str,
+    candidate:str,
+    goal:u64,
+    tasks:Vec<CampaignTask>,
+    prior:Option<CampaignPrior>,
+}
+
+@derive(std.Json)
+struct CampaignDraw {policy:str,added:Vec<str>,permission:bool=false}
+
+fn campaign_tag(parts:Vec<str>) -> str {fingerprint(std.json.encode(parts))}
+
+fn campaign_draw(q:CampaignStart) -> str {
+    if !short_id(q.incumbent) || !short_id(q.candidate) {return reject_board("Expected a short ID")}
+    let size=q.tasks.len()
+    if q.incumbent==q.candidate || size<4 || size>1000 {
+        return reject_board("Require distinct strategies and a bounded draw")
+    }
+    let used=Set.new<str>()
+    let policy="context"
+    if q.prior is .Some(prior) {
+        if prior.retained!=q.incumbent || q.goal<prior.nextGoal {
+            return reject_board("Keep the incumbent and earned target")
+        }
+        if prior.binding!=q.binding {return reject_board("Scope changed")}
+        policy=if prior.promoted {prior.policy.clone()} else {prior.suggested.clone()}
+        for digest in prior.seen {used.insert(digest.clone())}
+    }
+    let ids=Set.new<str>()
+    let inputs=Set.new<str>()
+    let fresh=0u64
+    let pending=Vec.new<str>()
+    for task in q.tasks {
+        if !short_id(task.id) {return reject_board("Expected a short ID")}
+        if !record_id(task.input) {return reject_board("Bind an exact input")}
+        if ids.contains(task.id) || inputs.contains(task.input) {return reject_board("Invalid or repeated task")}
+        let tag=campaign_tag(["id",task.id.clone()])
+        if task.fresh {
+            if used.contains(task.input) || used.contains(tag) {
+                return reject_board("A prior task cannot be counted as fresh")
+            }
+            fresh+=1
+        }
+        ids.insert(task.id.clone())
+        inputs.insert(task.input.clone())
+        pending.push(task.input.clone())
+        pending.push(tag)
+    }
+    if fresh<2 || size-fresh<2 {return reject_board("Include controls and fresh tasks")}
+    let history=Experiment {scope:q.binding.clone(),policy:policy.clone(),events:[],size:size,goal:q.goal}
+    if first_grade(history) is Option.None {
+        return reject_board("Check the frozen scope, distinct cases, trial order and goal.")
+    }
+    // Freshness looks at the previous rounds. Only after validating the
+    // entire draw should these identifiers enter the ordered seen list.
+    let added=Vec.new<str>()
+    for tag in pending {
+        if !used.contains(tag) {used.insert(tag.clone());added.push(tag.clone())}
+    }
+    std.json.encode(CampaignDraw {policy:policy,added:added})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CampaignCycle {
+    history:Experiment,
+    recoveries:Vec<LaterAttempt>,
+    closed:bool,
+}
+
+@derive(std.Json)
+struct CampaignProgress {
+    progress:Landmark,
+    next:RecoveryStatus,
+    history:str,
+    revision:str,
+    action:str,
+    suggested:str,
+    permission:bool=false,
+}
+
+// Select the most common miss by final count. The first occurrence wins
+// ties, even when another kind of miss reached that count sooner.
+fn campaign_hint(h:Experiment) -> str {
+    let counts=Map.new<str,u64>()
+    for row in h.events {
+        if repair_state(row.state) {
+            let count=counts.get(row.state) ?? 0u64
+            counts.insert(row.state.clone(),count+1)
+        }
+    }
+    let high=0u64
+    let suggested=h.policy.clone()
+    for row in h.events {
+        let n=counts.get(row.state) ?? 0u64
+        if n>high {high=n;suggested=following_rule(h.policy,row.state)}
+    }
+    suggested
+}
+
+fn campaign_progress(q:CampaignCycle) -> str {
+    let h=q.history
+    let grade=match first_grade(h) {
+        .Some(value) => value.clone(),
+        .None => {return reject_board("Check the frozen scope, distinct cases, trial order and goal.")},
+    }
+    // The canonical ID, state and method names are ASCII. Hash their JSON
+    // array in journal order, keeping the first-pass revision independent.
+    let revision=h.scope.clone()
+    for e in h.events {
+        revision=campaign_tag([revision.clone(),e.case.clone(),e.state.clone(),e.policy.clone()])
+    }
+    let first=revision.clone()
+    let revisions=Vec.new<str>()
+    for e in q.recoveries {
+        revisions.push(revision.clone())
+        revision=campaign_tag([revision.clone(),e.case.clone(),e.state.clone()])
+    }
+    let log=RepairLog {history:h.clone(),recoveries:q.recoveries.clone(),revisions:revisions}
+    let next=match assess_repairs(log) {
+        .Some(value) => value.clone(),
+        .None => {return reject_board("Stale, repeated or mismatched recovery")},
+    }
+    let action=if q.closed {"closed"} else if next.action=="hold" {"hold"}
+        else if !grade.complete {"attempt"} else {next.action.clone()}
+    std.json.encode(CampaignProgress {progress:grade,next:next,history:first,revision:revision,
+        action:action,suggested:campaign_hint(h)})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CampaignUpdate {
+    op:str,
+    action:str,
+    task:Option<CampaignTask>,
+    id:str="",
+    input:str="",
+    ms:f64=0.0,
+    compare:bool=false,
+    expected:Vec<str> =[],
+    baseline:Vec<str> =[],
+}
+
+@derive(std.Json)
+struct CampaignMove {operation:str,permission:bool=false}
+
+fn campaign_move(q:CampaignUpdate) -> str {
+    if q.op=="close" {
+        if q.action=="closed" {return reject_board("Already closed")}
+        if !q.compare {return std.json.encode(CampaignMove {operation:"retain"})}
+        if q.action!="compare" || q.expected.len()!=q.baseline.len() || q.expected.len()<4 {
+            return reject_board("Cannot promote without complete evidence")
+        }
+        for i in 0..q.expected.len() {
+            if q.baseline[i]=="" {return reject_board("Unexpected improvement input")}
+            if q.baseline[i]!=q.expected[i] {return reject_board("Benchmark order changed")}
+        }
+        return std.json.encode(CampaignMove {operation:"compare"})
+    }
+    if !q.ms.is_finite() || q.ms<=0.0 {return reject_board("Expected elapsed milliseconds")}
+    let matches=match q.task {
+        .Some(task) => q.id==task.id && q.input==task.input,
+        .None => false,
+    }
+    if !matches {return reject_board("Wrong, stale or unavailable task")}
+    if q.op=="record" {
+        if q.action!="attempt" {return reject_board("A recovery is never a first pass")}
+        return std.json.encode(CampaignMove {operation:"record"})
+    }
+    if q.op!="recover" || q.action!="challenge" {return reject_board("No recovery for this attempt")}
+    std.json.encode(CampaignMove {operation:"recover"})
+}
+
+fn campaign_request(action:i32,text:str) -> str {
+    try {
+        if action==85 {return campaign_draw(std.json.decode<CampaignStart>(text)?)}
+        if action==86 {return campaign_progress(std.json.decode<CampaignCycle>(text)?)}
+        if action==87 {return campaign_move(std.json.decode<CampaignUpdate>(text)?)}
+        if action==88 {return repair_scope(std.json.decode<RepairScope>(text)?)}
+        repair_proposal(std.json.decode<RepairProposal>(text)?)
+    } catch {std.json.Bad {..} => "invalid-campaign"}
+}
+
+test "campaign ties preserve the first miss and keep interruptions out of the count" {
+    let h=Experiment {scope:"",policy:"context",events:[],size:5,goal:60}
+    for state in ["syntax","selection","selection","interrupted","syntax"] {
+        h.events.push(Attempt {scope:"",policy:"context",case:"",state:state.clone()})
+    }
+    assert campaign_hint(h)=="anchor"
+    h.events[0].state="verified"
+    assert campaign_hint(h)=="scope"
+    h.policy="scope"
+    assert campaign_hint(h)=="caller"
+}
+
+test "campaign draw rejects a repeat of either the reserved ID or its original input" {
+    let q=CampaignStart {binding:fingerprint("scope"),incumbent:"a",candidate:"b",goal:65,tasks:[],prior:.None}
+    for i in 0..4 {
+        let id="trial"
+        std.text.push_u64(mut id,i)
+        q.tasks.push(CampaignTask {input:fingerprint(id),id:id,fresh:i>=2})
+    }
+    let draw=std.json.decode<CampaignDraw>(campaign_draw(q))?
+    assert draw.added.len()==8 && !draw.permission
+    q.prior=.Some(CampaignPrior {binding:q.binding.clone(),retained:"a",promoted:false,
+        nextGoal:65,policy:"context",suggested:"scope",seen:draw.added})
+    q.tasks[2].input=fingerprint("changed")
+    q.tasks[3].id="replacement"
+    assert campaign_draw(q).contains("cannot be counted as fresh")
+    q.tasks[2].id="also-new"
+    assert campaign_draw(q).contains("cannot be counted as fresh")
+    q.tasks[3].input=fingerprint("changed again")
+    let next=std.json.decode<CampaignDraw>(campaign_draw(q))?
+    assert next.policy=="scope" && next.added.len()==4
+}

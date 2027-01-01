@@ -1,0 +1,216 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Local Git observations only. The host owns the repository, the executable,
+// the journal and every decision to start or refuse an operation.
+namespace agent
+
+fn revision_id(value:str) -> bool {
+    if value.len!=40 && value.len!=64 {return false}
+    let bytes:[u8]=value
+    for b in bytes {
+        if !(b>=48 && b<=57) && !(b>=97 && b<=102) {return false}
+    }
+    true
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReadContext {
+    action:str,
+    team:bool=false,
+    base:str="",
+    head:str="",
+    finalRun:bool=false,
+    fast:bool=false,
+    stream:bool=false,
+    overlap:bool=false,
+    report:bool=false,
+    boundary:bool=false,
+}
+
+@derive(std.Json)
+struct PlannedReads {
+    queries:Vec<Vec<str>> = [],
+    vetoCheck:bool=false,
+    permission:bool=false,
+}
+
+fn file_list_query() -> Vec<str> {
+    ["ls-files","-z","--cached","--others","--exclude-standard"]
+}
+
+// The only variable arguments in this closed list are full Git object IDs.
+// A preflight can veto a delivery but cannot replace any live evidence.
+fn review_reads(c:ReadContext) -> PlannedReads {
+    let plan=PlannedReads {}
+    if c.boundary {
+        plan.queries.push(["rev-parse","HEAD"])
+        plan.queries.push(file_list_query())
+        return plan
+    }
+    let op=c.action
+    let design=op=="design"
+    if !design && (!c.team || !is_one_of(["run","approve","branch-packet","branch-review",
+        "finish","handoff","verify-handoff"],op)) {return plan}
+    plan.vetoCheck=op=="verify-handoff" && c.stream && c.fast && c.finalRun && c.head.len>0
+    let report=c.report && c.fast && op=="branch-packet"
+    if !report {
+        plan.queries.push(["rev-parse","--show-toplevel"])
+        plan.queries.push(["branch","--show-current"])
+    }
+    if !design && revision_id(c.base) {
+        if !report {plan.queries.push(["merge-base","--is-ancestor",c.base.clone(),"HEAD"])}
+        if c.finalRun && revision_id(c.head) {
+            plan.queries.push(["diff","--no-ext-diff","--no-textconv","--no-color","--unified=5",
+                c.base.clone(),c.head.clone(),"--"])
+            plan.queries.push(["diff","--stat","--no-textconv","--no-ext-diff",c.base.clone(),c.head.clone(),"--"])
+        }
+    }
+    if !design {plan.queries.push(file_list_query())}
+    if c.overlap && op!="approve" {
+        plan.queries.push(["status","--porcelain=v2","--branch","--no-ahead-behind","--untracked-files=all","-z"])
+    }
+    plan
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct BranchObservation {name:str="",expected:Option<str> = .None,status:Option<str> = .None,lineage:bool=false}
+
+@derive(std.Json)
+struct RepositoryMark {value:str,permission:bool=false}
+
+fn read_branch(observation:BranchObservation) -> str {
+    if observation.status is Option.Some(status) {
+        let head=""
+        let found=false
+        let expected=observation.expected ?? ""
+        let matched=expected.len==0
+        let branch="# branch.head ${expected}"
+        for line in status.split("\x00") {
+            if line.len==0 {continue}
+            if !line.starts_with("# branch.") {return reject_board("Review requires the complete committed tree")}
+            if line==branch {matched=true}
+            if !found && line.starts_with("# branch.oid ") {
+                head=line[13..line.len].clone()
+                found=true
+            }
+        }
+        if !matched {return reject_board("Branch changed during verification")}
+        if !revision_id(head) {return reject_board("Check the branch commit")}
+        return std.json.encode(RepositoryMark {value:head})
+    }
+    let name=observation.name
+    let reserved=name.len==0 || is_one_of(["main","master","trunk"],std.text.lower(name))
+    if reserved && !observation.lineage {return reject_board("Use a named feature branch in an isolated worktree")}
+    if reserved || (observation.expected is Option.Some(want) && want!=name) {
+        return reject_board("Active branch changed. Resume in the original worktree.")
+    }
+    std.json.encode(RepositoryMark {value:name.clone()})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkPaths {paths:Vec<str>,canonical:Option<Vec<str>> = .None}
+
+@derive(Copy, std.Json)
+struct PathScope {flat:bool,quick:bool,same:bool=false,permission:bool=false}
+
+// Counts matter. Two copies of one name cannot stand in for another name.
+// Compare exact Unicode strings with no case folding or normalization.
+fn same_inventory(a:Vec<str>,b:Vec<str>) -> bool {
+    if a.len()!=b.len() {return false}
+    let counts=Map.new<str,u64>()
+    for name in a {
+        let count=counts.get(name) ?? 0
+        counts.insert(name.clone(),count+1)
+    }
+    for name in b {
+        let count=counts.get(name) ?? 0
+        if count==0 {return false}
+        counts.insert(name.clone(),count-1)
+    }
+    true
+}
+
+fn simple_entry(name:str) -> bool {
+    let bytes:[u8]=name
+    for b in bytes {
+        if (b>=65 && b<=90) || (b>=97 && b<=122) || (b>=48 && b<=57) {continue}
+        if b!=95 && b!=46 && b!=32 && b!=45 {return false}
+    }
+    true
+}
+
+fn check_work_paths(input:WorkPaths) -> str {
+    if input.canonical is Option.Some(names) {
+        return std.json.encode(PathScope {flat:false,quick:false,same:same_inventory(input.paths,names)})
+    }
+    if input.paths.len()>20000 {return reject_board("Large repository. Scope to a smaller worktree.")}
+    let scope=PathScope {flat:true,quick:input.paths.len()<=512}
+    for name in input.paths {
+        if !project_path(name) {return reject_board("Expected a safe relative path")}
+        if name.contains("/") {scope.flat=false}
+        if scope.quick && !simple_entry(name) {scope.quick=false}
+    }
+    std.json.encode(scope)
+}
+
+fn worktree_request(action:i32,text:str) -> str {
+    try {
+        if action==77 {return std.json.encode(review_reads(std.json.decode<ReadContext>(text)?))}
+        if action==78 {return read_branch(std.json.decode<BranchObservation>(text)?)}
+        if action==79 {return check_work_paths(std.json.decode<WorkPaths>(text)?)}
+        if action==80 {return task_witnesses(std.json.decode<EvidenceChecks>(text)?)}
+        if action==81 {return branch_facts(std.json.decode<BranchCheck>(text)?)}
+        "invalid-worktree"
+    } catch {std.json.Bad { .. } => "invalid-worktree"}
+}
+
+test "worktree read plans accept only full object IDs and fixed operations" {
+    let a="0123456789abcdef0123456789abcdef01234567"
+    let b="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let context=ReadContext {action:"verify-handoff",team:true,base:a.clone(),head:b.clone(),finalRun:true,fast:true,stream:true,overlap:true}
+    let plan=review_reads(context)
+    assert plan.queries.len()==7 && plan.vetoCheck && !plan.permission
+    assert plan.queries[2]==["merge-base","--is-ancestor",a.clone(),"HEAD"]
+    assert plan.queries[3]==["diff","--no-ext-diff","--no-textconv","--no-color","--unified=5",a,b,"--"]
+    context.head="--output=bad"
+    assert review_reads(context).queries.len()==5
+    context.base="bad"
+    assert review_reads(context).queries.len()==4
+    context.action="branch-packet"
+    context.report=true
+    assert review_reads(context).queries.len()==2
+    context.action="push"
+    assert review_reads(context).queries.len()==0
+}
+
+test "a clean branch requires a real commit and the exact live branch name" {
+    let status="# branch.oid 0123456789abcdef0123456789abcdef01234567\x00# branch.head edit\x00"
+    let input=BranchObservation {status:.Some(status.clone()),expected:.Some("edit")}
+    assert read_branch(input).contains("01234567")
+    input.expected=.Some("Edit")
+    assert read_branch(input).contains("Branch changed")
+    input.status=.Some("${status}? added file\x00")
+    assert read_branch(input).contains("complete committed tree")
+    input.status=.Some("# branch.oid (initial)\x00")
+    input.expected=.None
+    assert read_branch(input).contains("branch commit")
+    assert read_branch(BranchObservation {name:"MaStEr"}).contains("named feature")
+    assert read_branch(BranchObservation {name:"other",expected:.Some("work"),lineage:true}).contains("Active branch changed")
+}
+
+test "worktree fast checks compare repeated, nested and Unicode names exactly" {
+    assert same_inventory(["a","B","a"],["a","a","B"])
+    assert !same_inventory(["a","B","a"],["a","a","a"])
+    assert !same_inventory(["é"],["e\u{301}"])
+    let input=WorkPaths {paths:["a.c","status file","x-123_4"]}
+    assert std.json.decode<PathScope>(check_work_paths(input))?.quick
+    input.paths.push("naïve")
+    let unicode=std.json.decode<PathScope>(check_work_paths(input))?
+    assert unicode.flat && !unicode.quick
+    input.paths.push("sub/x")
+    assert !std.json.decode<PathScope>(check_work_paths(input))?.flat
+    input.paths.push("sub/.GiT/config")
+    assert check_work_paths(input).contains("safe relative path")
+}

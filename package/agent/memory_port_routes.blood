@@ -1,0 +1,63 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Reuse only a verified preference for the same scoped, ordered callbacks.
+// The host runs them and compares the current revision under its file lock.
+namespace agent
+
+@derive(std.Json)
+struct RouteMemory {key:str,index:u64,at:f64,revision:str}
+
+@derive(std.Json)
+struct RouteObservation {
+    key:str,
+    count:u64,
+    now:f64,
+    prior:Option<RouteMemory>,
+    state:str="",
+    names:Vec<str> = [],
+    last:str="",
+}
+
+@derive(std.Json)
+struct RouteChoice {index:u64,write:bool,action:str}
+
+fn remember_route(q:RouteObservation) -> str {
+    let first=0u64
+    if q.prior is Option.Some(saved) {
+        if saved.key!=q.key || saved.index>=q.count || !saved.at.is_finite() {return reject_board("Invalid route record")}
+        let age=q.now-saved.at
+        if age>=0.0 && age<604800000.0 {first=saved.index}
+    }
+    if q.state=="" {return std.json.encode(first)}
+    let choice=RouteChoice {index:0,write:false,action:"unchanged"}
+    if q.state=="verified" {
+        choice.index=for i in 0..q.names.len() {
+            if q.names[i]==q.last {break i}
+        } else {return reject_board("Invalid route record")}
+    } else if q.state!="unresolved" {return std.json.encode(choice)}
+    if q.prior is Option.Some(saved) {
+        if saved.index==choice.index && choice.index==first {
+            choice.action="rechecked"
+            return std.json.encode(choice)
+        }
+    } else if choice.index==0 {return std.json.encode(choice)}
+    choice.write=true
+    choice.action=if choice.index==0 {"reset"} else {"preferred verified fallback"}
+    std.json.encode(choice)
+}
+
+test "a route expires at seven days and a cancelled task cannot replace it" {
+    let saved=RouteMemory {key:"scope",index:1,at:1.0,revision:"rev"}
+    let q=RouteObservation {key:"scope",count:2,now:604800000.0,prior:.Some(saved),names:["a","b"]}
+    assert remember_route(q)=="1"
+    q.now+=1.0
+    assert remember_route(q)=="0"
+    q.state="cancelled"
+    assert remember_route(q).contains("\"write\":false")
+    q.state="verified"
+    q.last="b"
+    assert remember_route(q).contains("preferred verified fallback")
+    q.state="unresolved"
+    assert remember_route(q).contains("reset")
+    q.key="other"
+    assert remember_route(q).contains("Invalid route")
+}

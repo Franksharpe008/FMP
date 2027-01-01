@@ -1,79 +1,74 @@
-// Frank Sharpe · MIT. The trusted host runs the checks. Store results, never source or model output.
-import {workspace,journal,load,commit,need,stamp,id} from './dev-workspace.mjs'
-import {evolve} from './dev-evolve.mjs'
-import {adapt,advance} from './dev-cycle.mjs'
+// First Motion Protocol · Frank Sharpe · MIT. Only the host can commit a campaign revision.
+import {workspace,journal,load,commit,need,stamp} from './dev-workspace.mjs'
+import {bindTrial} from './dev-evolve.mjs'
+import {campaign,phase,advance} from './dev-cycle.mjs'
 const exact=(x,k)=>need(x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(' ')===k,'Unexpected improvement input')
-const digest=x=>need(typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),'Bind an exact input')
-const duration=x=>need(Number.isFinite(x)&&x>0,'Expected elapsed milliseconds')
-function view(s){
- const progress=evolve(s.history), next=adapt({history:s.history,recoveries:s.recoveries})
- const action=s.closed?'closed':next.action==='hold'?'hold':!progress.complete?'attempt':next.action
+function view(s,current=phase(s)){
+ const {progress,next,action}=current
  const task=action==='attempt'?s.tasks[s.history.events.length]:action==='challenge'?s.tasks.find(v=>v.id===next.case):null
  const tactic=action==='attempt'?{method:progress.trial,...progress.recipe}:action==='challenge'?{method:next.method,guide:next.guide,format:next.format}:null
  return {token:stamp(s),action,task,tactic,permission:false,firstPass:progress.passed,recovered:next.recovered,required:progress.required,
   size:s.history.size,incumbent:s.incumbent,candidate:s.candidate,currentGoal:s.history.goal,decision:s.closed,round:s.round,
-  previous:s.archive.at(-1)??null,remaining:next.remaining,scope:progress.scope,history:progress.revision}
+  previous:s.archive.at(-1)??null,remaining:next.remaining,scope:progress.scope,history:current.history}
 }
-function checkScope(scope){
- return evolve({scope,events:[],goal:55,size:1,policy:'context'}).scope
-}
+const checkScope=scope=>bindTrial({scope}).scope
 function start(q,prior,binding){
  exact(q,'candidate goal incumbent scope tasks token')
- id(q.candidate);id(q.incumbent)
- need(q.incumbent!==q.candidate&&Array.isArray(q.tasks)&&q.tasks.length>=4&&q.tasks.length<=1000,'Require distinct strategies and a bounded draw')
- let policy='context'
- if(prior){
-  need(prior.closed&&prior.closed.retained===q.incumbent&&q.goal>=prior.closed.nextGoal,'Keep the incumbent and earned target')
-  need(prior.binding===binding,'Scope changed')
-  policy=prior.closed.promoted?prior.history.policy:prior.suggested
+ const {incumbent,candidate,goal,tasks}=q
+ // Preserve field-specific diagnostics before the typed wire decoder.
+ need(typeof candidate==='string'&&typeof incumbent==='string','Expected a short ID')
+ need(Array.isArray(tasks),'Require distinct strategies and a bounded draw')
+ for(const t of tasks){
+  exact(t,'fresh id input')
+  need(typeof t.id==='string','Expected a short ID')
+  need(typeof t.input==='string','Bind an exact input')
+  need(typeof t.fresh==='boolean','Invalid or repeated task')
  }
- const used=new Set(prior?.seen??[]),ids=new Set(),inputs=new Set()
- for(const t of q.tasks){
-  exact(t,'fresh id input');id(t.id);digest(t.input)
-  need(typeof t.fresh==='boolean'&&!inputs.has(t.input)&&!ids.has(t.id),'Invalid or repeated task')
-  need(!t.fresh||!used.has(t.input)&&!used.has(stamp(['id',t.id])),'A prior task cannot be counted as fresh')
-  ids.add(t.id);inputs.add(t.input)
- }
- const fresh=q.tasks.filter(t=>t.fresh).length
- need(fresh>=2&&q.tasks.length-fresh>=2,'Include controls and fresh tasks')
- const history={scope:q.scope,policy,events:[],size:q.tasks.length,goal:q.goal}
- evolve(history)
+ const previous=prior?{binding:prior.binding,retained:prior.closed?.retained??'',promoted:!!prior.closed?.promoted,
+  nextGoal:prior.closed?.nextGoal??0,policy:prior.history.policy,suggested:prior.suggested,seen:prior.seen}:null
+ const {policy,added}=campaign(85,{binding,incumbent,candidate,goal,tasks,prior:previous},262144)
+ const history={scope:q.scope,policy,events:[],size:tasks.length,goal}
  const s=prior||{schema:1,revision:0,round:0,archive:[]}
  if(prior){
   const status=view(prior)
   s.archive.push({round:prior.round,record:q.token,candidate:prior.candidate,size:status.size,firstPass:status.firstPass,recovered:status.recovered,decision:prior.closed})
  }
- for(const t of q.tasks){used.add(t.input);used.add(stamp(['id',t.id]))}
- return Object.assign(s,{binding,round:s.round+1,previous:q.token,incumbent:q.incumbent,candidate:q.candidate,history,
-  tasks:q.tasks,seen:[...used],timings:[],recoveries:[],retryTimes:[],closed:null,suggested:policy})
+ return Object.assign(s,{binding,round:s.round+1,previous:q.token,incumbent,candidate,history,
+  tasks,seen:[...(s.seen??[]),...added],timings:[],recoveries:[],retryTimes:[],closed:null,suggested:policy})
 }
-function close(s,q){
- exact(q,'baseline scope token')
- const now=view(s)
- need(!s.closed,'Already closed')
- const p=evolve(s.history)
- const counts=new Map()
- for(const e of s.history.events)if(!['verified','interrupted','stale'].includes(e.state))counts.set(e.state,(counts.get(e.state)||0)+1)
- const reason=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]
- if(reason){
-  const sample={...s.history,size:1,events:[]},initial=evolve(sample)
-  sample.events.push({case:'pattern',scope:p.scope,state:reason,policy:initial.trial})
-  s.suggested=evolve(sample).trial
- }
- if(q.baseline===null){
-  s.closed={permission:false,retained:s.incumbent,promoted:false,nextGoal:s.history.goal,reason:'no comparison',record:now.token}
+function update(s,op,q){
+ const current=phase(s),v=view(s,current)
+ if(op==='close'){
+  exact(q,'baseline scope token')
+  const compare=q.baseline!==null
+  // Preserve field order in the benchmark receipt. The agent checks the
+  // complete roster before the existing paired comparison can run.
+  const baseline=Array.isArray(q.baseline)?q.baseline.map(b=>b?.id??''):[]
+  const event=campaign(87,{op,action:v.action,task:null,compare,expected:s.tasks.map(t=>t.id),baseline})
+  s.suggested=current.suggested
+  if(event.operation==='retain'){
+   s.closed={permission:false,retained:s.incumbent,promoted:false,nextGoal:s.history.goal,reason:'no comparison',record:v.token}
+   return
+  }
+  const cases=s.tasks.map((t,i)=>{
+   const b=q.baseline[i]
+   exact(b,'id input ms scope state version')
+   const {id:_,...before}=b
+   const after={version:s.candidate,state:s.history.events[i].state,ms:s.timings[i],input:t.input,scope:s.binding}
+   return {...t,before,after}
+  })
+  s.closed=advance({history:s.history,comparison:{baseline:s.incumbent,candidate:s.candidate,scope:s.history.scope,cases}})
   return
  }
- need(now.action==='compare'&&Array.isArray(q.baseline)&&q.baseline.length===s.history.size,'Cannot promote without complete evidence')
- const cases=s.tasks.map((t,i)=>{
-  const b=q.baseline[i]
-  exact(b,'id input ms scope state version')
-  need(t.id===b.id,'Benchmark order changed')
-  const {id:_,...before}=b
-  const after={version:s.candidate,state:s.history.events[i].state,ms:s.timings[i],input:t.input,scope:s.binding}
-  return {...t,before,after}
- })
- s.closed=advance({history:s.history,comparison:{baseline:s.incumbent,candidate:s.candidate,scope:s.history.scope,cases}})
+ exact(q,'id input ms scope state token')
+ const event=campaign(87,{op,action:v.action,task:v.task,id:q.id,input:q.input,ms:Number.isFinite(q.ms)?q.ms:0})
+ if(event.operation==='record'){
+  s.history.events.push({case:q.id,policy:v.tactic.method,scope:s.binding,state:q.state})
+  s.timings.push(q.ms)
+ }else{
+  s.recoveries.push({case:q.id,revision:current.revision,state:q.state})
+  s.retryTimes.push(q.ms)
+ }
 }
 export function improve(op,q,cwd=process.cwd()){
  need(q&&typeof q==='object','Missing request')
@@ -90,29 +85,10 @@ export function improve(op,q,cwd=process.cwd()){
   if(op==='status'){exact(q,'scope');need(s,'No active campaign');return view(s)}
   need(q.token===(s?stamp(s):null),'Outdated evidence. Refresh status.')
   if(op==='begin')s=start(q,s,binding)
-  else{
-   need(s&&!s.closed,'No open campaign')
-   const v=view(s)
-   if(op==='close')close(s,q)
-   else{
-    exact(q,'id input ms scope state token')
-    duration(q.ms)
-    need(v.task&&q.id===v.task.id&&q.input===v.task.input,'Wrong, stale or unavailable task')
-    if(op==='record'){
-     need(v.action==='attempt','A recovery is never a first pass')
-     s.history.events.push({case:q.id,policy:v.tactic.method,scope:binding,state:q.state})
-     s.timings.push(q.ms)
-    }else{
-     need(op==='recover'&&v.action==='challenge','No recovery for this attempt')
-     const c=adapt({history:s.history,recoveries:s.recoveries})
-     s.recoveries.push({case:q.id,revision:c.revision,state:q.state})
-     s.retryTimes.push(q.ms)
-    }
-   }
-  }
-  view(s)
+  else{need(s&&!s.closed,'No open campaign');update(s,op,q)}
+  const checked=phase(s)
   commit(file,s.revision,s)
-  return view(s)
+  return view(s,checked)
  }finally{
   if(last===undefined)delete process.env.FMP_OVERLAP_CHECKS
   else process.env.FMP_OVERLAP_CHECKS=last

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {digest,stableJSON} from './engine.mjs'
+import {memoryPolicy} from './memory-port.mjs'
 import {resolveTask} from './agent.mjs'
 import {memoryDirectory,readPrivate} from './continuity.mjs'
 
@@ -18,19 +19,15 @@ export async function adapt(options){
   const dir=memoryDirectory()
   const file=path.join(dir,'route-'+key+'.json')
   const prior=readPrivate(file)
-  if(prior&&(!Number.isInteger(prior.index)||prior.index<0||prior.index>=strategies.length||
-    typeof prior.revision!=='string'||!Number.isFinite(prior.at)||prior.key!==key))
-    throw Error('Invalid route record')
-  const age=prior?Date.now()-prior.at:Infinity
-  const index=age>=0&&age<7*86400000?prior.index:0
+  const snapshot={prior:prior||null,key,count:strategies.length,now:Date.now()}
+  const index=memoryPolicy(73,snapshot)
   const ordered=strategies.slice()
   if(index)ordered.unshift(...ordered.splice(index,1))
   const result=await resolveTask({...options,strategies:ordered})
   const finish=action=>({...result,adaptation:{action,first:ordered[0].name,elapsedMs:performance.now()-started}})
-  if(!['verified','unresolved'].includes(result.state))return finish('unchanged')
-  const winner=result.state==='verified'?strategies.findIndex(s=>s.name===result.trace.at(-1).name):0
-  if(!prior&&!winner)return finish('unchanged')
-  if(prior?.index===winner&&winner===index)return finish('rechecked')
+  const {action,index:winner,write}=memoryPolicy(73,{...snapshot,state:result.state,
+    names:strategies.map(s=>s.name),last:result.trace.at(-1)?.name})
+  if(!write)return finish(action)
   const lock=file+'.lock',tmp=path.join(lock,'new')
   try{fs.mkdirSync(lock,{mode:0o700})}catch(e){if(e.code==='EEXIST')return finish('busy');throw e}
   try{
@@ -38,7 +35,7 @@ export async function adapt(options){
     const row={key,index:winner,revision:randomUUID(),at:Date.now()}
     fs.writeFileSync(tmp,JSON.stringify(row),{flag:'wx',mode:0o600})
     fs.renameSync(tmp,file)
-    return finish(winner?'preferred verified fallback':'reset')
+    return finish(action)
   }finally{fs.rmSync(tmp,{force:true});fs.rmdirSync(lock)}
 }
 

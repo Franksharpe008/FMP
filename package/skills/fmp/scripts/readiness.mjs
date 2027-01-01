@@ -9,7 +9,7 @@ import {isAbsolute} from 'node:path'
 const need=(v,msg)=>{if(!v)throw Error(msg)}
 const record=x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype
 const shape=(x,keys)=>need(record(x)&&Object.keys(x).sort().join(' ')===keys&&Object.keys(x).length===keys.split(' ').length&&keys.split(' ').every(k=>Object.hasOwn(x,k)),'Invalid readiness fields')
-export function assessBatch(x){
+function snapshot(x){
  shape(x,'batch items now protocol revision')
  need(Array.isArray(x.items)&&x.items.length>=1&&x.items.length<=512,'Invalid review batch')
  // The wire distinguishes a missing property from an explicit null proof.
@@ -22,7 +22,10 @@ export function assessBatch(x){
      need(record(row.proof.checks),'Invalid completion evidence')
    }
  }
- const wire=stableJSON(x)
+ return stableJSON(x)
+}
+export function assessBatch(x){
+ const wire=snapshot(x)
  const results=advise(7,wire,131072)
  return {protocol:'fmp/readiness-result/1',batch:x.batch,revision:x.revision,input:digest(wire),results,permission:false}
 }
@@ -42,9 +45,7 @@ export function agentState(dir,env=process.env){
   need(stat.isFile()&&stat.size<=1048576&&stat.size>0,'Invalid snapshot')
   const raw=readFileSync(path)
   need(digest(raw)===env.FMP_TEAM_DIGEST,'Snapshot changed')
-  const output=assessBatch(strictRecord(new TextDecoder('utf-8',{fatal:true}).decode(raw)))
-  need(output.results.length<=32,'Request a smaller model context')
-  return 'FMP checked state '+output.batch+' revision '+output.revision+'. '+output.results.map(r=>r.id+'='+r.state).join(', ')+'. Match state names to the current destination policy. Never infer action permission.'
+  return advise(76,snapshot(strictRecord(new TextDecoder('utf-8',{fatal:true}).decode(raw))))
  }catch{return 'FMP checked state unavailable. Hold for a fresh local check.'}
 }
 

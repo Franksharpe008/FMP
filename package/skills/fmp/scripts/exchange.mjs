@@ -2,6 +2,7 @@
 // One read-only task. The receiving host supplies its own current request.
 // The digest binds data to a revision. It is neither permission nor authentication.
 import {isDeepStrictEqual} from 'node:util'
+import {memoryPolicy} from './memory-port.mjs'
 import {cycle} from './cycle.mjs'
 import {handoffGate,digest,stableJSON} from './engine.mjs'
 const need=(test,reason)=>{if(!test)throw Error(reason)}
@@ -49,10 +50,7 @@ export function route(input){
  const {request,receipt,destinations}=input
  const names=['accept_check','human_review','resolve','reject']
  need(exact(destinations,names)&&names.every(n=>tag(destinations[n]))&&new Set(names.map(n=>destinations[n].toLowerCase())).size===4,'Provide four distinct local labels')
- try{
-  const current=verify({request,receipt})
-  return {...current,destination:destinations[current.action]}
- }catch{
-  return {protocol:'fmp/1',matched:false,action:'reject',destination:destinations.reject}
- }
+ let current=null
+ try{current=verify({request,receipt})}catch{}
+ return memoryPolicy(75,{destinations,current})
 }

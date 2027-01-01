@@ -6,11 +6,18 @@ import {randomUUID} from 'node:crypto'
 import {spawnSync,execFile} from 'node:child_process'
 import {createRequire} from 'node:module'
 import {digest} from './engine.mjs'
+import {advise} from './advisor.mjs'
 
 export function need(ok,msg){if(!ok)throw Error(msg)}
 export function id(x){need(typeof x==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(x),'Expected a short ID');return x}
+export function worktree(action,input,capacity=16384){
+ const decision=advise(action,JSON.stringify(input),capacity)
+ need(!decision.error&&decision.permission===false,decision.error||'Check the repository observations')
+ return decision
+}
 export function rel(x){
- need(typeof x==='string' && x.length<240 && x.split('/').every(s=>s&&s!=='.'&&s!=='..'&&s.toLowerCase()!=='.git'&&!/[\x00-\x1f\\:]/.test(s)),'Expected a safe relative path')
+ need(typeof x==='string'&&x.length<240,'Expected a safe relative path')
+ worktree(79,{paths:[x]})
  return x
 }
 // Only load a library explicitly built beside this trusted install. Neither the
@@ -32,9 +39,16 @@ export function sessionOperation(run,paths=false){
 // A candidate may accelerate routine work only after matching Git. A changed
 // inventory triggers a new comparison. No result caches bytes or work approval.
 let observed=null, disabled=false
-export function compareInventory(native,canonical){
- const sorted=names=>[...names].sort()
- return JSON.stringify(sorted(native))===JSON.stringify(sorted(canonical))
+export function compareInventory(paths,canonical){
+ if(paths.length!==canonical.length)return false
+ // A pair of full Git listings can exceed one bridge input. Keep exact
+ // multiplicities across batches by applying the same ordering to both.
+ if(paths.length>256){
+  const left=[...paths].sort(),right=[...canonical].sort()
+  for(let i=0;i<left.length;i+=256)if(!compareInventory(left.slice(i,i+256),right.slice(i,i+256)))return false
+  return true
+ }
+ return worktree(79,{paths,canonical}).same
 }
 function decline(){
  disabled=true
@@ -181,18 +195,22 @@ export function checkLiveHead(root,expected){
  const current=reader&&nativePaths&&!disabled?reader(root,'oid'):null
  need((current??official(root,'rev-parse','HEAD'))===expected,'Changed head')
 }
+function readFlat(root,names){
+ need(fs.realpathSync.native(root)===root,'Unexpected worktree path')
+ const values=reader(root,process.env.FMP_STREAM_CHECKS==='1'?'split':'flat',names)
+ return values?.length===names.length?values:null
+}
 // When a canonical group snapshot covers every root file, we can check its
 // complete contents directly. New names, ignored extras, paths, and unsupported
 // entries always go back to the full inventory. No previous digest is reused.
 export function matchesTree(root,rows,tree){
  if(reader&&nativePaths&&!disabled&&process.platform==='darwin'&&process.env.FMP_FAST_GROUPS==='1'){
   const names=Object.keys(rows)
-  if(names.length<=512&&names.every(name=>!name.includes('/')&&/^[A-Za-z0-9_. -]+$/.test(name))){
+  if(names.length<=512&&worktree(79,{paths:names}).quick){
    const listed=fs.readdirSync(root).filter(k=>k!=='.git')
-   if(listed.length===names.length&&listed.every(k=>Object.hasOwn(rows,k))){
-    need(fs.realpathSync.native(root)===root,'Unexpected worktree path')
-    const values=reader(root,process.env.FMP_STREAM_CHECKS==='1'?'split':'flat',names)
-    if(values&&values.length===names.length)return names.every((name,i)=>rows[name]===values[i])
+   if(compareInventory(names,listed)){
+    const values=readFlat(root,names)
+    if(values)return names.every((name,i)=>rows[name]===values[i])
    }
   }
  }
@@ -200,21 +218,18 @@ export function matchesTree(root,rows,tree){
 }
 export function snapshot(root){
  const entries=git(root,'ls-files','-z','--cached','--others','--exclude-standard').split('\0').filter(Boolean)
- need(entries.length<=20000,'Large repository. Scope to a smaller worktree.')
+ const {flat}=worktree(79,{paths:entries})
  const rows=Object.create(null), directories=new Set()
  entries.sort()
- if(reader&&(nativePaths||process.env.FMP_FAST_GROUPS==='1')&&!disabled&&process.platform==='darwin'&&process.env.FMP_OVERLAP_CHECKS==='1'&&entries.every(f=>!f.includes('/'))){
-  entries.forEach(rel)
-  need(fs.realpathSync.native(root)===root,'Unexpected worktree path')
-  const values=reader(root,process.env.FMP_STREAM_CHECKS==='1'?'split':'flat',entries)
-  if(values&&values.length===entries.length){
+ if(reader&&(nativePaths||process.env.FMP_FAST_GROUPS==='1')&&!disabled&&process.platform==='darwin'&&process.env.FMP_OVERLAP_CHECKS==='1'&&flat){
+  const values=readFlat(root,entries)
+  if(values){
    for(let i=0;i<entries.length;i++)rows[entries[i]]=values[i]
    return rows
   }
  }
  let bytes=0
  for(const file of entries){
-  rel(file)
   const p=path.join(root,file)
   let st
   try{
@@ -245,74 +260,15 @@ export function trial(root,argv){
  return {before,log,proof:{command:stamp(argv),snapshot:stamp(before),exit:r.status,output:digest(log),elapsedMs:Math.round(ms),at:new Date().toISOString()}}
 }
 
-// Overlap independent, read-only Git CLI requests within one controller turn.
-// Consume a result once, only with the exact same root and argument vector.
-// Read every worktree byte at the point of use. A concurrent status observation
-// is used only in that command. A fresh head/branch check also guards delivery. The journal is read
-// again by development() and updated under its existing revision lock.
-export async function overlapReview(action,run,reportOnly=false){
- if(!['branch-packet','branch-review','finish','handoff','verify-handoff','approve','run','design'].includes(action)
-   ||process.env.FMP_FORCE_GIT_CLI==='1'||!fs.existsSync(binary))return run()
- const root=fs.realpathSync(process.cwd())
- const state=load(journal(root)),team=state?.team
- if(!team&&action!=='design')return run()
- // A quick negative check can only veto. No positive observation here
- // is reusable for delivery. All approvals still require the complete
- // independent Git review, current evidence and Blood decisions below.
- if(action==='verify-handoff'&&process.env.FMP_STREAM_CHECKS==='1'&&
-    process.env.FMP_FAST_GROUPS==='1'&&state.final&&team.testedHead){
-  sessionOperation(()=>{
-   checkLiveHead(root,team.testedHead)
-   const branch=lineage(root,team.base)
-   if(branch!==null)need(branch===team.branch,'Active branch changed')
-   need(stamp(snapshot(root))===state.final.snapshot,'Stale delivery files')
-  },true)
- }
- // A post-commit report already has a resolved root and an asserted branch.
- // Prefetch only the Git commands branchPacket actually consumes.
- const reporting=reportOnly&&action==='branch-packet'&&process.env.FMP_FAST_GROUPS==='1'
- const queries=reporting?[]:[['rev-parse','--show-toplevel'],['branch','--show-current']]
- const oid=v=>/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v)
- if(action!=='design'&&team&&oid(team.base)){
-  if(!reporting)queries.push(['merge-base','--is-ancestor',team.base,'HEAD'])
-  if(oid(team.testedHead)&&state.final){
-   queries.push(['diff','--no-ext-diff','--no-textconv','--no-color','--unified=5',team.base,team.testedHead,'--'],
-                ['diff','--stat','--no-textconv','--no-ext-diff',team.base,team.testedHead,'--'])
-  }
- }
- // Begin each review, including delivery, with a fresh Git inventory.
- // A later inventory request in this same turn still executes normally.
- if(['run','approve','branch-packet','branch-review','finish','handoff','verify-handoff'].includes(action)){
-  queries.push(['ls-files','-z','--cached','--others','--exclude-standard'])
- }
- if(process.env.FMP_OVERLAP_CHECKS==='1'&&action!=='approve'){
-  queries.push(['status','--porcelain=v2','--branch','--no-ahead-behind','--untracked-files=all','-z'])
- }
- const program=sessionOperation(executable)
- const responses=new Map()
+// Blood plans read-only observations for a single controller turn. Use
+// each result once with the exact root and arguments. Never keep a sample
+// across another request or await, even if an observation fails.
+async function observe(root,queries,run,error){
+ const program=sessionOperation(executable),responses=new Map()
  await Promise.all(queries.map(args=>new Promise((resolve,reject)=>{
   const [cmd,opts]=gitOptions(root,args)
-  const p=execFile(program,cmd,opts,(err,data)=>{
-   if(err)return reject(Error('Git could not verify the current project'))
-   responses.set(JSON.stringify([root,...args]),data.replace(/\n$/,''))
-   resolve()
-  })
-  p.stdin?.end()
- })))
- // Run synchronously. Never expose prefetch state across requests or await.
- const previous=samples
- try{samples=responses;return run()}finally{samples=previous}
-}
-
-// Start two independent Git reads for each end of a group. Like review reads
-// these never cross a request boundary. Still hash every file on every probe.
-export async function groupBoundary(root,run){
- if(process.env.FMP_PRESTART_NODE!=='1'||process.env.FMP_FORCE_GIT_CLI==='1'||!fs.existsSync(binary))return run()
- const program=sessionOperation(executable),responses=new Map()
- await Promise.all([['rev-parse','HEAD'],['ls-files','-z','--cached','--others','--exclude-standard']].map(args=>new Promise((resolve,reject)=>{
-  const [cmd,opts]=gitOptions(root,args)
   const child=execFile(program,cmd,opts,(err,data)=>{
-   if(err)return reject(Error('Group boundary could not be verified'))
+   if(err)return reject(Error(error))
    responses.set(JSON.stringify([root,...args]),data.replace(/\n$/,''))
    resolve()
   })
@@ -320,4 +276,27 @@ export async function groupBoundary(root,run){
  })))
  const previous=samples
  try{samples=responses;return run()}finally{samples=previous}
+}
+const useReader=()=>process.env.FMP_FORCE_GIT_CLI!=='1'&&fs.existsSync(binary)
+export async function overlapReview(action,run,reportOnly=false){
+ if(!useReader()||!['branch-packet','branch-review','finish','handoff','verify-handoff','approve','run','design'].includes(action))return run()
+ const root=fs.realpathSync(process.cwd())
+ const state=load(journal(root)),team=state?.team
+ const {queries,vetoCheck}=worktree(77,{action,team:!!team,base:team?.base,head:team?.testedHead,finalRun:!!state?.final,
+  fast:process.env.FMP_FAST_GROUPS==='1',stream:process.env.FMP_STREAM_CHECKS==='1',
+  overlap:process.env.FMP_OVERLAP_CHECKS==='1',report:reportOnly})
+ if(!queries.length)return run()
+ // A negative observation can stop a delivery. Positive evidence must
+ // still pass the independent Git review and live byte-for-byte check.
+ if(vetoCheck)sessionOperation(()=>{
+  checkLiveHead(root,team.testedHead)
+  const branch=lineage(root,team.base)
+  if(branch!==null)need(branch===team.branch,'Active branch changed')
+  need(stamp(snapshot(root))===state.final.snapshot,'Stale delivery files')
+ },true)
+ return observe(root,queries,run,'Git could not verify the current project')
+}
+export async function groupBoundary(root,run){
+ if(process.env.FMP_PRESTART_NODE!=='1'||!useReader())return run()
+ return observe(root,worktree(77,{action:'',boundary:true}).queries,run,'Group boundary could not be verified')
 }

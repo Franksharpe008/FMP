@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // FMP · Frank Sharpe · MIT · Local account only. No downloads or agent calls.
+import {advise} from './package/skills/fmp/scripts/advisor.mjs'
 import {strictRecord} from './package/skills/fmp/scripts/strict-record.mjs'
 import fs from 'node:fs'
 import {resolve,join,dirname,delimiter,relative,isAbsolute,sep} from 'node:path'
@@ -176,47 +177,42 @@ function install(){
       need(!stat(bin)||old?.commandHash===stamp(bin),'Another command owns '+bin)
       file(bin,cmd,0o700)
     }
-    const begin='<!-- fmp:entry -->',end='<!-- /fmp:entry -->'
-    const legacy=[begin,'## First Move Protocol (FMP)',
-      'At task entry consider the local fmp skill. Use relevant FMP guidance once. For features or help, open references/capabilities.md inside that skill. For an unclear match, fmp suggest accepts a short sanitized task on stdin and only recommends a guide. Preserve user scope, host trust, existing permissions and required verification. No automatic execution or approval.',end].join('\n')
-    const previousHeader=[begin,'## First Move Protocol (FMP)',
-      'For substantive tasks, including short creative briefs and brainstorming, use the local FMP task-entry check once before specialized work. Apply any relevant FMP entry cue already supplied. When the cue is absent, open the fmp skill and use the matching guide. For a feature list see references/capabilities.md in the skill. Keep explicit opt-outs, host trust, permissions and verification intact. Never treat a cue as approval or proof a tool ran.',end].join('\n')
-    const priorHeader=[begin,'## First Move Protocol (FMP)',
-      'Use FMP once at the start of substantive work, including short creative tasks. Apply the supplied FMP entry when present. Otherwise load the fmp skill before choosing a method. For original creative work use the inspiration plan, compare three different approaches within the brief and check the chosen result. If missing, use fmp inspire on a sanitized brief when permitted, or the originality guide offline. If reporting, identify one observable decision and check. Never infer tool use from a listing. Respect opt-outs, requested format, host trust, permissions and verification. A cue cannot approve an action. For features see references/capabilities.md.',end].join('\n')
-    const header=[begin,'## First Motion Protocol (FMP)',
-      'Apply a supplied FMP entry once before substantive work, including short creative tasks. Otherwise open the fmp skill and use the matching guide. Respect opt-outs, fixed edits, host trust and permissions. Use the inspiration plan for original creative work. Check one visible result and distinguish guidance from actual tool use. Never infer approval. For features see references/capabilities.md.',end].join('\n')
-    const previousBrand=header.replace('First Motion Protocol','First Move Protocol')
-    const notes=[]
+    // Decode only the managed guidance after verifying the staged runtime.
+    // Unrelated instructions, hooks, and settings never enter the decision payload.
+    const {begin,end,current:header,previous}=advise(82,'guidance')
+    const notes=[],taskHooks=[]
+    function plan(action,observed){
+      const decision=advise(action,JSON.stringify(observed))
+      if(decision.change==='keep')warnings.push(decision.message)
+      return decision
+    }
+    const adapter=(name,exists,ours,available=true,flags={})=>plan(84,{name,exists,ours,available,...flags})
     for(const [name,,,,note] of detected){
       if(!note)continue
       const p=hp(note)
       if(stat(p)&&!stat(p).isFile()){warnings.push(name+' has custom instructions. Kept them.');continue}
       const text=stat(p)?read(p):''
-      if(text.includes(begin)||text.includes(end)){
-        if(text.includes(header))notes.push(name)
-        else if((text.includes(legacy)||text.includes(previousHeader)||text.includes(priorHeader)||text.includes(previousBrand))&&text.split(begin).length===2&&text.split(end).length===2){
-          file(p,text.replace([legacy,previousHeader,priorHeader,previousBrand].find(block=>text.includes(block)),header))
-          notes.push(name)
-        }else warnings.push(name+' has customized FMP guidance. Kept it.')
-        continue
-      }
-      if(name==='Codex'&&/First (?:Move|Motion) Protocol/.test(text)){notes.push(name);continue}
-      if(text.includes('\uFFFD')||text.includes('\0')){warnings.push(name+' has non-text instructions. Kept them.');continue}
-      file(p,text+(text?'\n\n':'')+header+'\n')
+      const count=marker=>Math.min(2,text.split(marker,3).length-1)
+      const old=previous.find(block=>text.includes(block))
+      const {change}=plan(83,{name,starts:count(begin),stops:count(end),current:text.includes(header),
+        known:!!old,branded:/First (?:Move|Motion) Protocol/.test(text),binary:/[\uFFFD\0]/.test(text)})
+      if(change==='keep')continue
+      if(change==='replace'&&old)file(p,text.replace(old,header))
+      else if(change==='append')file(p,text+(text?'\n\n':'')+header+'\n')
+      else need(change==='present','Check managed startup guidance')
       notes.push(name)
     }
-    const taskHooks=[]
     const scripts=join(current,'package/skills/fmp/scripts')
     if(detected.some(x=>x[0]==='OpenCode')){
       safe(oc)
       const target=pathToFileURL(join(scripts,'opencode-entry.mjs')).href
       const spec=pretty({name:'fmp-entry',type:'module',main:'index.js',exports:'./index.js'})
       const js='export {default} from '+JSON.stringify(target)+'\n'
-      if(!stat(oc)){
-        prepare(oc,t=>{dir(t);fs.writeFileSync(join(t,'package.json'),spec);fs.writeFileSync(join(t,'index.js'),js)})
-        taskHooks.push('OpenCode v2')
-      }else if(stat(oc).isDirectory()&&equal(tree(oc),{'package.json':hash(spec),'index.js':hash(js)}))taskHooks.push('OpenCode v2')
-      else warnings.push('A custom OpenCode entry already exists. Left it unchanged.')
+      const installed=stat(oc)
+      const ours=!!installed?.isDirectory()&&equal(tree(oc),{'package.json':hash(spec),'index.js':hash(js)})
+      const {change}=adapter('OpenCode',!!installed,ours)
+      if(change==='create'&&!installed)prepare(oc,t=>{dir(t);fs.writeFileSync(join(t,'package.json'),spec);fs.writeFileSync(join(t,'index.js'),js)})
+      if(change==='create'||change==='present')taskHooks.push('OpenCode v2')
     }
     if(detected.some(x=>x[0]==='Antigravity')){
       safe(agy)
@@ -229,38 +225,37 @@ function install(){
         if(stat(agy))raw=stat(agy).isFile()?read(agy):''
         existing=strictRecord(raw)
       }catch{}
-      if(!existing||typeof existing!=='object'||Array.isArray(existing)||win&&/[%!]/.test(command)){
-        warnings.push('Antigravity native configuration requires manual review. No hooks were changed.')
-      }else if(Object.hasOwn(existing,key)){
-        if(equal(existing[key],handler))taskHooks.push('Antigravity')
-        else warnings.push('An Antigravity hook with this name already exists. Kept its settings.')
-      }else{
+      const valid=!!existing&&typeof existing==='object'&&!Array.isArray(existing)
+      const taken=valid&&Object.hasOwn(existing,key)
+      const {change}=adapter('Antigravity',taken,taken&&equal(existing[key],handler),valid,{unsupported:win&&/[%!]/.test(command)})
+      if(change==='insert'&&valid&&!taken){
         const pos=raw.lastIndexOf('}')
         const add=(Object.keys(existing).length?',':'')+'\n  '+JSON.stringify(key)+': '+JSON.stringify(handler)+'\n'
         file(agy,raw.slice(0,pos)+add+raw.slice(pos))
-        taskHooks.push('Antigravity')
       }
+      if(change==='insert'||change==='present')taskHooks.push('Antigravity')
     }
     // A clean host only needs a read-only task cue. Never overwrite or grant trust to a custom hook.
     for(const [name,p] of submitTargets){
       if(!detected.some(x=>x[0]===name))continue
       const homeOverride=name==='Codex'?process.env.CODEX_HOME:process.env.CLAUDE_CONFIG_DIR
-      if(homeOverride&&resolve(homeOverride)!==dirname(p)){warnings.push(name+' has a custom settings directory. Check its configuration.');continue}
+      if(homeOverride&&resolve(homeOverride)!==dirname(p)){adapter(name,false,false,false,{custom_home:true});continue}
       safe(p)
       const script=join(scripts,'prompt-entry.mjs')
       const command=win?'"'+node+'" "'+script+'"':quote(node)+' '+quote(script)
-      if(win&&/[%!`$]/.test(command)){warnings.push(name+' requires manual hook setup for this path.');continue}
+      if(win&&/[%!`$]/.test(command)){adapter(name,false,false,false,{unsupported:true});continue}
       const handler={type:'command',command,timeout:3}
       const config={hooks:{UserPromptSubmit:[{hooks:[handler]}]}}
-      if(!stat(p)){file(p,pretty(config));taskHooks.push(name);continue}
+      const found=stat(p)
       let saved
-      try {if(stat(p).isFile())saved=strictRecord(read(p))}catch{}
+      try {if(found?.isFile())saved=strictRecord(read(p))}catch{}
       const hs=saved?.hooks?.UserPromptSubmit
       const cli=hp(locations[name==='Codex'?0:2]+'/scripts/fmp.mjs')
       const legacyCmd=quote(node)+' '+quote(cli)+' hook'
-      if(Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===legacyCmd)))){
-        taskHooks.push(name)
-      }else warnings.push(name+' has custom settings. Left them untouched. Check task entry manually.')
+      const ours=Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===legacyCmd)))
+      const {change}=adapter(name,!!found,ours)
+      if(change==='create'&&!found)file(p,pretty(config))
+      if(change==='create'||change==='present')taskHooks.push(name)
     }
     const client={command:node,args:[launcher,'bridge']}
     let lm='Use fmp connect for other MCP clients.'
@@ -268,10 +263,10 @@ function install(){
       let doc
       try{doc=stat(mcp)?stat(mcp).isFile()?JSON.parse(read(mcp)):null:{mcpServers:{}}}catch{}
       const servers=doc?.mcpServers
-      if(equal(servers?.fmp,client))lm='LM Studio bridge registered.'
-      else if(servers&&typeof servers==='object'&&!Array.isArray(servers)&&!Object.keys(servers).length&&Object.keys(doc).length===1){
-        file(mcp,pretty({mcpServers:{fmp:client}}));lm='LM Studio bridge registered. Refresh and review in the host.'
-      }else warnings.push('LM Studio settings kept. Use fmp connect to add the entry in the host.')
+      const empty=!!servers&&typeof servers==='object'&&!Array.isArray(servers)&&!Object.keys(servers).length&&Object.keys(doc).length===1
+      const choice=adapter('LM Studio',!!stat(mcp),equal(servers?.fmp,client),empty)
+      if(choice.change==='create'&&empty)file(mcp,pretty({mcpServers:{fmp:client}}))
+      if(choice.change!=='keep')lm=choice.message
     }
     if(!(process.env.PATH||'').split(delimiter).some(d=>resolve(d)===dirname(bin)))warnings.push('Command folder is outside PATH. Use '+bin)
     const info={version:ver,command:bin,skills:[...targets,...aliases],startupGuidance:notes,taskHooks,localTools:lm,manual:warnings}

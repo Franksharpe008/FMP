@@ -1,6 +1,10 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=71 && action<=76 {return memory_port_request(action,text)}
+    if action>=77 && action<=81 {return worktree_request(action,text)}
+    if action>=82 && action<=84 {return setup_request(action,text)}
+    if action>=85 && action<=89 {return campaign_request(action,text)}
     if action==51 {return retro_request(text)}
     if action==59 {return workflow_request(text)}
     if action>=61 && action<=66 {return method_search_request(action,text)}
