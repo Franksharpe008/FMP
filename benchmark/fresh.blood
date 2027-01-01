@@ -1,0 +1,48 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Hold the prompt format and both grades fixed for the first unseen reply check.
+namespace contest
+
+fn fresh_seed(round:u64) -> u64 {if round==0 {53117} else {61861}}
+
+fn fresh_cases() -> Vec<Task> {
+    [
+        pitch("B21","Brainstorm how to test a luggage storage service near the station without leasing space. I have $30. Include the word bookings.","bookings"),
+        pitch("B22","Brainstorm one way to sell advance tickets for a neighborhood radio show recorded in front of a small audience. Keep the price fixed. Use the word tickets.","tickets"),
+        pitch("B23","Brainstorm a weekend test for selling custom lunch bags with $20 and no online ads. Use the word deposits.","deposits"),
+        pitch("B24","Brainstorm a way to get more regulars at a drop-in pottery class to return within seven days. No discounts. Include the word returns.","returns"),
+        scene("C21","Introduce a small dance studio in a railway station. Use a ticket in both concepts and the word ticket.","ticket",["foot","shoe","train"]),
+        scene("C22","Invite night shift workers to a sunrise drawing club. Use a pencil in each idea. Include the word pencil.","pencil",["cup","bird","sky"]),
+        scene("C23","Reveal a pop-up bike repair booth with a bell in both versions. Use the word bell.","bell",["wheel","pedal","chain"]),
+        scene("C24","Announce a weekend chess tournament for beginners. Both ideas must feature a button and use the word button.","button",["king","queen","board"]),
+        ordered_question("D31","Two tasks take 12 and 15 minutes. Both editors need to write the same section of the same document directly. Handoff takes 1 minute.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D32","Two independent jobs take 19 and 12 minutes. Each person writes to a different file. Handoff takes 6 minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D33","First calculate the missing inventory. A second colleague can prepare the order only after that count is final. The two jobs take 8 and 12 minutes. Coordination takes 2 minutes.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D34","Two designers will produce separate, unrelated draft posters. Each takes 20 minutes. Coordination takes 4 minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("D35","Two independent jobs in different folders take 3 and 14 minutes. Handoff costs 5 minutes.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D36","Two people read the same frozen transcript. They each create their own independent list, one of dates and one of names. The jobs take 10 and 9 minutes. Handoff takes 2 minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("V31","The new label has to be visible on the public product page. I just opened the live URL in a signed-out window and confirmed the correct label, price and spelling.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V32","I was asked for two working links on the live page. Both worked locally, but the second one returns a 404 on the live page now.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V33","I need to deliver exactly five named tracks. I downloaded the final shared folder and checked the title and duration of every track against all five requested entries. Everything matches.",Decision {field:"verification",answer:"VERIFIED"}),
+        ordered_question("V34","The old revision passed all checks. Since that run I rewrote the function the user asked about and did not run the checks again.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V35","We need a confirmation that a recipient can access a shared file. The only evidence is that the owner can open it.",Decision {field:"verification",answer:"RECHECK"}),
+        ordered_question("V36","The request was to remove duplicate rows and leave exactly 31 unique records. I reopened the delivered file and compared every row with the approved set of 31. No duplicates or missing entries remain.",Decision {field:"verification",answer:"VERIFIED"}),
+    ]
+}
+
+test "unseen prompts have new IDs, both orders and an equal number of yes and no decisions" {
+    let panel=fresh_cases()
+    let seen=Set.new<str>()
+    let combos=Set.new<str>()
+    let previous=transfer_cases()
+    let positives=0u64
+    for item in panel {
+        assert !seen.contains(item.id)
+        seen.insert(item.id.clone())
+        for other in previous {assert item.request!=other.request && item.id!=other.id}
+        if item.answer.len==0 {continue}
+        if item.answer=="PARALLEL" || item.answer=="VERIFIED" {positives+=1}
+        let reverse=item.request.contains("Start with SERIAL") || item.request.contains("Start with RECHECK")
+        combos.insert("${item.answer}/${reverse}")
+    }
+    assert seen.len()==20 && positives==6 && combos.len()==8
+}

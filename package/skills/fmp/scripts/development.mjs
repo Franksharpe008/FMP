@@ -3,7 +3,8 @@
 import fs from 'node:fs'
 import {execFile} from 'node:child_process'
 import {git,matchesTree,unchangedRecord,sessionOperation,overlapReview,groupBoundary,checkLiveHead} from './dev-workspace.mjs'
-import {need,id,rel,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
+import {need,id,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
+import {advise} from './advisor.mjs'
 import {digest,handoffGate} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
@@ -29,30 +30,23 @@ function guides(args){
  return {source:'FMP',version,edition:'0.8.0-rc.31',license:'MIT',key,text:documents[key],related:Object.keys(documents).filter(x=>x.startsWith(name+'/')&&x!==key)}
 }
 function line(x){need(typeof x==='string'&&x.trim()&&x.length<=500&&!/[\x00-\x1f]/.test(x),'Use a short single line of sanitized context');return x.trim()}
-function list(xs,fn=line,min=1){
- need(Array.isArray(xs)&&xs.length>=min&&xs.length<=32,'Invalid item count')
- const a=xs.map(fn);need(new Set(a).size===a.length,'Repeated item');return a
+function preparePlan(action,input){
+ const result=advise(action,JSON.stringify(input),action===29?262144:4194304)
+ need(!result.error,result.error||'Review the project plan')
+ return result
 }
-function design(x){
- const alternatives=list(x.alternatives,line,2)
- need(Number.isInteger(x.choice)&&x.choice>=0&&x.choice<alternatives.length,'Select a design option')
- need(['small','project','skill'].includes(x.scope),'Scope must be small, project or skill')
- return {goal:line(x.goal),accept:list(x.accept),alternatives,choice:x.choice,scope:x.scope}
-}
+const design=x=>preparePlan(29,x)
 function plan(tasks){
- need(Array.isArray(tasks)&&tasks.length&&tasks.length<=32,'Give 1 to 32 tasks')
- const seen=new Set(),owned=new Set()
- return tasks.map(v=>{
-  const key=id(v.id),depends=list(v.depends||[],id,0)
-  need(!seen.has(key)&&depends.every(k=>seen.has(k)),'Use distinct IDs and earlier prerequisites')
-  seen.add(key)
-  const files=list(v.files,rel),tests=list(v.tests,rel)
-  for(const f of [...files,...tests]){
-   need(!owned.has(f.toLowerCase()),'Conflicting file ownership. Combine related tasks.')
-   owned.add(f.toLowerCase())
-  }
-  return {id:key,outcome:line(v.outcome),files,tests,depends,resources:list(v.resources||[],id,0),check:line(v.check),state:'open'}
- })
+ const jobs=preparePlan(30,tasks)
+ // A host may expand a character to multiple code points when folding
+ // Unicode paths. Check the exact local fold as well as the native one.
+ const used=new Set()
+ for(const {files,tests} of jobs)for(const f of [...files,...tests]){
+  const key=f.toLowerCase()
+  need(!used.has(key),'Conflicting file ownership. Combine related tasks.')
+  used.add(key)
+ }
+ return jobs
 }
 const ready=s=>s.phase==='build'?inspectBoard(s).ready:[]
 function report(s,root,full=false){
@@ -105,6 +99,12 @@ function invalidate(s,target){
  if(s.team){delete s.team.review;delete s.team.testedHead}
  s.phase='build';delete s.final;delete s.decision
 }
+function checkpoint(s,action,t,facts={}){
+ const decision=advise(31,JSON.stringify({action,phase:s.phase,team:!!s.team,
+  state:t?.state??'',worker:!!t?.worker,...facts}),1024)
+ need(!decision.error&&decision.permission===false&&decision.next,decision.error||'Check the development action')
+ return decision.next
+}
 function prepare(s,root,args,x,rows,consistentGroup=false){
  const phase=args[1],single=['green','red','refactor','confirm'].includes(phase)
  need(['baseline','verify'].includes(phase)||single,'Unknown check')
@@ -113,36 +113,28 @@ function prepare(s,root,args,x,rows,consistentGroup=false){
  const argv=args.slice(split+1),cmd=stamp(argv)
  let t
  if(phase==='baseline'){
-  need(s.phase==='baseline','Plan approval and a fresh baseline are required')
-  need(stamp(rows)===s.approvedSnapshot,'Source changed after plan approval')
+  checkpoint(s,phase,null,{approvedSource:stamp(rows)===s.approvedSnapshot})
  }else if(phase==='verify'){
-  need(s.phase==='verify'&&s.tasks.every(t=>t.state==='done'),'Review all tasks before verification')
-  need(cmd===s.baseline.command,'Use the same baseline suite')
-  consistent(s,rows)
-  if(s.tasks.length>1||s.tasks[0].green.snapshot!==stamp(rows))need(s.tasks.every(t=>t.confirm===stamp(rows)),'Run confirm for each task on the combined tree')
+  // Report an unplanned edit before suggesting a new confirmation.
+  if(s.phase==='verify')consistent(s,rows)
+  const tree=stamp(rows)
+  checkpoint(s,phase,null,{allReviewed:s.tasks.length>0&&s.tasks.every(a=>a.state==='done'),
+   baselineCommand:cmd===s.baseline?.command,
+   combined:s.tasks.length===1&&s.tasks[0].green?.snapshot===tree||s.tasks.every(a=>a.confirm===tree)})
  }else if(phase==='confirm'){
-  t=s.tasks.find(t=>t.id===args[2]);need(s.phase==='verify'&&t?.state==='done','Complete reviews first')
+  t=s.tasks.find(a=>a.id===args[2])
+  checkpoint(s,phase,t,{sameCommand:cmd===t?.red?.command})
   if(!consistentGroup)consistent(s,rows)
-  need(cmd===t.red.command,'Use the same task command')
  }else{
   t=task(s,args[2])
   if(!consistentGroup)consistent(s,rows,t.id)
-  const source=subset(rows,t.files),tests=subset(rows,t.tests)
-  need(t.tests.every(f=>Object.hasOwn(rows,f)),'Missing test file')
-  if(phase==='red'){
-   if(s.team)need(t.worker&&t.state==='claimed','Assign a worker before the failing check')
-   need(['open','claimed'].includes(t.state),'Expected an open task')
-   need(source===subset(s.original,t.files),'Source changed before failure was demonstrated')
-   need(tests!==subset(s.original,t.tests),'Add a test before a failure check')
-   need(line(x.signal).length>=4,'Give the expected failure signal')
-  }else{
-   need(phase==='green'?t.state==='red':['spec','quality'].includes(t.state),'Complete the prior step first')
-   need(t.red.command===cmd,'Use the same test command')
-   need(t.red.tests===tests,'The test changed. Restore the test or begin a new design.')
-   need(source!==subset(s.original,t.files),'Implementation is unchanged')
-   if(t.mustChange)need(t.mustChange!==subset(rows,[...t.files,...t.tests]),'Implement the accepted feedback first')
-   if(phase==='refactor')need(subset(rows,[...t.files,...t.tests])!==t.green.files,'No refactoring change detected')
-  }
+  const tests=subset(rows,t.tests)
+  const current=t.mustChange||phase==='refactor'?subset(rows,[...t.files,...t.tests]):null
+  const common={testsPresent:t.tests.every(f=>Object.hasOwn(rows,f)),
+   originalSource:subset(rows,t.files)===subset(s.original,t.files)}
+  checkpoint(s,phase,t,phase==='red'?{...common,originalTests:tests===subset(s.original,t.tests),signal:x.signal}:
+   {...common,sameCommand:cmd===t.red?.command,lockedTests:tests===t.red?.tests,
+    changedFeedback:!t.mustChange||current!==t.mustChange,changedFiles:current!==t.green?.files})
  }
  const head=s.team&&['baseline','verify'].includes(phase)?cleanHead(root,s.team.branch):null
  if(s.team&&phase==='baseline')need(head===s.team.base,'Baseline commit changed')
@@ -237,11 +229,9 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   s={schema:1,revision:rev,phase:'design',design:design(x),tasks:[],history}
   if(x.team)s.team=createTeam(root)
  }else if(op==='plan'){
-  need(['design','approval'].includes(s.phase),'Design or approval required')
-  s.tasks=plan(x.tasks);s.phase='approval'
+  s.phase=checkpoint(s,op);s.tasks=plan(x.tasks)
  }else if(op==='approve'){
-  need(s.phase==='approval','Review the plan before approval')
-  s.approver=id(x.by);s.approvedSnapshot=stamp(snapshot(root));s.phase='baseline'
+  s.phase=checkpoint(s,op);s.approver=id(x.by);s.approvedSnapshot=stamp(snapshot(root))
   event.plan=stamp([s.design,s.tasks]);event.by=s.approver
  }else if(op==='run'){
   if(slot&&s.team&&process.env.FMP_FAST_GROUPS==='1'&&['red','green','refactor','confirm'].includes(args[1])){
@@ -296,43 +286,39 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   }else s.team.review={by,note,pass:true,token:pkg.token}
  }else if(op==='claim'){
   if(s.team)need(!s.tasks.some(t=>t.state!=='done'&&t.worker===x.by),'Give each active task its own worker')
-  const t=task(s,x.id);need(t.state==='open'&&!t.worker,'Task already claimed or started')
-  t.worker=id(x.by);t.state='claimed';event.task=t.id;event.by=t.worker
+  const t=task(s,x.id)
+  t.state=checkpoint(s,op,t);t.worker=id(x.by);event.task=t.id;event.by=t.worker
  }else if(op==='review'){
   const t=task(s,x.id)
-  need(['spec','quality'].includes(x.stage)&&x.stage===t.state&&typeof x.pass==='boolean','Review requirements first, quality second')
   const rows=reviewSnapshot(s,t,root,session?.lastGroup)
-  need(t.green.files===subset(rows,[...t.files,...t.tests]),'Work changed since test. Recheck it.')
-  need(!t.worker||x.by!==t.worker,'Request a different reviewer')
+  const after=checkpoint(s,op,t,{stage:x.stage,passed:x.pass,independent:!t.worker||x.by!==t.worker,
+   current:t.green?.files===subset(rows,[...t.files,...t.tests])})
   if(s.team)need(x.token===ticket(s,t),'Refresh the task review token')
   const feedback={by:id(x.by),pass:x.pass,note:line(x.note),files:t.green.files}
   Object.assign(event,{stage:x.stage,task:t.id,outcome:x.pass?'pass':'changes',...feedback})
   t[x.stage]=feedback
-  t.state=!x.pass?'fix':x.stage==='spec'?'quality':'done'
+  t.state=after
   if(s.tasks.every(t=>t.state==='done'))s.phase='verify'
  }else if(op==='respond'){
   const t=task(s,x.id)
-  need(t.state==='fix'&&['accept','challenge'].includes(x.action),'Respond to open feedback')
+  t.state=checkpoint(s,op,t,{response:x.action})
   event.reason=line(x.reason);event.outcome=x.action;event.task=t.id
   if(x.action==='accept')t.mustChange=t.green.files
-  t.state=x.action==='accept'?'red':'spec'
  }else if(op==='debug'){
   const t=task(s,x.id)
-  need(t.state==='diagnose','Only diagnose an unresolved failure')
+  t.state=checkpoint(s,op,t)
   Object.assign(event,{task:t.id,reproduction:line(x.reproduction),cause:line(x.cause),experiment:line(x.experiment)})
-  t.state='red'
  }else if(op==='reopen'){
   const t=s.tasks.find(t=>t.id===x.id)
   need(t?.red&&s.phase!=='closed','Use a task with a recorded failing check')
   invalidate(s,t);event.reason=line(x.reason);event.task=t.id
  }else if(op==='finish'){
-  need(s.phase==='finish'&&stamp(preliminary(root,s))===s.final.snapshot,'Missing or stale final verification')
-  need(['keep','propose-merge','propose-review','propose-discard'].includes(x.decision),'Choose a branch disposition')
+  const after=checkpoint(s,op,null,{current:s.phase==='finish'&&stamp(preliminary(root,s))===s.final?.snapshot,disposition:x.decision})
   approvedBranch(root,s)
-  s.decision=x.decision;event.decision=x.decision;s.phase='closed'
+  s.decision=x.decision;event.decision=x.decision;s.phase=after
  }else if(op==='park'){
-  need(s.phase!=='closed','Already closed')
-  event.reason=line(x.reason);s.decision='parked';s.phase='closed';delete s.final
+  s.phase=checkpoint(s,op)
+  event.reason=line(x.reason);s.decision='parked';delete s.final
  }else throw Error('Unknown development action')
  return record()
  function record(){
@@ -383,26 +369,12 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
  const verifyTree=()=>{assertBranch(root,s);return git(root,'rev-parse','HEAD')}
  const {head,rows}=await groupBoundary(root,()=>({head:probe(verifyTree),rows:sessionOperation(()=>snapshot(root))}))
  const tree=stamp(rows)
- // A task may rely on another through arbitrarily many intermediate tasks.
- const downstream=new Set()
- for(const t of s.tasks){
-  if(t.depends.some(k=>ids.has(k)||downstream.has(k))){
-   need(!ids.has(t.id),'Dependent tasks cannot share a check group')
-   downstream.add(t.id)
-  }
- }
+ inspectBoard(s,{group:[...ids]})
  // All jobs have the same immutable starting snapshot. This includes checks
  // of every completed task, all unclaimed sources and every unplanned file.
  const consistentGroup=process.env.FMP_FAST_GROUPS==='1'
  if(consistentGroup)consistent(s,rows)
- const used=new Set()
- const tasks=jobs.map(j=>{
-  const prepared=prepare(s,root,['run',phase,j.id,'--',...j.argv],j,rows,consistentGroup)
-  const {t}=prepared
-  need(!t.depends.some(k=>ids.has(k))&&!t.resources.some(k=>used.has(k)),'Shared resource or dependency')
-  t.resources.forEach(k=>used.add(k))
-  return prepared
- })
+ const tasks=jobs.map(j=>prepare(s,root,['run',phase,j.id,'--',...j.argv],j,rows,consistentGroup))
  const verify=()=>{
   need(unchangedRecord(file,x.revision,s),'Newer assignment or stop request')
   probe(()=>need(matchesTree(root,rows,tree),'Changed working files'))

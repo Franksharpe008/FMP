@@ -10,7 +10,7 @@ The full command line, host integrations, installers, browser event handlers, st
 
 ## Whole-project measurement
 
-The starting point at [1cdf100](https://github.com/Franksharpe008/FMP/tree/1cdf100) was 51,037 Blood bytes among 1,520,735 source bytes, or 3.36%. The first agent checkpoint measured 173,296 of 1,634,911 bytes, or 10.60%. The target is at least 90%. Run the [source counter](package/agent/measure.blood) on the same revision as the software under test.
+The starting point at [1cdf100](https://github.com/Franksharpe008/FMP/tree/1cdf100) was 51,037 Blood bytes among 1,520,735 source bytes, or 3.36%. The first agent checkpoint measured 173,296 of 1,634,911 bytes, or 10.60%. The target is 100% Blood. The 90% mark is an intermediate checkpoint. Run the [source counter](package/agent/measure.blood) on the same revision as the software under test.
 
 Every tracked path with a source suffix listed in the counter counts at its full Git blob size. That includes the tests, site, source templates, generated browser code and third-party sources. Installed packages outside the tree, compiled binaries, archives, documentation and data files are outside the source metric. The numerator counts only Blood source. Milestones use integer byte counts before rounding.
 
@@ -102,3 +102,9 @@ That checkpoint measured **404,181 / 1,855,438 bytes (21.78% Blood)**. See the s
 The [work board](package/agent/board.blood) calculates readiness, ownership, prerequisites and which tasks lose their evidence on reopening. We compared 2,000 generated boards with the earlier readiness rules and a separate dependency traversal. The [reply check](package/agent/reply.blood) accepts proposed team decisions and creative drafts without granting permission. Use `fmp team check --reply` and `fmp inspire --check` with a request and reply on standard input as JSON.
 
 This checkpoint measured **432,720 / 1,884,900 bytes (22.96% Blood)**. All 383 package checks, 58 agent checks and 11 site checks passed. Six-worker timing and the saved reply review are [separate experiments](BENCHMARKS.md).
+
+The [plan reader](package/agent/workplan.blood) checks alternatives, goal, acceptance criteria and ownership of files before a project starts. The [checkpoint rules](package/agent/checkpoint.blood) apply the review order, test requirements and shared-resource constraints. The host observes actual files, runs the permitted commands, verifies identity and binds the journal to each revision. A new unplanned file once prompted another confirmation before the change was reported. The host now reports the unplanned change first. The existing test caught the problem and passed unchanged.
+
+The [competition](package/agent/competition.blood) and [learning](package/agent/learning.blood) routines preserve first-pass results through retries and reject an upgrade that loses a previous success. Across 240 synthetic histories, the old and new decisions agreed on 4,294 checks. All 383 package checks and 12 site checks passed. After clarifying the finish condition, all 69 agent checks passed. The [source counter](package/agent/measure.blood) now reports remaining bytes, keeps the 90% milestone and requires full coverage for completion. A rounded percentage cannot satisfy the check.
+
+Current development tree · **480,205 / 1,924,092 bytes (24.96% Blood)**. The remaining 1,443,887 bytes are included in the total. Functional parity and human review of the implementation are separate requirements.

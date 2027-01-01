@@ -1,0 +1,152 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The worktree is outside the planner. Names and paths describe intended
+// ownership only. The host must still check permissions and the live tree.
+namespace agent
+
+@derive(std.Json)
+struct ProposedDesign {
+    goal:str,
+    accept:Vec<str>,
+    alternatives:Vec<str>,
+    choice:i32,
+    scope:str,
+}
+
+@derive(std.Json)
+struct JobOutline {
+    id:str,
+    outcome:str,
+    files:Vec<str>,
+    tests:Vec<str>,
+    depends:Vec<str> = [],
+    resources:Vec<str> = [],
+    check:str,
+    state:str="open",
+}
+
+fn design_line(s:str) -> Option<str> {
+    if s.utf16_count()>500 {return .None}
+    let text=""
+    let stop=0u64
+    for c:u32 in s.chars() {
+        if c<32 {return .None}
+        let gap=edge_space(c)
+        if gap && stop==0 {continue}
+        text.push_char(std.text.Char(c))
+        if !gap {stop=text.len}
+    }
+    if stop==0 {return .None}
+    .Some(text[0..stop].clone())
+}
+
+fn design_points(data:Vec<str>,min:u64) -> Option<Vec<str>> {
+    if data.len()<min || data.len()>32 {return .None}
+    let output=Vec.new<str>()
+    for item in data {
+        let value=design_line(item)?
+        if output.contains(value) {return .None}
+        output.push(value)
+    }
+    .Some(output)
+}
+
+fn prepare_design(input:ProposedDesign) -> Option<ProposedDesign> {
+    if input.choice<0 || input.choice.to_u64()>=input.alternatives.len() {return .None}
+    if input.scope!="small" && input.scope!="project" && input.scope!="skill" {return .None}
+    .Some(ProposedDesign {goal:design_line(input.goal)?,accept:design_points(input.accept,1)?,
+        alternatives:design_points(input.alternatives,2)?,choice:input.choice,scope:input.scope.clone()})
+}
+
+fn project_path(name:str) -> bool {
+    if name.len==0 || name.utf16_count()>=240 {return false}
+    let bytes:[u8]=name
+    for c in bytes {if c<32 || c==92 || c==58 {return false}}
+    for part in name.split("/") {
+        if part.len==0 || part=="." || part==".." || std.text.lower(part)==".git" {return false}
+    }
+    !name.starts_with("/") && !name.ends_with("/")
+}
+
+fn reserve_paths(paths:Vec<str>,mut used:Set<str>) -> bool {
+    if paths.len()==0 || paths.len()>32 {return false}
+    for name in paths {
+        if !project_path(name) {return false}
+        let folded=std.text.lower(name)
+        if used.contains(folded) {return false}
+        used.insert(folded)
+    }
+    true
+}
+
+fn prepare_jobs(tasks:Vec<JobOutline>) -> Option<Vec<JobOutline>> {
+    if tasks.len()==0 || tasks.len()>32 {return .None}
+    let earlier=Set.new<str>()
+    let used=Set.new<str>()
+    let planned=Vec.new<JobOutline>()
+    for task in tasks {
+        if !short_id(task.id) || earlier.contains(task.id) ||
+          !unique_ids(task.depends) || !unique_ids(task.resources) {return .None}
+        for id in task.depends {if !earlier.contains(id) {return .None}}
+        earlier.insert(task.id.clone())
+        if !reserve_paths(task.files,mut used) || !reserve_paths(task.tests,mut used) {return .None}
+        // State never comes from the draft. Only a later authorized check
+        // can associate a task with a worker or change its status.
+        planned.push(JobOutline {id:task.id.clone(),outcome:design_line(task.outcome)?,
+            files:task.files.clone(),tests:task.tests.clone(),depends:task.depends.clone(),
+            resources:task.resources.clone(),check:design_line(task.check)?,state:"open"})
+    }
+    .Some(planned)
+}
+
+fn work_proposal(text:str,design:bool) -> str {
+    if text.len>4194304 {return "invalid-plan"}
+    try {
+        if design {
+            let object=std.json.decode<ProposedDesign>(text)?
+            match prepare_design(object) {
+                .Some(brief) => std.json.encode(brief),
+                .None => reject_board("Check the goal, acceptance criteria, choice and scope. Give at least two distinct alternatives."),
+            }
+        } else {
+            let jobs=std.json.decode<Vec<JobOutline>>(text)?
+            match prepare_jobs(jobs) {
+                .Some(rows) => std.json.encode(rows),
+                .None => reject_board("Check distinct IDs, earlier prerequisites, safe project paths and exclusive ownership of each file and test."),
+            }
+        }
+    } catch {std.json.Bad { .. } => "invalid-plan"}
+}
+
+test "a design needs two different options, a real choice and clear constraints" {
+    let item=ProposedDesign {goal:"  A goal　",accept:["Meet the brief"],alternatives:["Fast"," Fast "],choice:1,scope:"project"}
+    assert prepare_design(item) is Option.None
+    item.alternatives[1]="Careful"
+    match prepare_design(item) {
+        .Some(value) => {assert value.goal=="A goal" && value.choice==1},
+        .None => {assert false},
+    }
+    item.choice=2
+    assert prepare_design(item) is Option.None
+    item.choice=0
+    item.accept.push("meet\nagain")
+    assert prepare_design(item) is Option.None
+    assert design_line(" \u{FEFF} ") is Option.None
+}
+
+test "path ownership spans implementations, checks and all earlier tasks" {
+    let a=JobOutline {id:"first",outcome:"result A",files:["src/Page"],tests:["test/Page"],check:"A",state:"done"}
+    let b=JobOutline {id:"last",outcome:"result B",files:["src/icon"],tests:["test/Icon"],check:"B",depends:["first"]}
+    match prepare_jobs([a.clone(),b.clone()]) {
+        .Some(jobs) => {assert jobs[0].state=="open" && jobs[1].depends==["first"]},
+        .None => {assert false},
+    }
+    assert prepare_jobs([b.clone(),a.clone()]) is Option.None
+    b.tests=["SRC/page"]
+    assert prepare_jobs([a.clone(),b.clone()]) is Option.None
+    b.tests=["src/Icon"]
+    assert prepare_jobs([a.clone(),b.clone()]) is Option.None
+    for bad in ["",".","..","/tmp","a/","a//b","src/../a","file:stream","dir\\.git","out/.Git/config","bin\nrun"] {
+        assert !project_path(bad)
+    }
+    assert project_path(".config/name") && project_path("design/見本/案.svg")
+}

@@ -14,6 +14,7 @@ struct SourceTotals {
     blood_bytes: u64,
     percent: str,
     milestone: u64,
+    remaining_bytes: u64,
     goal_met: bool,
 }
 
@@ -81,9 +82,9 @@ fn measure(source: str) -> Option<SourceTotals> {
     let pct=if points%100<10 { "${points/100}.0${points%100}" } else { "${points/100}.${points%100}" }
     // Never round across a ten-point reporting boundary.
     .Some(SourceTotals {
-        version:1,files:files,source_files:counted,blood_files:native,
+        version:2,files:files,source_files:counted,blood_files:native,
         source_bytes:total,blood_bytes:blood,percent:pct,
-        milestone:(blood*10/total)*10,goal_met:blood*10>=total*9,
+        milestone:(blood*10/total)*10,remaining_bytes:total-blood,goal_met:blood==total,
     })
 }
 
@@ -110,4 +111,19 @@ test "rounded output cannot qualify a milestone and malformed input cannot shift
     assert measure("${meta}1\tx.blood") is Option.None
     assert measure("${meta}0\tx.blood\x00") is Option.None
     assert measure("${meta}1\tx.blood\x00${meta}x\tapp.js\x00") is Option.None
+}
+
+test "ninety is a checkpoint and a rounded hundred still leaves work" {
+    let meta="100644 blob 0123456789012345678901234567890123456789 "
+    for n in [90000u64,99999u64,100000u64] {
+        let left=100000-n
+        match measure("${meta}${n}\tapp.blood\x00${meta}${left}\tadapter.js\x00") {
+            .Some(r) => {
+                assert r.goal_met==(n==100000)
+                assert r.remaining_bytes==left
+                assert r.milestone==n/10000*10
+            },
+            .None => {assert false},
+        }
+    }
 }

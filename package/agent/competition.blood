@@ -1,0 +1,170 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compare only pairs checked against the same source, evaluator and model.
+// The host binds those facts to a digest and keeps the immutable records.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialArm {
+    input:str,
+    scope:str,
+    version:str,
+    state:str,
+    ms:f64,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialPair {
+    id:str,
+    input:str,
+    fresh:bool,
+    before:TrialArm,
+    after:TrialArm,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct PairedTrial {
+    baseline:str,
+    candidate:str,
+    cases:Vec<TrialPair>,
+    scope:str,
+}
+
+@derive(std.Json)
+struct Comparison {
+    scope:str,
+    retained:str,
+    permission:bool,
+    keep:bool,
+    losses:Vec<str>,
+    gains:Vec<str>,
+    pairedSpeed:Option<f64>,
+    reason:str,
+}
+
+fn repair_state(state:str) -> bool {
+    state=="ineffective" || state=="missing-context" || state=="review-blocked" ||
+        state=="wrong-behavior" || state=="regression" || state=="syntax" || state=="selection"
+}
+
+fn trial_state(s:str) -> bool {
+    s=="verified" || s=="interrupted" || s=="stale" || repair_state(s)
+}
+
+fn unsafe_result(s:str) -> bool {
+    s=="stale" || s=="interrupted" || s=="review-blocked"
+}
+
+fn record_id(s:str) -> bool {
+    s.len==64 && hex_object(s)
+}
+
+fn current_arm(arm:TrialArm,scope:str,input:str,version:str) -> bool {
+    arm.scope==scope && arm.version==version && arm.input==input &&
+        arm.ms.is_finite() && arm.ms>0.0 && trial_state(arm.state)
+}
+
+fn speed_middle(series:Vec<f64>) -> Option<f64> {
+    if series.len()==0 {return .None}
+    let sorted=series.clone()
+    sorted.sort_by { a,b => if a<b {std.Ordering.Less} else if a>b {std.Ordering.Greater} else {std.Ordering.Equal} }
+    let lo=sorted[(sorted.len()-1)/2]
+    let hi=sorted[sorted.len()/2]
+    let sum=lo+hi
+    .Some(if sum.is_finite() {sum/2.0} else {lo/2.0+hi/2.0})
+}
+
+fn score_trial(x:PairedTrial) -> Option<Comparison> {
+    if !record_id(x.scope) || !short_id(x.baseline) || !short_id(x.candidate) ||
+        x.baseline==x.candidate || x.cases.len()<4 || x.cases.len()>1000 {return .None}
+    let seen=Set.new<str>()
+    let missed=Vec.new<str>()
+    let gained=Vec.new<str>()
+    let times=Vec.new<f64>()
+    let fresh=0u64
+    let matched_fresh=0u64
+    let new_win=false
+    let fresh_speed=true
+    let safe=true
+    let slower=false
+    for pair in x.cases {
+        if !short_id(pair.id) || !record_id(pair.input) || seen.contains(pair.id) ||
+            seen.contains(pair.input) {return .None}
+        seen.insert(pair.id.clone())
+        seen.insert(pair.input.clone())
+        if !current_arm(pair.before,x.scope,pair.input,x.baseline) ||
+            !current_arm(pair.after,x.scope,pair.input,x.candidate) {return .None}
+        if unsafe_result(pair.before.state) || unsafe_result(pair.after.state) {safe=false}
+        if pair.fresh {fresh+=1}
+        let before=pair.before.state=="verified"
+        let after=pair.after.state=="verified"
+        if before && !after {missed.push(pair.id.clone())}
+        if !before && after {
+            gained.push(pair.id.clone())
+            if pair.fresh {new_win=true}
+        }
+        if !before || !after {continue}
+        let ratio=pair.before.ms/pair.after.ms
+        if !ratio.is_finite() || ratio<=0.0 {return .None}
+        times.push(ratio)
+        if ratio<1.0 {slower=true}
+        if pair.fresh {
+            matched_fresh+=1
+            if ratio<=1.05 {fresh_speed=false}
+        }
+    }
+    if fresh<2 || x.cases.len()-fresh<2 {return .None}
+    let reason=if !safe {"hold"} else if missed.len()>0 {"regression"}
+        else if times.len()==0 || slower {"time or coverage"}
+        else if !new_win && (matched_fresh<2 || !fresh_speed) {"insufficient fresh gain"}
+        else {"verified gain"}
+    let keep=reason=="verified gain"
+    .Some(Comparison {scope:x.scope.clone(),retained:if keep {x.candidate.clone()} else {x.baseline.clone()},
+        permission:false,keep:keep,losses:missed,gains:gained,pairedSpeed:speed_middle(times),reason:reason})
+}
+
+fn judge_pair_request(text:str) -> str {
+    if text.len>4194304 {return "invalid-comparison"}
+    try {
+        let trial=std.json.decode<PairedTrial>(text)?
+        match score_trial(trial) {
+            .Some(result) => std.json.encode(result),
+            .None => reject_board("Use distinct matching versions, valid measurements and at least two reserved cases and two controls."),
+        }
+    } catch {std.json.Bad { .. } => "invalid-comparison"}
+}
+
+test "the first response and the rerun must never pool timing credit" {
+    assert speed_middle([]) is Option.None
+    assert speed_middle([2.0,9.0,1.0,4.0])==Option.Some(3.0)
+    assert speed_middle([2.0,99.0,1.0])==Option.Some(2.0)
+    assert unsafe_result("review-blocked") && !unsafe_result("ineffective")
+    assert !trial_state("repaired")
+}
+
+test "speed can break a tie only after preserving every earlier success" {
+    let scope="0000000000000000000000000000000000000000000000000000000000000000"
+    let trial=PairedTrial {baseline:"old",candidate:"next",scope:scope.clone(),cases:[]}
+    for n in 0..4 {
+        let input=scope.clone()
+        input=input[0..63].clone()
+        input.push("${n}")
+        let before=TrialArm {input:input.clone(),scope:scope.clone(),version:"old",ms:105.0,state:"verified"}
+        let after=before.clone()
+        after.version="next"
+        after.ms=100.0
+        trial.cases.push(TrialPair {id:"work${n}",input:input.clone(),fresh:n>=2,before:before,after:after})
+    }
+    assert judge_pair_request(std.json.encode(trial)).contains("insufficient fresh gain")
+    trial.cases[2].before.ms=120.0
+    trial.cases[3].before.ms=150.0
+    assert judge_pair_request(std.json.encode(trial)).contains("verified gain")
+    trial.cases[1].after.state="wrong-behavior"
+    assert judge_pair_request(std.json.encode(trial)).contains("regression")
+    trial.cases[1].after.state="stale"
+    assert judge_pair_request(std.json.encode(trial)).contains("hold")
+    trial.cases[1].after.scope="wrong"
+    assert score_trial(trial) is Option.None
+}

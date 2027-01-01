@@ -1,0 +1,264 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A decision is computed over evidence already observed by the host. The
+// command, paths, output, tickets and identities stay with the caller.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Checkpoint {
+    action:str,
+    phase:str,
+    team:bool=false,
+    state:str="",
+    worker:bool=false,
+    signal:str="",
+    approvedSource:bool=false,
+    baselineCommand:bool=false,
+    allReviewed:bool=false,
+    combined:bool=false,
+    sameCommand:bool=false,
+    testsPresent:bool=false,
+    originalSource:bool=false,
+    originalTests:bool=false,
+    lockedTests:bool=false,
+    changedFeedback:bool=false,
+    changedFiles:bool=false,
+    stage:str="",
+    independent:bool=false,
+    current:bool=false,
+    passed:Option<bool> = .None,
+    response:str="",
+    disposition:str="",
+}
+
+@derive(std.Json)
+struct CheckStep {
+    next:str,
+    permission:bool,
+}
+
+fn checkpoint_ok(next:str) -> str {
+    std.json.encode(CheckStep {next:next.clone(),permission:false})
+}
+
+fn can_run_check(c:Checkpoint) -> str {
+    if c.action=="baseline" {
+        if c.phase!="baseline" {return "Plan approval and a fresh baseline are required"}
+        if !c.approvedSource {return "Source changed after plan approval"}
+        return ""
+    }
+    if c.action=="verify" {
+        if c.phase!="verify" || !c.allReviewed {return "Review all tasks before verification"}
+        if !c.baselineCommand {return "Use the same baseline suite"}
+        if !c.combined {return "Run confirm for each task on the combined tree"}
+        return ""
+    }
+    if c.action=="confirm" {
+        if c.phase!="verify" || c.state!="done" {return "Complete reviews first"}
+        if !c.sameCommand {return "Use the same task command"}
+        return ""
+    }
+    if c.action!="green" && c.action!="red" && c.action!="refactor" {return "Unknown check"}
+    if c.phase!="build" {return "Task is not ready"}
+    if !c.testsPresent {return "Missing test file"}
+    if c.action=="red" {
+        if c.team && (!c.worker || c.state!="claimed") {return "Assign a worker before the failing check"}
+        if c.state!="open" && c.state!="claimed" {return "Expected an open task"}
+        if !c.originalSource {return "Source changed before failure was demonstrated"}
+        if c.originalTests {return "Add a test before a failure check"}
+        match design_line(c.signal) {
+            .Some(text) => {if text.utf16_count()<4 {return "Give the expected failure signal"}},
+            .None => {return "Use a short single line of sanitized context"},
+        }
+        return ""
+    }
+    if c.action=="green" {
+        if c.state!="red" {return "Complete the prior step first"}
+    } else if c.state!="spec" && c.state!="quality" {return "Complete the prior step first"}
+    if !c.sameCommand {return "Use the same test command"}
+    if !c.lockedTests {return "The test changed. Restore the test or begin a new design."}
+    if c.originalSource {return "Implementation is unchanged"}
+    if !c.changedFeedback {return "Implement the accepted feedback first"}
+    if c.action=="refactor" && !c.changedFiles {return "No refactoring change detected"}
+    ""
+}
+
+fn review_step(c:Checkpoint) -> str {
+    if c.phase!="build" {return reject_board("Task is not ready")}
+    if (c.stage!="spec" && c.stage!="quality") || c.stage!=c.state || c.passed is Option.None {
+        return reject_board("Review requirements first, quality second")
+    }
+    if !c.current {return reject_board("Work changed since test. Recheck it.")}
+    if !c.independent {return reject_board("Request a different reviewer")}
+    if c.passed is Option.Some(ok) {
+        if !ok {return checkpoint_ok("fix")}
+    }
+    checkpoint_ok(if c.stage=="spec" {"quality"} else {"done"})
+}
+
+fn next_checkpoint(c:Checkpoint) -> str {
+    if c.action=="review" {return review_step(c)}
+    if c.action=="claim" {
+        if c.phase!="build" || c.state!="open" || c.worker {return reject_board("Task already claimed or started")}
+        return checkpoint_ok("claimed")
+    }
+    if c.action=="respond" {
+        if c.phase!="build" || c.state!="fix" || (c.response!="accept" && c.response!="challenge") {
+            return reject_board("Respond to open feedback")
+        }
+        return checkpoint_ok(if c.response=="accept" {"red"} else {"spec"})
+    }
+    if c.action=="debug" {
+        if c.phase!="build" || c.state!="diagnose" {return reject_board("Only diagnose an unresolved failure")}
+        return checkpoint_ok("red")
+    }
+    if c.action=="plan" {
+        if c.phase!="design" && c.phase!="approval" {return reject_board("Design or approval required")}
+        return checkpoint_ok("approval")
+    }
+    if c.action=="approve" {
+        if c.phase!="approval" {return reject_board("Review the plan before approval")}
+        return checkpoint_ok("baseline")
+    }
+    if c.action=="finish" {
+        if c.phase!="finish" || !c.current {return reject_board("Missing or stale final verification")}
+        let outcomes:Vec<str> = ["keep","propose-merge","propose-review","propose-discard"]
+        if !outcomes.contains(c.disposition) {
+            return reject_board("Choose a branch disposition")
+        }
+        return checkpoint_ok("closed")
+    }
+    if c.action=="park" {
+        if c.phase=="closed" {return reject_board("Already closed")}
+        let stages:Vec<str> = ["investigate","design","approval","baseline","build","verify","finish","stale"]
+        if !stages.contains(c.phase) {
+            return reject_board("Unknown development phase")
+        }
+        return checkpoint_ok("closed")
+    }
+    let message=can_run_check(c)
+    if message.len>0 {return reject_board(message)}
+    checkpoint_ok("test")
+}
+
+fn evaluate_checkpoint(text:str) -> str {
+    if text.len>16384 {return "invalid-checkpoint"}
+    try {
+        next_checkpoint(std.json.decode<Checkpoint>(text)?)
+    } catch {std.json.Bad { .. } => "invalid-checkpoint"}
+}
+
+// A group can contain unrelated leaves even when they share a read-only
+// prerequisite. Propagate only ancestry from the selected jobs.
+fn group_conflict(tasks:Vec<BoardItem>,names:Vec<str>) -> str {
+    if names.len()==0 || !unique_ids(names) {return "Give distinct tasks"}
+    let below=Set.new<str>()
+    let occupied=Set.new<str>()
+    let found=0u64
+    for task in tasks {
+        let selected=names.contains(task.id)
+        for key in task.depends {
+            if below.contains(key) {
+                if selected {return "Dependent tasks cannot share a check group"}
+                below.insert(task.id.clone())
+                break
+            }
+        }
+        if !selected {continue}
+        found+=1
+        below.insert(task.id.clone())
+        for name in task.resources {
+            if occupied.contains(name) {return "Shared resource or dependency"}
+            occupied.insert(name.clone())
+        }
+    }
+    if found!=names.len() {return "Task is not ready"}
+    ""
+}
+
+test "an owner cannot approve the work or accept feedback on its behalf" {
+    let c=Checkpoint {action:"review",phase:"build",state:"spec",stage:"spec",passed:.Some(true),current:true}
+    assert review_step(c).contains("different reviewer")
+    c.independent=true
+    assert review_step(c)==checkpoint_ok("quality")
+    c.current=false
+    assert review_step(c).contains("Recheck")
+    c.current=true
+    c.stage="quality"
+    assert review_step(c).contains("requirements first")
+    c.state="quality"
+    assert review_step(c)==checkpoint_ok("done")
+    c.passed=.Some(false)
+    assert review_step(c)==checkpoint_ok("fix")
+    c.state="fix"
+    c.action="respond"
+    assert next_checkpoint(c).contains("open feedback")
+    c.response="accept"
+    assert next_checkpoint(c)==checkpoint_ok("red")
+    c.response="challenge"
+    assert next_checkpoint(c)==checkpoint_ok("spec")
+}
+
+test "both the command and the exact tests survive repair" {
+    let c=Checkpoint {action:"red",phase:"build",state:"claimed",team:true,worker:true,
+        signal:"missing shipment",testsPresent:true,originalSource:true}
+    assert can_run_check(c)==""
+    c.originalTests=true
+    assert can_run_check(c).contains("Add a test")
+    c.originalTests=false
+    c.originalSource=false
+    assert can_run_check(c).contains("before failure")
+    c.action="green"
+    c.state="red"
+    c.sameCommand=true
+    c.lockedTests=true
+    c.changedFeedback=true
+    assert can_run_check(c)==""
+    c.lockedTests=false
+    assert can_run_check(c).contains("test changed")
+    c.lockedTests=true
+    c.sameCommand=false
+    assert can_run_check(c).contains("same test command")
+    c.sameCommand=true
+    c.action="refactor"
+    c.state="quality"
+    assert can_run_check(c).contains("No refactoring")
+    c.changedFiles=true
+    assert can_run_check(c)==""
+}
+
+test "confirming one job cannot stand in for verifying a combined tree" {
+    let c=Checkpoint {action:"confirm",phase:"verify",state:"done",sameCommand:true}
+    assert next_checkpoint(c)==checkpoint_ok("test")
+    c.action="verify"
+    c.allReviewed=true
+    c.baselineCommand=true
+    assert can_run_check(c).contains("combined tree")
+    c.combined=true
+    assert next_checkpoint(c)==checkpoint_ok("test")
+    c.phase="finish"
+    c.action="finish"
+    c.disposition="merge"
+    assert next_checkpoint(c).contains("stale")
+    c.current=true
+    assert next_checkpoint(c).contains("disposition")
+    c.disposition="propose-review"
+    assert next_checkpoint(c)==checkpoint_ok("closed")
+    assert !next_checkpoint(c).contains("true")
+    assert evaluate_checkpoint("{}")=="invalid-checkpoint"
+}
+
+test "group checks reject transitive writes but permit parallel readers" {
+    let plan:Vec<BoardItem> = [
+        BoardItem {id:"draft",state:"done"},
+        BoardItem {id:"edit",state:"done",depends:["draft"]},
+        BoardItem {id:"print",state:"done",depends:["edit"],resources:["ink"]},
+        BoardItem {id:"color",state:"done",depends:["edit"],resources:["ink"]},
+        BoardItem {id:"review",state:"done",depends:["edit"]},
+    ]
+    assert group_conflict(plan,["print","draft"]).contains("Dependent")
+    assert group_conflict(plan,["print","color"]).contains("resource")
+    assert group_conflict(plan,["review","print"])==""
+    assert group_conflict(plan,["review","review"]).contains("distinct")
+    assert group_conflict(plan,["edit","missing"]).contains("ready")
+}

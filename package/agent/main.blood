@@ -1,6 +1,10 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==32 {return judge_pair_request(text)}
+    if action>=33 && action<=35 {return learning_request(action,text)}
+    if action==31 {return evaluate_checkpoint(text)}
+    if action==29 || action==30 {return work_proposal(text,action==29)}
     if action==28 {return board_request(text)}
     if action==26 || action==27 {return reply_request(text,action==26)}
     if action==25 {return split_request(text)}
@@ -61,7 +65,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len()==1 && (args[0]=="--help" || args[0]=="help") {
-            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  paired       Evaluate scoped measurements and regressions\n  landmark     Score a first attempt history\n  recoveries   Track ordered retries separately\n  promotion    Retain or replace a candidate after comparison\n  checkpoint   Decide the next review or test from supplied facts\n  design       Validate the selected design and alternatives\n  jobs         Validate outputs and exclusive file ownership\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
             return
         }
         if args.len()==1 && args[0]=="measure" {
@@ -85,6 +89,10 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             else if args[0]=="inspire" { 20 } else if args[0]=="ready" { 5 } else if args[0]=="coordinate" { 6 }
             else if args[0]=="assess" { 7 } else if args[0]=="route" { 8 }
             else if args[0]=="match" { 9 } else if args[0]=="methods" { 10 }
+            else if args[0]=="paired" {32} else if args[0]=="landmark" {33}
+            else if args[0]=="recoveries" {34} else if args[0]=="promotion" {35}
+            else if args[0]=="checkpoint" {31}
+            else if args[0]=="design" {29} else if args[0]=="jobs" {30}
             else if args[0]=="board" {28} else if args[0]=="team-reply" {26} else if args[0]=="draft-check" {27}
             else if args[0]=="entry" {24} else if args[0]=="team-check" {25} else if args[0]=="swarm" {23} else if args[0]=="find" { 11 } else { -1 }
         if action<0 {

@@ -84,3 +84,9 @@ Use the two transfer response paths in place of the example filenames. Keep raw 
 ## Check the same replies independently
 
 The review pass reads the exact request and the raw reply, with no grade, product name, seed or answer key. Use `fmp inspire --check` for a brief or storyboard and `fmp team check --reply` for a split decision. Both accept a JSON object on standard input with the two string fields `request` and `reply`. Keep the result even on exit 2. The native equivalents are `fmp-agent draft-check` and `fmp-agent team-reply`, which return the state in the JSON. Match by draw, case, seed, arm and digest before joining to the original grades. Keep the initial check separate from a revision using those cases. The saved checks contain no new model turns.
+
+## Unseen answer review
+
+For this round use `fresh-probes` to write the questions. Run `context.mjs` with the FMP skill directory, the pinned checkout and that question file. Save the output outside the repo. Use `fresh-inputs` with the two directories and that capture to freeze the 80 requests. Use `fresh` with the same arguments for the actual run. Feed the complete log on standard input to `report-fresh` or `ballot-fresh` with a private shuffle string. Keep the answer key on standard error separate from the ballot.
+
+For each of the 56 business, scene and team answers, apply the frozen checks above without retuning on this draw. Join by case, seed and arm only after evaluating the answer. Test durations include the model call only. A missing or interrupted answer cannot be silently replaced.

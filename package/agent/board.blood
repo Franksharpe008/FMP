@@ -26,6 +26,7 @@ struct BoardRequest {
     reviewed:bool=false,
     assignments:Option<Vec<ProposedOwner>>,
     reopen:str="",
+    group:Option<Vec<str>> = .None,
 }
 
 @derive(std.Json)
@@ -179,6 +180,14 @@ fn inspect_board(req:BoardRequest) -> str {
             result.blocked.push(task.id.clone())
         } else if task.state=="open" {result.available.push(task.id.clone())}
         else {result.active.push(ActiveOwner {index:i,next:next_step(task.state)})}
+    }
+    if req.group is Option.Some(names) {
+        if !req.team || req.assignments is Option.Some || req.reopen.len>0 ||
+            (req.phase!="build" && req.phase!="verify") || names.len()<2 {
+            return reject_board("Check two or more jobs on the current team board")
+        }
+        let error=group_conflict(req.tasks,names)
+        if error.len>0 {return reject_board(error)}
     }
     if req.assignments is Option.Some(rows) {
         let error=select_owners(req,result.available,rows)

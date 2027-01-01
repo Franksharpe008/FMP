@@ -13,6 +13,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
         let recent = std.sys.Fs.read_text("../docs/downloads/coordination-2027-01.csv")?
         let current=std.sys.Fs.read_text("../docs/downloads/coordination-board.csv")?
         let draft=draft_panel(std.sys.Fs.read_text("../docs/downloads/first-draft-check.json")?,std.sys.Fs.read_text("../docs/downloads/draft-check.json")?)?
+        let unseen=unseen_panel(std.sys.Fs.read_text("../docs/downloads/guide-fresh.json")?,std.sys.Fs.read_text("../docs/downloads/fresh-check.json")?)?
+        let review=if unseen.len>0 && draft.len>0 {"${unseen}${draft}"} else {""}
         let guide = guide_table(GuideSeries {
             matched:std.sys.Fs.read_text("../docs/downloads/guide-matched.json")?,
             context:std.sys.Fs.read_text("../docs/downloads/guide-context.json")?,
@@ -20,7 +22,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             transfer:std.sys.Fs.read_text("../docs/downloads/guide-transfer.json")?,
             replay:std.sys.Fs.read_text("../docs/downloads/guide-replay.json")?,
         })?
-        let chart = results(Series {csv:current,prior:csv,january:recent,guide:guide,draft:draft},"{{fmp.github}}")
+        let chart = results(Series {csv:current,prior:csv,january:recent,guide:guide,draft:review},"{{fmp.github}}")
         let shell = std.sys.Fs.read_text("shell.html")?
         let page = home_page(shell.replace("{{fmp.results}}",chart))
         if chart.len == 0 || !shell.contains("{{fmp.results}}") || page.len == 0 || !host.contains("__BLOOD_MODULE__") {

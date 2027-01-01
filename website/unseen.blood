@@ -1,0 +1,90 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Join a fresh answer check only to its own task, seed, workflow and grade.
+// A replay of an old answer cannot stand in for a fresh trial.
+namespace motion
+
+@derive(Copy)
+struct AuditGroup {
+    wrong:u64=0,
+    found:u64=0,
+    correct:u64=0,
+    extra:u64=0,
+    pending:u64=0,
+}
+
+fn task_in_round(task:str,field:str) -> bool {
+    for n in 21..25 {
+        if task=="B${n}" {return field=="brainstorming"}
+        if task=="C${n}" {return field=="creative"}
+    }
+    for n in 31..37 {
+        if task=="D${n}" {return field=="coordination"}
+        if task=="V${n}" {return field=="verification"}
+    }
+    false
+}
+
+fn fresh_observations(rows:Vec<GuidePair>,observations:Vec<DraftObservation>) -> Option<AuditGroup> {
+    if !reliable(rows,53117,61861) || observations.len()!=56 {return .None}
+    let trial=Map.new<str,u64>()
+    let seen=Set.new<str>()
+    for i in 0..rows.len() {
+        let pair=rows[i]
+        if !task_in_round(pair.task,pair.field) {return .None}
+        trial.insert("${pair.task}/${pair.seed}",i)
+    }
+    let audit=AuditGroup {}
+    for item in observations {
+        if item.draw!="fresh" || item.field=="verification" ||
+            item.replyDigest.len!=64 || seen.contains(check_id(item)) {return .None}
+        seen.insert(check_id(item))
+        let at=trial.get("${item.r#case}/${item.seed}") ?? rows.len()
+        if at>=rows.len() {return .None}
+        let pair=rows[at]
+        let left=item.arm=="FMP"
+        if !left && item.arm!="Superpowers" {return .None}
+        let pass=if left {pair.fmp_pass} else {pair.peer_pass}
+        if item.field!=pair.field || item.firstPass!=pass {return .None}
+        let flagged=item.state=="recheck"
+        let unknown=item.state=="clarify" || item.state=="review" || item.state=="skip"
+        if !flagged && !unknown && item.state!="no conflict flagged" {return .None}
+        if flagged && item.issues.len()==0 {return .None}
+        if unknown {audit.pending+=1}
+        if pass {
+            audit.correct+=1
+            if flagged {audit.extra+=1}
+        } else {
+            audit.wrong+=1
+            if flagged {audit.found+=1}
+        }
+    }
+    .Some(audit)
+}
+
+fn unseen_panel(raw:str,screen:str) -> str fails {std.json.Bad} {
+    let rows=std.json.decode<Vec<GuidePair>>(raw)?
+    let notes=std.json.decode<Vec<DraftObservation>>(screen)?
+    let audit=match fresh_observations(rows,notes) {
+        .Some(value) => value,
+        .None => {return ""},
+    }
+    let html="<details class=\"checks\"><summary>How did the workflows handle 20 new requests?</summary>"
+    html.push("<p>Each workflow gave two answers per request, with the order reversed. The scores count first answers that met the written checks. Speed compares Superpowers time with FMP time only on pairs that both passed.</p><ul>")
+    html.push(transfer_row(rows,"brainstorming","Propose a business test."))
+    html.push(transfer_row(rows,"creative","Follow the storyboard instructions."))
+    html.push(transfer_row(rows,"coordination","Choose when to split the work."))
+    html.push(transfer_row(rows,"verification","Decide whether the work is verified."))
+    html.push("</ul><p>A separate Blood check reviewed 56 of those answers. It flagged ${audit.found} of ${audit.wrong} misses and flagged ${audit.extra} of ${audit.correct} passing answers as errors. It separately asked for clarification on ${audit.pending} answers. The review covered the first three tasks above. We left the original scores unchanged.</p>")
+    html.push("<p>The creative check can count lines and spot a banned word. Only a person can tell you which scene they would direct.</p>")
+    html.push("<a href=\"downloads/guide-fresh.json\" download>New paired trials</a> · <a href=\"downloads/fresh-check.json\" download>Answer checks</a></details>")
+    html
+}
+
+test "the new trial rejects prior questions and mixed categories" {
+    assert task_in_round("C21","creative")
+    assert !task_in_round("C21","brainstorming")
+    assert !task_in_round("B20","brainstorming")
+    assert !task_in_round("D25","coordination")
+    assert !task_in_round("V37","verification")
+    assert fresh_observations([],[]) is Option.None
+}

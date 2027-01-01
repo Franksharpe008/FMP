@@ -1,0 +1,307 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// Decisions about the next attempt use the first pass only. A successful
+// repair never changes the first grade, the trial choice or the benchmark.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Attempt {
+    case:str,
+    state:str,
+    scope:str,
+    policy:str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Experiment {
+    scope:str,
+    policy:str,
+    size:u64,
+    goal:u64,
+    events:Vec<Attempt>,
+}
+
+@derive(std.Json)
+struct Recipe {
+    format:str="lines",
+    radius:u64,
+    callers:u64,
+    guide:str,
+}
+
+fn approach(policy:str) -> Option<Recipe> {
+    if policy=="context" {
+        return .Some(Recipe {radius:3,callers:4,
+            guide:"Use the public reproduction to locate the failing operation and change its implementation. Preserve existing callers."})
+    }
+    if policy=="anchor" {
+        return .Some(Recipe {radius:2,callers:2,
+            guide:"Use the numbered original lines as anchors. Make a concrete behavior change at the narrowest responsible branch. Check the resulting indentation and syntax."})
+    }
+    if policy=="caller" {
+        return .Some(Recipe {radius:5,callers:9,
+            guide:"Check how the caller consumes this value and where it is transformed. Fix the earliest incorrect operation that explains the public example. Include all needed branches."})
+    }
+    if policy=="preserve" {
+        return .Some(Recipe {radius:4,callers:7,
+            guide:"Keep the old behavior for valid inputs. Constrain the change to the affected case and preserve the existing public interface, defaults and error messages."})
+    }
+    if policy=="scope" {
+        return .Some(Recipe {radius:4,callers:12,
+            guide:"Inspect the owner of the definition, its imports and callers. Prefer the implementation over a wrapper or incidental mention."})
+    }
+    .None
+}
+
+fn following_rule(current:str,state:str) -> str {
+    let change=if state=="missing-context" || state=="selection" {"scope"}
+        else if state=="review-blocked" || state=="regression" {"preserve"}
+        else if state=="ineffective" || state=="syntax" {"anchor"}
+        else if state=="wrong-behavior" {"caller"}
+        else {return current.clone()}
+    if current!=change {return change}
+    if current=="caller" {"preserve"} else {"caller"}
+}
+
+@derive(std.Json)
+struct Landmark {
+    scope:str,
+    accepted:str,
+    trial:str,
+    recipe:Recipe,
+    permission:bool,
+    passed:u64,
+    required:u64,
+    complete:bool,
+    hit:bool,
+    nextGoal:u64,
+    objective:str,
+    action:str,
+}
+
+fn first_grade(input:Experiment) -> Option<Landmark> {
+    if input.size<1 || input.size>1000 || input.goal<1 || input.goal>100 ||
+        input.events.len()>input.size || !record_id(input.scope) {return .None}
+    if approach(input.policy) is Option.None {return .None}
+    let trial=input.policy.clone()
+    let seen=Set.new<str>()
+    let blocked=false
+    let passed=0u64
+    for item in input.events {
+        if blocked || item.scope!=input.scope || item.policy!=trial ||
+            !short_id(item.case) || seen.contains(item.case) || !trial_state(item.state) {return .None}
+        seen.insert(item.case.clone())
+        if item.state=="verified" {passed+=1}
+        if item.state=="stale" {blocked=true}
+        trial=following_rule(trial,item.state)
+    }
+    let required=(input.size*input.goal+99)/100
+    let complete=input.events.len()==input.size
+    let hit=complete && !blocked && passed>=required
+    let next=if hit {if passed==input.size {100u64} else {100*passed/input.size+1}} else {input.goal}
+    let objective=if hit && passed==input.size {"reduce-time-with-perfect-quality"} else {"increase-first-pass"}
+    let action=if blocked {"hold"} else if complete {"compare"} else {"try"}
+    .Some(Landmark {scope:input.scope.clone(),accepted:input.policy.clone(),trial:trial.clone(),recipe:approach(trial)?,
+        permission:false,passed:passed,required:required,complete:complete,hit:hit,nextGoal:next,
+        objective:objective,action:action})
+}
+
+@derive(std.Json)
+struct RepairStep {method:str,guide:str}
+
+fn recovery_for(state:str) -> Option<RepairStep> {
+    if state=="missing-context" {
+        return .Some(RepairStep {method:"locate",guide:"Trace the named method, its enclosing type, inherited visitors and caller before proposing an edit. Request a newly scoped investigation if the needed source is absent."})
+    }
+    if state=="review-blocked" {
+        return .Some(RepairStep {method:"counterexample",guide:"Keep the prior result blocked. Reproduce the stated concern on a separate copy with a trusted check and require independent review. No automatic model retry or permission."})
+    }
+    if state=="wrong-behavior" {
+        return .Some(RepairStep {method:"trace",guide:"Trace the public example through the actual implementation. Contrast it with a passing neighbor. Check which branch really runs and change the first incorrect value or transformation."})
+    }
+    if state=="regression" {
+        return .Some(RepairStep {method:"compatibility",guide:"Trace default behavior and the reported case side by side. Find where the option or distinction belongs. Retain the default and all other callers."})
+    }
+    if state=="ineffective" {
+        return .Some(RepairStep {method:"concrete",guide:"Find a distinguishing input. Name the exact output difference and change a responsible executable statement, using a unique source anchor."})
+    }
+    if state=="syntax" {
+        return .Some(RepairStep {method:"structure",guide:"Check the enclosing block boundaries and surrounding indentation. Use a complete statement from the current source as an exact unique anchor."})
+    }
+    if state=="selection" {
+        return .Some(RepairStep {method:"owner",guide:"Trace the public entry point to its owner and find the companion configuration or data definition if necessary."})
+    }
+    .None
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct LaterAttempt {case:str,revision:str,state:str}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairLog {
+    history:Experiment,
+    recoveries:Vec<LaterAttempt>,
+    revisions:Vec<str>,
+}
+
+@derive(std.Json)
+struct RecoveryStatus {
+    action:str,
+    scope:str,
+    firstPass:u64,
+    required:u64,
+    recovered:u64,
+    unresolved:u64,
+    firstPassHit:bool,
+    goal:u64,
+    permission:bool,
+    counts:Map<str,u64>,
+    remaining:u64,
+    case:str="",
+    method:str="",
+    guide:str="",
+    format:str="",
+    maxProposals:u64=0,
+    credit:str="",
+}
+
+fn assess_repairs(r:RepairLog) -> Option<RecoveryStatus> {
+    let score=first_grade(r.history)?
+    if r.recoveries.len()>r.history.events.len() || r.revisions.len()!=r.recoveries.len() {return .None}
+    let held=score.action=="hold"
+    let pending=Vec.new<u64>()
+    let counts:Map<str,u64> = Map.new()
+    for n in 0..r.history.events.len() {
+        let attempt=r.history.events[n]
+        if attempt.state=="interrupted" {held=true}
+        if repair_state(attempt.state) {
+            let previous=counts.get(attempt.state) ?? 0u64
+            counts.insert(attempt.state.clone(),previous+1)
+            pending.push(n)
+        }
+    }
+    let recovered=0u64
+    for i in 0..r.recoveries.len() {
+        let repair=r.recoveries[i]
+        if held || !score.complete || i>=pending.len() ||
+            repair.case!=r.history.events[pending[i]].case || repair.revision!=r.revisions[i] ||
+            !record_id(repair.revision) || !trial_state(repair.state) {return .None}
+        if repair.state=="verified" {recovered+=1}
+        if repair.state=="stale" || repair.state=="interrupted" {held=true}
+    }
+    let remaining=pending.len()-r.recoveries.len()
+    let action=if held {"hold"} else if !score.complete {"finish-first-pass"}
+        else if remaining>0 {"challenge"} else {"compare"}
+    let step=RecoveryStatus {action:action.clone(),scope:score.scope.clone(),firstPass:score.passed,
+        required:score.required,recovered:recovered,unresolved:r.history.events.len()-score.passed-recovered,
+        firstPassHit:score.hit,goal:r.history.goal,permission:false,counts:counts,remaining:remaining}
+    if action=="challenge" {
+        let issue=r.history.events[pending[r.recoveries.len()]]
+        let response=recovery_for(issue.state)?
+        step.case=issue.case.clone()
+        step.method=response.method.clone()
+        step.guide=response.guide.clone()
+        step.format="exact"
+        step.maxProposals=1
+        step.credit="recovery-only"
+    }
+    .Some(step)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RoundComparison {history:Experiment,comparison:PairedTrial}
+
+@derive(std.Json)
+struct Promotion {
+    scope:str,
+    permission:bool,
+    promoted:bool,
+    retained:str,
+    nextGoal:u64,
+    objective:str,
+    reason:str,
+}
+
+fn assess_promotion(r:RoundComparison) -> Option<Promotion> {
+    let grade=first_grade(r.history)?
+    if !grade.complete || grade.action!="compare" || grade.scope!=r.comparison.scope {return .None}
+    let pair=score_trial(r.comparison)?
+    let by_id:Map<str,str> = Map.new()
+    let safe=true
+    for e in r.history.events {
+        if unsafe_result(e.state) {safe=false}
+        by_id.insert(e.case.clone(),e.state.clone())
+    }
+    for item in r.comparison.cases {
+        if (by_id.get(item.id) ?? "")!=item.after.state {return .None}
+    }
+    let reason=if !safe {"hold"} else if !pair.keep {pair.reason.clone()}
+        else if !grade.hit {"below goal"} else if r.comparison.cases.len()!=r.history.events.len() {"incomplete comparison"}
+        else {"verified gain"}
+    let won=reason=="verified gain"
+    .Some(Promotion {scope:grade.scope.clone(),permission:false,promoted:won,
+        retained:if won {r.comparison.candidate.clone()} else {r.comparison.baseline.clone()},
+        nextGoal:if won {grade.nextGoal} else {r.history.goal},
+        objective:if won {grade.objective.clone()} else {"increase-first-pass"},reason:reason})
+}
+
+fn learning_request(action:i32,text:str) -> str {
+    if text.len>4194304 {return "invalid-history"}
+    try {
+        if action==33 {
+            match first_grade(std.json.decode<Experiment>(text)?) {
+                .Some(row) => std.json.encode(row),
+                .None => reject_board("Check the frozen scope, distinct cases, trial order and goal."),
+            }
+        } else if action==34 {
+            match assess_repairs(std.json.decode<RepairLog>(text)?) {
+                .Some(row) => std.json.encode(row),
+                .None => reject_board("Stale, repeated or mismatched recovery"),
+            }
+        } else {
+            match assess_promotion(std.json.decode<RoundComparison>(text)?) {
+                .Some(row) => std.json.encode(row),
+                .None => reject_board("Require a complete, consistent history and its paired comparison."),
+            }
+        }
+    } catch {std.json.Bad { .. } => "invalid-history"}
+}
+
+test "recovery timestamps bind to this revision, without rewriting the first score" {
+    let bind="1111111111111111111111111111111111111111111111111111111111111111"
+    let r=RepairLog {history:Experiment {scope:bind.clone(),policy:"context",size:2,goal:45,events:[]},recoveries:[],revisions:[]}
+    r.history.events.push(Attempt {case:"one",state:"ineffective",scope:bind.clone(),policy:"context"})
+    assert learning_request(34,std.json.encode(r)).contains("finish-first-pass")
+    r.history.events.push(Attempt {case:"two",state:"verified",scope:bind.clone(),policy:"anchor"})
+    assert learning_request(34,std.json.encode(r)).contains("recovery-only")
+    r.recoveries.push(LaterAttempt {case:"one",state:"verified",revision:bind.clone()})
+    assert assess_repairs(r) is Option.None
+    r.revisions.push(bind.clone())
+    match assess_repairs(r) {
+        .Some(v) => {
+            assert v.firstPass==1 && v.recovered==1 && v.unresolved==0 && v.action=="compare"
+            assert v.firstPassHit && v.remaining==0 && !v.permission
+        },
+        .None => {assert false},
+    }
+    r.history.events[0].state="interrupted"
+    assert assess_repairs(r) is Option.None
+}
+
+test "after perfection only time can improve and the goal stops at a hundred" {
+    let binding="1111111111111111111111111111111111111111111111111111111111111111"
+    let event=Attempt {case:"A",policy:"context",state:"verified",scope:binding.clone()}
+    let trial=Experiment {scope:binding.clone(),policy:"context",events:[event.clone()],size:1,goal:10}
+    assert learning_request(33,std.json.encode(trial)).contains("reduce-time-with-perfect-quality")
+    trial.events.push(event.clone())
+    assert first_grade(trial) is Option.None
+    assert following_rule("caller","wrong-behavior")=="preserve"
+    assert following_rule("anchor","syntax")=="caller"
+    for s in "selection syntax ineffective missing-context wrong-behavior review-blocked regression".split_whitespace() {
+        assert repair_state(s) && recovery_for(s) is Option.Some
+    }
+}
