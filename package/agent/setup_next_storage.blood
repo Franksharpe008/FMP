@@ -1,0 +1,85 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Classify an lstat observation before any file contents or local library
+// are read. The host supplies only ownership facts, never a path or user ID.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct PrivateEntry {
+    kind:str,
+    regular:bool,
+    directory:bool,
+    single:bool,
+    size:u64,
+    mode:u64,
+    account:bool,
+    owner:bool,
+    root:bool,
+}
+
+fn inspect_private(entry:PrivateEntry) -> str {
+    let restricted=!entry.account || (entry.owner && (entry.mode & 63)==0)
+    let file=restricted && entry.regular && entry.single
+    let directory=restricted && entry.directory
+    match entry.kind {
+        "home" => {
+            if !directory {return reject_board("Use a private directory owned by this account")}
+        },
+        "workspace" => {
+            if !directory {return reject_board("Use an owner-only FMP home")}
+        },
+        "memory" => {
+            if !file || entry.size>24576 {return reject_board("Unsafe continuity record")}
+        },
+        "journal" => {
+            if !file || entry.size>4194304 {return reject_board("Unsafe development record")}
+        },
+        "reader" => {
+            // A system-owned installation is allowed. Group and world write
+            // bits always disqualify a reader, even on a host without getuid.
+            if !entry.regular || (entry.mode & 18)!=0 || (entry.account && !entry.owner && !entry.root) {
+                return reject_board("Unsafe local Git reader")
+            }
+        },
+        _ => {return "invalid-private-entry"},
+    }
+    checkpoint_ok("inspect")
+}
+
+fn setup_next_request(action:i32,text:str) -> str {
+    try {
+        if action==130 {return inspect_private(std.json.decode<PrivateEntry>(text)?)}
+        if action==131 {return inspect_method(std.json.decode<MethodInspection>(text)?)}
+        if action==132 {return check_application(std.json.decode<ApplicationCheck>(text)?)}
+        if action==133 {return discovery_step(std.json.decode<DiscoveryStep>(text)?)}
+        if action==134 {return std.json.encode(reader_route(std.json.decode<ReaderOptions>(text)?))}
+        "invalid-setup-next"
+    } catch {std.json.Bad { .. } => "invalid-setup-next"}
+}
+
+test "memory and journal readers require a single private file with their own size limit" {
+    let row=PrivateEntry {kind:"memory",regular:true,directory:false,single:true,size:24576,mode:384,
+        account:true,owner:true,root:false}
+    assert inspect_private(row)==checkpoint_ok("inspect")
+    row.size+=1
+    assert inspect_private(row).contains("Unsafe continuity")
+    row.kind="journal"
+    row.size=4194304
+    assert inspect_private(row)==checkpoint_ok("inspect")
+    row.size+=1
+    assert inspect_private(row).contains("Unsafe development")
+    row.size=0
+    row.single=false
+    assert inspect_private(row).contains("Unsafe development")
+    row.single=true
+    row.mode=420
+    assert inspect_private(row).contains("Unsafe development")
+    row.kind="reader"
+    row.owner=false
+    assert inspect_private(row).contains("Unsafe local")
+    row.root=true
+    assert inspect_private(row)==checkpoint_ok("inspect")
+    row.account=false
+    row.mode=438
+    assert inspect_private(row).contains("Unsafe local")
+}

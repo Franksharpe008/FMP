@@ -1,0 +1,86 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// The host provides Unicode word boundaries and exact phrase matches.
+// Count each word once, including when the old draft repeats itself.
+fn repeated(words:Vec<str>,earlier:Vec<Vec<str>>) -> bool {
+    let candidate=Set.new<str>()
+    for token in words {candidate.insert(token.clone())}
+    for line in earlier {
+        let seen=Set.new<str>()
+        let shared=0u64
+        for item in line {
+            if !seen.contains(item) {
+                seen.insert(item.clone())
+                if candidate.contains(item) {shared+=1}
+            }
+        }
+        let union=candidate.len()+seen.len()-shared
+        if shared.to_f64()>=0.58*union.to_f64() {return true}
+    }
+    false
+}
+
+@derive(std.Json)
+struct Inspection {
+    slot:u64,domain:str="",detail:str="",brief:str,
+    needed:bool,found:bool,bare:bool,text:str,
+    words:Vec<str>,earlier:Vec<Vec<str>>,
+    subject:Vec<str>,
+}
+
+@derive(std.Json)
+struct Advice {retry:bool,missing:bool,extra:str=""}
+
+fn number(text:str) -> bool {
+    let data:[u8]=text
+    for c in data {if c>=48 && c<=57 {return true}}
+    for word in ["one","two","three","four","five"] {if text.contains(word) {return true}}
+    false
+}
+
+fn lost_subject(q:Inspection) -> bool {
+    if q.slot!=0 || q.detail.len>0 || q.brief.split(" ").len()<=5 {return false}
+    let check=false
+    for word in q.subject {
+        if q.text.contains(word) {return false}
+        if word.len>=5 {check=true}
+    }
+    check
+}
+
+fn review(q:Inspection) -> Advice {
+    let missing=q.needed && (!q.found || q.bare)
+    let lost=lost_subject(q)
+    let vague=q.domain=="business" && q.slot==2 && !number(q.text)
+    Advice {
+        retry:missing || lost || vague || repeated(q.words,q.earlier),
+        missing,extra:if lost {"\nName the main subject from the brief in the first five words."} else {""},
+    }
+}
+
+test "a specific measure is required only for a business conclusion" {
+    let check=Inspection {slot:2,brief:"Books",domain:"business",needed:false,found:false,
+        bare:false,text:"measure visits",words:["measure","visits"],earlier:[],subject:[]}
+    assert review(check).retry
+    check.text="measure 3 visits"
+    assert !review(check).retry
+    check.text="measure three visits"
+    assert !review(check).retry
+    check.needed=true
+    assert review(check).missing
+    check.found=true
+    check.bare=true
+    assert review(check).retry
+}
+
+test "overlap and grounding use distinct terms" {
+    assert repeated(["one","two","two"],[["one","two","three"]])
+    assert !repeated(["one","two"],[["two","two","three"]])
+    let q=Inspection {slot:0,brief:"An orange box opens with a twist",
+        needed:false,found:false,bare:false,text:"no match",subject:["orange","opens","with","twist"],
+        earlier:[],words:["no","match"]}
+    assert review(q).extra.len>0
+    q.text="a door opens"
+    assert !review(q).retry
+}

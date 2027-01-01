@@ -1,0 +1,117 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Training labels arrive as fingerprints. Choose the baseline and source
+// before search begins, and bind an accepted replacement to the same labels.
+namespace agent
+
+@derive(std.Json)
+struct MethodStart {
+    training:LabelTrial,
+    options:std.json.Value,
+    version:str,
+    model:str,
+    vocabulary:Vec<str>,
+}
+
+@derive(std.Json)
+struct DiscoveryPlan {
+    seen:Vec<str>,
+    labelsByInput:Map<str,str>,
+    baseline:Vec<str>,
+    transfer:bool,
+    seed:bool,
+}
+
+fn method_start(q:MethodStart) -> str {
+    // Conflicting labels take precedence over errors in a requested seed.
+    let raw=index_labels(q.training)
+    let index=try {std.json.decode<LabelIndex>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let options=q.options
+    let baseline=Vec.new<str>()
+    if q.training.prior is Option.Some(prior) {
+        baseline=prior.program.clone()
+    } else if !proof_field(options,"baseline").is_null() {
+        let unknown="Unknown or excessive operations"
+        baseline=read_program(proof_field(options,"baseline")) ?? return reject_board(unknown)
+        for key in baseline {if !q.vocabulary.contains(key) {return reject_board(unknown)}}
+    }
+    let seed=options.get_view("seedVersion") is Option.Some
+    if seed {
+        let name=proof_string(options,"seedVersion")
+        if !short_id(name.replace(":","_")) {return reject_board("Use a short model profile without spaces")}
+        if name==q.version || method_flag(options,"fromProfile") {
+            return reject_board("Use a different seed revision and do not combine with transfer")
+        }
+    }
+    let transfer=options.get_view("fromProfile") is Option.Some
+    let profile=proof_string(options,"fromProfile")
+    if transfer && (profile.len==0 || profile==q.model) {return reject_board("Use a distinct named source profile")}
+    std.json.encode(DiscoveryPlan {seen:index.seen,labelsByInput:index.labelsByInput,baseline,transfer,seed})
+}
+
+@derive(std.Json)
+struct MethodOrigin {scope:str,revision:str}
+
+@derive(std.Json)
+struct MethodCandidate {
+    program:Vec<str>,
+    seen:Vec<str>,
+    imported:bool,
+    @std.Json(omit_empty:true) origin:Option<MethodOrigin>,
+    checks:Vec<str>,
+    labelsByInput:Map<str,str>,
+}
+
+@derive(std.Json)
+struct MethodFinish {
+    comparison:MethodTrial,
+    program:Vec<str>,
+    history:Vec<str>,
+    source:Option<MethodOrigin>,
+    checks:Vec<str>,
+    labelsByInput:Map<str,str>,
+}
+
+@derive(std.Json)
+struct MethodReport {
+    evidence:MethodEvidence,
+    inspect:bool,
+    reason:str,
+    @std.Json(omit_empty:true) record:Option<MethodCandidate> = .None,
+}
+
+fn method_finish(q:MethodFinish) -> str {
+    if q.comparison.program!=q.program.len() || q.comparison.history!=q.history.len() {
+        return reject_board("Missing or excessive evidence")
+    }
+    let raw=judge_method(q.comparison)
+    let verdict=try {std.json.decode<MethodResult>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let report=MethodReport {evidence:verdict.evidence,inspect:verdict.inspect,reason:verdict.reason}
+    if verdict.keep {
+        report.record=.Some(MethodCandidate {program:q.program.clone(),seen:q.history.clone(),
+            imported:q.source is Option.Some,origin:q.source.clone(),checks:q.checks.clone(),labelsByInput:q.labelsByInput.clone()})
+    }
+    std.json.encode(report)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DiscoveryStep {start:Option<MethodStart>,finish:Option<MethodFinish>}
+
+fn discovery_step(q:DiscoveryStep) -> str {
+    if q.start is Option.Some(start) && q.finish is Option.None {return method_start(start)}
+    if q.finish is Option.Some(finish) && q.start is Option.None {return method_finish(finish)}
+    "invalid-discovery-step"
+}
+
+test "a source profile and a prior revision cannot both direct the search" {
+    let rows=Vec.new<MethodLabel>()
+    for key in ["a","b","c","d","e"] {rows.push(MethodLabel {input:key.clone(),expected:key.clone()})}
+    let request=MethodStart {training:LabelTrial {rows,prior:.None},model:"current",version:"v2",
+        vocabulary:["lower"],options:std.json.Value.parse("{\"seedVersion\":\"x:v1\",\"fromProfile\":\"source\"}")?}
+    assert method_start(request).contains("do not combine")
+    request.options=std.json.Value.parse("{\"fromProfile\":\"current\"}")?
+    assert method_start(request).contains("distinct named")
+    request.options=std.json.Value.parse("{\"seedVersion\":\"x:v1\",\"baseline\":[\"lower\"]}")?
+    let plan=std.json.decode<DiscoveryPlan>(method_start(request))?
+    assert plan.seed && !plan.transfer && plan.baseline==["lower"]
+}

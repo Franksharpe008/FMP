@@ -1,0 +1,95 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// Only a user can supply a real date or start time. Assistant replies are never evidence.
+// A requested example or a request to pick a time can include a suggestion.
+@derive(std.Json)
+struct Schedule {
+    instructions:Vec<str>,
+    answer:str,
+    times:Vec<str>,
+    dates:Vec<str> = [],
+}
+
+fn includes(text:str,phrases:Vec<str>) -> bool {
+    for phrase in phrases {if text.contains(phrase) {return true}}
+    false
+}
+
+fn clock_key(text:str) -> str {
+    std.text.lower(text).replace(".","").replace(" ","").replace("\t","").replace("\n","")
+}
+
+fn invitation(q:Schedule) -> str {
+    let request=std.text.lower(std.text.join(q.instructions," "))
+    if !includes(request,["invitation","invite","event announcement","event reminder","rsvp"]) ||
+        includes(request,["suggest a time","pick a time","make up","choose a time","propose a time",
+            "invent a time","suggest a date","pick a date","choose a date","propose a date","fictional","sample invitation","example invitation","sample invite"]) {
+        return q.answer.clone()
+    }
+    let typed=clock_key(request)
+    let checked=review_stamps(typed,q.answer,q.times,"[time]")
+    review_stamps(typed,checked,q.dates,"[date]")
+}
+
+fn review_stamps(typed:str,reply:str,stamps:Vec<str>,placeholder:str) -> str {
+    if stamps.len()==0 {return reply.clone()}
+    // The host sends clock strings in their original order. Replacing
+    // by spans avoids changing a valid suffix such as 1 PM inside 11 PM.
+    let result=""
+    let pos=0u64
+    for stamp in stamps {
+        if stamp.len==0 || stamp.len>48 {continue}
+        let bytes:[u8]=reply
+        let start=std.bytes.find(bytes,pos,reply.len,stamp)
+        if start==reply.len {continue}
+        result.push(reply[pos..start].clone())
+        pos=start+stamp.len
+        let clock=clock_key(stamp)
+        let known=false
+        let seek=0u64
+        let haystack:[u8]=typed
+        while seek<typed.len && clock.len>0 {
+            let index=std.bytes.find(haystack,seek,typed.len,clock)
+            if index==typed.len {break}
+            let end=index+clock.len
+            if (index==0 || !digit(haystack[index-1])) && (end==typed.len || !digit(haystack[end])) {
+                known=true
+                break
+            }
+            seek=index+1
+        }
+        if known {result.push(stamp)} else {result.push(placeholder)}
+    }
+    result.push(reply[pos..reply.len].clone())
+    result
+}
+
+fn digit(c:u8) -> bool {c>=48 && c<=57}
+
+test "an invitation cannot inherit an invented time from a previous draft" {
+    let q=Schedule {instructions:["Write a workshop invitation for Sunday.","Make it shorter."],
+        answer:"Sunday at 10 AM.",times:["10 AM"]}
+    assert invitation(q)=="Sunday at [time]."
+    q.instructions.push("Use 10 a.m.")
+    assert invitation(q)==q.answer
+    q.instructions=["Please pick a time for the invite."]
+    assert invitation(q)==q.answer
+    q.instructions=["A school invite at 11 PM in the café"]
+    q.answer="Café, 1 pm or 11 PM?"
+    q.times=["1 pm","11 PM"]
+    assert invitation(q)=="Café, [time] or 11 PM?"
+    q.instructions=["What is 11 PM in 24 hour time?"]
+    assert invitation(q)==q.answer
+}
+
+test "the host can flag numeric and named dates without treating a weekday as a full date" {
+    let q=Schedule {instructions:["An invitation for Sunday"],times:[],answer:"Sunday, 2023-10-23.",
+        dates:["2023-10-23"]}
+    assert invitation(q)=="Sunday, [date]."
+    q.answer="October 23, 2023."
+    q.dates=["October 23, 2023"]
+    assert invitation(q)=="[date]."
+    q.instructions.push("Use October 23, 2023.")
+    assert invitation(q)==q.answer
+}

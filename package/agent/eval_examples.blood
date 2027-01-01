@@ -1,0 +1,55 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// Recognize only a complete, one-parameter integer expression. Never infer
+// an expected answer from the proposed edit or evaluate supplied code.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ExpressionCase {name:str,input:i64,output:str}
+
+fn horizontal(data:[u8],at:u64) -> u64 {
+    let i=at
+    while i<data.len() && (data[i]==32 || data[i]==9) {i+=1}
+    i
+}
+
+fn example_conflict(text:str,examples:Vec<ExpressionCase>) -> bool {
+    if examples.len()==0 || text.len>2048 || !text.starts_with("def") {return false}
+    let data:[u8]=text
+    let start=horizontal(data,3)
+    let end=edit_end(data,start)
+    if start==3 || start==end || issue_digit(data[start]) || !edit_at(text,end,"(") {return false}
+    let close=edit_end(data,end+1)
+    if close==end+1 || issue_digit(data[end+1]) || !edit_at(text,close,"):") {return false}
+    let body=retro_skip_space(data,close+2)
+    if !edit_at(text,body,"return") {return false}
+    let arg=horizontal(data,body+6)
+    let last=edit_end(data,arg)
+    if arg==body+6 || text[arg..last]!=text[end+1..close] {return false}
+    let op=horizontal(data,last)
+    if op>=text.len || (data[op]!=43 && data[op]!=45 && data[op]!=42) {return false}
+    let digits=horizontal(data,op+1)
+    let i=digits
+    let c=0i64
+    while i<text.len && issue_digit(data[i]) {
+        if i-digits==8 {return false}
+        c=10*c+(data[i]-48).to_i64()
+        i+=1
+    }
+    if i==digits || (i>digits+1 && data[digits]==48) || retro_skip_space(data,i)!=text.len {return false}
+    for example in examples {
+        let x=example.input
+        if example.name!=text[start..end] || x< -99999999 || x>99999999 {continue}
+        let y=if data[op]==43 {x+c} else if data[op]==45 {x-c} else {x*c}
+        if "${y}"!=example.output && !(y==0 && example.output=="-0") {return true}
+    }
+    false
+}
+
+test "explicit integer examples keep precision above the exact JavaScript integer range" {
+    let sample=ExpressionCase {name:"area",input:99999999,output:"9999999800000001"}
+    assert !example_conflict("def area(x): return x * 99999999",[sample.clone()])
+    assert example_conflict("def area(x): return x * 99999998",[sample.clone()])
+    assert !example_conflict("def area(x): return y * 99999998",[sample.clone()])
+    assert !example_conflict("def area(x): return x * 99999998 + 1",[sample])
+}

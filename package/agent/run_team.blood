@@ -1,0 +1,69 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Prepare a portable team guide and plugin descriptors. Paths, commands,
+// workspace identity and exclusive file creation stay in the trusted host.
+namespace agent
+
+@derive(std.Json)
+struct TeamAuthor {name:str="Frank Sharpe"}
+
+@derive(std.Json)
+struct TeamDescriptor {name:str,description:str,version:str,author:TeamAuthor,license:str="MIT"}
+
+@derive(std.Json)
+struct TeamPackage {name:str,r#type:str="module",version:str,main:str="./index.js",private:bool=true}
+
+@derive(std.Json)
+struct TeamBundle {
+    info:TeamDescriptor,
+    package:TeamPackage,
+    header:str,
+    readiness:str,
+    include:Vec<str>,
+    capabilities:Vec<str>,
+    scope:str="Dedicated plugin directory. No host or trust settings changed.",
+}
+
+// Strip just the local-start instructions. Missing or reversed headings must
+// never discard the rest of the guide.
+fn bundled_readiness(text:str) -> str {
+    let start=text.find_sub_in(0,text.len,"## Start locally") ?? return text.clone()
+    let end=text.find_sub_in(start,text.len,"## Trusted inputs") ?? return text.clone()
+    let result=text[0..start].clone()
+    result.push(text[end..text.len])
+    result
+}
+
+fn team_bundle(text:str) -> TeamBundle {
+    let name="fmp-team"
+    let description="Coordinate independent coding tasks using a checked baseline, separate reviews, and a fresh handoff."
+    let version="0.8.0-rc.31"
+    let header="---\nname: $name\ndescription: $description\n---\n\n"
+    let info=TeamDescriptor {name:name.clone(),description,version:version.clone(),author:TeamAuthor {}}
+    let package=TeamPackage {name,version}
+    TeamBundle {info,package,header,readiness:bundled_readiness(text),
+        include:["SKILL.md","scripts","references","companions","agents","LICENSE","NOTICE","THIRD-PARTY"],
+        capabilities:["team board","assignment packets","branch review","handoff verification"]}
+}
+
+@derive(std.Json)
+struct TeamContext {reason:bool,state:str,hint:str}
+
+@derive(std.Json)
+struct TeamIntroduction {instruction:str,text:str}
+
+fn team_context(q:TeamContext) -> TeamIntroduction {
+    let instruction="FMP team workflow. For coding work, consult fmp-team and coordinate through the local FMP CLI. For a preauthorized isolated Python repair use the conduct workflow. Confirm the current design, file ownership and dependencies. Assign only authorized workers. Check failure, repair, independent reviews and current branch evidence. A receipt never gives permission to act."
+    let text=instruction.clone()
+    if q.reason {
+        text.push(" Check each requested field against its own rule. Consider boundary values and counterexamples. Preserve identifiers and required ordering. Trace dependencies and use only evidence covering the current work. Verify each selected option against its exact meaning.")
+    }
+    if q.state!="" {text.push(" ");text.push(q.state)}
+    if q.hint!="" {text.push(" ");text.push(q.hint)}
+    TeamIntroduction {instruction,text}
+}
+
+test "export strips one local section and preserves unmatched headings" {
+    assert bundled_readiness("A## Start locally\nB\n## Trusted inputs\nC")=="A## Trusted inputs\nC"
+    let reversed="## Trusted inputs\nB\n## Start locally\nC"
+    assert bundled_readiness(reversed)==reversed
+}

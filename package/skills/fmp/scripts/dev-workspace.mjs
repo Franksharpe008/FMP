@@ -29,8 +29,7 @@ export function sessionOperation(run,paths=false){
  if(!fs.existsSync(binary)||process.env.FMP_FORCE_GIT_CLI==='1')return run()
  const previous=reader,oldPaths=nativePaths
  try{
-  const info=fs.lstatSync(binary)
-  need(info.isFile()&&!(info.mode&0o022)&&(!process.getuid||[0,process.getuid()].includes(info.uid)),'Unsafe local Git reader')
+  checkPrivate(fs.lstatSync(binary),'reader')
   reader=localRequire('./repository.node')
   nativePaths=paths
   return run()
@@ -55,32 +54,32 @@ function decline(){
  observed=null
  throw Error('Repository readers disagree. The fast path is suspended. Recheck with Git.')
 }
+function route(args){
+ if(!reader||disabled)return {}
+ return worktree(134,{args,paths:nativePaths,mac:process.platform==='darwin',fast:process.env.FMP_FAST_GROUPS==='1',
+  overlap:process.env.FMP_OVERLAP_CHECKS==='1',stream:process.env.FMP_STREAM_CHECKS==='1'})
+}
 export function git(root,...args){
- if(reader&&nativePaths&&!disabled){
-  const sig=args.join(' ')
-  let v=null
-  if(sig==='rev-parse --show-toplevel')v=reader(root,'root')
-  if(sig==='branch --show-current')v=reader(root,'branch')
-  
-  if(args.length===4&&args[0]==='merge-base'&&args[1]==='--is-ancestor'&&args[3]==='HEAD'){
-   if(reader(root,'ancestor',args[2])===args[2])return ''
-  }
-  if(sig==='ls-files -z --cached --others --exclude-standard'){
-   const entries=reader(root,'paths')
-   if(entries!==null){
-    const identity=stamp([root,entries])
-    if(observed!==identity){
-     const pending=samples
-     let answer
-     try{samples=null;answer=official(root,...args)}finally{samples=pending}
-     const canonical=answer.split('\0').filter(Boolean)
-     if(!compareInventory(entries,canonical))decline()
-     observed=identity
-    }
-    return entries.join('\0')
+ const {read}=route(args)
+ if(read==='root'||read==='branch'){
+  const value=reader(root,read)
+  if(value!==null)return value
+ }
+ if(read==='ancestor'&&reader(root,'ancestor',args[2])===args[2])return ''
+ if(read==='paths'){
+  const entries=reader(root,'paths')
+  if(entries!==null){
+   const identity=stamp([root,entries])
+   if(observed!==identity){
+    const pending=samples
+    let answer
+    try{samples=null;answer=official(root,...args)}finally{samples=pending}
+    const canonical=answer.split('\0').filter(Boolean)
+    if(!compareInventory(entries,canonical))decline()
+    observed=identity
    }
+   return entries.join('\0')
   }
-  if(v!==null)return v
  }
  return official(root,...args)
 }
@@ -131,13 +130,25 @@ export function isolate(root,name){
  git(root,'worktree','add','-b','fmp/'+name,dest,base)
  return {path:dest,base,branch:'fmp/'+name,sourceChangesIncluded:false}
 }
-function privateDir(dir,write){
- if(write&&!fs.existsSync(dir))fs.mkdirSync(dir,{recursive:true,mode:0o700})
- if(!fs.existsSync(dir))return false
- const st=fs.lstatSync(dir)
- need(st.isDirectory()&&!st.isSymbolicLink()&&(!process.getuid||st.uid===process.getuid()&&!(st.mode&0o077)),'Use an owner-only FMP home')
+function checkPrivate(st,kind){
+ const user=process.getuid?.()
+ const observed={kind,regular:st.isFile(),directory:st.isDirectory()&&!st.isSymbolicLink(),single:st.nlink===1,
+   size:st.size,mode:st.mode,account:user!==undefined,owner:st.uid===user,root:st.uid===0}
+ need(worktree(130,observed).next==='inspect','Unverified private entry')
+}
+export function privateDir(p,write,development=false){
+ if(write&&!fs.existsSync(p))fs.mkdirSync(p,{recursive:true,mode:0o700})
+ if(!fs.existsSync(p))return false
+ checkPrivate(fs.lstatSync(p),development?'workspace':'home')
  return true
 }
+export function privateBytes(file,development=false){
+ let st
+ try{st=fs.lstatSync(file)}catch(e){if(e.code==='ENOENT')return null;throw e}
+ checkPrivate(st,development?'journal':'memory')
+ return fs.readFileSync(file)
+}
+const readBytes=file=>file?privateBytes(file,true):null
 export function journal(root,write=false){
  const raw=process.env.FMP_HOME||path.join(os.homedir(),'.fmp')
  need(path.isAbsolute(raw),'Use an absolute FMP home')
@@ -145,20 +156,13 @@ export function journal(root,write=false){
  const dir=path.join(home,'development-v1')
  if(!write&&!fs.existsSync(dir))return null
  need(home!==root&&!home.startsWith(root+path.sep),'Keep the private FMP home outside the worktree')
- if(!privateDir(home,write)||!privateDir(dir,write))return null
+ if(!privateDir(home,write,true)||!privateDir(dir,write,true))return null
  const namespace=[fs.realpathSync(root),process.env.FMP_PERSON||'local',process.env.FMP_PROJECT||'']
  return path.join(dir,digest(JSON.stringify(namespace))+'.json')
 }
 // Keep the exact bytes read for one local transaction. A concurrent writer
 // cannot be hidden by changing a record without advancing its revision.
 const originalBytes=new WeakMap()
-function readBytes(file){
- if(!file)return null
- let st
- try{st=fs.lstatSync(file)}catch(e){if(e.code==='ENOENT')return null;throw e}
- need(st.isFile()&&st.nlink===1&&st.size<=4194304&&(!process.getuid||st.uid===process.getuid()&&!(st.mode&0o077)),'Unsafe development record')
- return fs.readFileSync(file)
-}
 export function load(file){
  const raw=readBytes(file)
  if(raw===null)return null
@@ -189,27 +193,28 @@ export function commit(file,revision,s){
 // One fresh repository handle ties the branch and ancestry to the same Git reference.
 // Failure to prove either falls through to the ordinary checks.
 export function lineage(root,base){
- return reader&&nativePaths&&!disabled&&process.env.FMP_OVERLAP_CHECKS==='1'?reader(root,'lineage',base):null
+ return route().lineage?reader(root,'lineage',base):null
 }
 export function checkLiveHead(root,expected){
- const current=reader&&nativePaths&&!disabled?reader(root,'oid'):null
+ const current=route().head?reader(root,'oid'):null
  need((current??official(root,'rev-parse','HEAD'))===expected,'Changed head')
 }
-function readFlat(root,names){
+function readFlat(root,names,mode){
  need(fs.realpathSync.native(root)===root,'Unexpected worktree path')
- const values=reader(root,process.env.FMP_STREAM_CHECKS==='1'?'split':'flat',names)
+ const values=reader(root,mode,names)
  return values?.length===names.length?values:null
 }
 // When a canonical group snapshot covers every root file, we can check its
 // complete contents directly. New names, ignored extras, paths, and unsupported
 // entries always go back to the full inventory. No previous digest is reused.
 export function matchesTree(root,rows,tree){
- if(reader&&nativePaths&&!disabled&&process.platform==='darwin'&&process.env.FMP_FAST_GROUPS==='1'){
+ const {quick,mode}=route()
+ if(quick){
   const names=Object.keys(rows)
   if(names.length<=512&&worktree(79,{paths:names}).quick){
    const listed=fs.readdirSync(root).filter(k=>k!=='.git')
    if(compareInventory(names,listed)){
-    const values=readFlat(root,names)
+    const values=readFlat(root,names,mode)
     if(values)return names.every((name,i)=>rows[name]===values[i])
    }
   }
@@ -221,8 +226,9 @@ export function snapshot(root){
  const {flat}=worktree(79,{paths:entries})
  const rows=Object.create(null), directories=new Set()
  entries.sort()
- if(reader&&(nativePaths||process.env.FMP_FAST_GROUPS==='1')&&!disabled&&process.platform==='darwin'&&process.env.FMP_OVERLAP_CHECKS==='1'&&flat){
-  const values=readFlat(root,entries)
+ const {bulk,mode}=route()
+ if(bulk&&flat){
+  const values=readFlat(root,entries,mode)
   if(values){
    for(let i=0;i<entries.length;i++)rows[entries[i]]=values[i]
    return rows
@@ -279,7 +285,7 @@ async function observe(root,queries,run,error){
 }
 const useReader=()=>process.env.FMP_FORCE_GIT_CLI!=='1'&&fs.existsSync(binary)
 export async function overlapReview(action,run,reportOnly=false){
- if(!useReader()||!['branch-packet','branch-review','finish','handoff','verify-handoff','approve','run','design'].includes(action))return run()
+ if(!useReader()||typeof action!=='string'||!worktree(77,{action,team:true}).queries.length)return run()
  const root=fs.realpathSync(process.cwd())
  const state=load(journal(root)),team=state?.team
  const {queries,vetoCheck}=worktree(77,{action,team:!!team,base:team?.base,head:team?.testedHead,finalRun:!!state?.final,

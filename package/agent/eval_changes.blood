@@ -1,0 +1,193 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Review lexical counterexamples only. No source is compiled or executed.
+namespace agent
+
+fn edit_word(c:u8) -> bool {retro_word(std.text.ascii_lower(c))}
+
+fn edit_end(data:[u8],start:u64) -> u64 {
+    let i=start
+    while i<data.len() && edit_word(data[i]) {i+=1}
+    i
+}
+
+fn edit_at(text:str,i:u64,phrase:str) -> bool {
+    i+phrase.len<=text.len && text[i..i+phrase.len]==phrase
+}
+
+fn edit_is(text:str,i:u64,word:str) -> bool {
+    let data:[u8]=text
+    edit_at(text,i,word) && (i+word.len==text.len || !edit_word(data[i+word.len]))
+}
+
+fn edit_number_end(data:[u8],start:u64) -> u64 {
+    let i=start
+    if i<data.len() && (data[i]==45 || data[i]==43) {i+=1}
+    let digits=i
+    while i<data.len() && issue_digit(data[i]) {i+=1}
+    if i==digits {start} else {i}
+}
+
+@derive(Copy)
+struct EditScan {
+    joins:bool=false,
+    slots:bool=false,
+    compiled:bool=false,
+    suffix:bool=false,
+    excluded:bool=false,
+    equality:bool=false,
+    widened:bool=false,
+    dimension:bool=false,
+    range:bool=false,
+    directory:bool=false,
+    hasLoop:bool=false,
+    filter:bool=false,
+    first:bool=false,
+    guard:bool=false,
+    ordered:bool=false,
+    sorted:bool=false,
+    warning:bool=false,
+    typed:bool=false,
+    commas:u64=0,
+}
+
+fn edit_condition(text:str,at:u64,guard:bool,mut found:EditScan) {
+    let data:[u8]=text
+    let end=edit_end(data,at)
+    if end==at {return}
+    let next=retro_skip_space(data,end)
+    if guard {
+        let stop=if edit_is(text,at,"not") && next>end && edit_end(data,next)>next {
+            retro_skip_space(data,edit_end(data,next))
+        } else {next}
+        if edit_at(text,stop,":") {found.guard=true}
+    }
+    if edit_at(text,next,"==") {
+        let first=retro_skip_space(data,next+2)
+        let last=edit_number_end(data,first)
+        let join=retro_skip_space(data,last)
+        if last>first && join>last && edit_is(text,join,"and") {found.equality=true}
+    }
+    if edit_at(text,end,".is_") {
+        let last=edit_end(data,end+4)
+        let join=retro_skip_space(data,last)
+        if last>end+4 && join>last && edit_is(text,join,"and") {found.widened=true}
+    }
+}
+
+fn edit_scan(text:str) -> EditScan {
+    let data:[u8]=text
+    let found=EditScan {}
+    let i=0u64
+    while i<text.len {
+        if data[i]==44 {found.commas+=1}
+        if !edit_word(data[i]) {i+=1;continue}
+        let start=i
+        i=edit_end(data,start)
+        let word=text[start..i]
+        let next=retro_skip_space(data,i)
+        if edit_at(text,i,"(") {
+            if word=="join" || word=="joinpath" {found.joins=true}
+            if word=="startswith" || word=="endswith" {found.suffix=true}
+            if word=="range" || word=="xrange" {found.range=true}
+            if word=="dir" {found.directory=true}
+        }
+        if edit_at(text,next,"=") {
+            if word=="width" || word=="height" {found.dimension=true}
+            if word=="__slots__" {found.slots=true}
+        }
+        if word=="re" && edit_at(text,i,".compile") && edit_at(text,retro_skip_space(data,i+8),"(") {found.compiled=true}
+        if word.ends_with("and") && edit_is(text,i," not") {found.excluded=true}
+        if word=="and" && next>i && edit_at(text,next,"isinstance(") {found.typed=true}
+        if word=="if" && found.hasLoop {found.filter=true}
+        if (word=="if" || word=="elif") && next>i {edit_condition(text,next,word=="if",mut found)}
+        if edit_at(text,i,"[0]") {found.first=true}
+        if edit_at(text,i,".warning(") {found.warning=true}
+        if word=="for" {
+            found.hasLoop=true
+            let var=edit_end(data,next)
+            let middle=retro_skip_space(data,var)
+            if next>i && var>next && middle>var && edit_at(text,middle,"in") {
+                let begin=retro_skip_space(data,middle+2)
+                if begin>middle+2 {
+                    if edit_at(text,begin,"range(") {found.ordered=true}
+                    if edit_at(text,begin,"sorted(range(") {found.sorted=true}
+                }
+            }
+        }
+    }
+    found
+}
+
+@derive(Copy,std.Json)
+@std.Json(deny_unknown_fields)
+struct HookFacts {change:i64,property:bool,family:u64,called:bool,local:u64}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct EditReview {
+    before:str,
+    after:str,
+    descriptor:bool,
+    original:bool,
+    empty:bool,
+    hooks:Vec<HookFacts>,
+    mkdir:bool,
+    branches:bool,
+    lines:u64,
+    nested:Vec<u64>,
+    buffer:str,
+    extend:bool,
+    ctor:Vec<str>,
+    exit:bool,
+    value:bool,
+    indexed:bool,
+    expression:str,
+    examples:Vec<ExpressionCase>,
+}
+
+fn edit_alerts(q:EditReview) -> Vec<str> {
+    let result=Vec.new<str>()
+    let was=edit_scan(q.before)
+    let now=edit_scan(q.after)
+    if q.descriptor && !q.original {result.push("duplicated descriptor")}
+    if q.empty {result.push("empty conditional branch")}
+    if now.slots && !q.before.contains("__slots__") {result.push("object layout and inherited storage")}
+    for hook in q.hooks {
+        if hook.change<1 || hook.property || hook.family>=2 || (hook.called && hook.local<2) {continue}
+        result.push("new dispatch hook needs a caller")
+        break
+    }
+    if now.joins && now.commas>was.commas && !q.mkdir {result.push("new directory without local creation")}
+    if now.compiled && was.compiled {result.push("changed token boundary")}
+    if now.suffix && now.excluded && q.after.contains("\\") {result.push("escaping and repeated processing")}
+    if was.equality && now.widened {result.push("predicate widened from one value")}
+    if q.branches && edit_is(q.after,0,"return") {result.push("removed early return for a special case")}
+    if now.range && now.dimension && was.dimension {result.push("layout and loop bounds changed together")}
+    if was.directory && now.directory && now.filter {result.push("member filtering and fallback ownership")}
+    if q.lines>22 && now.first && !now.guard {result.push("large rewrite with unguarded first element")}
+    if q.nested.len()==2 && q.nested[1]>0 && q.nested[0]>q.nested[1] {result.push("related nested loop retains uncapped bound")}
+    if q.buffer.len>0 && q.before.starts_with("${q.buffer} = []") && q.extend {result.push("temporary values mixed with returned buffer")}
+    if q.ctor.len()==2 && q.after.starts_with("return ${q.ctor[0]}(") && now.commas>0 && q.after.ends_with("${q.ctor[1]})") {
+        result.push("constructor arguments changed, check shape and empty input")
+    }
+    if was.ordered && now.sorted {result.push("iteration order changed, compare ties and first match")}
+    if q.exit && q.before.len==0 {result.push("early exit skips other type handlers")}
+    if q.value && now.typed {result.push("type-restricted equality, check alternate operand types")}
+    let data:[u8]=q.after
+    if was.warning && now.warning && q.after.starts_with("if") && q.after.len>2 && issue_space(data[2]) {
+        result.push("conditional suppression of an existing diagnostic")
+    }
+    if now.hasLoop && q.indexed && !was.hasLoop {result.push("indexed mutation, verify writable independent storage")}
+    if example_conflict(q.expression,q.examples) {result.push("proposed expression contradicts an explicit example")}
+    result
+}
+
+test "edit scan distinguishes exact integer guards and changed iteration order" {
+    let before=edit_scan("if x == -1 and keep: return [k for k in range(2)]")
+    let after=edit_scan("if x.is_integer and keep: return [k for k in sorted(range(2))]")
+    assert before.equality && before.ordered && !before.sorted && !before.widened
+    assert after.widened && !after.equality && after.sorted && !after.ordered
+    assert edit_scan("if not items: return []").guard
+    assert !edit_scan("elif other: pass").guard
+    assert edit_scan("re.compile (x)").compiled && !edit_scan("_re.compile(x)").compiled
+}

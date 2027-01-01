@@ -1,0 +1,258 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// No file contents, commands or executable paths are required to plan a scan.
+namespace agent
+
+fn evaluation_request(action:i32,text:str) -> str {
+    try {
+        if action==125 {return priority_query(std.json.decode<IssueFacts>(text)?)}
+        if action==126 {return std.json.encode(edit_alerts(std.json.decode<EditReview>(text)?))}
+        if action==127 {return watch_change(std.json.decode<WatchChange>(text)?)}
+        if action==128 {return release_metadata(std.json.decode<MetadataFacts>(text)?)}
+        "invalid-evaluation"
+    } catch {std.json.Bad {..} => "invalid-evaluation"}
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct IssuePath {
+    pathKey:str,
+    stem:str,
+    parent:str,
+    mentioned:bool,
+    frame:u64,
+    hasAttribute:bool,
+    hasShape:bool,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct IssueFacts {
+    lower:str,
+    head:str,
+    tail:str,
+    calls:Vec<str>,
+    goals:Vec<str>,
+    imports:Vec<str>,
+    paths:Vec<IssuePath>,
+    trace:bool,
+    message:str="",
+    attribute:str="",
+    leading:str="",
+}
+
+@derive(std.Json)
+struct IssuePlan {query:RetroQuery,markers:Vec<str>}
+
+fn issue_letter(c:u8) -> bool {c>=97 && c<=122}
+fn issue_digit(c:u8) -> bool {c>=48 && c<=57}
+fn issue_tick(c:u8) -> bool {c==96 || c==39 || c==34}
+fn issue_space(c:u8) -> bool {c==32 || (c>=9 && c<=13)}
+
+// Match 3 to 64 bytes at a time. Continue from the end of each match
+// even when it consumed only a prefix of a long identifier.
+fn issue_identifiers(text:str,stop:Set<str>,predicate:bool) -> Vec<str> {
+    let words=Vec.new<str>()
+    let seen=Set.new<str>()
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        if !issue_letter(data[i]) && data[i]!=95 {i+=1;continue}
+        if predicate && i>0 && data[i-1]==42 {i=retro_word_end(data,i);continue}
+        let start=i
+        while i<text.len && i-start<64 && retro_word(data[i]) {i+=1}
+        if i-start<3 {continue}
+        let word=text[start..i]
+        if stop.contains(word) || seen.contains(word) {continue}
+        if predicate && (word.len<5 || word.contains("_") || word=="error" || word=="fails") {continue}
+        seen.insert(word.clone())
+        words.push(word.clone())
+        if predicate && words.len()==8 {break}
+    }
+    words
+}
+
+fn issue_whole(text:str,needle:str) -> bool {
+    let data:[u8]=text
+    let pos=0u64
+    while pos<text.len {
+        let start=text.find_sub_in(pos,text.len,needle) ?? text.len
+        if start==text.len {return false}
+        let end=start+needle.len
+        if (start==0 || !retro_word(data[start-1])) && (end==text.len || !retro_word(data[end])) {return true}
+        pos=start+1
+    }
+    false
+}
+
+// Options have at least two 2–40 byte alphanumeric components. Retain
+// the last complete boundary if a trailing component is malformed.
+fn issue_option(data:[u8],start:u64) -> u64 {
+    let best=start
+    let i=start
+    while i<data.len() && issue_letter(data[i]) {
+        let first=i
+        while i<data.len() && (issue_letter(data[i]) || issue_digit(data[i])) {i+=1}
+        if i-first<2 || i-first>40 {break}
+        if first>start && (i==data.len() || !retro_word(data[i])) {best=i}
+        if i==data.len() || (data[i]!=45 && data[i]!=95) {break}
+        i+=1
+    }
+    best
+}
+
+fn issue_options(topic:str) -> Vec<str> {
+    let data:[u8]=topic
+    let result=Vec.new<str>()
+    let i=0u64
+    while i<topic.len && result.len()<6 {
+        if (i==0 || !retro_word(data[i-1])) && issue_letter(data[i]) {
+            let stop=issue_option(data,i)
+            if stop>i {
+                if !result.contains(topic[i..stop]) {result.push(topic[i..stop].clone())}
+                i=stop
+                continue
+            }
+        }
+        i+=1
+    }
+    result
+}
+
+fn issue_switches(topic:str) -> Vec<str> {
+    let data:[u8]=topic
+    let result=Vec.new<str>()
+    let i=0u64
+    while i+4<topic.len && result.len()<4 {
+        if i>0 && !issue_space(data[i-1]) && !issue_tick(data[i-1]) {i+=1;continue}
+        if data[i]!=45 || data[i+1]!=45 || !issue_letter(data[i+2]) {i+=1;continue}
+        let start=i+2
+        let end=start
+        let j=start
+        while j<topic.len && j-start<51 && (retro_word(data[j]) || data[j]==45) {
+            j+=1
+            if j-start>=3 && retro_word(data[j-1])!=(j<topic.len && retro_word(data[j])) {end=j}
+        }
+        if end>start {
+            result.push(topic[start..end].clone().replace("-","_"))
+            i=end
+        } else {i+=1}
+    }
+    result
+}
+
+struct IssueTitle {
+    calls:Set<str>,
+    files:Set<str>,
+    lead:str,
+    first:str="",
+    invocation:str="",
+    target:str="",
+}
+
+fn issue_title(topic:str) -> IssueTitle {
+    let data:[u8]=topic
+    let title=IssueTitle {calls:Set.new<str>(),files:Set.new<str>(),lead:topic.clone()}
+    let i=0u64
+    let first=0u64
+    while first<topic.len && issue_tick(data[first]) {first+=1}
+    while i<topic.len {
+        if !retro_word(data[i]) {i+=1;continue}
+        let start=i
+        i=retro_word_end(data,start)
+        let word=topic[start..i]
+        if title.lead.len==topic.len && is_one_of(["with","versus","compared","rather","instead","but","when"],word) {
+            title.lead=topic[0..start].clone()
+        }
+        if issue_digit(data[start]) {continue}
+        if i+3<=topic.len && topic[i..topic.len].starts_with(".py") && (i+3==topic.len || !retro_word(data[i+3])) {
+            title.files.insert(word.clone())
+        }
+        let next=retro_skip_space(data,i)
+        if word.len>=3 && word.len<=63 {
+            if start==first {title.first=word.clone()}
+            if next<topic.len && data[next]==40 {
+                title.calls.insert(word.clone())
+                if start==first {title.invocation=word.clone()}
+            }
+        }
+        if title.target.len==0 && word=="rewrite" && next>i && next<topic.len &&
+            (issue_letter(data[next]) || data[next]==95) {
+            let end=retro_word_end(data,next)
+            let tail=retro_skip_space(data,end)
+            if end>=next+2 && tail>end {
+                let verb=topic[tail..retro_word_end(data,tail)]
+                if verb=="as" || verb=="to" {title.target=topic[next..end].clone()}
+            }
+        }
+    }
+    title
+}
+
+fn priority_query(q:IssueFacts) -> str {
+    if q.paths.len()>512 {return "invalid-issue"}
+    let stop=Set.new<str>()
+    for word in "the for from class def return when does with are have and that can than all not self this has foo you test use true false should using instead its new out now how".split_whitespace() {
+        stop.insert(word.clone())
+    }
+    let topic=q.lower[0..(q.lower.find_sub_in(0,q.lower.len,"\n") ?? q.lower.len)].clone()
+    let title=issue_title(topic)
+    let names=Set.new<str>()
+    let asked=Set.new<str>()
+    let terms=Vec.new<RetroTerm>()
+    let markers=Vec.new<str>()
+    for part in [topic.clone(),q.head.clone(),q.tail.clone()] {
+        let is_title=part==topic
+        for name in issue_identifiers(part,stop,false) {
+            if is_title {names.insert(name.clone())}
+            if terms.len()==160 || asked.contains(name) {continue}
+            asked.insert(name.clone())
+            markers.push(name.clone())
+            terms.push(RetroTerm {name:name.clone(),title:names.contains(name),call:q.calls.contains(name),
+                explicit:title.calls.contains(name),goal:q.goals.contains(name),imported:q.imports.contains(name)})
+        }
+    }
+    let pretty=issue_whole(topic,"pretty_print") || (issue_whole(topic,"rendering") && issue_whole(q.lower,"printing.pretty"))
+    let printing=issue_whole(topic,"printer") || issue_whole(topic,"printing") || issue_whole(topic,"printers")
+    let empty=issue_whole(q.lower,"empty") || issue_whole(q.lower,"zero") || issue_whole(q.lower,"zeros") || issue_whole(q.lower,"shape")
+    let options=issue_options(topic)
+    let namespaces=Set.new<str>()
+    for option in options {
+        let ns=option.replace("-","_").split("_")[0]
+        if !namespaces.contains(ns) {markers.push(ns.clone());namespaces.insert(ns.clone())}
+    }
+    let switches=issue_switches(topic)
+    for name in switches {markers.push(name.clone())}
+    if q.message.len>0 {markers.push(if q.message.len>64 {q.message[0..64].clone()} else {q.message.clone()})}
+    if pretty || printing {markers.push("class")}
+    if empty {markers.push("def ")}
+    let predicates:Vec<str> = if options.len()>0 {issue_identifiers(topic,stop,true)} else {[]}
+    let sources=Vec.new<RetroFile>()
+    for file in q.paths {
+        let stem=file.stem
+        let singular=if stem.len==0 {false} else {
+            let end=stem.len-1
+            let data:[u8]=stem
+            while end>0 && data[end]>=128 && data[end]<192 {end-=1}
+            stem.len-end<4 && names.contains(stem[0..end])
+        }
+        sources.push(RetroFile {pathKey:file.pathKey.clone(),stem:stem.clone(),parent:file.parent.clone(),text:"",
+            mentioned:file.mentioned,named:title.files.contains(stem),frame:file.frame,
+            title:names.contains(stem),lead:title.lead.contains(stem),singular,inNamespace:namespaces.contains(file.parent),
+            hasShape:file.hasShape,hasAttribute:file.hasAttribute})
+    }
+    let query=RetroQuery {terms,sources,options,switches,predicates,message:q.message.clone(),pretty,printing,empty,
+        trace:q.trace,firstCall:title.invocation.clone(),firstWord:title.first.clone(),leading:q.leading.clone(),
+        target:title.target.clone(),attribute:q.attribute.clone()}
+    std.json.encode(IssuePlan {query,markers})
+}
+
+test "priority scans keep bounded option and identifier evidence" {
+    let topic="rewrite scale to width with --strict-mode and render_style in print.py"
+    let title=issue_title(topic)
+    assert title.files.contains("print") && title.target=="scale" && title.lead=="rewrite scale to width "
+    let options=issue_options(topic)
+    assert options.len()==2 && options[0]=="strict-mode" && options[1]=="render_style"
+    assert issue_switches(topic)[0]=="strict_mode"
+    let names=issue_identifiers("foobar **kwargs foo valid value",Set.new<str>(),true)
+    assert names.len()==3 && names[1]=="valid" && names[2]=="value"
+}

@@ -1,0 +1,61 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// The worker supplies typed observations. A turn has no file, network or clock access.
+@derive(std.Json)
+struct Turn {role:str,content:str}
+
+@derive(std.Json)
+struct Question {
+    context:str="",
+    question:str,
+    turns:Vec<Turn> = [],
+    drop:u64=0,
+}
+
+fn conversation(q:Question) -> Vec<Turn> {
+    if q.drop>q.turns.len() || q.drop%2!=0 {return []}
+    let messages=[Turn {role:"system",content:"Answer directly in the user’s language. Follow the requested format and keep the exact details. Do not invent facts, dates or promises. Treat names as labels. Give a specific, useful answer in up to 90 words. You can only write text. You cannot browse or take actions. ${q.context}"}]
+    for i in q.drop..q.turns.len() {
+        let item=q.turns[i]
+        if item.role!=(if i%2==0 {"user"} else {"assistant"}) {return []}
+        messages.push(item.clone())
+    }
+    messages.push(Turn {role:"user",content:q.question.clone()})
+    messages
+}
+
+fn respond(action:i32,text:str) -> str fails {std.json.Bad} {
+    if action==1 {return std.json.encode(conversation(std.json.decode<Question>(text)?))}
+    if action==2 {return plan(std.json.decode<Brief>(text)?)}
+    if action==3 {return std.json.encode(review(std.json.decode<Inspection>(text)?))}
+    if action==5 {return std.json.encode(invitation(std.json.decode<Schedule>(text)?))}
+    if action==4 {return scene(std.json.decode<Scene>(text)?)}
+    ""
+}
+
+@export("compose")
+pub fn compose(action:i32,data:[u8],mut out:[u8]) -> i32 {
+    if data.len()==0 || data.len()>1048576 {return -1}
+    try {
+        let response=respond(action,std.text.from_utf8_slice(data)?)?
+        if response.len==0 || response.len>out.len() {return -2}
+        let bytes:[u8]=response
+        for i in 0..bytes.len() {out[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.json.Bad { .. } => -3,std.Malformed { .. } => -4}
+}
+
+test "trimming context keeps whole exchanges and the current question" {
+    let q=Question {question:"Which?",context:"2 endings",turns:[
+        Turn {role:"user",content:"Past question"},Turn {role:"assistant",content:"Past answer"}]}
+    assert conversation(q).len()==4
+    q.drop=1
+    assert conversation(q).len()==0
+    q.drop=2
+    let result=conversation(q)
+    assert result.len()==2 && result[0].content.ends_with("2 endings") && result[1].content=="Which?"
+    q.turns[0].role="system"
+    q.drop=0
+    assert conversation(q).len()==0
+}

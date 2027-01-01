@@ -1,22 +1,21 @@
 // Frank Sharpe · FMP · MIT
 // Explicitly selected, trusted local worker adapter. Never interpret a plan or response as code.
 import {execFile} from 'node:child_process'
-import {isAbsolute} from 'node:path'
+import {isAbsolute,join} from 'node:path'
 import {mkdtempSync,mkdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {advise} from './advisor.mjs'
 import {development} from './development.mjs'
 import {git,need,stamp,snapshot,workspace} from './dev-workspace.mjs'
 const invoke=(cmd,input,cwd)=>new Promise(resolve=>{
  const child=execFile(cmd[0],cmd.slice(1),{encoding:'utf8',cwd,shell:false,timeout:30000,killSignal:'SIGKILL',maxBuffer:131072,
    env:{PATH:process.env.PATH,HOME:cwd,TMPDIR:cwd,LANG:'en_US.UTF-8',FMP_ROLE:'worker'}},(error,text)=>{
-  if(error)return resolve({ok:false,error:'worker unavailable or timed out'})
+  if(error)return resolve(null)
   try{
    const v=JSON.parse(text)
-   need(v&&Object.keys(v).sort().join(',')==='note,status,token','Malformed worker reply')
-   need(v.token===input.token&&['proposal','blocked'].includes(v.status)&&typeof v.note==='string'&&v.note.trim()&&v.note.length<=8192,'Unmatched worker response')
-   resolve({ok:true,status:v.status,note:v.note})
-  }catch{resolve({ok:false,error:'missing or mismatched response'})}
+   if(v?.token===input.token&&Object.keys(v).sort().join(',')==='note,status,token'&&typeof v.status==='string'&&typeof v.note==='string')return resolve(v)
+  }catch{}
+  resolve({})
  })
  child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify(input))
 })
@@ -38,12 +37,14 @@ export async function gather(args,req,cwd=process.cwd()){
  })
  const folder=mkdtempSync(join(tmpdir(),'fmp-proposals-'))
  try{
-  const results=await Promise.all(packets.map(async (input,i)=>{
+  const replies=await Promise.all(packets.map(async (input,i)=>{
    const dir=join(folder,String(i));mkdirSync(dir,{mode:0o700})
-   return {id:ids[i],...await invoke(cmd,input,dir)}
+   return invoke(cmd,input,dir)
   }))
   need(current()===tree&&development(['board'],{},root).revision===board.revision,'Changed work or assignments. Discard proposals.')
-  const state=results.every(r=>r.ok&&r.status==='proposal')?'review':'hold'
+  const facts=replies.map(r=>r&&{status:r.status?.toWellFormed(),size:r.note?.trim()?r.note.length:0})
+  const {state,results}=advise(122,JSON.stringify({ids:packets.map(p=>p.packet.task.id),facts}))
+  for(const [i,row] of results.entries())if(row.ok)row.note=replies[i].note
   return {state,revision:board.revision,tree,results,permission:false}
  }finally{rmSync(folder,{recursive:true,force:true})}
 }

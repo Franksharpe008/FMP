@@ -6,7 +6,7 @@ import os from 'node:os'
 import {randomUUID} from 'node:crypto'
 import {memoryPolicy} from './memory-port.mjs'
 import {digest} from './engine.mjs'
-const need=(ok,message)=>{if(!ok)throw Error(message)}
+import {need,privateDir,privateBytes} from './dev-workspace.mjs'
 const label=/^[a-z0-9][a-z0-9_.-]{0,79}$/i
 const revision=v=>typeof v==='string'&&/^[a-f0-9-]{36}$/.test(v)
 function fields(x,kind){
@@ -25,18 +25,10 @@ function checked(data,kind){
   need(!issue,issue)
   return clean
 }
-function privateDir(p,write){
-  if(write&&!fs.existsSync(p))fs.mkdirSync(p,{recursive:true,mode:0o700})
-  if(!fs.existsSync(p))return false
-  const st=fs.lstatSync(p)
-  need(st.isDirectory()&&!st.isSymbolicLink()&&(!process.getuid||st.uid===process.getuid()&&(st.mode&0o077)===0),'Use a private directory owned by this account')
-  return true
-}
 export function readPrivate(file){
-  let st
-  try{st=fs.lstatSync(file)}catch(e){if(e.code==='ENOENT')return null;throw e}
-  need(st.isFile()&&st.nlink===1&&st.size<=24576&&(!process.getuid||st.uid===process.getuid()&&(st.mode&0o077)===0),'Unsafe continuity record')
-  try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{throw Error('Unreadable record. Preserve it for review.')}
+  const raw=privateBytes(file)
+  if(raw===null)return null
+  try{return JSON.parse(raw.toString('utf8'))}catch{throw Error('Unreadable record. Preserve it for review.')}
 }
 function store(person,write=false){
   need(typeof person==='string'&&label.test(person),'Use a trusted local person alias')

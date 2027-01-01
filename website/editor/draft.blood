@@ -1,0 +1,113 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+@derive(std.Json)
+struct Brief {
+    slot:u64,
+    seed:u64,
+    brief:str,
+    angle:str,
+    parts:Vec<str>,
+    original:str,
+    locks:Vec<bool>,
+    aims:Vec<str>,
+    labels:Vec<str>,
+    contains:Vec<bool>,
+    domain:str="",
+    detail:str="",
+    change:str="",
+}
+
+@derive(std.Json)
+struct Direction {
+    system:str,
+    prompt:str,
+    retry:str,
+    recovery:str,
+    needed:bool,
+}
+
+fn perspective(domain:str) -> str {
+    match domain {
+        "motion" => "You direct a silent film. Keep the key object and action in the brief on screen. Only describe things a camera can see. No abstract feelings.",
+        "business" => "You coach a small business owner. Use plain language, concrete numbers and realistic actions. Stay within the stated budget.",
+        "writing" => "Write original short fiction. Connect each event by cause and effect.",
+        "sound" => "Think like a practical sound designer. Name physical materials and movements.",
+        "software" => "Think like an engineer. Make each step precise enough to test.",
+        "interface" => "Write for a person using the screen for the first time. Use exact labels.",
+        "visual" => "Work like an art director. Specify materials, color, position and scale.",
+        _ => "You are a creative director.",
+    }
+}
+
+fn variation(seed:u64) -> str {
+    let options:Vec<str>=[
+        "Start with the consequence and let us discover the cause.",
+        "Give the smallest detail an unexpected job.",
+        "Give a different person control of the outcome.",
+        "Remove the most obvious element. Make what remains count.",
+        "Show the exception to a familiar rule.",
+        "Change the point of view and stay concrete."
+    ]
+    options[seed%options.len()].clone()
+}
+
+fn plan(q:Brief) -> str {
+    if q.slot>=3 || q.parts.len()!=3 || q.labels.len()!=3 || q.locks.len()!=3 ||
+        q.contains.len()!=3 || q.aims.len()!=3 || q.seed>1073741823 {return ""}
+    let i=q.slot
+    if q.locks[i] {return ""}
+    let kept=Vec.new<str>()
+    let needed=q.detail.len>0
+    for j in 0..3 {
+        if j<i || q.locks[j] {
+            kept.push("${q.labels[j]}: ${q.parts[j]}")
+            if q.contains[j] {needed=false}
+        }
+    }
+    let context=std.text.join(kept,"\n")
+    let header="Brief: ${q.brief}\nDirection: ${q.angle}\n"
+    let retry=header.clone()
+    let items=Vec.new<str>()
+    if kept.len()>0 {items.push("Keep this context consistent. Do not repeat its wording.\n${context}")}
+    if q.original.len>0 {
+        items.push("Replace this old version: ${q.original}\nTake a different approach. Do not reuse its opening words or repeat the other sections.")
+        if q.change.len==0 {items.push("Try this variation: ${variation(q.seed+i)}")}
+    }
+    if q.change.len>0 {
+        items.push("Requested change: ${q.change}")
+        retry.push("Request: ${q.change}\n")
+    }
+    let aim=q.aims[i]
+    retry.push("${context}\nUse a new detail and different wording. ${aim}")
+    if needed {
+        let requirement="Include “${q.detail}” in a full sentence that describes a specific action."
+        items.push(requirement.clone())
+        retry.push("\n${requirement} Give one vivid sentence of 12 to 24 words.")
+    }
+    items.push("For this brief: ${q.brief}\n${aim}")
+    let lines=std.text.join(items,"\n")
+    let voice=perspective(q.domain)
+    std.json.encode(Direction {
+        system:"${voice} Follow the brief. Reply in its language with only one vivid sentence under 32 words. No labels or commentary.",
+        prompt:"${header}${lines}",retry,
+        recovery:"${header}${context}\n${aim} Describe one specific action in a complete sentence.",
+        needed,
+    })
+}
+
+test "a protected ending can cover the detail while an unlocked middle gets a new direction" {
+    let q=Brief {slot:1,seed:0,brief:"A silent scene",angle:"New owner",
+        parts:["A hand rises.","Old.","A kite lifts."],original:"Old.",locks:[false,false,true],
+        aims:["Open","Move","Finish"],labels:["A","B","C"],contains:[false,false,true],detail:"kite"}
+    let choice=std.json.decode<Direction>(plan(q))?
+    assert choice.prompt.contains("A: A hand rises.\nC: A kite lifts.")
+    assert !choice.needed && choice.prompt.contains(variation(1))
+    q.locks[2]=false
+    q.change="One cut"
+    let edit=std.json.decode<Direction>(plan(q))?
+    assert edit.needed && edit.retry.contains("“kite”") && !edit.prompt.contains("Try this variation")
+    assert !edit.prompt.contains("C: A kite lifts.")
+    q.locks[1]=true
+    assert plan(q)==""
+}

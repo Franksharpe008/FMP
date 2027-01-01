@@ -1,0 +1,12 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn run_host_request(action:i32,text:str) -> str {
+    try {
+        if action==120 {return std.json.encode(team_bundle(text))}
+        if action==121 {return std.json.encode(team_context(std.json.decode<TeamContext>(text)?))}
+        if action==122 {return collected_work(std.json.decode<WorkerBatch>(text)?)}
+        if action==123 {return run_batch(std.json.decode<RunBatch>(text)?)}
+        "invalid-run"
+    } catch {std.json.Bad {..} => "invalid-run"}
+}

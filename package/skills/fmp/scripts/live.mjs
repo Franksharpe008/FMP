@@ -1,7 +1,7 @@
 // Frank Sharpe · MIT · Independent, read-only, bounded workspaces.
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
-import {cycle} from './cycle.mjs'
+import {cycle,batchOrder} from './cycle.mjs'
 import {liveAction} from './engine.mjs'
 const need=(ok,m)=>{if(!ok)throw Error(m)}
 const max=2*1024*1024
@@ -9,10 +9,6 @@ function parse(wire){
  need(typeof wire==='string'&&Buffer.byteLength(wire)<=max,'Invalid request size')
  const data=JSON.parse(wire)
  need(data&&typeof data==='object'&&!Array.isArray(data)&&Object.keys(data).every(k=>['revision','jobs','audit','patch'].includes(k)),'Unexpected fields')
- need(Object.hasOwn(data,'revision')&&(!Object.hasOwn(data,'audit')||typeof data.audit==='boolean'),'Missing revision or invalid audit')
- need(Object.hasOwn(data,'jobs')!==Object.hasOwn(data,'patch'),'Supply jobs or a patch')
- const rows=data.jobs??data.patch
- need(Array.isArray(rows)&&rows.length>=1&&rows.length<=128,'Expected 1–128 independent jobs')
  return data
 }
 // One closure per person, project, model and environment. No shared result cache.
@@ -20,29 +16,19 @@ function parse(wire){
 export function createLive({cwd=process.cwd(),journal=null}={}){
  let current=null,cache=new Map(),age=0
  return function accept(wire){
-  let {jobs,patch,revision,audit=false}=parse(wire)
-  const partial=patch!==undefined
-  need(liveAction(false,audit,revision===current,age)>=0,'Stale or mismatched revision')
+  const data=parse(wire)
+  const {jobs:snapshot,patch,revision,audit=false}=data
+  let jobs=patch??snapshot
+  const {full,delta,order,bad,issue}=batchOrder(jobs,cache,{status:liveAction(true,audit===true,revision===current,age),
+   first:current===null,patch:patch!==undefined,snapshot:snapshot!==undefined,
+   revision:Object.hasOwn(data,'revision'),auditValid:typeof audit==='boolean'})
   const possibleOverflow=/[eE][+-]?\d{3}/.test(wire)
-  const full=audit||age>=15||current===null
-  if(partial){
-   need(current!==null&&patch.every(j=>j&&cache.has(j.id)),'A patch can only replace existing jobs')
-   jobs=patch
-   if(full){
-    const byID=new Map(patch.map(j=>[j.id,j]))
-    need(byID.size===patch.length,'Repeated job in patch')
-    jobs=Array.from(cache,([id,entry])=>byID.get(id)??{id,request:JSON.parse(entry.key)})
-   }
-  }
-  const delta=partial&&!full
-  const staged=delta?new Map(cache):new Map(),items=[],review=[],records=[],seen=new Set()
+  if(order.length)jobs=Array.from(cache,([id,entry],i)=>patch[order[i]]??{id,request:JSON.parse(entry.key)})
+  const staged=delta?new Map(cache):new Map(),items=[],review=[],records=[]
   let reused=0,size=0
-  for(const job of jobs){
-   need(job&&typeof job==='object'&&Object.keys(job).length===2&&Object.hasOwn(job,'id')&&Object.hasOwn(job,'request'),'Expected id and request')
-   const {id,request}=job
-   need(typeof id==='string'&&/^[a-z0-9][a-z0-9._:-]{0,95}$/i.test(id)&&!seen.has(id),'Check job identifiers')
-   seen.add(id)
-   need(request&&typeof request==='object'&&!Object.hasOwn(request,'previous'),'Read-only cycle requests required')
+  for(let i=0;i<jobs.length;i++){
+   need(i!==bad,issue)
+   const {id,request}=jobs[i]
    // Reject overflowing JSON exponents. They would otherwise serialize like null.
    const key=JSON.stringify(request)
    if(possibleOverflow&&key.includes('null')){

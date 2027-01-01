@@ -1,0 +1,152 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Stored transforms are named operations. They never authorize a new read,
+// a chain of imports or continued use after a failed exact comparison.
+namespace agent
+
+@derive(std.Json)
+struct SourceMethod {revision:str,program:Vec<str>}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct MethodInspection {
+    scope:str,
+    now:f64,
+    row:Option<std.json.Value>,
+    checked:bool=false,
+    source:Option<SourceMethod> = .None,
+    guards:Vec<str> = [],
+    state:str="",
+    vocabulary:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct CurrentMethod {fresh:bool,banned:Vec<str> = [],closed:bool=false}
+
+fn method_flag(row:std.json.Value,key:str) -> bool {
+    let field=row.get_view(key) ?? return false
+    if field.is_null() {return false}
+    if field.as_bool() is Option.Some(value) {return value}
+    if field.as_str() is Option.Some(value) {return value.len>0}
+    if field.as_f64() is Option.Some(value) {return value!=0.0}
+    true
+}
+
+fn read_program(value:std.json.Value) -> Option<Vec<str>> {
+    let program=Vec.new<str>()
+    match value {
+        .List {items} => {
+            if items.len()>8 {return .None}
+            for i in 0..items.len() {program.push(items[i].as_str()?)}
+        },
+        _ => {return .None},
+    }
+    .Some(program)
+}
+
+fn inspect_method(q:MethodInspection) -> str {
+    let invalid="Invalid stored method"
+    let program=Vec.new<str>()
+    let fresh=false
+    if q.row is Option.Some(row) {
+        let time=proof_field(row,"time").as_f64()
+        let revision=proof_field(row,"revision").as_str()
+        let belongs=proof_string(row,"scope")==q.scope
+        if time is Option.Some(at) {
+            fresh=at.is_finite() && at<=q.now && q.now-at<604800000.0 && !method_flag(row,"retired")
+        }
+        if q.source is Option.Some(origin) {
+            let matches=fresh && belongs && !method_flag(row,"imported") &&
+                revision==.Some(origin.revision.clone()) && read_program(proof_field(row,"program"))==.Some(origin.program.clone())
+            return std.json.encode(CurrentMethod {fresh:matches})
+        }
+        if !q.checked || !belongs || time is Option.None || revision is Option.None {return reject_board(invalid)}
+        match proof_field(row,"seen") {
+            .List {items} => {if items.len()>160 {return reject_board(invalid)}},
+            _ => {return reject_board(invalid)},
+        }
+        let unknown="Unknown or excessive operations"
+        program=read_program(proof_field(row,"program")) ?? return reject_board(unknown)
+        for op in program {if !q.vocabulary.contains(op) {return reject_board(unknown)}}
+    } else if q.source is Option.Some {return std.json.encode(CurrentMethod {fresh:false})}
+    let verdict=method_limits(MethodScope {guards:q.guards.clone(),state:q.state.clone(),program})
+    let limits=try {std.json.decode<MethodLimits>(verdict)?} catch {std.json.Bad { .. } => {return verdict}}
+    std.json.encode(CurrentMethod {fresh,banned:limits.banned,closed:limits.closed})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ApplicationCheck {checked:bool,matched:bool,seen:Vec<std.json.Value> = [],input:str=""}
+
+@derive(std.Json)
+struct MethodRetirement {program:Vec<str> = [],seen:Vec<std.json.Value>,retired:bool=true}
+
+@derive(std.Json)
+struct ApplicationResult {
+    verified:bool,
+    @std.Json(omit_empty:true) source:str="",
+    @std.Json(omit_empty:true) retired:Option<bool> = .None,
+    @std.Json(omit_empty:true) reason:str="",
+}
+
+@derive(std.Json)
+struct ApplicationVerdict {
+    result:ApplicationResult,
+    @std.Json(omit_empty:true) retire:Option<MethodRetirement> = .None,
+}
+
+fn check_application(q:ApplicationCheck) -> str {
+    if !q.checked || q.matched {
+        let source=if q.checked {"current exact comparison"} else {"candidate only"}
+        return std.json.encode(ApplicationVerdict {result:ApplicationResult {verified:q.checked,source}})
+    }
+    if q.seen.len()>160 || !record_id(q.input) {return reject_board("Invalid stored method")}
+    // Withdrawal must still work for an older record with mixed marker
+    // types. Preserve independent JSON objects and first-seen scalar keys.
+    let seen=Vec.new<std.json.Value>()
+    for key in q.seen {
+        let keep=match key {
+            .Object { .. } => true,
+            .List { .. } => true,
+            _ => !seen.contains(key),
+        }
+        if keep {seen.push(key.clone())}
+    }
+    let input=std.json.Value.Str {value:q.input.clone()}
+    if !seen.contains(input) {
+        if seen.len()==160 {let _first=seen.remove(0) ?? return "invalid-application"}
+        seen.push(input)
+    }
+    let result=ApplicationResult {verified:false,retired:.Some(true),reason:"fresh mismatch"}
+    std.json.encode(ApplicationVerdict {result,retire:.Some(MethodRetirement {seen})})
+}
+
+test "an import expires at seven days, never follows another import, and must match its original" {
+    let body="{\"time\":10,\"scope\":\"a\",\"revision\":\"v1\",\"program\":[\"trim\"],\"seen\":[]}"
+    let lookup=MethodInspection {scope:"a",now:604800009.0,row:.Some(std.json.Value.parse(body)?),
+        source:.Some(SourceMethod {revision:"v1",program:["trim"]})}
+    assert std.json.decode<CurrentMethod>(inspect_method(lookup))?.fresh
+    lookup.now+=1.0
+    assert !std.json.decode<CurrentMethod>(inspect_method(lookup))?.fresh
+    lookup.now=10.0
+    lookup.row=.Some(std.json.Value.parse(body.replace("\"seen\"","\"imported\":true,\"seen\""))?)
+    assert !std.json.decode<CurrentMethod>(inspect_method(lookup))?.fresh
+    lookup.source=.None
+    lookup.checked=true
+    assert inspect_method(lookup).contains("Unknown or excessive operations")
+    lookup.vocabulary=["trim"]
+    assert std.json.decode<CurrentMethod>(inspect_method(lookup))?.fresh
+}
+
+test "withdrawal deduplicates scalar observations and preserves the last 160" {
+    let digest="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let values=std.json.decode<Vec<std.json.Value>>("[3,null,3,{},{}]")?
+    let check=ApplicationCheck {checked:true,matched:false,seen:values,input:digest}
+    let retired=std.json.decode<ApplicationVerdict>(check_application(check))?.retire ?? MethodRetirement {seen:[]}
+    assert retired.seen.len()==5 && retired.retired && retired.program.len()==0
+    check.seen=[]
+    for i in 0..160 {check.seen.push(std.json.Value.from_u64(i))}
+    let bounded=std.json.decode<ApplicationVerdict>(check_application(check))?.retire ?? MethodRetirement {seen:[]}
+    assert bounded.seen.len()==160 && bounded.seen[0].as_u64()==.Some(1)
+    check.checked=false
+    assert std.json.decode<ApplicationVerdict>(check_application(check))?.retire is Option.None
+}

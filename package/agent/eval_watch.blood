@@ -1,0 +1,131 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// The host alone owns sensors, live adapter checks and private journal writes.
+// A selection cannot bypass its registered plan, its proof or the time window.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WatchChange {
+    op:str,
+    key:str="",
+    tasks:Vec<Watch>,
+    now:u64,
+    current:bool,
+    kind:str="",
+    name:Option<str> = .None,
+    hours:i64=24,
+    baseline:str="",
+    previous:str="",
+    requested:str="",
+    digest:str="",
+    explicit:bool=false,
+    count:u64=0,
+    repeats:u64=0,
+}
+
+@derive(std.Json)
+struct Registration {id:str,kind:str,name:str,hours:i64,baseline:str}
+
+@derive(Copy,std.Json)
+struct ComparisonStep {index:u64,repeat:u64,reverse:bool}
+
+@derive(std.Json)
+struct WatchChangePlan {
+    op:str,
+    add:Option<Registration> = .None,
+    clear:Vec<str> = [],
+    steps:Vec<ComparisonStep> = [],
+    permission:bool=false,
+}
+
+fn valid_release(value:str) -> bool {
+    value.len<=127 && package_part(value,"version")
+}
+
+fn watch_change(q:WatchChange) -> str {
+    if !q.current {return reject_board("Stale source revision. Refresh status.")}
+    let index=for i in 0..q.tasks.len() {if q.tasks[i].id==q.key {break i}} else {q.tasks.len()}
+    let found=index<q.tasks.len()
+    let plan=WatchChangePlan {op:q.op.clone()}
+    if q.op=="watch" {
+        if found || q.tasks.len()>=12 {return reject_board("Duplicate watch or 12 source limit")}
+        let name=q.name ?? return reject_board("Missing public package name")
+        let url=metadata_url(RegistryName {kind:q.kind.clone(),name:name.clone()})
+        if url.starts_with("{") {return url}
+        if q.hours<1 || q.hours>720 {return reject_board("Use a refresh interval of 1 to 720 hours")}
+        if !short_id(q.key) {return reject_board("Expected a short ID")}
+        if !valid_release(q.baseline) {return reject_board("Invalid version tag")}
+        plan.add=.Some(Registration {id:q.key.clone(),kind:q.kind.clone(),name:name.clone(),hours:q.hours,baseline:q.baseline.clone()})
+        return std.json.encode(plan)
+    }
+    if !found {return reject_board("Unknown watch")}
+    if q.op=="forget" {return std.json.encode(plan)}
+    if q.op=="rollback" {
+        if q.previous.len==0 {return reject_board("No previous selection")}
+        plan.clear=["previous","plan","proof"]
+        return std.json.encode(plan)
+    }
+    if q.tasks.len()>12 {return reject_board("Duplicate watch or 12 source limit")}
+    let watch=q.tasks[index]
+    if watch_status(watch,q.now)!="candidate" {return reject_board("Refresh first and compare a distinct candidate")}
+    if q.op=="plan" {plan.clear=["proof"]}
+    else if q.op=="compare" {
+        if watch.plan is Option.None || !q.explicit {return reject_board("Register the cases first and supply an explicit adapter")}
+        if q.count==0 || q.count>96 || q.repeats==0 || q.repeats>96 || q.count*q.repeats>96 {
+            // An unusable stored plan must withdraw any existing proof.
+            return std.json.encode(plan)
+        }
+        // Alternate the first measurement across cases AND repeat boundaries.
+        for r in 0..q.repeats {
+            for i in 0..q.count {
+                plan.steps.push(ComparisonStep {index:i,repeat:r+1,reverse:plan.steps.len()%2!=0})
+            }
+        }
+    } else if q.op=="select" {
+        let proof=SelectionCheck {watch:watch.clone(),now:q.now,requested:q.requested.clone(),digest:q.digest.clone()}
+        if !selection_current(proof) {return reject_board("Current passing evidence for this version and plan is required")}
+        plan.clear=["plan","proof"]
+    } else {return reject_board("Unknown source action")}
+    std.json.encode(plan)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct MetadataFacts {kind:str,head:str="",release:str="",package:str="",python:str="",etag:str=""}
+
+@derive(std.Json)
+struct ReleaseMetadata {seen:str,etag:Option<str> = .None}
+
+fn release_metadata(q:MetadataFacts) -> str {
+    let next=if q.kind=="github-head" {q.head.clone()} else if q.kind=="github-release" {q.release.clone()}
+        else if q.kind=="pypi" {q.python.clone()} else {q.package.clone()}
+    if !valid_release(next) {return reject_board("Invalid version tag")}
+    let item=ReleaseMetadata {seen:next}
+    if q.etag.len>0 && q.etag.len<=255 {
+        let bytes:[u8]=q.etag
+        for b in bytes {if b<32 || b>126 {return std.json.encode(item)}}
+        item.etag=.Some(q.etag.clone())
+    }
+    std.json.encode(item)
+}
+
+test "release comparison requires a registered plan, passes through expiry checks and alternates" {
+    let watch=Watch {id:"test",baseline:"v1",seen:"v2",checked:1,hours:1,plan:.Some(WatchPlan {baseline:"v1",version:"v2"})}
+    let q=WatchChange {op:"compare",key:"test",tasks:[watch],now:10,current:true,count:3,repeats:2,explicit:true}
+    let result=std.json.decode<WatchChangePlan>(watch_change(q))?
+    assert result.steps.len()==6 && !result.permission
+    assert !result.steps[0].reverse && result.steps[3].reverse
+    q.now=3600001
+    assert watch_change(q).contains("Refresh first")
+    q.now=10
+    q.op="select"
+    assert watch_change(q).contains("Current passing evidence")
+}
+
+test "metadata uses the selected registry field only and ignores non-printable cache tags" {
+    let q=MetadataFacts {kind:"github-release",release:"v2.1",package:"v4",etag:"bad\nheader"}
+    let result=std.json.decode<ReleaseMetadata>(release_metadata(q))?
+    assert result.seen=="v2.1" && result.etag is Option.None
+    q.kind="github-head"
+    assert release_metadata(q).contains("Invalid version tag")
+}

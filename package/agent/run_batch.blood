@@ -1,0 +1,96 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan read-only jobs by ID and original position. The compact core checks
+// freshness and the audit interval. No request text enters this planner.
+namespace agent
+
+@derive(std.Json)
+struct RunBatch {
+    ids:Vec<str>,
+    malformed:Vec<u64> = [],
+    previous:Vec<u64> = [],
+    nonobject:Vec<u64> = [],
+    missing:bool=false,
+    live:bool=false,
+    first:bool=false,
+    snapshot:bool=false,
+    patch:bool=false,
+    revision:bool=false,
+    auditValid:bool=false,
+    status:i32=1,
+    inventory:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct RunOrder {full:bool,delta:bool,order:Vec<i32> = [],bad:i32= -1,issue:str=""}
+
+fn run_id(id:str) -> bool {
+    let bytes:[u8]=id
+    if bytes.len()==0 || bytes.len()>96 {return false}
+    for i in 0..bytes.len() {
+        let c=std.text.ascii_lower(bytes[i])
+        if (c>=97 && c<=122) || (c>=48 && c<=57) {continue}
+        if i==0 || (c!=46 && c!=95 && c!=58 && c!=45) {return false}
+    }
+    true
+}
+
+fn run_batch(q:RunBatch) -> str {
+    if q.live {
+        if !q.revision || !q.auditValid {return reject_board("Missing revision or invalid audit")}
+        if q.snapshot==q.patch {return reject_board("Supply jobs or a patch")}
+    }
+    if q.ids.len()==0 || q.ids.len()>128 {
+        return reject_board(if q.live {"Expected 1–128 independent jobs"} else {"Supply 1–128 independent jobs"})
+    }
+    if q.status<0 {return reject_board("Stale or mismatched revision")}
+    let full=q.first || q.status==0
+    let result=RunOrder {full,delta:q.patch && !full}
+    if q.patch {
+        if q.first || q.missing {return reject_board("A patch can only replace existing jobs")}
+        if full {
+            let positions=Map.new<str,i32>()
+            for i in 0..q.ids.len() {
+                let id=q.ids[i]
+                if positions.contains(id) {return reject_board("Repeated job in patch")}
+                positions.insert(id.clone(),i.to_i32())
+            }
+            for id in q.inventory {result.order.push(positions.get(id) ?? -1)}
+        }
+    }
+    let seen=Set.new<str>()
+    let n=if result.order.len()>0 {result.order.len()} else {q.ids.len()}
+    for row in 0..n {
+        let i=row
+        if result.order.len()>0 {
+            if result.order[row]<0 {continue}
+            i=result.order[row].to_u64()
+        }
+        let id=q.ids[i]
+        if q.malformed.contains(i) {result.issue="Expected id and request"}
+        else if !run_id(id) || seen.contains(id) {result.issue="Check job identifiers"}
+        if !q.live {
+            if result.issue!="" {return reject_board("Use unique short job IDs and one request per job")}
+            if q.previous.contains(i) {return reject_board("A batch cannot save or resume a checkpoint")}
+        }
+        if q.live && result.issue=="" && (q.nonobject.contains(i) || q.previous.contains(i)) {
+            result.issue="Read-only cycle requests required"
+        }
+        // Live evaluation interleaves validation and execution. The host
+        // must surface an earlier task failure before this row's error.
+        if result.issue!="" {result.bad=row.to_i32();break}
+        seen.insert(id.clone())
+    }
+    std.json.encode(result)
+}
+
+test "audit order keeps untouched rows and reports the first invalid live row in execution order" {
+    let q=RunBatch {ids:["two","one"],live:true,revision:true,auditValid:true,patch:true,status:0,inventory:["alpha:1","one","two"]}
+    let valid=std.json.decode<RunOrder>(run_batch(q))?
+    assert valid.bad== -1 && valid.order[0]== -1 && valid.order[1]==1 && valid.order[2]==0
+    q.malformed=[0]
+    q.previous=[1]
+    let bad=std.json.decode<RunOrder>(run_batch(q))?
+    assert bad.bad==1 && bad.issue.contains("Read-only")
+    q.missing=true
+    assert run_batch(q).contains("existing jobs")
+}

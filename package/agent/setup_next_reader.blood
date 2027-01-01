@@ -1,0 +1,60 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Choose a read-only operation for one turn of the local controller. The
+// adapter checks platform ownership, takes fresh samples and compares Git.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReaderOptions {
+    paths:bool,
+    mac:bool,
+    fast:bool,
+    overlap:bool,
+    stream:bool,
+    args:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct ReaderRoute {
+    read:str="",
+    lineage:bool,
+    head:bool,
+    quick:bool,
+    bulk:bool,
+    mode:str,
+    permission:bool=false,
+}
+
+fn reader_route(q:ReaderOptions) -> ReaderRoute {
+    let route=ReaderRoute {lineage:q.paths && q.overlap,head:q.paths,quick:q.paths && q.mac && q.fast,
+        bulk:q.mac && (q.paths || q.fast) && q.overlap,mode:if q.stream {"split"} else {"flat"}}
+    if !q.paths {return route}
+    let args=q.args
+    let signature=std.text.join(args," ")
+    if signature=="rev-parse --show-toplevel" {route.read="root"}
+    if signature=="branch --show-current" {route.read="branch"}
+    if signature=="ls-files -z --cached --others --exclude-standard" {route.read="paths"}
+    if args.len()==4 && args[0]=="merge-base" && args[1]=="--is-ancestor" && args[3]=="HEAD" {
+        route.read="ancestor"
+    }
+    route
+}
+
+test "the fast reader never handles worktree changes or arbitrary ancestry queries" {
+    let query=ReaderOptions {paths:false,mac:true,fast:true,overlap:true,stream:false,args:file_list_query()}
+    let batch=reader_route(query)
+    assert batch.read=="" && batch.bulk && !batch.quick && !batch.lineage && !batch.permission
+    query.paths=true
+    query.stream=true
+    let paths=reader_route(query)
+    assert paths.read=="paths" && paths.quick && paths.lineage && paths.mode=="split"
+    query.args=["merge-base","--is-ancestor","base","HEAD"]
+    assert reader_route(query).read=="ancestor"
+    query.args[3]="branch"
+    assert reader_route(query).read==""
+    query.args=["worktree","add","dir"]
+    assert reader_route(query).read==""
+    query.mac=false
+    let other=reader_route(query)
+    assert !other.quick && !other.bulk && other.lineage
+}

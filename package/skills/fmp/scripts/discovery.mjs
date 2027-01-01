@@ -3,30 +3,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
-import {advise} from './advisor.mjs'
+import {memoryPolicy as policy} from './memory-port.mjs'
 import {assess,digest,profile,stableJSON} from './engine.mjs'
 import {memoryDirectory,readPrivate,resume} from './continuity.mjs'
 const need=(x,msg)=>{if(!x)throw Error(msg)}
 const same=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i])
 const hash=x=>digest(stableJSON(x))
 import makeMethods from './methods.cjs'
-const {values,labels,valid,vocabulary,transform,search,probe,properties,ambiguity}=makeMethods(hash)
+const {values,labels,vocabulary,transform,search,probe,properties,ambiguity}=makeMethods(hash)
 export {vocabulary,transform}
-function policy(action,data){
- const result=advise(action,JSON.stringify(data))
- need(!result.error,result.error)
- return result
-}
-const recent=row=>row&&!row.retired&&Number.isFinite(row.time)&&row.time<=Date.now()&&Date.now()-row.time<7*86400000
+const intact=({checksum,...body})=>checksum===hash(body)
 // One direct link only. Never follow a filepath or a chain from a saved record.
 function originStillValid(dir,method){
  if(!method.imported)return true
  const link=method.origin
  if(!link||typeof link.scope!=='string'||!/^[0-9a-f]{64}$/.test(link.scope)||typeof link.revision!=='string')return false
- const record=readPrivate(path.join(dir,'learned-'+link.scope+'.json'))
- if(!recent(record)||record.imported||record.scope!==link.scope||record.revision!==link.revision)return false
- const {checksum,...body}=record
- return checksum===hash(body)&&Array.isArray(record.program)&&same(method.program,record.program)
+ const row=readPrivate(path.join(dir,'learned-'+link.scope+'.json'))
+ const source={revision:link.revision,program:method.program}
+ return row&&policy(131,{scope:link.scope,source,row,now:Date.now()}).fresh&&intact(row)
 }
 function context(root,spec,personProfile){
  const {project,person,work}=resume(root)
@@ -38,14 +32,9 @@ function context(root,spec,personProfile){
  const scope=hash(['synthesis-v1',project,model,family,version,person?.revision??null,work?.data?.goal??null,work?.data?.constraints??null,guards])
  const dir=memoryDirectory(),file=path.join(dir,'learned-'+scope+'.json')
  const prior=readPrivate(file)
- if(prior){
-  const {checksum,...contents}=prior
-  need(hash(contents)===checksum&&prior.scope===scope&&typeof prior.revision==='string'&&
-   Number.isFinite(prior.time)&&Array.isArray(prior.seen)&&prior.seen.length<=160,'Invalid stored method')
-  valid(prior.program)
- }
- const {banned,closed}=policy(61,{guards,state:work?.data?.state,program:prior?.program})
- const active=recent(prior)&&originStillValid(dir,prior)?prior:null
+ const {fresh,banned,closed}=policy(131,{scope,row:prior||null,checked:!!prior&&intact(prior),
+  now:Date.now(),guards,state:work?.data?.state,vocabulary})
+ const active=fresh&&originStillValid(dir,prior)?prior:null
  return {file,scope,model,prior,active,banned:new Set(banned),closed}
 }
 function save(ctx,body){
@@ -82,23 +71,16 @@ export function discover(root,spec){
  labels(examples,3);labels(holdout,2)
  const prior=ctx.active,all=[...examples,...holdout]
  const rows=all.map(r=>({input:hash(r.input),expected:hash(r.expected)}))
- const {seen,labelsByInput}=policy(62,{rows,prior})
- const baseline=valid(prior?.program??spec.baseline??[])
- if(spec.seedVersion!==undefined){
-  profile(spec.seedVersion)
-  need(spec.seedVersion!==spec.version&&!fromProfile,'Use a different seed revision and do not combine with transfer')
- }
- let source=null,found
- if(fromProfile!==undefined){
-  need(typeof fromProfile==='string'&&fromProfile&&fromProfile!==ctx.model,'Use a distinct named source profile')
-  source=context(root,spec,fromProfile).active
- }
- const history=policy(63,{transfer:fromProfile!==undefined,source,seen,banned:[...ctx.banned]})
+ const options={fromProfile,seedVersion:spec.seedVersion,baseline:prior?undefined:spec.baseline}
+ const {seen,labelsByInput,baseline,transfer,seed}=policy(133,{start:{training:{rows,prior},options,version:spec.version,model:ctx.model,vocabulary}})
+ const source=transfer?context(root,spec,fromProfile).active:null
+ const history=policy(63,{transfer,source,seen,banned:[...ctx.banned]})
+ let found
  if(source)found={program:source.program,evaluated:0}
  else{
-  const seed=spec.seedVersion?context(root,{...spec,version:spec.seedVersion}).active:null
-  found=search(examples,ctx.banned,seed?.program,deadline)
-  if(seed&&spec.compareSearch===true)found=policy(64,{warm:found,cold:search(examples,ctx.banned,null,deadline)})
+  const earlier=seed?context(root,{...spec,version:spec.seedVersion}).active:null
+  found=search(examples,ctx.banned,earlier?.program,deadline)
+  if(earlier&&spec.compareSearch===true)found=policy(64,{warm:found,cold:search(examples,ctx.banned,null,deadline)})
  }
  const checks=policy(66,{checks:properties(spec.checks??source?.checks??prior?.checks??[]),
   required:[...(source?.checks??[]),...(prior?.checks??[])]})
@@ -106,25 +88,23 @@ export function discover(root,spec){
  if(!found.program)return result
  const trial=evaluate(found.program,baseline,examples,holdout)
  const probes=probe(found.program,checks)
- const {evidence,inspect,keep,reason}=policy(65,{...trial,probes,seen,previous:ctx.prior,active:!!prior,history:history.length})
+ const comparison={...trial,probes,seen,previous:ctx.prior,active:!!prior,history:history.length}
+ const {evidence,inspect,record,reason}=policy(133,{finish:{comparison,program:found.program,history,source,checks,labelsByInput}})
  Object.assign(result,{evidence,probes,elapsedMs:performance.now()-t})
  if(inspect)result.openQuestion=ambiguity(found.program,ctx.banned,all,checks)
- if(!keep)return {...result,reason}
+ if(!record)return {...result,reason}
  const current=context(root,spec)
  need(!current.closed&&current.scope===ctx.scope,'Scope changed during evaluation')
- const origin=source?{origin:{scope:source.scope,revision:source.revision}}:{}
- save(ctx,{program:found.program,seen:history,imported:!!source,...origin,checks,labelsByInput})
+ save(ctx,record)
  return {...result,stored:true,elapsedMs:performance.now()-t,reason}
 }
 export function useMethod(root,spec){
  const ctx=context(root,spec)
  need(ctx.active&&!ctx.closed,'No active method for this context')
  const answer=transform(spec.input,ctx.active.program)
- if(!Object.hasOwn(spec,'expected'))return {answer,verified:false,source:'candidate only'}
- const ok=same(answer,values(spec.expected,4096))
- if(!ok){
-  save(ctx,{program:[],seen:[...new Set([...ctx.active.seen,hash(spec.input)])].slice(-160),retired:true})
-  return {verified:false,retired:true,reason:'fresh mismatch'}
- }
- return {answer,verified:true,source:'current exact comparison'}
+ const checked=Object.hasOwn(spec,'expected'),matched=checked&&same(answer,values(spec.expected,4096))
+ const mismatch=checked&&!matched
+ const {result,retire}=policy(132,{checked,matched,seen:mismatch?ctx.active.seen:[],input:mismatch?hash(spec.input):''})
+ if(retire){save(ctx,retire);return result}
+ return {answer,...result}
 }

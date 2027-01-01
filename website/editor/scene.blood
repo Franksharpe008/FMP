@@ -1,0 +1,72 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// Two different directions. Repair a missing middle without rewriting the ending.
+@derive(std.Json)
+struct Scene {
+    index:u64,
+    subject:str,
+    shots:str="",
+    parts:Vec<str> = [],
+    stage:str="open",
+}
+
+@derive(std.Json)
+struct ShotPlan {
+    system:str,
+    caption:str,
+    jobs:Vec<str> = [],
+    offset:u64,
+    parts:Vec<str> = [],
+}
+
+fn scene(q:Scene) -> str {
+    if q.index>1 {return ""}
+    let first=q.index==0
+    let caption=if first {"Idea A"} else {"Idea B"}
+    let direction=if first {"Open on a tiny detail. End with a physical transformation."}
+        else {"Show someone making a surprising choice in a wide shot."}
+    let focus="Give me a short film idea. ${q.subject}\n${direction}"
+    let director=perspective("motion")
+    let work=ShotPlan {
+        system:"${director} Follow the brief. Use its language. No headings or explanation.",
+        caption,offset:q.index*5,
+    }
+    if q.stage=="open" {
+        work.jobs.push("${focus} Write exactly three short sentences. The first describes one visible object, the next shows movement, the last reveals a surprise. Under 36 words.")
+    } else if q.stage=="repair" {
+        if q.parts.len()>=3 {
+            let ending=Vec.new<str>()
+            for i in 2..q.parts.len() {ending.push(q.parts[i].clone())}
+            work.parts=[q.parts[0].clone(),q.parts[1].clone(),std.text.join(ending," ")]
+        } else if q.parts.len()==2 {
+            work.offset+=1
+            work.jobs.push("Write just the missing action between these shots. First: ${q.parts[0]} Final: ${q.parts[1]} What moves? Give one short sentence.")
+            work.parts=[q.parts[0].clone(),"",q.parts[1].clone()]
+        } else {
+            work.offset+=2
+            work.jobs.push("${focus} What object do we see first? Give just a short noun phrase.")
+            work.jobs.push("${focus} Continue from this moment: ${q.shots} What is the final image? Stay with the same subject and tone. One short sentence.")
+            work.parts=["",q.shots.clone(),""]
+        }
+    } else {return ""}
+    std.json.encode(work)
+}
+
+test "the right shot is repaired and the two scenes use independent seeds" {
+    let s=Scene {index:1,subject:"A field"}
+    let start=std.json.decode<ShotPlan>(scene(s))?
+    assert start.offset==5 && start.jobs[0].contains("wide shot")
+    s.stage="repair"
+    s.shots="A butterfly."
+    let pair=std.json.decode<ShotPlan>(scene(s))?
+    assert pair.parts[1]==s.shots && pair.jobs.len()==2 && pair.offset==7
+    s.parts=["First.","Last."]
+    let jump=std.json.decode<ShotPlan>(scene(s))?
+    assert jump.offset==6 && jump.parts==["First.","","Last."] && jump.jobs.len()==1
+    s.parts=["One.","Two.","Three.","Four."]
+    let full=std.json.decode<ShotPlan>(scene(s))?
+    assert full.jobs.len()==0 && full.parts[2]=="Three. Four."
+    s.index=2
+    assert scene(s)==""
+}

@@ -1,0 +1,52 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host binds responses to the exact task and revision. Only labels and
+// lengths are needed here, never a token, proposal text or executable.
+namespace agent
+
+@derive(std.Json)
+struct WorkerFact {status:str="",size:u64=0}
+
+@derive(std.Json)
+struct WorkerBatch {ids:Vec<str>,facts:Vec<Option<WorkerFact>>}
+
+@derive(std.Json)
+struct WorkerOutcome {
+    id:str,
+    ok:bool=false,
+    @std.Json(omit_empty:true) status:Option<str> = .None,
+    @std.Json(omit_empty:true) error:Option<str> = .None,
+}
+
+@derive(std.Json)
+struct CollectedWork {state:str,results:Vec<WorkerOutcome>}
+
+fn collected_work(q:WorkerBatch) -> str {
+    if q.ids.len()==0 || q.ids.len()>8 || q.ids.len()!=q.facts.len() {return "invalid-workers"}
+    let batch=CollectedWork {state:"review",results:[]}
+    for i in 0..q.ids.len() {
+        let row=WorkerOutcome {id:q.ids[i].clone()}
+        if q.facts[i] is Option.Some(reply) {
+            if reply.size>0 && reply.size<=8192 && (reply.status=="proposal" || reply.status=="blocked") {
+                row.ok=true
+                row.status=.Some(reply.status.clone())
+                if reply.status=="blocked" {batch.state="hold"}
+            } else {row.error=.Some("missing or mismatched response")}
+        } else {row.error=.Some("worker unavailable or timed out")}
+        if !row.ok {batch.state="hold"}
+        batch.results.push(row)
+    }
+    std.json.encode(batch)
+}
+
+test "blocked and unbound workers cannot enter review" {
+    let q=WorkerBatch {ids:["a","b"],facts:[.Some(WorkerFact {status:"proposal",size:8192}),.None]}
+    let failed=std.json.decode<CollectedWork>(collected_work(q))?
+    assert failed.state=="hold" && failed.results[0].ok && !failed.results[1].ok
+    q.facts[1]=.Some(WorkerFact {status:"blocked",size:5})
+    let blocked=std.json.decode<CollectedWork>(collected_work(q))?
+    assert blocked.state=="hold" && blocked.results[1].ok
+    q.facts[1]=.Some(WorkerFact {status:"proposal",size:8193})
+    assert collected_work(q).contains("mismatched")
+    q.facts[1]=.Some(WorkerFact {status:"proposal",size:12})
+    assert std.json.decode<CollectedWork>(collected_work(q))?.state=="review"
+}

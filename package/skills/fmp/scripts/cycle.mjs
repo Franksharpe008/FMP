@@ -40,17 +40,24 @@ export function cycle(request,cwd,commit=false){
  return {state,result,gaps,followUp,next,saved,limit}
 }
 
-// A single process, independent read-only jobs. Nothing in this path may
-// advance a project checkpoint. An unresolved row holds the overall result.
+// Share read-only checks without sending task text to the batch planner.
+export function batchOrder(jobs,cache,options={}){
+ const facts={live:!!cache,...options}
+ facts.ids=Array.isArray(jobs)&&jobs.length<=128?Array.from(jobs,(j,i)=>{
+  const {id,request}=j??{}
+  if(!j||typeof j!=='object'||Object.keys(j).length!==2||!Object.hasOwn(j,'id')||!Object.hasOwn(j,'request'))(facts.malformed??=[]).push(i)
+  if(Object.hasOwn(request??{},'previous'))(facts.previous??=[]).push(i)
+  if(!request||typeof request!=='object')(facts.nonobject??=[]).push(i)
+  if(facts.patch&&!cache.has(id))facts.missing=true
+  return typeof id==='string'&&id.length<=96?id.toWellFormed():''
+ }):[]
+ if(facts.patch&&facts.status===0)facts.inventory=[...cache.keys()]
+ const plan=advise(123,JSON.stringify(facts))
+ need(!plan.error,plan.error)
+ return plan
+}
 export function cycleBatch(jobs,cwd){
- need(Array.isArray(jobs)&&jobs.length>=1&&jobs.length<=128,'Supply 1–128 independent jobs')
- const ids=new Set()
- for(const job of jobs){
-  need(job&&typeof job==='object'&&Object.keys(job).length===2&&Object.hasOwn(job,'id')&&Object.hasOwn(job,'request')&&
-    typeof job.id==='string'&&/^[a-z0-9][a-z0-9._:-]{0,95}$/i.test(job.id)&&!ids.has(job.id),'Use unique short job IDs and one request per job')
-  ids.add(job.id)
-  need(!Object.hasOwn(job.request??{},'previous'),'A batch cannot save or resume a checkpoint')
- }
+ batchOrder(jobs)
  const items=jobs.map(({id,request})=>({id,value:cycle(request,cwd,false)}))
  const review=items.filter(x=>x.value.state==='review').map(x=>x.id)
  return {state:review.length?'review':'checked',review,items}

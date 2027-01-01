@@ -4,22 +4,14 @@ import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import {digest,stableJSON} from './engine.mjs'
-import {advise} from './advisor.mjs'
+import {memoryPolicy as policy} from './memory-port.mjs'
 import {gains} from './gains.mjs'
 import {need,id,journal,load,commit} from './dev-workspace.mjs'
 const hash=x=>digest(stableJSON(x))
 function fileFor(root,write=false){
  const key=journal(root,write);return key?key+'.sources':null
 }
-function version(v){
- need(typeof v==='string'&&v.length<=127&&advise(47,v),'Invalid version tag')
- return v
-}
-function policy(action,x){
- const r=advise(action,JSON.stringify(x))
- need(!r.error,r.error)
- return r
-}
+const text=x=>typeof x==='string'?x.toWellFormed():''
 export function sourceURL(kind,name){
  need(typeof name==='string'&&name.length<160,'Missing public package name')
  return policy(46,{kind:typeof kind==='string'?kind:'',name})
@@ -47,11 +39,10 @@ async function poll(s,env){
  const parts=[];let total=0
  for await(const b of res.body){total+=b.length;need(total<=2097152,'Metadata exceeds limit');parts.push(b)}
  const data=JSON.parse(Buffer.concat(parts).toString('utf8'))
- const next=version(s.kind==='github-head'?data[0]?.sha:s.kind==='github-release'?data.tag_name:s.kind==='pypi'?data.info?.version:data.version)
- if(s.seen!==next){delete s.plan;delete s.proof}
- s.seen=next
- const etag=res.headers.get('etag')
- s.etag=etag&&/^[\x20-\x7e]{1,255}$/.test(etag)?etag:null
+ const {seen,etag}=policy(128,{kind:s.kind,head:text(data[0]?.sha),release:text(data.tag_name),
+  package:text(data.version),python:text(data.info?.version),etag:text(res.headers.get('etag'))})
+ if(s.seen!==seen){delete s.plan;delete s.proof}
+ Object.assign(s,{seen,etag})
 }
 function adapter(argv,root){
  need(argv.length===2&&argv[0]&&argv[1],'Supply a trusted local interpreter and adapter file only')
@@ -59,7 +50,8 @@ function adapter(argv,root){
  need(st.isFile()&&st.size<=1048576,'Use a small local adapter')
  return hash([argv[0],file,digest(fs.readFileSync(file))])
 }
-function compare(s,argv,root,timer=()=>performance.now()){
+function compare(s,steps,argv,root,timer=()=>performance.now()){
+ need(steps.length,'Invalid comparison plan')
  const identity=adapter(argv,root)
  const {roster,repeats}=s.plan,observations=[]
  let left=0,right=0
@@ -73,10 +65,10 @@ function compare(s,argv,root,timer=()=>performance.now()){
   return [answer,timer()-start]
  }
  let size=0
- for(let repeat=1;repeat<=repeats;repeat++)for(const item of roster){
-  const {id,input}=item
+ for(const {index,repeat,reverse} of steps){
+  const {id,input}=roster[index]
   let a,b
-  if(observations.length%2){b=run(input,s.seen);a=run(input,s.baseline)}
+  if(reverse){b=run(input,s.seen);a=run(input,s.baseline)}
   else{a=run(input,s.baseline);b=run(input,s.seen)}
   left+=a[1];right+=b[1]
   size+=Buffer.byteLength(JSON.stringify([a,b]));need(size<4194304,'Comparison result budget exceeded')
@@ -103,38 +95,31 @@ export async function current(args,x={},root=process.cwd(),env={fetch:globalThis
   }
   commit(file,rev,db);return {...view(db,now),requests:list.length}
  }
- need(x.revision===rev,'Stale source revision. Refresh status.')
- if(op==='watch'){
-  need(!s&&db.tasks.length<12,'Duplicate watch or 12 source limit')
-  const {kind,name,hours=24}=x;sourceURL(kind,name)
-  need(Number.isInteger(hours)&&hours>=1&&hours<=720,'Use a refresh interval of 1 to 720 hours')
-  db.tasks.push({id:id(key),kind,name,hours,baseline:version(x.baseline)})
- }else{
-  need(s,'Unknown watch')
-  if(op==='forget')db.tasks=db.tasks.filter(t=>t!==s)
-  else if(op==='rollback'){
-   need(s.previous,'No previous selection');s.baseline=s.previous;delete s.previous;delete s.plan;delete s.proof
-  }else{
-   need(sources(db,now).states[db.tasks.indexOf(s)].status==='candidate','Refresh first and compare a distinct candidate')
-   if(op==='plan'){
-    const {roster,repeats=3}=x
-    need(Array.isArray(roster)&&roster.length*repeats<=96&&Buffer.byteLength(JSON.stringify(roster))<=65536,'Use at most 96 comparisons and 64 KiB of non-sensitive inputs')
-    gains({scope:s.id,roster,repeats,observations:[]})
-    s.plan={roster,repeats,baseline:s.baseline,version:s.seen};delete s.proof
-   }else if(op==='compare'){
-    need(s.plan&&args[2]==='--','Register the cases first and supply an explicit adapter')
-    try{
-     const r=compare(s,args.slice(3),root,env.timer)
-     s.proof={...r.proof,at:env.now()};report=r.report
-    }catch(err){delete s.proof;commit(file,rev,db);throw Error('Comparison incomplete. Evidence withdrawn. Check the local adapter and case budget.')}
-   }else if(op==='select'){
-    need(typeof x.version==='string'&&s.plan&&policy(48,{watch:s,requested:x.version,now,digest:hash(s.plan)}),'Current passing evidence for this version and plan is required')
-    need(args[2]==='--'&&s.proof.identity===adapter(args.slice(3),root),'Adapter changed. Supply the same adapter to confirm evidence.')
-    s.lastSelection={from:s.baseline,to:s.seen,at:now,proof:s.proof,by:id(x.by)}
-    s.previous=s.baseline;s.baseline=s.seen;delete s.plan;delete s.proof
-   }else throw Error('Unknown source action')
-  }
+ const {kind,name,hours=24,roster,repeats=3}=x
+ const pairs=s?.plan?.repeats
+ const change=policy(127,{op,key,tasks:db.tasks,now,current:x.revision===rev,
+  kind:text(kind),name:typeof name==='string'?text(name):null,hours:Number.isSafeInteger(hours)?hours:0,
+  baseline:text(x.baseline),previous:s?.previous,explicit:args[2]==='--',requested:text(x.version),
+  digest:op==='select'&&s?.plan?hash(s.plan):'',count:Array.isArray(s?.plan?.roster)?s.plan.roster.length:0,
+  repeats:Number.isSafeInteger(pairs)&&pairs>0?pairs:0})
+ if(change.add)db.tasks.push(change.add)
+ else if(op==='forget')db.tasks=db.tasks.filter(t=>t!==s)
+ else if(op==='rollback')s.baseline=s.previous
+ else if(op==='plan'){
+  need(Array.isArray(roster)&&roster.length*repeats<=96&&Buffer.byteLength(JSON.stringify(roster))<=65536,'Use at most 96 comparisons and 64 KiB of non-sensitive inputs')
+  gains({scope:s.id,roster,repeats,observations:[]})
+  s.plan={roster,repeats,baseline:s.baseline,version:s.seen}
+ }else if(op==='compare'){
+  try{
+   const r=compare(s,change.steps,args.slice(3),root,env.timer)
+   s.proof={...r.proof,at:env.now()};report=r.report
+  }catch{delete s.proof;commit(file,rev,db);throw Error('Comparison incomplete. Evidence withdrawn. Check the local adapter and case budget.')}
+ }else if(op==='select'){
+  need(args[2]==='--'&&s.proof.identity===adapter(args.slice(3),root),'Adapter changed. Supply the same adapter to confirm evidence.')
+  s.lastSelection={from:s.baseline,to:s.seen,at:now,proof:s.proof,by:id(x.by)}
+  s.previous=s.baseline;s.baseline=s.seen
  }
+ for(const field of change.clear)delete s[field]
  commit(file,rev,db)
  return {...view(db,now),report}
 }

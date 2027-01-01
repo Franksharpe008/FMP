@@ -145,3 +145,17 @@ node --test package/test/batch.test.mjs
 ## Edit the site examples
 
 The gallery and draft editor share [stories](website/stories.blood), [formats](website/directions.blood) and [assistant suggestions](website/suggestions.blood). The [catalog builder](website/catalog.blood) checks all links and section counts before it emits the page. Rebuild the page after an edit. The browser reads a data block in the generated page, so the examples do not need another download or a model call.
+
+### Studio editor
+
+Run this from the repository root to rebuild the on-device [editor](website/editor). The website worker loads the small compiled module from the same origin. It has no imports and shares one instance between conversations, drafts and comparisons. The original local-file examples still work without starting the online worker.
+
+```sh
+(
+  cd website/editor
+  "$BLOOD" check && "$BLOOD" test && "$BLOOD" lint &&
+  "$BLOOD" build editor.compose --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o ../../docs/assets/studio.wasm
+)
+```
+
+When changing the interface, version the worker URL in the Studio binding and the editor asset URL in the worker together. Rebuild the page. On a local web server try a new question, a short follow-up and **Draft this**. The reply should become the brief before writing begins. Protect one part, request a revision and check that the locked text stays put. A short invitation with no event time is a useful check for invented details.
