@@ -9,7 +9,7 @@ def policy(kind,fields,node=None):
     script=Path(__file__).resolve().with_name('worker-policy.mjs')
     data=subprocess.check_output([host,str(script),kind],input=json.dumps(fields).encode(),env=env,timeout=15)
     reply=json.loads(data)
-    if 'error' in reply:raise ValueError(reply['error'])
+    if isinstance(reply,dict) and 'error' in reply:raise ValueError(reply['error'])
     return reply
 
 def decision(row,observed=None,node=None):

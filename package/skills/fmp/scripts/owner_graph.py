@@ -1,6 +1,7 @@
 """FMP · static link hints for Python classes and dynamic visitor methods."""
 import ast,re
 from collections import defaultdict
+from feedback import policy
 # No imports from the scanned tree. Only the host-approved source inventory is searchable.
 def terms(s):
     return {i.lower() for i in re.findall(r'[a-zA-Z][a-zA-Z0-9]{2,}',s)}
@@ -17,30 +18,19 @@ def inspect(corpus,files,symbols,query):
         for m in re.finditer(r'(?m)^[ \t]*def\s+(_(?:print|visit|render|format|serialize|encode)_([A-Za-z0-9_]+))\s*\(',s):
             if m[2] in roots:seen[f].append(m[1])
     words=terms(query)
-    matches=[]
-    for f,defs in seen.items():
-        weight=len(terms(f)&words)
-        if weight:matches.append((-weight,f,sorted(set(defs))))
-    matches.sort()
-    # Don't widen scope if there are equally likely destinations.
-    seenfiles=[(f,dd) for _,f,dd in matches if f in files]
-    if len(files)<3 and matches and (len(matches)==1 or matches[0][0]!=matches[1][0]):
-        _,f,dd=matches[0]
-        if f not in files:seenfiles.append((f,dd))
-    return seenfiles
+    names=sorted(seen)
+    rows=[dict(index=i,overlap=len(terms(f)&words),selected=f in files) for i,f in enumerate(names)]
+    selected=policy('links',dict(count=len(files),choices=rows))
+    return [(names[i],sorted(set(seen[names[i]]))) for i in selected]
+
 def prioritize(source,symbols,query):
-    out=set(symbols)
-    for item in re.findall(r'\b[A-Za-z_][A-Za-z0-9_]*\b',query):
-        if len(item)>3 and (item.startswith('_') or item[0].isupper()):out.add(item)
-    # Python dispatch frequently builds method names at runtime.
-    for m in re.finditer(r'(?m)^\s*def\s+(_(?:print|visit|render|format|serialize|encode)_([a-zA-Z0-9_]+))\s*\(',source):
-        if m[2] in out:out.add(m[1])
-    return sorted(out)
+    tokens=re.findall(r'\b[A-Za-z_][A-Za-z0-9_]*\b',query)
+    methods=[dict(name=m[1],suffix=m[2]) for m in re.finditer(r'(?m)^\s*def\s+(_(?:print|visit|render|format|serialize|encode)_([a-zA-Z0-9_]+))\s*\(',source)]
+    return policy('symbols',dict(symbols=list(symbols),tokens=tokens,methods=methods))
 
 def support(corpus,files,query,budget=6500):
     """Small read-only source snippets for dynamic dispatch beyond the editable scope."""
     words=terms(query)
-    if not words & {'printing','print','printer','renderer','visitor','dispatch','codegen','serialize','formatting','render','pretty','latex','format'}:return []
     hints={t for t in re.findall(r'\b[A-Z][a-zA-Z0-9_]{2,}\b',query)}
     byfile=[]
     for name,text in corpus.items():
@@ -50,12 +40,13 @@ def support(corpus,files,query,budget=6500):
         for m in re.finditer(r'(?m)^[ \t]*def[ \t]+(_(?:print|render|visit|serialize|format|encode)(?:_[a-zA-Z0-9_]+)?|doprint|emptyPrinter)\(',text):
             suffix=m[1].split('_')[-1]
             chunks={w.lower() for w in re.findall(r'[A-Z][a-z0-9]+',suffix)}
-            direct=m[1] in ('_print','_render','_visit','_serialize','_format','_encode','doprint','emptyPrinter')
-            relevance=(9 if suffix in hints else 0)+(5 if direct else 0)+len(words&chunks)
-            if relevance:byfile.append((-relevance,-len(overlap),name,m[1],m.start()))
+            byfile.append((name,m[1],m.start(),dict(name=m[1],overlap=len(overlap),hint=suffix in hints,chunks=len(words&chunks))))
+    byfile.sort(key=lambda row:row[:3])
     result=[]
-    for _,__,name,method,pos in sorted(byfile):
-        if len(result)==5 or budget<300:break
+    if not byfile:return result
+    for i in policy('reading',dict(words=sorted(words),items=[r[3] for r in byfile])):
+        if budget<300:break
+        name,method,pos,_=byfile[i]
         text=corpus[name][pos:pos+min(1700,budget)]
         lines=text.splitlines(keepends=True)
         depth=len(lines[0])-len(lines[0].lstrip())

@@ -1,0 +1,107 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The reviewer sees the questions, never their expected outcomes. An
+// independent affirmative verdict must agree with the executable checks.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WitnessFact {kind:str,question:str,expected:bool,folded:str,printable:bool,length:u64}
+@derive(std.Json)
+struct WitnessQuestion {kind:str,question:str}
+@derive(std.Json)
+struct WitnessReview {matches:bool,reason:str,protected:bool,risk:str}
+@derive(std.Json)
+struct WitnessRequest {
+    facts:Vec<WitnessFact>,
+    observed:Option<Vec<bool>> = .None,
+    reply:Option<Map<str,str>> = .None,
+}
+
+fn witness_questions(rows:Vec<WitnessFact>) -> str {
+    if rows.len()<3 || rows.len()>8 {return "Expect 3-8 observations"}
+    let names=Vec.new<str>()
+    let contrasting=false
+    let different=false
+    for row in rows {
+        if (row.kind!="issue" && row.kind!="control") || row.length<6 || row.length>300 ||
+           !row.printable || names.contains(row.folded) {return "Ambiguous observation"}
+        names.push(row.folded.clone())
+        if row.expected!=rows[0].expected {contrasting=true}
+        if row.kind!=rows[0].kind {different=true}
+    }
+    if !different || !contrasting {return "Require both outcomes and a preserved behavior"}
+    ""
+}
+
+fn witness_grade(rows:Vec<WitnessFact>,reply:Map<str,str>) -> str {
+    let error="Incomplete independent verdict"
+    if reply.len()!=rows.len()+2 {return reject_board(error)}
+    let requirement=reply.get("requirement") ?? return reject_board(error)
+    let preservation=reply.get("preservation") ?? return reject_board(error)
+    for word in [requirement.clone(),preservation.clone()] {
+        if word!="approve" && word!="reject" && word!="uncertain" {return reject_board(error)}
+    }
+    let fixed=requirement=="approve"
+    let kept=preservation=="approve"
+    let issue:Vec<str> = [requirement.clone()]
+    let control:Vec<str> = [preservation.clone()]
+    for i in 0..rows.len() {
+        let answer=reply.get("q${i}") ?? return reject_board(error)
+        if answer!="yes" && answer!="no" && answer!="unknown" {return reject_board(error)}
+        let row=rows[i]
+        let equal=answer==(if row.expected {"yes"} else {"no"})
+        let q=row.question
+        if row.kind=="issue" {
+            fixed=fixed && equal
+            issue.push("${q} ${answer}")
+        } else {
+            kept=kept && equal
+            control.push("${q} ${answer}")
+        }
+    }
+    std.json.encode(WitnessReview {matches:fixed,reason:std.text.join(issue," | "),
+        protected:kept,risk:std.text.join(control," | ")})
+}
+
+fn witness_request(action:i32,text:str) -> str {
+    let mismatch="Observed behavior disagrees with the requested contract"
+    try {
+        let request=std.json.decode<WitnessRequest>(text)?
+        let rows=request.facts
+        let invalid=witness_questions(rows)
+        if invalid!="" {return reject_board(invalid)}
+        if action==186 {
+            let answers=request.reply ?? return reject_board("Incomplete independent verdict")
+            return witness_grade(rows,answers)
+        }
+        if action==185 {
+            let results=request.observed ?? return reject_board(mismatch)
+            if results.len()!=rows.len() {return reject_board(mismatch)}
+            for i in 0..rows.len() {
+                if rows[i].expected!=results[i] {return reject_board(mismatch)}
+            }
+        }
+        let questions=Vec.new<WitnessQuestion>()
+        for row in rows {
+            questions.push(WitnessQuestion {kind:row.kind.clone(),question:row.question.clone()})
+        }
+        std.json.encode(questions)
+    } catch {std.json.Bad {..}=>reject_board(if action==186 {"Incomplete independent verdict"}
+         else if action==185 {mismatch} else {"Ambiguous observation"})}
+}
+
+test "an approval cannot override a contradictory observation" {
+    let a=WitnessFact {kind:"issue",question:"Works?",expected:true,folded:"works?",printable:true,length:6}
+    let b=WitnessFact {kind:"control",question:"Breaks?",expected:false,folded:"breaks?",printable:true,length:7}
+    let c=WitnessFact {kind:"control",question:"Stable?",expected:true,folded:"stable?",printable:true,length:7}
+    assert witness_questions([a.clone(),b.clone(),b.clone()])=="Ambiguous observation"
+    assert witness_questions([a.clone(),b.clone(),c.clone()])==""
+    let reply:Map<str,str> = Map.new()
+    reply.insert("requirement","approve")
+    reply.insert("preservation","approve")
+    reply.insert("q0","yes")
+    reply.insert("q1","unknown")
+    reply.insert("q2","yes")
+    let answer=witness_grade([a,b,c],reply)
+    assert answer.contains("\"matches\":true") && answer.contains("\"protected\":false")
+}

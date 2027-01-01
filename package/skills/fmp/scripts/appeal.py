@@ -1,38 +1,30 @@
 """Local, independently predicted behavior with host-owned executable checks."""
 import json
-def validate(spec):
+from feedback import policy
+
+def facts(spec):
     if type(spec)!=list or not 3<=len(spec)<=8:raise ValueError('Expect 3-8 observations')
-    seen=set()
+    rows=[]
     for item in spec:
-        if (type(item)!=dict or set(item)!={'kind','question','expected'} or item['kind'] not in ('issue','control')
-            or type(item['expected'])!=bool or type(item['question'])!=str
-            or not 6<=len(item['question'])<=300 or not item['question'].isprintable()
-            or item['question'].casefold() in seen):raise ValueError('Ambiguous observation')
-        seen.add(item['question'].casefold())
-    if {x['kind']for x in spec}!={'issue','control'} or len({x['expected']for x in spec})!=2:
-        raise ValueError('Require both outcomes and a preserved behavior')
+        if type(item)!=dict or set(item)!={'kind','question','expected'} or type(item['expected'])!=bool or type(item['question'])!=str or type(item['kind'])!=str:
+            raise ValueError('Ambiguous observation')
+        q=item['question']
+        if len(q)>300 or not q.isprintable():raise ValueError('Ambiguous observation')
+        rows.append(dict(item,folded=q.casefold(),printable=q.isprintable(),length=len(q)))
+    return rows
+
+def validate(spec):policy('validate',dict(facts=facts(spec)))
 def questions(spec,stdout):
-    validate(spec)
+    rows=facts(spec)
     values=json.loads(stdout)
-    if type(values)!=list or len(values)!=len(spec) or any(v is not item['expected']for v,item in zip(values,spec)):
-        raise ValueError('Observed behavior disagrees with the requested contract')
-    return [dict(kind=x['kind'],question=x['question'])for x in spec]
+    return policy('questions',dict(facts=rows,observed=values))
 def schema(rows):
     answers={f'q{i}':dict(type='string',enum=['yes','no','unknown'])for i in range(len(rows))}
     for field in ('requirement','preservation'):
         answers[field]=dict(type='string',enum=['approve','reject','uncertain'])
     return dict(type='object',properties=answers,required=list(answers),additionalProperties=False)
 def grade(reply,contract):
-    validate(contract)
-    fields=schema(contract)['properties']
-    if (not isinstance(reply,dict) or set(reply)!=set(fields) or any(reply[k] not in fields[k]['enum'] for k in reply)):
-        raise ValueError('Incomplete independent verdict')
-    record={}
-    for kind,decision,key,text in [('issue','requirement','matches','reason'),('control','preservation','protected','risk')]:
-        tests=[(x,reply['q'+str(i)])for i,x in enumerate(contract) if x['kind']==kind]
-        record[key]=reply[decision]=='approve' and all(v==('yes' if x['expected'] else 'no') for x,v in tests)
-        record[text]=reply[decision]+' | '+' | '.join(x['question']+' '+v for x,v in tests)
-    return record
+    return policy('grade',dict(facts=facts(contract),reply=reply))
 
 def source_context(before,after,changes):
     """Show the complete changed functions. Decline incomplete or oversized contexts."""

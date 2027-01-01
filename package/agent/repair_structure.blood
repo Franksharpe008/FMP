@@ -1,0 +1,93 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Decide which syntax checks to attempt from the public symptom. A hint
+// alone is never sufficient to choose an owner or authorize a change.
+namespace agent
+
+@derive(std.Json)
+struct RepairPattern {kind:str,markers:Vec<str>,exclude:str=""}
+@derive(std.Json)
+struct RepairLocation {kind:str,owner:str,helper:str=""}
+@derive(std.Json)
+struct RepairExplanation {
+    symbols:Vec<str>,cause:str,trigger:str,expected:str,contrast:str,approach:str,alternative:str,
+}
+
+fn structural_checks(report:str) -> Vec<RepairPattern> {
+    let checks=Vec.new<RepairPattern>()
+    if report.contains("empty") && (report.contains("array") || report.contains("shape")) {
+        checks.push(RepairPattern {kind:"empty-sequence",markers:["zip(",".extend("],exclude:"scanned_items"})
+    }
+    for phrase in ["punctuation","non-alphanumeric","non alphanumeric","nonalphanumeric","non-word","non word","nonword"] {
+        if report.contains(phrase) {
+            checks.push(RepairPattern {kind:"tag-boundary",markers:["re.escape","re.compile","\\b"]})
+            break
+        }
+    }
+    if report.contains("__init__.py") && (report.contains("directory") || report.contains("package") || report.contains("module")) {
+        checks.push(RepairPattern {kind:"directory-resolution",markers:[".is_namespace","os.path.isdir"]})
+    }
+    checks
+}
+
+fn repair_explanation(site:RepairLocation) -> str {
+    let symbols:Vec<str> = [site.owner.clone()]
+    if site.owner=="" || (site.kind!="directory-resolution" && site.helper!="") {
+        return reject_board("Need one supported source owner")
+    }
+    let plan=match site.kind {
+        "empty-sequence"=>RepairExplanation {
+            symbols:symbols,
+            cause:"Unpacking the recursive child pairs requires a nonempty sequence.",
+            trigger:"An empty input to the array constructor.",
+            expected:"Produce an empty flat result and a zero-length axis.",
+            contrast:"Retain scalar leaves, nonempty values and ragged-input rejection.",
+            approach:"Check the child pairs once, keeping the output list separate.",
+            alternative:"Handle an empty input in the caller.",
+        },
+        "tag-boundary"=>RepairExplanation {
+            symbols:symbols,
+            cause:"A word boundary fails between punctuation and another non-word character or end of string.",
+            trigger:"A configured tag ends in punctuation.",
+            expected:"Recognize complete markers for both option settings.",
+            contrast:"Keep rejecting a longer word that starts with a tag.",
+            approach:"Check the following character in both patterns.",
+            alternative:"Parse tokens before checking the tag list.",
+        },
+        "directory-resolution"=>RepairExplanation {
+            symbols:symbols,
+            cause:"The module classifier may resolve a same-named child and enqueue a nonexistent initializer.",
+            trigger:"A directory contains a same-named module but no initializer.",
+            expected:"Discover real children without submitting an absent initializer.",
+            contrast:"Keep regular packages and directly supplied files intact.",
+            approach:"Validate the candidate on disk before enqueueing it.",
+            alternative:"Resolve directories separately from import names.",
+        },
+        _=>return reject_board("Need one supported source owner"),
+    }
+    if site.helper!="" {
+        plan.symbols.push(site.helper.clone())
+        let cause=plan.cause.clone()
+        plan.cause="${cause} The shared path helper also places the shadowing child on the import path."
+        let expected=plan.expected.clone()
+        plan.expected="${expected} Preserve sibling imports when linting the directory and an importer together."
+        let approach=plan.approach.clone()
+        plan.approach="${approach} Resolve a colliding namespace relative to its parent."
+    }
+    std.json.encode(plan)
+}
+
+fn structure_request(action:i32,text:str) -> str {
+    try {
+        if action==187 {return std.json.encode(structural_checks(std.json.decode<str>(text)?))}
+        repair_explanation(std.json.decode<RepairLocation>(text)?)
+    } catch {std.json.Bad {..}=>reject_board("Invalid structural request")}
+}
+
+test "a public symptom permits several searches but does not pick a repair" {
+    assert structural_checks("remove __init__.py").len()==0
+    let checks=structural_checks("empty array and non-word tag in module __init__.py")
+    assert checks.len()==3 && checks[0].exclude=="scanned_items"
+    assert checks[1].markers[2]=="\\b" && checks[2].kind=="directory-resolution"
+    let site=RepairLocation {kind:"empty-sequence",owner:"items",helper:"unrelated"}
+    assert repair_explanation(site).contains("Need one supported source owner")
+}

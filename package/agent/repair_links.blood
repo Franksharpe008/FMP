@@ -1,0 +1,121 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host parses approved source. All results index the supplied inventory.
+// A read-only example is never a reason to grant another editable file.
+namespace agent
+
+@derive(std.Json)
+struct DispatchFile {index:u64,overlap:u64,selected:bool}
+@derive(std.Json)
+struct DispatchFiles {count:u64,choices:Vec<DispatchFile>}
+
+fn dispatch_links(input:DispatchFiles) -> Vec<u64> {
+    let ranked=input.choices.clone()
+    ranked.sort_by {a,b =>
+        if a.overlap==b.overlap {a.index.cmp(b.index)} else {b.overlap.cmp(a.overlap)}
+    }
+    let selected=Vec.new<u64>()
+    for row in ranked {
+        if row.selected && row.overlap>0 {selected.push(row.index)}
+    }
+    if input.count<3 && ranked.len()>0 && !ranked[0].selected && ranked[0].overlap>0 &&
+       (ranked.len()==1 || ranked[0].overlap>ranked[1].overlap) {
+        selected.push(ranked[0].index)
+    }
+    selected
+}
+
+@derive(std.Json)
+struct DispatchMethod {name:str,suffix:str}
+@derive(std.Json)
+struct DispatchSymbols {symbols:Vec<str>,tokens:Vec<str>,methods:Vec<DispatchMethod>}
+
+fn dispatch_symbols(q:DispatchSymbols) -> Vec<str> {
+    let used:Map<str,bool> = Map.new()
+    let symbols=Vec.new<str>()
+    for name in q.symbols {
+        if used.get_view(name) is Option.Some {continue}
+        used.insert(name.clone(),true)
+        symbols.push(name.clone())
+    }
+    for word in q.tokens {
+        if word.len<=3 || used.get_view(word) is Option.Some {continue}
+        let ascii:[u8]=word
+        if ascii[0]!=95 && (ascii[0]<65 || ascii[0]>90) {continue}
+        used.insert(word.clone(),true)
+        symbols.push(word.clone())
+    }
+    for item in q.methods {
+        if used.get_view(item.suffix) is Option.None || used.get_view(item.name) is Option.Some {continue}
+        used.insert(item.name.clone(),true)
+        symbols.push(item.name.clone())
+    }
+    symbols.sort()
+    symbols
+}
+
+@derive(std.Json)
+struct DispatchExcerpt {name:str,overlap:u64,hint:bool,chunks:u64}
+@derive(std.Json)
+struct DispatchReading {words:Vec<str>,items:Vec<DispatchExcerpt>}
+struct ExcerptRank {index:u64,relevance:u64,common:u64}
+
+fn dispatch_reading(q:DispatchReading) -> Vec<u64> {
+    let enabled=false
+    for trigger in ["printing","print","printer","renderer","visitor","dispatch","codegen","serialize",
+                    "formatting","render","pretty","latex","format"] {
+        if q.words.contains(trigger) {enabled=true;break}
+    }
+    if !enabled {return []}
+    let methods:Vec<str> = ["_print","_render","_visit","_serialize","_format","_encode","doprint","emptyPrinter"]
+    let ranks=Vec.new<ExcerptRank>()
+    for i in 0..q.items.len() {
+        let item=q.items[i]
+        if item.overlap==0 {continue}
+        let weight=item.chunks
+        if item.hint {weight+=9}
+        if methods.contains(item.name) {weight+=5}
+        if weight>0 {ranks.push(ExcerptRank {index:i,relevance:weight,common:item.overlap})}
+    }
+    // Ties use the host's path, method and source position order.
+    ranks.sort_by {a,b =>
+        if a.relevance!=b.relevance {b.relevance.cmp(a.relevance)}
+        else if a.common!=b.common {b.common.cmp(a.common)}
+        else {a.index.cmp(b.index)}
+    }
+    let rows=Vec.new<u64>()
+    for item in ranks {
+        rows.push(item.index)
+        if rows.len()==5 {break}
+    }
+    rows
+}
+
+fn dispatch_lookup(action:i32,text:str) -> str {
+    try {
+        if action==189 {return std.json.encode(dispatch_links(std.json.decode<DispatchFiles>(text)?))}
+        if action==190 {return std.json.encode(dispatch_symbols(std.json.decode<DispatchSymbols>(text)?))}
+        std.json.encode(dispatch_reading(std.json.decode<DispatchReading>(text)?))
+    } catch {std.json.Bad {..}=>reject_board("Invalid dispatch observations")}
+}
+
+test "a tied dispatch destination cannot expand the editable set" {
+    let a=DispatchFile {index:3,overlap:2,selected:false}
+    let b=DispatchFile {index:4,overlap:2,selected:true}
+    let request=DispatchFiles {count:1,choices:[a,b]}
+    assert std.json.encode(dispatch_links(request))=="[4]"
+    request.choices[0].overlap=3
+    assert std.json.encode(dispatch_links(request))=="[4,3]"
+    request.count=3
+    assert std.json.encode(dispatch_links(request))=="[4]"
+}
+
+test "read-only support favors a named handler without promoting unrelated methods" {
+    let request=DispatchReading {words:["print"],items:[
+        DispatchExcerpt {name:"_print",overlap:1,hint:false,chunks:0},
+        DispatchExcerpt {name:"_render_Sample",overlap:1,hint:true,chunks:1},
+        DispatchExcerpt {name:"_visit_X",overlap:1,hint:false,chunks:0},
+    ]}
+    assert std.json.encode(dispatch_reading(request))=="[1,0]"
+    request.words=["unrelated"]
+    assert dispatch_reading(request).len()==0
+}

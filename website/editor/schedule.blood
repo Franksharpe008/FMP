@@ -72,6 +72,25 @@ fn clock_end(data:[u8],start:u64,first:u64) -> u64 {
     0
 }
 
+// An abbreviated interval such as 6–8 pm has one clock marker for both
+// endpoints. A bare numeric range (ages 6–8, for example) is not a time.
+fn shared_clock_end(text:str,data:[u8],start:u64,first:u64) -> u64 {
+    if double_digit(data,start,first)>23 {return 0}
+    let dash=skip_gap(data,first)
+    if dash>=data.len() {return 0}
+    let next=if data[dash]==45 {dash+1}
+        else if data[dash]==226 && dash+2<data.len() && data[dash+1]==128 &&
+                (data[dash+2]==147 || data[dash+2]==148) {dash+3}
+        else if dash>first && dash+2<data.len() && (data[dash]==116 || data[dash]==84) &&
+                (data[dash+1]==111 || data[dash+1]==79) && skip_gap(data,dash+2)>dash+2 {dash+2}
+        else {return 0}
+    let second=skip_gap(data,next)
+    if second>=data.len() {return 0}
+    if data[second]==91 && text[second..text.len].starts_with("[time]") {return second+6}
+    if !digit(data[second]) {return 0}
+    clock_end(data,second,number_end(data,second))
+}
+
 fn numeric_date(data:[u8],start:u64,first:u64) -> u64 {
     if first==data.len() || (data[first]!=47 && data[first]!=45) {return 0}
     let second=number_end(data,first+1)
@@ -119,7 +138,7 @@ fn named_date(text:str,data:[u8],start:u64,end:u64) -> u64 {
 }
 
 fn schedule_key(t:str) -> str {
-    std.text.lower(t).replace(".","").replace(" ","").replace("\t","").replace("\n","").replace("\r","").replace(" ","").replace(" ","").replace(" ","")
+    std.text.lower(t).replace("—","-").replace("–","-").replace(".","").replace(" ","").replace("\t","").replace("\n","").replace("\r","").replace(" ","").replace(" ","").replace(" ","")
 }
 
 @derive(Copy)
@@ -137,6 +156,7 @@ fn event_stamps(text:str) -> Vec<Stamp> {
             i=number_end(data,start)
             if start>0 && !span_boundary(data,start-1) {continue}
             end=clock_end(data,start,i)
+            if end==0 {end=shared_clock_end(text,data,start,i)}
             if end==0 {end=numeric_date(data,start,i)} else {clock=true}
         } else if letter(data[i]) {
             while i<data.len() && letter(data[i]) {i+=1}
@@ -216,4 +236,19 @@ test "preserve dates in other writing and isolate adjacent hours and dates" {
     q.instructions=["Invite for a workshop called 湖."]
     q.answer="湖 · 10/25/2027, 2027-10-25 at 14:30. 5:60, 222/13, 1/ and 6.4."
     assert invitation(q)=="湖 · [date], [date] at [time]. 5:60, 222/13, 1/ and 6.4."
+}
+
+test "a shared clock suffix must not leave a stray starting hour" {
+    let q=Schedule {instructions:["Write a workshop invitation for Sunday."],answer:"Sunday, 6-8 PM."}
+    assert invitation(q)=="Sunday, [time]."
+    q.answer="Sunday, 6-[time]."
+    assert invitation(q)=="Sunday, [time]."
+    q.answer="Sunday, 6 – 8 p.m. for ages 7-12."
+    assert invitation(q)=="Sunday, [time]. for ages 7-12."
+    q.instructions.push("Time is 6–8 PM")
+    assert invitation(q)==q.answer
+    q.answer="Sunday, 7 to 9 pm and 18:00—21:00."
+    assert invitation(q)=="Sunday, [time] and [time]—[time]."
+    q.answer="Group 6-12 and 2027-05-08."
+    assert invitation(q)=="Group 6-12 and [date]."
 }

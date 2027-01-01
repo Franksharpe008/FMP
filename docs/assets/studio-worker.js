@@ -78,7 +78,7 @@ async function load(size){
 let editor
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true})
 async function openEditor(){
-  const asset=await fetch(new URL('./studio.wasm?v=12',import.meta.url))
+  const asset=await fetch(new URL('./studio.wasm?v=15',import.meta.url))
   if(!asset.ok)throw Error('network')
   const {instance}=await WebAssembly.instantiate(await asset.arrayBuffer(),{})
   editor=instance.exports

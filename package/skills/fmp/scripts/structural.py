@@ -4,6 +4,8 @@ names, known line numbers, repository imports, hidden tests or saved patches.
 """
 import ast,json,re,sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from feedback import policy
 def called(node,name):
     return isinstance(node,ast.Call) and ast.unparse(node.func)==name
 def target(node):
@@ -68,16 +70,12 @@ def match_scan(fn):
     yield unpack,ast.unparse(comp),name,flat,shapes
 
 def scan(issue,corpus):
-    report=issue.lower()
-    tags=bool(re.search(r'punctuation|non[- ]?alphanumeric|non[- ]?word',report))
-    packages='__init__.py' in report and any(k in report for k in ('directory','package','module'))
+    matchers={'empty-sequence':match_scan,'tag-boundary':match_tag,'directory-resolution':match_dir}
+    checks=policy('patterns',issue.lower())
+    if not checks:return
     for key,text in corpus.items():
-        kinds=[]
-        if ('empty' in report and ('array' in report or 'shape' in report)
-                and 'zip(' in text and '.extend(' in text and 'scanned_items' not in text):
-            kinds.append(('empty-sequence',match_scan))
-        if tags and 're.escape' in text and 're.compile' in text and r'\b' in text:kinds.append(('tag-boundary',match_tag))
-        if packages and '.is_namespace' in text and 'os.path.isdir' in text:kinds.append(('directory-resolution',match_dir))
+        kinds=[(c['kind'],matchers[c['kind']]) for c in checks
+               if all(mark in text for mark in c['markers']) and not (c['exclude'] and c['exclude'] in text)]
         if not kinds:continue
         try:tree=ast.parse(text)
         except (SyntaxError,ValueError,RecursionError):continue
@@ -127,33 +125,17 @@ def import_root(source,fn,folder,key):
         candidates.append((f.name,dict(file=key,before=before,after=after,owner='')))
     if len(candidates)>1:raise ValueError('Ambiguous import roots')
     return candidates[0] if candidates else None
+def explain(files,key,kind,owner,site):
+    helper=import_root(files[key],owner,site[1],key) if kind=='directory-resolution' else None
+    detail=policy('diagnosis',dict(kind=kind,owner=owner,helper=helper[0] if helper else ''))
+    return dict(path=key,**detail),helper
 def diagnosis(issue,files):
-    key,kind,owner,site=unique(issue,files)
-    if kind=='empty-sequence':
-        details=('Unpacking the recursive child pairs requires a nonempty sequence.',
-                 'An empty input to the array constructor.', 'Produce an empty flat result and a zero-length axis.',
-                 'Retain scalar leaves, nonempty values and ragged-input rejection.',
-                 'Check the child pairs once, keeping the output list separate.', 'Handle an empty input in the caller.')
-    elif kind=='tag-boundary':
-        details=('A word boundary fails between punctuation and another non-word character or end of string.',
-                 'A configured tag ends in punctuation.','Recognize complete markers for both option settings.',
-                 'Keep rejecting a longer word that starts with a tag.','Check the following character in both patterns.','Parse tokens before checking the tag list.')
-    else:
-        details=('The module classifier may resolve a same-named child and enqueue a nonexistent initializer.',
-                 'A directory contains a same-named module but no initializer.','Discover real children without submitting an absent initializer.',
-                 'Keep regular packages and directly supplied files intact.','Validate the candidate on disk before enqueueing it.','Resolve directories separately from import names.')
-    symbols=[owner]
-    if kind=='directory-resolution':
-        helper=import_root(files[key],owner,site[1],key)
-        if helper:
-            symbols.append(helper[0])
-            details=(details[0]+' The shared path helper also places the shadowing child on the import path.',details[1],details[2]+' Preserve sibling imports when linting the directory and an importer together.',details[3],details[4]+' Resolve a colliding namespace relative to its parent.',details[5])
-    return dict(path=key,symbols=symbols,**dict(zip(('cause','trigger','expected','contrast','approach','alternative'),details)))
+    return explain(files,*unique(issue,files))[0]
 def propose(payload):
     if payload.get('observedFailure') is not True:raise ValueError('Missing reproduction')
     files=payload['files']
     key,kind,fn,site=unique(payload['issue'],files)
-    desc=diagnosis(payload['issue'],files)
+    desc,helper=explain(files,key,kind,fn,site)
     if any(payload['diagnosis'][k]!=desc[k] for k in ('cause','expected','contrast')):raise ValueError('Diagnosis changed')
     source=files[key];lines=source.splitlines(keepends=True);node=site[0]
     old=lines[node.lineno-1:node.end_lineno]
@@ -180,9 +162,7 @@ def propose(payload):
     before,after=''.join(old),''.join(new)
     if source.count(before)!=1 or before==after:raise ValueError('Ambiguous or unchanged edit')
     edits=[dict(file=key,before=before,after=after,owner='')]
-    if kind=='directory-resolution':
-        helper=import_root(source,fn,site[1],key)
-        if helper:edits.append(helper[1])
+    if helper:edits.append(helper[1])
     for change in edits:
         if source.count(change['before'])!=1:raise ValueError('Overlapping edits')
         source=source.replace(change['before'],change['after'],1)
