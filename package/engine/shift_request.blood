@@ -1,0 +1,302 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A complete input and deterministic, independently checked result are
+// required even when the proposed plan appears to be valid.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Closures { A:Vec<i32>, B:Vec<i32>, C:Vec<i32> }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShiftTask {closed:Closures,jobs:Vec<std.json.Value>}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShiftRequest {
+    id:str,
+    proposal:std.json.Value,
+    protocol:str,
+    revision:str,
+    task:ShiftTask,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShiftSearch {
+    task:ShiftTask,
+    limit:i32,
+}
+
+@derive(std.Json)
+struct ShiftReceipt {
+    protocol:str,
+    id:str,
+    revision:str,
+    requestDigest:str,
+    state:str,
+    answer:std.json.Value,
+    source:str,
+    first:str,
+    blood:str,
+    permission:bool,
+}
+
+@derive(std.Json)
+struct ShiftMatch {
+    matched:bool,
+    state:str,
+    answer:std.json.Value,
+    permission:bool,
+}
+
+struct Station {
+    machines:i32,
+    earliest:i32,
+    deadline:i32,
+    length:i32,
+    parents:Vec<u64>,
+}
+
+struct ShiftFacts {
+    work:Vec<Station>,
+    closures:Vec<i32>,
+}
+
+fn reading(value:std.json.Value) -> Option<i32> {
+    let n=value.as_i64()?
+    if n<0 || n>64 {return .None}
+    .Some(n.to_i32())
+}
+
+fn station(i:u64,row:std.json.Value) -> Option<Station> {
+    if row.len()!=5 {return .None}
+    let label=row.at_view(0)?.as_str()?
+    let bytes:[u8]=label
+    if bytes.len()<1 || bytes.len()>3 {return .None}
+    let mask=0i32
+    for b in bytes {
+        if b<65 || b>67 {return .None}
+        let flag=1i32<<(b-65).to_i32()
+        if (mask & flag)!=0 {return .None}
+        mask=mask | flag
+    }
+    let lo=reading(row.at_view(1)?)?
+    let end=reading(row.at_view(2)?)?
+    let duration=reading(row.at_view(3)?)?
+    if lo>=end || duration<1 {return .None}
+    let deps=row.at_view(4)?
+    let parents=Vec.new<u64>()
+    match deps {
+        .List {items} => {
+            if items.len()>i {return .None}
+            for k in 0..items.len() {
+                let index=items[k].as_u64()?
+                if index>=i || parents.contains(index) {return .None}
+                parents.push(index)
+            }
+        },
+        _ => {return .None},
+    }
+    .Some(Station {machines:mask,earliest:lo,deadline:end,length:duration,parents:parents})
+}
+
+fn shift_facts(task:ShiftTask) -> Option<ShiftFacts> {
+    if task.jobs.len()==0 || task.jobs.len()>16 {return .None}
+    let work=Vec.new<Station>()
+    for i in 0..task.jobs.len() {work.push(station(i,task.jobs[i])?)}
+    let closed=Vec.new<i32>()
+    let saved=task.closed
+    let slots:Vec<Vec<i32>> = [saved.A.clone(),saved.B.clone(),saved.C.clone()]
+    for k in 0..3 {
+        if slots[k].len()>64 {return .None}
+        let seen=Vec.filled<bool>(64,false)
+        for t in slots[k] {
+            if t<0 || t>=64 {return .None}
+            if seen[t.to_u64()] {continue}
+            seen[t.to_u64()]=true
+            closed.push(k.to_i32())
+            closed.push(t)
+        }
+    }
+    .Some(ShiftFacts {work:work,closures:closed})
+}
+
+fn resource_bits(mut rows:Vec<i32>,mask:i32) {
+    for k in 0..3 {rows.push((mask>>k.to_i32()) & 1)}
+}
+
+fn verify_starts(f:ShiftFacts,starts:Vec<i32>) -> bool {
+    if f.work.len()!=starts.len() {return false}
+    let rows=Vec.new<i32>()
+    let edges=Vec.new<i32>()
+    for i in 0..f.work.len() {
+        let item=f.work[i]
+        if starts[i]<0 || starts[i]>=64 {return false}
+        rows.push(starts[i])
+        rows.push(item.length)
+        rows.push(item.earliest)
+        rows.push(item.deadline)
+        resource_bits(mut rows,item.machines)
+        for parent in item.parents {
+            edges.push(starts[parent]+f.work[parent].length)
+            edges.push(starts[i])
+        }
+    }
+    for i in 0..f.closures.len()/2 {
+        rows.push(f.closures[2*i+1])
+        rows.push(1)
+        rows.push(0)
+        rows.push(64)
+        resource_bits(mut rows,1i32<<f.closures[2*i])
+    }
+    shift_check_impl(rows,edges)==1
+}
+
+enum Outcome { Plan {starts:Vec<i32>}, Hold, Unfinished, Invalid }
+
+fn solve_shift(task:ShiftTask,limit:i32) -> Outcome {
+    if limit<1 || limit>500000 {return .Invalid}
+    match shift_facts(task) {
+        .None => .Invalid,
+        .Some(f) => {
+            let records=Vec.new<i32>()
+            for job in f.work {
+                let mask=0i32
+                for index in job.parents {mask=mask | (1i32<<index.to_i32())}
+                records.push(job.machines)
+                records.push(job.earliest)
+                records.push(job.deadline)
+                records.push(job.length)
+                records.push(mask)
+            }
+            let starts=Vec.filled<i32>(f.work.len(),0)
+            let code=shift_plan_impl(records,f.closures,mut starts,limit)
+            if code==0 {return .Hold}
+            if code== -2 {return .Unfinished}
+            if code!=1 || !verify_starts(f,starts) {return .Invalid}
+            .Plan {starts:starts}
+        },
+    }
+}
+
+fn valid_shift_id(s:str) -> bool {
+    let bytes:[u8]=s
+    if bytes.len()==0 || bytes.len()>96 {return false}
+    for i in 0..bytes.len() {
+        let c=std.text.ascii_lower(bytes[i])
+        if (c>=97 && c<=122) || (c>=48 && c<=57) {continue}
+        if i==0 || (c!=46 && c!=95 && c!=58 && c!=45) {return false}
+    }
+    true
+}
+
+fn valid_vector(proposal:std.json.Value,count:u64) -> bool {
+    match proposal {
+        .Null => true,
+        .Str {value} => value=="HOLD",
+        .List {items} => {
+            if items.len()!=count {return false}
+            for k in 0..items.len() {
+                if reading(items[k]) is Option.None {return false}
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+// For this single-record exchange, both identifiers and run numbers come
+// from the same validated request. Independently check the exact value and
+// the protected record flags. A missing proposal is an absent returned row.
+fn compare_shift(proposal:std.json.Value,answer:std.json.Value) -> Option<str> {
+    let rows:Vec<i32> = [1,1,1,1]
+    let same=std.json.encode(answer)==std.json.encode(proposal)
+    if proposal!=std.json.Value.Null {
+        rows.push(1)
+        rows.push(1)
+        rows.push(if same {1} else {2})
+        rows.push(0)
+    }
+    let flags=Vec.filled<i32>(1,0)
+    if batch_index_impl(rows,1,mut flags)!=0 {return .None}
+    let verdict=handoff_gate_impl(1,if flags[0]==0 {1} else {0},0)
+    if (verdict==3)!=(proposal==answer) {return .None}
+    if verdict==3 {return .Some("accept_check")}
+    if verdict==1 {return .Some("resolve")}
+    .None
+}
+
+fn prove_shift(input:ShiftRequest) -> Option<ShiftReceipt> {
+    if input.protocol!="fmp/shift/1" || !valid_shift_id(input.id) || !valid_shift_id(input.revision) ||
+        !valid_vector(input.proposal,input.task.jobs.len()) {return .None}
+    let answer:std.json.Value = .Null
+    let holding=false
+    match solve_shift(input.task,200000) {
+        .Plan {starts} => {
+            try {answer=std.json.decode<std.json.Value>(std.json.encode(starts))?}
+            catch {std.json.Bad { .. } => {return .None}}
+        },
+        .Hold => {holding=true;answer=.Str {value:"HOLD"}},
+        .Unfinished | .Invalid => {return .None},
+    }
+    let action=compare_shift(input.proposal,answer)?
+    if action!="accept_check" && compare_shift(answer,answer)?!="accept_check" {return .None}
+    let source=if input.proposal==std.json.Value.Null {"software-plan"} else if action=="accept_check" {"unchanged"} else {"software-repair"}
+    // Fields in ShiftRequest, ShiftTask and Closures use canonical key order.
+    .Some(ShiftReceipt {protocol:input.protocol.clone(),id:input.id.clone(),revision:input.revision.clone(),
+        requestDigest:receipt_digest(std.json.encode(input)),state:if holding {"hold"} else {"verified-plan"},
+        answer:answer,source:source,first:action,blood:if holding {"no-plan"} else {"constraints-checked"},permission:false})
+}
+
+fn shift_action(mode:i32,wire:str) -> Option<str> {
+    try {
+        if mode==6 {
+            let limits=std.json.decode<ShiftSearch>(wire)?
+            match solve_shift(limits.task,limits.limit) {
+                .Plan {starts} => {return .Some(std.json.encode(starts))},
+                .Hold => {return .Some("\"HOLD\"")},
+                .Unfinished => {return .Some("incomplete")},
+                .Invalid => {return .None},
+            }
+        }
+        if mode==7 {
+            let job=std.json.decode<ShiftRequest>(wire)?
+            return .Some(std.json.encode(prove_shift(job)?))
+        }
+        if mode!=8 {return .None}
+        let claim=std.json.decode<ShopClaim>(wire)?
+        let input=std.json.decode<ShiftRequest>(std.json.encode(claim.request))?
+        let receipt=prove_shift(input)?
+        let encoded=std.json.decode<std.json.Value>(std.json.encode(receipt))?
+        if !same_receipt(encoded,claim.receipt) {return .None}
+        .Some(std.json.encode(ShiftMatch {matched:true,state:receipt.state.clone(),
+            answer:receipt.answer.clone(),permission:false}))
+    } catch {std.json.Bad { .. } => .None}
+}
+
+test "a shift retains its canonical identity across key order and repeated closures" {
+    let task="{\"jobs\":[[\"A\",0,3,1,[]]],\"closed\":{\"C\":[],\"A\":[1,1],\"B\":[]}}"
+    let wire="{\"revision\":\"1\",\"id\":\"S\",\"protocol\":\"fmp/shift/1\",\"task\":${task},\"proposal\":null}"
+    let receipt=shift_action(7,wire) ?? ""
+    assert receipt.contains("5f4f32ada5141e3aa57ff74be378f4fd3b005d7ce2659b056633f264443abfa9")
+    assert receipt.contains("\"answer\":[0]") && receipt.contains("\"first\":\"resolve\"")
+    let verify="{\"request\":${wire},\"receipt\":${receipt}}"
+    assert (shift_action(8,verify) ?? "").contains("\"matched\":true")
+    assert shift_action(8,verify.replace("[1,1]","[1,2]")) is Option.None
+    assert shift_action(8,verify.replace("false","true")) is Option.None
+    assert (shift_action(7,wire.replace("null","[0]")) ?? "").contains("\"unchanged\"")
+    assert (shift_action(7,wire.replace("null","[2]")) ?? "").contains("\"software-repair\"")
+    assert shift_action(7,wire.replace("null","[]")) is Option.None
+    assert shift_action(7,wire.replace("null","[0.5]")) is Option.None
+    assert shift_action(7,wire.replace("0,3,1,[]","0,3,1,[0]")) is Option.None
+}
+
+test "an incomplete shift search is distinct from an impossible assignment" {
+    let task="{\"closed\":{\"A\":[],\"B\":[],\"C\":[]},\"jobs\":[[\"A\",0,4,2,[]],[\"AB\",0,2,2,[]]]}"
+    let request="{\"task\":${task},\"limit\":1}"
+    assert shift_action(6,request)==.Some("incomplete")
+    assert shift_action(6,request.replace("limit\":1","limit\":100"))==.Some("[2,0]")
+    assert shift_action(6,request.replace("limit\":1","limit\":100").replace("\"A\":[]","\"A\":[0]"))==.Some("\"HOLD\"")
+    assert shift_action(6,request.replace("\"AB\"","\"AA\"")) is Option.None
+}

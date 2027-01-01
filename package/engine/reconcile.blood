@@ -1,0 +1,205 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Keep two independent paths. The index operates on interned integers.
+// The merge reads the original strings in order and never trusts a hash.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ExpectedRow {id:str,run:str,value:str,keep:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReturnedRow {id:str,run:str,value:str}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Ledger {expected:Vec<ExpectedRow>,returned:Vec<ReturnedRow>}
+
+@derive(std.Json)
+struct Reconciled {
+    state:str,
+    expected:u64,
+    returned:u64,
+    findings:Vec<Vec<str>>,
+}
+
+fn visible_cell(value:str,single:bool) -> bool {
+    if !valid_label(value) {return false}
+    for c:u32 in value.chars() {
+        if (c<=31 && (single || (c!=9 && c!=10 && c!=13))) || c==127 ||
+            (c>=0x202a && c<=0x202e) || (c>=0x2066 && c<=0x2069) {return false}
+    }
+    true
+}
+
+fn from_tables(left:str,right:str) -> Option<Ledger> {
+    let x=csv_table(left,4)?
+    let y=csv_table(right,3)?
+    if x.len()<2 || y.len()==0 || x[0]!=["id","run","value","keep"] ||
+       y[0]!=["id","run","value"] {return .None}
+    let ledger=Ledger {expected:[],returned:[]}
+    for i in 1..x.len() {
+        let cells=x[i]
+        if cells.len()!=4 || (cells[3]!="true" && cells[3]!="false") {return .None}
+        ledger.expected.push(ExpectedRow {id:cells[0].clone(),run:cells[1].clone(),
+            value:cells[2].clone(),keep:cells[3]=="true"})
+    }
+    for i in 1..y.len() {
+        let cells=y[i]
+        if cells.len()!=3 {return .None}
+        ledger.returned.push(ReturnedRow {id:cells[0].clone(),run:cells[1].clone(),value:cells[2].clone()})
+    }
+    .Some(ledger)
+}
+
+// Match the visitor's UTF-16 code unit order. At a first differing
+// UTF-8 byte, supplementary characters precede U+E000 through U+FFFF.
+fn ledger_order(a:str,b:str) -> std.Ordering {
+    let x:[u8]=a
+    let y:[u8]=b
+    let n=if x.len()<y.len() {x.len()} else {y.len()}
+    for i in 0..n {
+        if x[i]==y[i] {continue}
+        if x[i]>=240 && y[i]>=238 && y[i]<240 {return .Less}
+        if y[i]>=240 && x[i]>=238 && x[i]<240 {return .Greater}
+        return x[i].cmp(y[i])
+    }
+    x.len().cmp(y.len())
+}
+
+fn by_finding(mut findings:Vec<Vec<str>>) {
+    findings.sort_by { a,b =>
+        if a[0]==b[0] {ledger_order(a[1],b[1])} else {std.text.cmp(a[0],b[0])}
+    }
+}
+
+fn ledger_merge(batch:Ledger) -> Vec<Vec<str>> {
+    let left=Vec.new<u64>()
+    let right=Vec.new<u64>()
+    for i in 0..batch.expected.len() {left.push(i)}
+    for i in 0..batch.returned.len() {right.push(i)}
+    left.sort_by { a,b => std.text.cmp(batch.expected[a].id,batch.expected[b].id) }
+    right.sort_by { a,b => std.text.cmp(batch.returned[a].id,batch.returned[b].id) }
+    let found=Vec.new<Vec<str>>()
+    let i=0u64
+    let j=0u64
+    while i<left.len() || j<right.len() {
+        if j==right.len() || (i<left.len() && std.text.cmp(batch.expected[left[i]].id,batch.returned[right[j]].id)==std.Ordering.Less) {
+            found.push(["missing",batch.expected[left[i]].id.clone()])
+            i+=1
+            continue
+        }
+        let current=batch.returned[right[j]]
+        let first=j
+        j+=1
+        while j<right.len() && batch.returned[right[j]].id==current.id {j+=1}
+        let repeated=j-first>1
+        if repeated {found.push(["duplicate",current.id.clone()])}
+        if i==left.len() || batch.expected[left[i]].id!=current.id {
+            found.push(["unexpected",current.id.clone()])
+            continue
+        }
+        let reference=batch.expected[left[i]]
+        i+=1
+        if repeated {continue}
+        if current.run!=reference.run {found.push(["stale",current.id.clone()])}
+        else if current.value!=reference.value {
+            found.push([if reference.keep {"protected"} else {"wrong"},current.id.clone()])
+        }
+    }
+    by_finding(mut found)
+    found
+}
+
+struct Codes {ids:Map<str,i32>,runs:Map<str,i32>,values:Map<str,i32>,labels:Vec<str>,rows:Vec<i32>}
+
+fn ledger_symbol(mut table:Map<str,i32>,s:str) -> i32 {
+    let known=table.get(s) ?? 0
+    if known>0 {return known}
+    let code=table.len().to_i32()+1
+    table.insert(s.clone(),code)
+    code
+}
+
+fn push_record(mut index:Codes,id:str,run:str,value:str,keep:bool) -> bool {
+    if !visible_cell(id,true) || !visible_cell(run,true) || !visible_cell(value,false) {return false}
+    let key=ledger_symbol(mut index.ids,id)
+    if key.to_u64()>index.labels.len() {index.labels.push(id.clone())}
+    index.rows.push(key)
+    let r=ledger_symbol(mut index.runs,run)
+    let v=ledger_symbol(mut index.values,value)
+    index.rows.push(r)
+    index.rows.push(v)
+    index.rows.push(if keep {1} else {0})
+    true
+}
+
+fn ledger_index(batch:Ledger) -> Option<Vec<Vec<str>>> {
+    let expected=batch.expected.len()
+    if expected<1 || expected>10000 || batch.returned.len()>10000 {return .None}
+    let index=Codes {ids:Map.new(),runs:Map.new(),values:Map.new(),labels:[],rows:[]}
+    for row in batch.expected {
+        if index.ids.contains(row.id) || !push_record(mut index,row.id,row.run,row.value,row.keep) {return .None}
+    }
+    for row in batch.returned {
+        if !push_record(mut index,row.id,row.run,row.value,false) {return .None}
+    }
+    let flags=Vec.filled<i32>(index.labels.len(),0)
+    if batch_index_impl(index.rows,expected.to_i32(),mut flags)!=0 {return .None}
+    let names:Vec<str> = ["missing","stale","protected","wrong","duplicate","unexpected"]
+    let found=Vec.new<Vec<str>>()
+    for i in 0..flags.len() {
+        if flags[i]==0 {continue}
+        for bit in 0..names.len() {
+            if (flags[i] & (1i32<<bit.to_i32()))!=0 {found.push([names[bit].clone(),index.labels[i].clone()])}
+        }
+    }
+    by_finding(mut found)
+    .Some(found)
+}
+
+fn reconcile(batch:Ledger) -> Option<Reconciled> {
+    let findings=ledger_index(batch)?
+    if findings!=ledger_merge(batch) {return .None}
+    .Some(Reconciled {state:if findings.len()==0 {"clean"} else {"review"},
+        expected:batch.expected.len(),returned:batch.returned.len(),findings:findings})
+}
+
+fn read_ledger(text:str) -> Option<Ledger> {
+    try {.Some(std.json.decode<Ledger>(text)?)}
+    catch {std.json.Bad { .. } => .None}
+}
+
+test "reconcile preserves zeroes and case and distinguishes stale, protected and duplicate" {
+    let a="id,run,value,keep\n1,a,t,true\n01,a,t,true\nA,a,t,true\na,a,t,false"
+    let b="id,run,value\n01,b,x\nA,a,x\na,a,x\nx,a,x\nx,b,x"
+    let report=from_tables(a,b)
+    assert report is Option.Some
+    match report {
+        .Some(batch) => {
+            let expected:Vec<Vec<str>> = [["duplicate","x"],["missing","1"],["protected","A"],
+                ["stale","01"],["unexpected","x"],["wrong","a"]]
+            assert ledger_index(batch)==.Some(expected.clone())
+            assert ledger_merge(batch)==expected
+        },
+        .None => {assert false},
+    }
+    assert ledger_order("🎧","\u{e100}")==std.Ordering.Less
+    assert ledger_order("🎧","🎧")==std.Ordering.Equal
+    assert !visible_cell("hidden\u{202e}text",false)
+    assert !visible_cell("\n",true) && !visible_cell("x\ny",true)
+    assert visible_cell("x\ny",false)
+}
+
+test "incomplete rows and unknown headers cannot produce a clean result" {
+    let bare="id,run,value"
+    assert from_tables("id,run,value,keep",bare) is Option.None
+    assert from_tables("id,run,value,keep\nx,r,y,1",bare) is Option.None
+    assert from_tables("value,id,run,keep\nx,r,y,true",bare) is Option.None
+    assert read_ledger("{\"expected\":[],\"returned\":[],\"extra\":null}") is Option.None
+    let repeated=from_tables("id,run,value,keep\nx,2,y,false\nx,2,y,false",bare)
+    match repeated {
+        .Some(batch) => {assert reconcile(batch) is Option.None},
+        .None => {assert false},
+    }
+}

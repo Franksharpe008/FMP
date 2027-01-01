@@ -81,7 +81,7 @@ In a checkout of this branch, try the same brainstorm with `node package/skills/
 
 ## Reproduce the scheduling comparison
 
-The engine build also compiles `package/shop-api/bridge.blood` with the engine sources in a temporary package. Only scheduling requests load this additional receipt codec. Use the same pinned compiler and linker as above. The native executable accepts the same shop requests on standard input, including --verify, --revise, --verify-revision, --review and --verify-review.
+The engine build also compiles `package/shop-api/bridge.blood` with the engine sources in a temporary package. Scheduling and paired benchmark requests load this additional receipt codec. Use the same pinned compiler and linker as above. The native executable accepts the same shop requests on standard input, including --verify, --revise, --verify-revision, --review and --verify-review.
 
     (cd package/engine && blood build firstmove.main --dev --opt 3 --lto off -o "$work/fmp-blood")
     printf '%s' '{"protocol":"fmp/shop/1","id":"morning","revision":2,"jobs":[[[0,3],[1,1]],[[1,3],[0,1]]],"proposal":null}' > "$work/input"
@@ -89,3 +89,18 @@ The engine build also compiles `package/shop-api/bridge.blood` with the engine s
     node package/skills/fmp/scripts/fmp.mjs shop < "$work/input"
 
 Both results should have the same request digest and a span of four. A generated schedule grants no permission to start a machine. For delegation, see the [read and write example](package/skills/fmp/references/team.md) and the [separate plugin comparison](benchmark).
+
+## Native receipt checks
+
+Use the same executable from the previous section. A review or an impossible shift returns status 2. Invalid input returns 1. Neither permits execution.
+
+    "$work/fmp-blood" reconcile package/examples/field/expected.csv package/examples/field/corrected.csv
+    "$work/fmp-blood" reconcile package/examples/field/expected.csv package/examples/field/returned.csv
+
+The first comparison should be clean. The second finds four issues. One missing ID can be hidden by a duplicate when you check only the row count.
+
+    printf '%s' '{"protocol":"fmp/shift/1","id":"press","revision":"a","proposal":null,"task":{"closed":{"A":[0],"B":[],"C":[]},"jobs":[["A",0,4,1,[]],["B",0,4,2,[0]]]}}' | "$work/fmp-blood" shift
+
+The plan should start the two jobs at 1 and 2. For a receiver, supply the original request and the returned receipt together as `{"request":...,"receipt":...}` on standard input to `shift --verify`. A changed revision must fail even if the start times still fit.
+
+Both `gains` entry points take the same [registered trial format](package/test/gains.test.mjs). Cases with missing observations, slower repairs or inaccurate results keep the overall verdict in review.

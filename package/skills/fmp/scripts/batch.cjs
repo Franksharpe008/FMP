@@ -43,63 +43,65 @@
     for(const side of Object.keys(columns))validateRows(batch[side],side)
   }
 
-  // Parse CSV as text. Whitespace, leading zeros and embedded line endings are significant.
+// Blood scans the same bytes on the command line and in the browser.
+  // Copy offsets before calling any user-supplied column mapper.
+  function scan(bytes,side,width){
+    const core=typeof module==='object'&&module.exports?require('./core.cjs'):globalThis.fmpCsvEngine()
+    const n=bytes.length,capacity=Math.min(n+1,width*10001)
+    const size=Math.max(n,16),outSize=Math.max(16,capacity*4)
+    const src=core.blood_alloc(size,16)>>>0
+    requireThat(src,'Unable to allocate CSV input')
+    try{
+      const dst=core.blood_alloc(outSize,16)>>>0
+      requireThat(dst,'Unable to allocate record offsets')
+      try{
+        new Uint8Array(core.memory.buffer,src,n).set(bytes)
+        const count=core.csv_fields(src,n,width,dst,capacity)
+        if(count<1){
+          const why=['Invalid file.','Unclosed quote.','Use up to 10,000 rows.','Too many columns.',
+            'Column count differs from the header.','Unexpected text after a closing quote.',
+            'Unexpected quote.','A field exceeds 512 characters.']
+          throw Error(side+' CSV record '+Math.floor(-count/16)+'. '+(why[-count%16]||why[0]))
+        }
+        return new Int32Array(core.memory.buffer,dst,count).slice()
+      }finally{core.blood_free(dst,outSize)}
+    }finally{core.blood_free(src,size)}
+  }
   function parseCSV(text,side){return decodeCSV(text,side)}
-  // Optional mapping is used only by the separate onboarding command.
   function decodeCSV(text,side,select){
     requireThat(Object.hasOwn(columns,side),'Choose expected or returned.')
-    requireThat(typeof text==='string' && text.length<=maxBytes &&
-      new TextEncoder().encode(text).length<=maxBytes,side+' CSV exceeds 1 MiB.')
-    text=text.replace(/^\ufeff/,'')
     const keys=columns[side]
-    let width=select?128:keys.length,indices
+    requireThat(typeof text==='string'&&text.length<=maxBytes,side+' CSV exceeds 1 MiB.')
+    requireThat(!/[\ud800-\udfff]/u.test(text),'Invalid CSV text.')
+    const encoded=new TextEncoder().encode(text)
+    requireThat(encoded.length<=maxBytes,side+' CSV exceeds 1 MiB.')
+    const bytes=text.startsWith('\ufeff')?encoded.subarray(3):encoded
+    const spans=scan(bytes,side,select?128:keys.length)
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
     const rows=[]
-    let fields=[], token='', state='start', header=false
-    const fail=msg=>{throw Error(side+' CSV record '+(header?rows.length+2:1)+'. '+msg)}
-    function push(){
-      if(fields.length>=width)fail('Too many columns.')
-      fields.push(token)
-      token='';state='start'
-    }
-    function end(){
-      push()
-      if(!header){
-        if(select){
-          indices=select([...fields],keys.slice())
-          width=fields.length
-        }else if(keys.length!==fields.length||keys.some((k,i)=>k!==fields[i]))fail('Start with '+keys.join(',')+'.')
-        header=true
-      }else{
-        if(fields.length!==width)fail('Expected '+keys.length+' columns.')
-        if(rows.length>=limit)fail('Use up to 10,000 rows.')
+    let fields=[],indices,header=true,start=0
+    for(const code of spans){
+      const mark=Math.abs(code),stop=(mark>>1)-1
+      fields.push(mark&1?decoder.decode(bytes.subarray(start+1,stop-1)).replaceAll('""','"'):
+        decoder.decode(bytes.subarray(start,stop)))
+      start=stop+1
+      if(code>0)continue
+      if(bytes[stop]===13&&bytes[start]===10)start++
+      if(header){
+        if(select)indices=select(fields.slice(),keys.slice())
+        else requireThat(fields.length===keys.length&&keys.every((k,i)=>k===fields[i]),side+' CSV record 1. Start with '+keys.join(',')+'.')
+        header=false
+      }else if(select&&!indices)rows.push(null)
+      else{
         if(indices)fields=indices.map(i=>fields[i])
-        if(keys.length===4&&(!select||indices)){
-          if(!['true','false'].includes(fields[3]))fail('Use true or false for keep.')
+        if(keys.length===4){
+          requireThat(['true','false'].includes(fields[3]),side+' CSV record '+(rows.length+2)+'. Use true or false for keep.')
           fields[3]=fields[3]==='true'
         }
-        rows.push(select&&!indices?null:Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
+        rows.push(Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
       }
       fields=[]
     }
-    for(let i=0;i<text.length;i++){
-      const ch=text[i]
-      if(state==='quoted'){
-        if(ch!=='"')token+=ch
-        else if(text[i+1]==='"'){token+='"';i++}
-        else state='closed'
-      }else if(ch===',')push()
-      else if(ch==='\r'||ch==='\n'){
-        end()
-        if(ch==='\r'&&text[i+1]==='\n')i++
-      }else if(state==='closed')fail('Unexpected text after a closing quote.')
-      else if(ch==='"'){
-        if(state!=='start')fail('Unexpected quote.')
-        state='quoted'
-      }else{state='bare';token+=ch}
-      if(token.length>512)fail('A field exceeds 512 characters.')
-    }
-    if(state==='quoted')fail('Unclosed quote.')
-    if(fields.length||state!=='start'||!header)end()
     return select&&!indices?rows.length:validateRows(rows,side)
   }
   function indexed({expected,returned}){

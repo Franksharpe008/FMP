@@ -71,3 +71,22 @@ The [entry adapter](package/agent/entry.blood) now generates the automatic guida
 The native shop command and the embedded scheduler now share [plan generation](package/engine/production.blood), [revision, comparison and receipt checks](package/engine/change.blood). The compatibility run caught a failure when a prior receipt listed its fields in a different order. The corrected comparison preserves exact values and list order while accepting reordered object fields. All 700 results matched earlier plans, including 60 also run natively. Tests passed for 383 package cases, 43 agent cases, 30 engine cases, seven site cases and six comparison cases.
 
 The inclusive source count at this checkpoint is 295,873 of 1,747,025 bytes (16.94%). This measures the project, including tests, page templates and the guide benchmark itself.
+
+## Shift planning, record checks and measured gains · January 1, 2027
+
+The [shift reader](package/engine/shift_request.blood) binds the input, proposal, revision and closures to a checked plan. The comparison covered 1,818 complete receipts, including 306 plans and 1,512 holds. Reordering fields preserved the result. Changing the revision invalidated the receipt. The earlier, separate search replay covered 9,123 inputs and budget combinations.
+
+These local timings compare **FMP with FMP**. The baseline is the packaged command at [bd183ed](https://github.com/Franksharpe008/FMP/tree/bd183ed97d0eef89baa0af9a204e2d83ee8b03fe). Each sample starts six processes, each reading a single shift from standard input. We compared the full parsed answers on every run, rotated the three entry points, skipped the first round and took the median elapsed time of nine rounds. This includes process startup.
+
+| Six requests | Earlier packaged | New packaged | Direct Blood | Earlier time divided by direct |
+| --- | ---: | ---: | ---: | ---: |
+| Reference shifts | 345.30 ms | 356.31 ms | 19.86 ms | 17.39× |
+| Six generated shifts | 332.35 ms | 362.20 ms | 18.34 ms | 18.12× |
+
+The regular packaged path still loads the host and independently rechecks the exchange. It took **3.2% and 9.0% longer** on these batches. The direct command starts the compiled program and checks the plan and receipt there. The gap includes startup and different verification paths. These are local development measurements for this change, before adding the extra assessment and record commands. They do not predict agent completion time.
+
+The first mixed in-memory search replay regressed to 0.95× when every call serialized the full request. Passing existing arrays directly to the same Blood search restored the in-memory path. A rerun measured 7.55× on 400 mixed cases and 15.12× on the six reference tasks repeated 20 times. Keep these figures separate from the command timings.
+
+The [CSV scanner](package/engine/csv.blood) preserves quoted line breaks and exact identifiers for the site and package. The [native record reader](package/engine/reconcile.blood) checks the index against a separate ordered merge. A replay used 128 paired files up to 10,000 records, the same records as structured input and three failures. The scanner matched the prior reader on 6,000 generated edge cases. The [gains checker](package/engine/gains.blood) matched the previous reports on 240 replays and a test with 8,192 missing observations.
+
+The inclusive project count is **339,243 / 1,793,105 bytes (18.92% Blood)**. See the separate [Superpowers comparison](BENCHMARKS.md) for matched workflow tests.

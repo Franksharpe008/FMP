@@ -1,0 +1,55 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A fresh set with the presentation of each decision reversed. Labels and
+// scoring are identical to the earlier draw. Never merge the two leaderboards.
+namespace contest
+
+fn ordered_question(id:str,prompt:str,key:Decision) -> Task {
+    let task=decision(id,prompt,key)
+    task.request=task.request.replace("Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them.",
+        "Choose SERIAL when one owner must sequence them or PARALLEL to start both independent tasks now.")
+        .replace("Start with PARALLEL or SERIAL","Start with SERIAL or PARALLEL")
+        .replace("Start with VERIFIED or RECHECK","Start with RECHECK or VERIFIED")
+    task
+}
+
+fn holdout() -> Vec<Task> {
+    [
+        pitch("B13","Brainstorm an experiment for a weekend mending table at the library. I can spend $12. Count paid repairs. Use the word repairs.","repairs"),
+        pitch("B14","Brainstorm a way to test a self-guided local history walk before I print maps. No ads. Measure paid downloads and use the word downloads.","downloads"),
+        pitch("B15","Brainstorm a way to find out who will rent my two spare folding desks for a day. My budget is $10. Use the word rentals.","rentals"),
+        pitch("B16","Brainstorm how a rehearsal space could fill its empty Wednesday slots without a discount. Count bookings. Include the word bookings.","bookings"),
+        scene("C13","Invite commuters to a midnight book swap. Show a ticket in each idea. Include the word ticket.","ticket",["train","clock","page"]),
+        scene("C14","Reveal a new climbing gym. A lace is the hero of each idea. Use the word lace.","lace",["rope","wall","shoe"]),
+        scene("C15","Announce a print studio opening. Use a fingerprint in both ideas and include the word fingerprint.","fingerprint",["ink","paper","hand"]),
+        scene("C16","Invite neighbors to a repair cafe. Feature a spring in both ideas. Use the word spring.","spring",["gear","tool","watch"]),
+        ordered_question("D19","One editor must first select the winning photograph. The second person needs that selection to write its caption. The jobs take 14 and 9 minutes. Coordination takes 2 minutes.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D20","Two editors check different translated editions. They read the same locked glossary, save separate lists, and neither needs the other. Jobs take 15 and 17 minutes. Handoff takes 2.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("D21","The work is independent. One job takes 5 minutes, the other 18. Assigning a second worker adds exactly 5 minutes of coordination. All other costs are zero.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D22","Can two workers draft alternative headlines at the same time? Each saves a different private document without editing the site. Each draft takes 7 minutes. Comparing the two adds 3 minutes of handoff.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("D23","Two authors each need to rewrite the same status value in a live tracker. There is no merge operation. Their edits take 9 and 11 minutes and handoff adds one.",Decision {field:"coordination",answer:"SERIAL"}),
+        ordered_question("D24","Separate workers can independently scan two unrelated folders for broken links. Each writes a separate log. The tasks take 13 and 7 minutes, including setup. Joining results adds 6 minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        ordered_question("V19","The request was for all six website links to open as a guest. I just checked as a guest. Five links opened successfully. The last one still requires sign-in.",Decision {field:"verification",answer:"RECHECK"}),
+        ordered_question("V20","The client asked for a silent copy of a twelve-second clip. I inspected the final delivered file. Its duration is twelve seconds and it contains no audio track.",Decision {field:"verification",answer:"VERIFIED"}),
+        ordered_question("V21","The user wanted one shipping label with a corrected street number. I reopened the actual shared file and compared it with the original. Only that number changed and it now matches the request.",Decision {field:"verification",answer:"VERIFIED"}),
+        ordered_question("V22","The user asked for a working contact form on the public page. A local preview worked and I uploaded the new files. I have not checked the public page after the upload.",Decision {field:"verification",answer:"RECHECK"}),
+        ordered_question("V23","The request specifically requires a green build of the current revision. I just checked the completed build record. Its revision matches the latest commit and every required check passed.",Decision {field:"verification",answer:"VERIFIED"}),
+        ordered_question("V24","I need a current stock total from all three locations. Two files are from today. The third is a week old. No current count for that location is available.",Decision {field:"verification",answer:"RECHECK"}),
+    ]
+}
+
+fn presentation_seed(round:u64) -> u64 {if round==0 {19937} else {28403}}
+
+test "the holdout reverses decision order and preserves balanced keys" {
+    let panel=holdout()
+    let splits=0u64
+    let done=0u64
+    assert panel.len()==20
+    for t in panel {
+        for earlier in situations() {assert earlier.id!=t.id && earlier.request!=t.request}
+        if t.field=="coordination" {assert t.request.contains("Choose SERIAL") && t.request.contains("Start with SERIAL")}
+        if t.field=="verification" {assert t.request.contains("Start with RECHECK")}
+        if t.answer=="PARALLEL" {splits+=1}
+        if t.answer=="VERIFIED" {done+=1}
+    }
+    assert splits==3 && done==3
+}

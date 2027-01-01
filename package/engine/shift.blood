@@ -49,6 +49,10 @@ fn plan_at(jobs: [i32], mut start: [i32], index: u64, a: u64, b: u64, c: u64, mu
 // Job records are machine bits, earliest, deadline, duration and dependency bits.
 @export("shift_plan")
 pub fn shift_plan(jobs: [i32], closed: [i32], mut start: [i32], limit: i32) -> i32 {
+    shift_plan_impl(jobs,closed,mut start,limit)
+}
+
+fn shift_plan_impl(jobs: [i32], closed: [i32], mut start: [i32], limit: i32) -> i32 {
     if start.len() < 1 || start.len() > 16 || jobs.len() != start.len()*5 ||
         closed.len() > 384 || closed.len()%2 != 0 || limit < 1 || limit > 500000 { return -1 }
     let used: [u64;3] = [0,0,0]

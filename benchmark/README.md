@@ -52,3 +52,17 @@ For a private review, use an independent shuffle string. The output contains exa
     "$run/contest" ballot-matched "$(uuidgen)" < "$run/replies.jsonl" > "$run/other.md" 2> "$run/other-key.csv"
 
 A pair uses the same task, seed and model, with each workflow’s own instructions. The scorer can establish that a label or required term was present. Reviewers should track feasibility, originality, staging and ease of reuse separately, allow a tie or neither, and write their reasons before decoding the key. A reviewer recognizing a previously seen idea should mark that pair as familiar.
+
+## Check for a first-choice bias
+
+Use the fourth set of 20 fresh questions. Team and completion prompts reverse the listed options. The grader, generation limits and alternating order are unchanged. Use a new output directory for each round. The manifest covers the serialized model requests in trial order. Keep the raw responses and key private when asking for a blind review.
+
+    "$run/contest" holdout-probes > "$run/holdout.json"
+    node context.mjs ../package/skills/fmp "$SUPERPOWERS" "$run/holdout.json" > "$run/hooks.json"
+    "$run/contest" holdout-inputs ../package/skills/fmp "$SUPERPOWERS" "$run/hooks.json" > "$run/before"
+    "$run/contest" holdout ../package/skills/fmp "$SUPERPOWERS" "$run/hooks.json" > "$run/holdout.jsonl"
+    "$run/contest" holdout-inputs ../package/skills/fmp "$SUPERPOWERS" "$run/hooks.json" | cmp - "$run/before"
+    "$run/contest" report-holdout < "$run/holdout.jsonl" > "$run/results.json"
+    "$run/contest" ballot-holdout "$SHUFFLE" < "$run/holdout.jsonl" > "$run/review.md" 2> "$run/key.csv"
+
+Use a fresh private value of 16–256 bytes for SHUFFLE. Answer order alone cannot explain an outcome when the tasks also differ across rounds.

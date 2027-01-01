@@ -1,10 +1,6 @@
 // FMP · First Motion Protocol · Frank Sharpe · MIT
-import {readFileSync} from 'node:fs'
+import core from './core.cjs'
 import {createHash} from 'node:crypto'
-const core = new WebAssembly.Instance(new WebAssembly.Module(
-  readFileSync(new URL('./engine.wasm', import.meta.url)))).exports
-core.__wasm_call_ctors?.()
-
 export const digest = data => createHash('sha256').update(data).digest('hex')
 const need = (ok, msg) => { if (!ok) throw Error(msg) }
 const view = (at,n) => new Int32Array(core.memory.buffer,at,n)

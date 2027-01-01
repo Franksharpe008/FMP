@@ -1,65 +1,60 @@
-// Frank Sharpe · bounded scheduling adapter for First Move Protocol · MIT
-// Pure calculation only. A verified plan never authorizes dispatch.
-import {planShift,checkShift,stableJSON,digest} from './engine.mjs'
+// First Motion Protocol · Frank Sharpe · MIT
+// Validate the data crossing the host boundary. Keep the independent
+// exchange check for the embedded path, alongside Blood's record check.
 import {isDeepStrictEqual as equal} from 'node:util'
-import {exchange, verify} from './exchange.mjs'
-const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
-const integer=x=>Number.isSafeInteger(x)&&x>=0&&x<=64
-const exact=(o,fields)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&equal(Object.keys(o).sort(),[...fields].sort())
-export function schedule(task,limit=200000){
- requireThat(exact(task,['closed','jobs'])&&exact(task.closed,['A','B','C']),'Use a three-machine task')
- const {closed,jobs}=task
- requireThat(Array.isArray(jobs)&&jobs.length>0&&jobs.length<=16&&Number.isInteger(limit)&&limit>0&&limit<=500000,'Review job count and search budget')
- const slots=[],records=[]
- for(const r of 'ABC'){
-  requireThat(Array.isArray(closed[r])&&closed[r].length<=64&&closed[r].every(t=>integer(t)&&t<64),'Invalid closure time')
-  for(const t of closed[r])slots.push('ABC'.indexOf(r),t)
- }
- jobs.forEach((j,i)=>{
-  requireThat(Array.isArray(j)&&j.length===5,'Review job fields')
-  const [rs,lo,end,d,prior]=j
-  requireThat(typeof rs==='string'&&/^[ABC]{1,3}$/.test(rs)&&new Set(rs).size===rs.length,'Invalid machine list')
-  requireThat([lo,end,d].every(integer)&&d>0&&lo<end&&Array.isArray(prior)&&prior.length<=i&&prior.every(k=>integer(k)&&k<i),'Check bounds or dependency order')
-  let machines=0,parents=0
-  for(const letter of rs)machines|=1<<'ABC'.indexOf(letter)
-  // Only earlier jobs may be prerequisites. No graph walk is necessary.
-  for(const k of prior){
-   requireThat(!(parents&(1<<k)),'Invalid prerequisites')
-   parents|=1<<k
-  }
-  records.push(machines,lo,end,d,parents)
- })
- return planShift(records,slots,jobs.length,limit)
-}
+import {exchange,verify} from './exchange.mjs'
+import {planShift} from './engine.mjs'
+import {shopCall} from './advisor.mjs'
 
-// Compute the priority schedule from current inputs. Verify the proposed and final
-// vectors via the real exchange contract. A hold is never released as a plan.
+function call(action,request){
+  const text=JSON.stringify(request)
+  if(!text||!equal(request,JSON.parse(text)))throw Error('Expected plain JSON shift facts')
+  return shopCall(action,text)
+}
+export function schedule(task,limit=200000){
+  // In-memory callers already have arrays. Preserve the typed fast path.
+  const invalid=()=>{throw Error('Invalid task, resources, times or dependencies')}
+  const exact=(obj,n)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===n
+  const int=n=>Number.isInteger(n)&&n>=0&&n<=64
+  if(!exact(task,2)||!Object.hasOwn(task,'jobs')||!Object.hasOwn(task,'closed')||!exact(task.closed,3)||!Array.isArray(task.jobs)||task.jobs.length<1||task.jobs.length>16||
+      !Number.isInteger(limit)||limit<1||limit>500000)invalid()
+  const records=[],slots=[]
+  for(let machine=0;machine<3;machine++){
+    if(!Object.hasOwn(task.closed,'ABC'[machine]))invalid()
+    const times=task.closed['ABC'[machine]]
+    if(!Array.isArray(times)||times.length>64)invalid()
+    for(const time of times){if(!int(time))invalid();slots.push(machine,time)}
+  }
+  for(const job of task.jobs){
+    if(!Array.isArray(job)||job.length!==5)invalid()
+    const [labels,lo,end,length,deps]=job
+    if(typeof labels!=='string'||labels.length<1||labels.length>3||!int(lo)||!int(end)||!int(length)||!Array.isArray(deps)||deps.length>15)invalid()
+    let machines=0,parents=0
+    for(const c of labels){
+      const n=c.charCodeAt(0)-65
+      if(n<0||n>2||(machines&(1<<n)))invalid()
+      machines|=1<<n
+    }
+    for(const n of deps){if(!int(n)||n>=16||(parents&(1<<n)))invalid();parents|=1<<n}
+    records.push(machines,lo,end,length,parents)
+  }
+  return planShift(records,slots,task.jobs.length,limit)
+}
 export function shift(input){
- requireThat(exact(input,['id','protocol','revision','task','proposal'])&&input.protocol==='fmp/shift/1','Expected a current fmp/shift/1 job')
- const {task,proposal,id,revision}=input
- for(const tag of [id,revision])requireThat(typeof tag==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(tag),'Use an explicit job and revision')
- const answer=schedule(task)
- requireThat(proposal===null||proposal==='HOLD'||Array.isArray(proposal)&&proposal.length===task.jobs.length&&proposal.every(integer),'Expected a complete vector, HOLD, or explicit null')
- if(answer!=='HOLD')requireThat(checkShift(task,answer),'Independent Blood check failed. Hold for review.')
- const requestDigest=digest(stableJSON(input))
- const row=value=>({id,run:requestDigest,value:JSON.stringify(value)})
- function compare(value){
-  const request={protocol:'fmp/1',id,revision,task:{goal:'Verify the plan for this exact shift',batch:{
-   expected:[{...row(answer),keep:true}],returned:value===null?[]:[row(value)]}}}
-  const receipt=exchange(request)
-  return verify({request,receipt}).action
- }
- const first=compare(proposal)
- const matched=first==='accept_check'
- requireThat(matched===equal(proposal,answer),'Conflicting proposal evidence')
- if(!matched)requireThat(compare(answer)==='accept_check','Repair did not verify')
- const state=answer==='HOLD'?'hold':'verified-plan'
- return {protocol:input.protocol,id,revision,requestDigest,state,answer,source:proposal===null?'software-plan':matched?'unchanged':'software-repair',
-  first,blood:state==='hold'?'no-plan':'constraints-checked',permission:false}
+  const result=call(7,input)
+  const {answer,id,revision,requestDigest,first}=result
+  const row=value=>({id,run:requestDigest,value:JSON.stringify(value)})
+  function compare(value){
+    const request={protocol:'fmp/1',id,revision,task:{goal:'Verify the plan for this exact shift',batch:{
+      expected:[{...row(answer),keep:true}],returned:value===null?[]:[row(value)]}}}
+    return verify({request,receipt:exchange(request)}).action
+  }
+  if(first!==compare(input.proposal)||first!=='accept_check'&&compare(answer)!=='accept_check')
+    throw Error('Conflicting shift evidence')
+  return result
 }
 export function verifyShift(input){
- requireThat(exact(input,['request','receipt']),'Provide the current request and prior receipt')
- const receipt=shift(input.request)
- requireThat(equal(receipt,input.receipt),'Receipt changed or stale. Confirm the current request.')
- return {matched:true,state:receipt.state,answer:receipt.answer,permission:false}
+  const check=call(8,input)
+  if(!equal(shift(input.request),input.receipt))throw Error('Receipt changed or stale')
+  return check
 }

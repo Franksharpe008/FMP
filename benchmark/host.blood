@@ -33,9 +33,9 @@ struct Probe {id:str,request:str}
 @derive(std.Json)
 struct Messages {fmp:Map<str,str>,peer:Map<str,str>}
 
-fn probes() -> str {
+fn probes(draw:Draw) -> str {
     let questions=Vec.new<Probe>()
-    for item in situations() {
+    for item in panel_for(draw) {
         questions.push(Probe {id:item.id.clone(),request:item.request.clone()})
     }
     std.json.encode(questions)
@@ -50,9 +50,10 @@ fn context_text(messages:Messages, task:Task, left:bool, guide:str) -> str {
 }
 
 fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.Malformed,std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
-    let panel=situations()
+    let alternate=args[0]=="holdout" || args[0]=="holdout-inputs"
+    let panel=if alternate {holdout()} else {situations()}
     let messages=std.json.decode<Messages>(std.sys.Fs.read_text(args[3])?)?
-    let preview=args[0]=="inputs"
+    let preview=args[0]=="inputs" || args[0]=="holdout-inputs"
     if !preview {
         let warm=prompt(panel[0],"",7)
         warm.messages[1].content="Answer only READY."
@@ -63,7 +64,7 @@ fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process
         }
     }
     for round in 0..2 {
-        let seed=host_seed(round)
+        let seed=if alternate {presentation_seed(round)} else {host_seed(round)}
         for i in 0..panel.len() {
             let task=panel[i]
             for order in 0..2 {
@@ -95,7 +96,7 @@ fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process
 
 test "host questions hide keys and use fresh prompts in a balanced draw" {
     let list=situations()
-    assert list.len()==20 && !probes().contains("\"answer\"")
+    assert list.len()==20 && !probes(Draw.Context).contains("\"answer\"")
     let parallel=0u64
     let verified_count=0u64
     for t in list {

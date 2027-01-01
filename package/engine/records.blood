@@ -9,6 +9,10 @@ namespace firstmove
 // An unexpected ID may also be duplicated. Duplicates have no trusted value.
 @export("batch_index")
 pub fn batch_index(rows: [i32], expected: i32, mut flags: [i32]) -> i32 {
+    batch_index_impl(rows,expected,mut flags)
+}
+
+fn batch_index_impl(rows: [i32], expected: i32, mut flags: [i32]) -> i32 {
     if expected < 1 || expected > 10000 || rows.len()%4 != 0 { return -1 }
     let n = expected.to_u64()
     let count = rows.len()/4

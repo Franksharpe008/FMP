@@ -1,0 +1,213 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Register the workload first. No timing, even for a successful repair,
+// gets to replace the expected answer or the held-out cases.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GainCase {
+    id:str,
+    input:std.json.Value,
+    expected:std.json.Value,
+    reserved:bool,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Observation {
+    id:str,
+    input:std.json.Value,
+    repeat:i32,
+    before:std.json.Value,
+    after:std.json.Value,
+    beforeMs:std.json.Value,
+    afterMs:std.json.Value,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Comparison {
+    scope:str,
+    repeats:i32,
+    roster:Vec<GainCase>,
+    observations:Vec<Observation>,
+}
+
+@derive(std.Json)
+struct TrialResult {
+    id:str,
+    repeat:i32,
+    @std.Json(omit_empty:true) beforeOK:Option<bool>,
+    @std.Json(omit_empty:true) afterOK:Option<bool>,
+    reason:str,
+    gain:bool,
+    ratio:Option<f64>,
+}
+
+@derive(std.Json)
+struct GainReport {
+    scope:str,
+    state:str,
+    total:u64,
+    wins:u64,
+    allObservedGained:bool,
+    atLeastDouble:u64,
+    atLeastTen:u64,
+    reasons:Map<str,u64>,
+    issues:Vec<TrialResult>,
+    next:str,
+    limit:str,
+}
+
+// Use one key per result. Preserve array order, normalize object field
+// order even inside an array, and keep null, false, zero and "" distinct.
+fn evidence_key(value:std.json.Value,depth:u64) -> Option<str> {
+    if depth>=32 {return .None}
+    match value {
+        .Object {keys,values} => {
+            let sorted=Vec.new<str>()
+            let fields:Map<str,u64> = Map.new()
+            for i in 0..keys.len() {
+                if fields.contains(keys[i]) {return .None}
+                fields.insert(keys[i].clone(),i)
+                sorted.push(keys[i].clone())
+            }
+            sorted.sort()
+            let result="{"
+            for i in 0..sorted.len() {
+                if i!=0 {result.push(",")}
+                let slot=fields.get(sorted[i]) ?? keys.len()
+                if slot>=keys.len() {return .None}
+                result.push(std.json.encode(sorted[i]))
+                result.push(":")
+                result.push(evidence_key(values[slot],depth+1)?)
+            }
+            result.push("}")
+            .Some(result)
+        },
+        .List {items} => {
+            let result="["
+            for i in 0..items.len() {
+                if i!=0 {result.push(",")}
+                result.push(evidence_key(items[i],depth+1)?)
+            }
+            result.push("]")
+            .Some(result)
+        },
+        .Number { .. } => {
+            let n=value.as_f64()?
+            if !std.f64.is_finite(n) {return .None}
+            if n==0.0 {return .Some("0")}
+            .Some(std.json.encode(n))
+        },
+        _ => .Some(std.json.encode(value)),
+    }
+}
+
+@derive(Copy)
+struct Correct {before:bool,after:bool}
+
+fn compare_clocks(correct:Correct,a:f64,b:f64) -> i32 {
+    if !std.f64.is_finite(a) || !std.f64.is_finite(b) ||
+        a<0.001 || a>86400000.0 || b<0.001 || b>86400000.0 {return -4}
+    let ceiling=99999999.0/(if a>b {a} else {b})
+    let scale=if ceiling<1000.0 {ceiling} else {1000.0}
+    gain_impl(if correct.before {1} else {0},if correct.after {1} else {0},
+        std.f64.floor(a*scale).to_i32(),std.f64.ceil(b*scale).to_i32())
+}
+
+fn trial_result(row:Observation,answer:str) -> Option<TrialResult> {
+    let before=evidence_key(row.before,0)?==answer
+    let after=evidence_key(row.after,0)?==answer
+    let a=row.beforeMs.as_f64() ?? 0.0
+    let b=row.afterMs.as_f64() ?? 0.0
+    let status=compare_clocks(Correct {before:before,after:after},a,b)
+    let reason=match status {
+        2 => "speed",
+        1 => "accuracy",
+        0 => "no clear gain",
+        -1 => "slower",
+        -2 => "incorrect output",
+        _ => "unusable timing",
+    }
+    let ratio:Option<f64> = if before && after && status!= -4 {.Some(a/b)} else {.None}
+    .Some(TrialResult {id:row.id.clone(),repeat:row.repeat,beforeOK:.Some(before),
+        afterOK:.Some(after),reason:reason,gain:status>0,ratio:ratio})
+}
+
+fn measure_gains(input:Comparison) -> Option<GainReport> {
+    let count=input.roster.len()
+    if !valid_shift_id(input.scope) || input.repeats<3 || input.repeats>32 ||
+        count<4 || count>256 {return .None}
+    let repeats=input.repeats.to_u64()
+    let total=count*repeats
+    if input.observations.len()>total {return .None}
+    let index:Map<str,u64> = Map.new()
+    let registered:Map<str,u64> = Map.new()
+    let answers=Vec.new<str>()
+    let reserved=0u64
+    for i in 0..count {
+        let c=input.roster[i]
+        if !valid_shift_id(c.id) || index.contains(c.id) {return .None}
+        let key=evidence_key(c.input,0)?
+        if registered.contains(key) {return .None}
+        index.insert(c.id.clone(),i)
+        registered.insert(key,i)
+        answers.push(evidence_key(c.expected,0)?)
+        if c.reserved {reserved+=1}
+    }
+    if reserved==0 || count-reserved<3 {return .None}
+    // Index observations once. A late duplicate cannot overwrite a loss.
+    let slot=Vec.filled<u64>(total,total)
+    for i in 0..input.observations.len() {
+        let row=input.observations[i]
+        let ordinal=index.get(row.id) ?? count
+        if ordinal==count {return .None}
+        if row.repeat<1 || row.repeat>input.repeats ||
+            (registered.get(evidence_key(row.input,0)?) ?? count)!=ordinal {return .None}
+        let pos=ordinal*repeats+row.repeat.to_u64()-1
+        if slot[pos]!=total {return .None}
+        slot[pos]=i
+    }
+    let reasons:Map<str,u64> = Map.new()
+    let issues=Vec.new<TrialResult>()
+    let doubled=0u64
+    let ten=0u64
+    for i in 0..total {
+        let ordinal=i/repeats
+        let row=if slot[i]==total {
+            TrialResult {id:input.roster[ordinal].id.clone(),repeat:(i%repeats+1).to_i32(),
+                beforeOK:.None,afterOK:.None,reason:"missing",gain:false,ratio:.None}
+        } else {
+            trial_result(input.observations[slot[i]],answers[ordinal])?
+        }
+        let ratio=row.ratio ?? 0.0
+        if ratio>=2.0 {doubled+=1}
+        if ratio>=10.0 {ten+=1}
+        let n=reasons.get(row.reason) ?? 0
+        reasons.insert(row.reason.clone(),n+1)
+        if !row.gain {issues.push(row)}
+    }
+    let all=issues.len()==0
+    let next=if all {"Preserve the baseline and verify the next independent workload."}
+        else {"Keep the current baseline. Investigate ${issues[0].id} (${issues[0].reason}) and test again."}
+    .Some(GainReport {scope:input.scope.clone(),state:if all {"checked"} else {"review"},
+        total:total,wins:total-issues.len(),allObservedGained:all,atLeastDouble:doubled,
+        atLeastTen:ten,reasons:reasons,issues:issues,next:next,
+        limit:"Only the registered inputs and supplied observations. Verify scope, timing and expected results independently."})
+}
+
+fn gains_from_text(text:str) -> Option<GainReport> {
+    try {measure_gains(std.json.decode<Comparison>(text)?)}
+    catch {std.json.Bad { .. } => .None}
+}
+
+test "timing evidence keeps the conservative rounding and the quality floor" {
+    assert compare_clocks(Correct {before:true,after:true},100.0,85.0)==2
+    assert compare_clocks(Correct {before:true,after:true},100.0,85.0001)==0
+    assert compare_clocks(Correct {before:false,after:true},100.0,100.0)==1
+    assert compare_clocks(Correct {before:true,after:true},100.0,0.0001)== -4
+    assert compare_clocks(Correct {before:true,after:true},86400000.0,130000.0)==2
+    assert compare_clocks(Correct {before:true,after:false},10.0,2.0)== -2
+    assert compare_clocks(Correct {before:false,after:true},1.0,2.0)== -1
+}

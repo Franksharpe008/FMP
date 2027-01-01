@@ -15,6 +15,7 @@ const compare=take(source,'const words=s=>','export const originality=')
 const memory=take(engine,'const view =','function key(').replace('core.blood_alloc','ready().blood_alloc')
 const review=take(engine,'export function creativeReview','export function studioGate')
 function connect(){
+  window.fmpCsvEngine=ready
   window.fmpRecordIndex=recordIndex
   const form=document.getElementById('compare-form')
   const result=document.getElementById('compare-result')
