@@ -1,0 +1,90 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Turn punctuation into boundaries without allocating a string per word.
+// Space padding keeps "app" separate from "happen", even at either edge.
+fn words(raw: str) -> str {
+    let buf = " "
+    let gap = true
+    let bytes: [u8] = raw
+    for b in bytes {
+        let c = std.text.ascii_lower(b)
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) {
+            buf.push_byte(c)
+            gap = false
+        } else if !gap {
+            buf.push_byte(32)
+            gap = true
+        }
+    }
+    if !gap { buf.push_byte(32) }
+    buf
+}
+
+// Look up a literal only at word boundaries. Avoid building a second copy
+// of the input or allocating a list of keywords on each matching attempt.
+fn has(input: str, phrase: str) -> bool {
+    if phrase.len==0 || phrase.len+2>input.len { return false }
+    let bytes: [u8] = input
+    let cursor=1u64
+    while cursor+phrase.len<input.len {
+        let place=input.find_sub_in(cursor,input.len,phrase) ?? input.len
+        if place+phrase.len>=input.len { return false }
+        if bytes[place-1]==32 && bytes[place+phrase.len]==32 { return true }
+        cursor=place+1
+    }
+    false
+}
+
+fn any_word(input: str, choices: str) -> bool {
+    let offset=0u64
+    while offset<choices.len {
+        let stop=choices.find_sub_in(offset,choices.len,"|") ?? choices.len
+        if has(input,choices[offset..stop]) { return true }
+        offset=stop+1
+    }
+    false
+}
+
+fn begins(input: str, choices: str) -> bool {
+    let offset=0u64
+    let bytes:[u8]=input
+    while offset<choices.len {
+        let stop=choices.find_sub_in(offset,choices.len,"|") ?? choices.len
+        let n=stop-offset
+        if n+1<input.len && bytes[n+1]==32 && input[1..n+1]==choices[offset..stop] { return true }
+        offset=stop+1
+    }
+    false
+}
+
+fn opted_out(input: str) -> bool {
+    if any_word(input,"no new calls|no new tools|no new lookups") { return true }
+    if !any_word(input,"fmp|first move protocol|first motion protocol") { return false }
+    let t = input.replace(" first move protocol "," fmp ").replace(" first motion protocol "," fmp ").replace(" the fmp "," fmp ")
+    if any_word(t,"keep fmp off|keep fmp disabled|leave fmp off|leave fmp disabled|turn fmp off|turn fmp disabled|switch fmp off|switch fmp disabled") { return true }
+    if any_word(t,"no need for fmp|no need to use fmp|no need to run fmp|no fmp|avoid fmp|skip fmp|disable fmp|without fmp|ignore fmp|don t use fmp|dont use fmp|do not use fmp|never use fmp|don t run fmp|dont run fmp|do not run fmp") { return true }
+    any_word(t,"before i mention fmp|before i mentioned fmp|did you use fmp|did you run fmp|did you invoke fmp|did you notice fmp|did you see fmp|what did fmp do|what did fmp change|was fmp active|was fmp used")
+}
+
+fn domain(input: str) -> str {
+    if any_word(input,"animation|animations|motion|animate|animated|animates|video|videos|film|storyboard|cinematic|trailer|scene") { return "motion" }
+    if any_word(input,"story|stories|essay|script|fiction|poem|poems|slogan|slogans|speech|article|copywriting|headline|headlines|narrative|creative brief") { return "writing" }
+    if any_word(input,"audio|sound|sonic|soundscape|soundscapes|music|song|songs") { return "sound" }
+    if any_word(input,"logo|logos|illustration|illustrations|poster|posters|brand|artwork|visual|photograph|cover|identity|graphic|image") { return "visual" }
+    if any_word(input,"app|website|websites|homepage|homepages|landing page|landing pages|site|interface|page|ui|dashboard|experience|layout|product") { return "interface" }
+    if any_word(input,"algorithm|skill|tool|repository|code|library|agent|workflow|automation|software") { return "software" }
+    if any_word(input,"business|campaign|offer|strategy|service|operations|pitch") { return "business" }
+    "general"
+}
+
+test "task words have strict boundaries, including punctuation and failed lookalikes" {
+    assert words("Can I? ASK.") == " can i ask "
+    assert domain(words("She happens to be a filmmaker")) == "general"
+    assert domain(words("A story for a short film")) == "motion"
+    assert domain(words("AN APP")) == "interface"
+    assert opted_out(words("Don’t run the First Motion Protocol!"))
+    assert opted_out(words("Before I mentioned FMP, what did you do?"))
+    assert !opted_out(words("Do not change the FMP site."))
+    assert !opted_out(words("Describe a new tool for teams"))
+}

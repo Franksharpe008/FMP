@@ -1,5 +1,7 @@
 # Compare creative directions
 
+Use `fmp inspire --brainstorm` with a brief on standard input for a structured Blood plan. Compare the mechanisms, costs and checks privately. If the person asks for one change, present one. Revisit the choice when a constraint changes. Ask the suggested question only if the answer is missing and would change the recommendation. The plan authorizes no action.
+
 The agent develops the ideas. The CLI gives it starting questions and checks supplied descriptions for repetition. No prompts or examples are retained. No network calls are needed.
 
 ## Before the first creative decision

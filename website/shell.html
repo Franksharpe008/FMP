@@ -25,6 +25,7 @@
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/font.css">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/results.css">
 <script defer src="assets/methods.js"></script>
 <script defer src="assets/batch.js?v=blood2"></script>
 <link rel="stylesheet" href="assets/studio.css?v=51a">
@@ -264,6 +265,7 @@
 <details><summary>Why Blood?</summary><p>When an agent hands off an old answer, I want the next agent to catch it. I built FMP’s checking engine in <a href="https://github.com/anomalyco/blood">the Blood programming language</a>. It can flag a stale handoff or a repeated creative choice. You can <a href="#blood">run a comparison here</a>, <a href="{{fmp.github}}/blob/main/package/engine/main.blood">read the code</a> or <a href="{{fmp.github}}/blob/main/BUILD.md">rebuild the engine</a>.</p></details>
 <details><summary>What can it check?</summary><p>Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine.</p></details>
 <details><summary>What does the agent see?</summary><p>A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.</p></details></div></section>
+{{fmp.results}}
 <div class="get" id="install">
   <section class="wrap install">
     <div><div class="eyebrow"><b></b>Local install</div><h2>Take FMP with you.</h2>

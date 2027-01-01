@@ -1,0 +1,165 @@
+// FMP · Frank Sharpe · MIT
+// The public chart is derived from the published pairs. No client code,
+// analytics or model is needed to see a result or read the underlying data.
+namespace motion
+
+struct FieldRun {
+    group: str,
+    tasks: u64,
+    own_us: u64,
+    other_us: u64,
+    checks: u64,
+}
+
+fn decimal(field: str) -> u64 {
+    let bytes: [u8] = field
+    if bytes.len() == 0 || bytes.len() > 8 { return 0 }
+    let value = 0u64
+    for byte in bytes {
+        if byte < 48 || byte > 57 { return 0 }
+        value = 10*value+(byte-48).to_u64()
+    }
+    value
+}
+
+fn parse_runs(csv: str) -> Vec<FieldRun> {
+    let rows = csv.trim().split("\n")
+    if rows.len() < 2 || rows.len()>1001 ||
+        rows[0].trim()!="pair,track,tasks,first,fmp_us,superpowers_us,checks_each" { return [] }
+    let result = Vec.new<FieldRun>()
+    for i in 1..rows.len() {
+        let cell = rows[i].trim().split(",")
+        if cell.len()!=7 || decimal(cell[0])!=i { return [] }
+        if cell[1]!="reference" && cell[1]!="heavy" && cell[1]!="mixed" { return [] }
+        if cell[3]!="FMP" && cell[3]!="Superpowers" { return [] }
+        let tasks = decimal(cell[2])
+        let own_us = decimal(cell[4])
+        let other_us = decimal(cell[5])
+        let checks = decimal(cell[6])
+        if tasks==0 || tasks>32 || own_us==0 || other_us==0 || checks==0 { return [] }
+        result.push(FieldRun { group:cell[1].clone(), tasks:tasks, own_us:own_us, other_us:other_us, checks:checks })
+    }
+    result
+}
+
+// Ratios are calculated per workload before sorting. Comparing medians
+// separately can give a different answer even when every run is paired.
+fn typical(mut values: Vec<u64>) -> u64 {
+    if values.len()==0 { return 0 }
+    values.sort()
+    let m = values.len()/2
+    if values.len()%2==1 { values[m] } else { (values[m]+values[m-1]+1)/2 }
+}
+
+fn fixed_two(value: u64) -> str {
+    let whole = value/100
+    let frac = value%100
+    if frac < 10 { "${whole}.0${frac}" } else { "${whole}.${frac}" }
+}
+
+struct Summary {
+    wins: u64,
+    large: u64,
+    count: u64,
+    values: u64,
+    triple: u64,
+    factor: str,
+    heavy_fmp: str,
+    heavy_sp: str,
+}
+
+fn count_pairs(runs: Vec<FieldRun>) -> Summary {
+    let ratios = Vec.new<u64>()
+    let heavy_fmp = Vec.new<u64>()
+    let heavy_sp = Vec.new<u64>()
+    let wins = 0u64
+    let large = 0u64
+    let values = 0u64
+    let triple = 0u64
+    for row in runs {
+        ratios.push((1000000*row.other_us)/row.own_us)
+        values += row.checks
+        if row.own_us < row.other_us { wins += 1 }
+        if row.own_us+1000000 <= row.other_us { large += 1 }
+        if row.own_us*3 <= row.other_us { triple += 1 }
+        if row.group=="heavy" {
+            heavy_fmp.push(row.own_us)
+            heavy_sp.push(row.other_us)
+        }
+    }
+    Summary { wins:wins, large:large, values:values, triple:triple, count:runs.len(),
+        factor:fixed_two((typical(mut ratios)+5000)/10000),
+        heavy_fmp:fixed_two((typical(mut heavy_fmp)+5000)/10000),
+        heavy_sp:fixed_two((typical(mut heavy_sp)+5000)/10000) }
+}
+
+fn trace_pairs(runs: Vec<FieldRun>) -> str {
+    // A vertical stroke on each lane shares one vertical time scale.
+    // Sort by task count for legibility, retaining CSV order within a size.
+    let height = 100u64
+    let longest = 1u64
+    for r in runs {
+        if r.other_us>longest { longest=r.other_us }
+        if r.own_us>longest { longest=r.own_us }
+    }
+    let canvas = "<svg class=\"duel-trace\" viewBox=\"0 0 460 104\" aria-hidden=\"true\" focusable=\"false\">"
+    let index = 0u64
+    for size in 1..33 {
+        for r in runs {
+            if r.tasks != size { continue }
+            let left = 1+index*10
+            let own = height-r.own_us*96/longest
+            let other = height-r.other_us*96/longest
+            canvas.push("<path d=\"M${left} 100V${own}\"/><path d=\"M${left+4} 100V${other}\"/>")
+            index += 1
+        }
+    }
+    canvas.push("</svg>")
+    canvas
+}
+
+fn results(csv: str, github: str) -> str {
+    let runs = parse_runs(csv)
+    let report = count_pairs(runs)
+    // Fail the build if the measured sample no longer supports this copy.
+    if report.count!=46 || report.values!=53673 || report.wins!=46 ||
+        report.large!=14 || report.triple!=0 || report.factor!="1.53" ||
+        report.heavy_fmp!="1.98" || report.heavy_sp!="3.19" { return "" }
+    let page = "<section class=\"wrap field-test\" id=\"results\" aria-labelledby=\"results-title\">"
+    page.push("<div><div class=\"eyebrow\"><b></b>Field tests · Dec 2026</div>")
+    page.push("<h2 id=\"results-title\">How fast can a team hand off the work?</h2>")
+    page.push("<p>Give six workers the same set of changes. Time how long it takes to bring everything together and verify the result.</p>")
+    page.push("<p>FMP finished first in all ${report.count} paired runs on one Mac. Both sides returned the same 53,673 checked values, including repeats.</p>")
+    page.push("<a class=\"compare-link\" href=\"${esc(github)}/blob/main/BENCHMARKS.md\">Read the test notes <svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a></div>")
+    page.push("<div class=\"duel\"><div class=\"duel-top\"><strong>${report.factor}×</strong><span>Median speed ratio <br>FMP vs. Superpowers helpers</span></div>")
+    page.push("<figure>${trace_pairs(runs)}<figcaption><span>FMP</span><span>Superpowers</span><span>Shorter is faster</span></figcaption></figure>")
+    page.push("<details><summary>What did the test measure?</summary>")
+    page.push("<p>Each pair of bars shows elapsed time for one job, ordered by task count. The test supplied the edits. It measured coordination and checking, with up to six workers on each side.</p>")
+    page.push("<p>On the ten heavy runs, the median times were ${report.heavy_fmp} seconds for FMP and ${report.heavy_sp} for Superpowers. Our next target is 3–5× on matched parallel work. No pair reached 3×.</p>")
+    page.push("<p>In a separate blind repair test, Superpowers solved four of ten issues on the first attempt. FMP solved two.</p>")
+    page.push("<a href=\"downloads/coordination.csv\" download>Download the 46 pairs (CSV)</a></details>")
+    page.push("<details><summary>Where did Blood save time?</summary>")
+    page.push("<p>Against an earlier FMP build, the standalone Blood run check took 3.81 ms instead of 49.64 ms, including startup. It loads just the checker. That’s a 13.02× ratio for four rows.</p>")
+    page.push("<p>Checking several schedule constraints together gave a 12.12× ratio on six reference schedules and 2.11× on a mixed set. These compare FMP versions on one machine.</p>")
+    page.push("</details></div></section>")
+    page
+}
+
+test "a failed pair cannot silently drop out of the timings" {
+    let header = "pair,track,tasks,first,fmp_us,superpowers_us,checks_each\n"
+    let row = "1,mixed,8,FMP,500000,1000000,1024\n"
+    assert parse_runs("${header}${row}").len()==1
+    assert parse_runs("${header}${row}${row}").len()==0
+    assert parse_runs("${header}1,mixed,8,FMP,0,1000000,1024").len()==0
+    assert parse_runs("${header}1,mixed,8,FMP,1e6,1000000,1024").len()==0
+    assert results("${header}${row}","")==""
+}
+
+test "paired timing keeps a loss and a tie in the denominator" {
+    let csv = "pair,track,tasks,first,fmp_us,superpowers_us,checks_each\n1,mixed,1,FMP,10,40,3\n2,mixed,2,Superpowers,40,20,4\n3,reference,3,FMP,5,5,6"
+    let report = count_pairs(parse_runs(csv))
+    assert report.factor=="1.00" && report.wins==1 && report.count==3
+    assert report.values==13 && report.triple==1 && report.large==0
+    let values: Vec<u64> = [8,4,10,2]
+    assert typical(mut values)==6
+}

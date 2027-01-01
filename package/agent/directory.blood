@@ -1,0 +1,192 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+@derive(std.Json)
+struct Procedure {
+    name: str,
+    usage: str,
+    purpose: str,
+    guide: str,
+}
+
+@derive(std.Json)
+struct Suggestion {
+    advisory: bool,
+    authorized: bool,
+    choice: Option<Procedure>,
+    options: Vec<Procedure>,
+    next: str,
+}
+
+fn procedure_name(usage: str) -> str {
+    let parts=usage.split(" ")
+    if parts.len()>1 && (parts[0]=="dev" || parts[0]=="team" || parts[0]=="current") {
+        let action=parts[1]
+        let b: [u8]=action
+        if b.len()>0 && b[0]>=97 && b[0]<=122 { return "${parts[0]} ${action}" }
+    }
+    parts[0].clone()
+}
+
+fn procedure(topic: Topic) -> Procedure {
+    let path=if topic.guide.starts_with("companions/") { topic.guide.clone() } else { "references/${topic.guide}.md" }
+    Procedure { name:procedure_name(topic.usage), usage:"fmp ${topic.usage}", purpose:topic.purpose.clone(), guide:path }
+}
+
+fn lookup(name: str) -> Option<Procedure> {
+    if name.len==0 || name.len>128 { return .None }
+    match topic_named(name) {
+        .Some(row) => .Some(procedure(row)),
+        .None => .None,
+    }
+}
+
+fn search_terms(q: str) -> Vec<str> {
+    let stop=" the and with my a an please to for on fmp how can i do what is this in of from it by help me "
+    let terms=Vec.new<str>()
+    for word in words(q).split_whitespace() {
+        if !has(stop,word) && !terms.contains(word) { terms.push(word.clone()) }
+        if terms.len()==24 { break }
+    }
+    terms
+}
+
+fn rank_topic(t: Topic, query: str, terms: Vec<str>) -> u64 {
+    let name=procedure_name(t.usage)
+    if name==query { return 1000 }
+    let title=words(name)
+    let all=words("${t.keys} ${t.purpose} ${name}")
+    let score=0u64
+    for word in terms {
+        if has(title,word) { score+=5 }
+        else if has(all,word) { score+=3 }
+        else if word.len>=3 && all.contains(" ${word}") { score+=1 }
+        else { return 0 }
+    }
+    score
+}
+
+// Stable relevance ordering. An exact command beats every partial match.
+// Neither an unknown word nor a repeated term broadens the query.
+fn find_topics(raw: str) -> Vec<Procedure> {
+    let query=std.text.lower(raw.trim())
+    if query.starts_with("fmp ") || query.starts_with("fmp\t") || query.starts_with("fmp\n") {
+        query=query[3..query.len].trim()
+    }
+    let list=topics()
+    let result=Vec.new<Procedure>()
+    if query.len==0 {
+        for topic in list { result.push(procedure(topic)) }
+        return result
+    }
+    let terms=search_terms(query)
+    if terms.len()==0 { return result }
+    let points=Vec.new<u64>()
+    let best=0u64
+    for topic in list {
+        let value=rank_topic(topic,query,terms)
+        points.push(value)
+        if value>best { best=value }
+    }
+    while best>0 {
+        let next=0u64
+        for i in 0..points.len() {
+            if points[i]==best { result.push(procedure(list[i])) }
+            else if points[i]<best && points[i]>next { next=points[i] }
+        }
+        best=next
+    }
+    result
+}
+
+fn recommendation(r: Route) -> Suggestion {
+    let pick=r.names.len()==1 && !r.hold && !r.skipped
+    let choice: Option<Procedure> = .None
+    let options=Vec.new<Procedure>()
+    if pick {
+        choice=lookup(r.names[0])
+    } else if !r.skipped {
+        for name in r.names {
+            match lookup(name) {
+                .Some(found) => { options.push(found) },
+                .None => {},
+            }
+            if options.len()==4 { break }
+        }
+    }
+    let next=if choice is Option.Some { "Read the suggested guide and check inputs and permissions." }
+        else if options.len()>0 { "Confirm scope before choosing a guide." }
+        else { "Use fmp find or follow the normal workflow." }
+    Suggestion { advisory:true, authorized:false, choice:choice, options:options, next:next }
+}
+
+fn text_help(raw: str) -> str {
+    let name=std.text.lower(raw.trim())
+    if name=="activation" { return "Installed means available. Active means the host loaded FMP for this task or you invoked it directly. Only current user authority and host permissions permit an action. See references/activation.md." }
+    if name=="glossary" { return "Checkpoint = saved progress. Revision = record version. Receipt = evidence of a check. Scope = approved task boundaries. Profile = model and environment. Gate = required check. See references/entry.md." }
+    match lookup(name) {
+        .Some(row) => {
+            let help=specific_help(name)
+            let detail=if help.len==0 { "Read the guide for input requirements before use." } else { help.clone() }
+            "${row.usage}\n${row.purpose}\nGuide · ${row.guide}\n${detail}"
+        },
+        .None => "",
+    }
+}
+
+fn after_error(text: str) -> str {
+    let parts=text.trim().split_whitespace()
+    if parts.len()>0 {
+        let name=if parts.len()>=2 && lookup("${parts[0]} ${parts[1]}") is Option.Some {
+            "${parts[0]} ${parts[1]}"
+        } else { parts[0].clone() }
+        let tip=specific_help(name)
+        if tip.len>0 { return tip }
+        match lookup(name) {
+            .Some(row) => { return "Check the inputs for ${row.usage}. See fmp help ${row.name} and ${row.guide}." },
+            .None => {},
+        }
+    }
+    "Use fmp find to list capabilities or fmp help for usage."
+}
+
+test "every entry has a unique name and a reachable guide" {
+    let seen:Set<str> = Set.new()
+    let guides:Set<str> = Set.new()
+    let entries=find_topics("")
+    for entry in entries {
+        assert !seen.contains(entry.name)
+        seen.insert(entry.name.clone())
+        guides.insert(entry.guide.clone())
+        assert entry.guide.ends_with(".md")
+        assert entry.purpose.len>0
+        assert text_help(entry.name).starts_with(entry.usage)
+    }
+    assert entries.len()==103 && guides.len()==29
+}
+
+test "directory search preserves exact, prefix and multi-term ordering" {
+    assert find_topics("fmp dev status")[0].name=="dev status"
+    assert find_topics("music")[0].name=="inspire"
+    assert find_topics("this is the").len()==0
+    assert find_topics("workflow clearlyunmatched").len()==0
+    assert find_topics("invoice")[0].name=="scratch-that"
+    assert find_topics("CHECK-RUNS")[0].name=="check-runs"
+    let a=std.json.encode(find_topics("verify"))
+    let b=std.json.encode(find_topics("verify verify"))
+    assert a==b
+    assert after_error("status").contains("fmp status JOB")
+    assert after_error("dev repair").contains("packet")
+    assert !after_error("unknown private data").contains("private")
+}
+
+test "a method suggestion never gains authority or drops a second match" {
+    let held=recommendation(route(words("do not check invoices"),false))
+    assert held.choice is Option.None && held.options.len()==1
+    let mixed=recommendation(route(words("Design a poster and review the code"),false))
+    assert mixed.options.len()==2 && mixed.advisory && !mixed.authorized
+    let none=recommendation(route(words("Just waving hello"),false))
+    assert none.choice is Option.None && none.options.len()==0
+    let direct=recommendation(route(words("write a poem"),false))
+    assert direct.choice is Option.Some && direct.options.len()==0
+}

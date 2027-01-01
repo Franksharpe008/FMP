@@ -10,3 +10,6 @@ package/engine/.build/
 website/.blood/
 website/.build/
 website/motion.wasm
+
+package/agent/.blood/
+package/agent/.build/

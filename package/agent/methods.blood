@@ -1,0 +1,242 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Original methods informed by the repository study in STUDY.md.
+// No downloaded code runs here. A named reference is reading material.
+// Explicit evidence is required before recommending a particular platform.
+namespace agent
+
+struct FieldMethod {
+    source: str,
+    focus: str,
+    signals: str,
+    exclusions: str,
+    action: str,
+    check: str,
+}
+
+@derive(std.Json)
+struct Reading {
+    source: str,
+    focus: str,
+    action: str,
+    check: str,
+}
+
+@derive(std.Json)
+struct StudyResult {
+    state: str,
+    methods: Vec<Reading>,
+    permission: bool,
+}
+
+fn field_methods() -> Vec<FieldMethod> {
+    [
+        FieldMethod {
+            source:"obra/superpowers", focus:"decision",
+            signals:"brainstorm|brainstorming|design alternatives|tradeoffs|trade offs|unclear requirements|choose an approach|implementation plan|design a feature|test driven|specification",
+            exclusions:"no brainstorming|without brainstorming|no questions or alternatives",
+            action:"Name the decision that changes the build. Use facts already supplied before asking the person to resolve it.",
+            check:"Can the person tell which behavior will change, which will stay fixed and how to reject the change?"
+        },
+        FieldMethod {
+            source:"mattpocock/skills", focus:"assumptions",
+            signals:"challenge my|question my|assumptions|pressure test|stress test my|what am i missing|requirements|interview me",
+            exclusions:"no questions|don t ask|do not ask|no interview",
+            action:"Pick the assumption with the highest cost if wrong. Offer the likeliest answer and ask for one correction.",
+            check:"Trace the answer to a decision. Drop questions whose answers would leave the plan unchanged."
+        },
+        FieldMethod {
+            source:"vercel-labs/skills", focus:"discovery",
+            signals:"find a skill|find skills|missing skill|available skills|skill discovery|which skill|install a skill|agent skills",
+            exclusions:"no new skills|without external skills|do not suggest skills",
+            action:"Look for an approved local match first. Explain what an additional skill would change before proposing it.",
+            check:"Identify the source, required permissions and one comparison on the same input. Leave installation to a separate decision."
+        },
+        FieldMethod {
+            source:"vercel-labs/agent-browser", focus:"browser",
+            signals:"browser|click through|test the website|end to end|checkout flow|browser automation|form validation|check the site|test the form",
+            exclusions:"no browser|do not open|don t open|without a browser",
+            action:"Trace one visitor goal from a fresh entry through a rejected input, correction and success.",
+            check:"Verify the final visible state and retained input. Stop before an unauthorized purchase or submission."
+        },
+        FieldMethod {
+            source:"heygen-com/hyperframes", focus:"sequence",
+            signals:"video editor|hyperframes|video montage|short film|cut a video|short video|motion graphics|edit a video",
+            exclusions:"no video|without video",
+            action:"Put the beginning, change and payoff on a single timeline. Assign each cue to the action it supports.",
+            check:"Read the sequence without narration. Check a frame on each side of every cut."
+        },
+        FieldMethod {
+            source:"remotion-dev/skills", focus:"frame timing",
+            signals:"remotion|fps|frame rate|frames|five second|animation|audio sync|frame accurate|render a video",
+            exclusions:"no motion|no animation|without animation",
+            action:"Set duration and frame rate before mapping beats. Give the final state enough frames to read.",
+            check:"Compare the opening, the boundary frames and the final frame. Check both sound and silence when requested."
+        },
+        FieldMethod {
+            source:"anthropics/skills", focus:"creative direction",
+            signals:"landing page|frontend|front end|portfolio site|design a website|site redesign|visual identity|design a page",
+            exclusions:"no redesign|keep the layout|preserve the design",
+            action:"Take one detail from the actual audience or product and make it determine the composition and first interaction.",
+            check:"Hide the logo. Ask whether a visitor can still tell what the product does."
+        },
+        FieldMethod {
+            source:"vercel-labs/agent-skills", focus:"interface review",
+            signals:"web design|web performance|react|next js|web app|accessibility|keyboard focus|accessibility audit|screen reader",
+            exclusions:"no interface changes|no web",
+            action:"Trace one interaction from input to visible feedback. Remove avoidable waits without hiding progress or errors.",
+            check:"Repeat with a keyboard and a narrow viewport. Record the result after a failed attempt."
+        },
+        FieldMethod {
+            source:"microsoft/azure-skills", focus:"platform choice",
+            signals:"azure|foundry|microsoft cloud|azure ai|azure resource|azure deployment",
+            exclusions:"no cloud|without azure|avoid azure|not azure",
+            action:"Identify the existing resource, region and owner before choosing a service. Keep deployment outside the recommendation.",
+            check:"Document the smallest required access, a cost boundary and how to undo the change."
+        },
+        FieldMethod {
+            source:"leonxlnx/taste-skill", focus:"visual hierarchy",
+            signals:"generic design|looks generic|visual hierarchy|premium design|art direction|typography|taste skill|look premium",
+            exclusions:"no style changes|keep typography",
+            action:"Give the main decision visual priority through type, placement and space before adding decoration.",
+            check:"At thumbnail size, identify the first two things the eye reaches and compare them to the intended action."
+        },
+        FieldMethod {
+            source:"juliusbrussee/caveman", focus:"concise handoff",
+            signals:"reduce tokens|shorten|condense|concise|short handoff|brief update|tl dr|token budget|cut the fluff",
+            exclusions:"verbatim|do not shorten|don t shorten",
+            action:"Keep the decision, the decisive evidence and the next step. Drop background the receiver already has.",
+            check:"Compare the short version with the original for missing negations, quantities, exceptions and uncertainty."
+        },
+        FieldMethod {
+            source:"google/agents-cli", focus:"agent evaluation",
+            signals:"google adk|google agents|agent development kit|agent evaluation|evaluate an agent|tool calling agent",
+            exclusions:"without google|no google",
+            action:"Make one routine case, one ambiguous case and one refusal case before changing the agent.",
+            check:"Score which tool was chosen and whether an action actually occurred independently of the final explanation."
+        },
+        FieldMethod {
+            source:"emilkowalski/skills", focus:"interaction motion",
+            signals:"transition|microinteraction|hover|tap feedback|button animation|animate a button|reduced motion|easing|interaction design",
+            exclusions:"no animation|no motion|without animation",
+            action:"Make the first movement confirm the input and the last movement explain where the object ended up.",
+            check:"Interrupt the transition and reverse it. Keep focus, hit targets and reduced-motion behavior usable."
+        },
+        FieldMethod {
+            source:"nextlevelbuilder/ui-ux-pro-max-skill", focus:"design system",
+            signals:"design system|ui kit|style guide|component library|spacing scale|theme tokens|typography scale",
+            exclusions:"no design system|no new components",
+            action:"Build a small set of shared type, spacing, contrast and interaction rules from a representative screen.",
+            check:"Apply the rules to a second screen with longer content and a failure state before adopting them."
+        },
+        FieldMethod {
+            source:"larksuite/cli", focus:"shared document",
+            signals:"lark suite|larksuite|lark doc|lark calendar|feishu|lark sheet",
+            exclusions:"no lark|without lark",
+            action:"Identify the destination, audience and exact document revision. Prepare a minimal change against that version.",
+            check:"Preview the resulting section and verify the destination. A draft alone cannot authorize sharing."
+        },
+        FieldMethod {
+            source:"supabase/agent-skills", focus:"query performance",
+            signals:"supabase|postgres|postgresql|query plan|slow query|database index|query performance",
+            exclusions:"without supabase|no supabase",
+            action:"Measure one representative read with its actual filters, sort order and result count before proposing an index.",
+            check:"Compare returned rows and write cost as well as latency on equivalent data."
+        },
+        FieldMethod {
+            source:"pbakaus/impeccable", focus:"usability audit",
+            signals:"audit the design|audit my design|design review|ux audit|clutter|simplify the interface|usability review|design critique",
+            exclusions:"no critique|no redesign",
+            action:"Try to finish the most important task. Mark the first point where the user must guess.",
+            check:"Remove or repair the distraction and repeat the same path with realistic content and a narrow viewport."
+        },
+        FieldMethod {
+            source:"prisma/skills", focus:"data contract",
+            signals:"prisma|prisma client|orm query|prisma schema|prisma migration",
+            exclusions:"without prisma|no prisma",
+            action:"Trace a real field from its schema through the query to the returned object before changing its type.",
+            check:"Try an absent field, a null value and an existing record. Keep a rollback path for stored data."
+        },
+        FieldMethod {
+            source:"stablyai/orca", focus:"isolated work",
+            signals:"parallel agents|subagents|sub agents|independent workers|isolate work|worktrees|parallel tasks|isolated workspaces",
+            exclusions:"no subagents|no sub agents|without subagents|stay solo|work alone",
+            action:"Split work only when outputs have separate owners, the host permits it and the estimated overlap beats handoff cost.",
+            check:"Recheck the combined result in one place. A worker report cannot substitute for a current test."
+        },
+        FieldMethod {
+            source:"neondatabase/agent-skills", focus:"database branch",
+            signals:"neon postgres|neon database|database branch|branch the database|neon serverless|neon migration",
+            exclusions:"no neon|without neon",
+            action:"Test a schema change against an authorized, isolated branch with a known starting revision.",
+            check:"Compare a representative read before and after the change. Confirm the production target is untouched."
+        },
+    ]
+}
+
+fn relevance(t: str, method: FieldMethod) -> u64 {
+    if any_word(t,method.exclusions) { return 0 }
+    let points=0u64
+    for key in method.signals.split("|") {
+        if has(t,key) {
+            // More specific phrases outweigh a single broad term. Repeating
+            // the same keyword must not increase its score.
+            let count=key.split(" ").len()
+            points+=count*count
+        }
+    }
+    points
+}
+
+fn methods(text: str) -> StudyResult {
+    let t=words(text)
+    if opted_out(t) || any_word(t,"no recommendations|no suggestions|no external skills") {
+        return StudyResult {state:"skipped",methods:[],permission:false}
+    }
+    let list=field_methods()
+    let points=Vec.new<u64>()
+    for method in list { points.push(relevance(t,method)) }
+    let selected=Vec.new<Reading>()
+    for _ in 0..3 {
+        let highest=0u64
+        let index=0u64
+        for j in 0..points.len() {
+            if points[j]>highest {
+                index=j
+                highest=points[j]
+            }
+        }
+        if highest==0 { break }
+        let m=list[index]
+        selected.push(Reading {source:m.source.clone(),focus:m.focus.clone(),action:m.action.clone(),check:m.check.clone()})
+        points[index]=0
+    }
+    let state=if selected.len()==0 { "unmatched" } else { "suggestions" }
+    StudyResult {state:state,methods:selected,permission:false}
+}
+
+test "reference methods are unique and each has a working route" {
+    let list=field_methods()
+    let seen: Set<str> = Set.new()
+    assert list.len()==20
+    for method in list {
+        assert !seen.contains(method.source)
+        seen.insert(method.source.clone())
+        let cases=method.signals.split("|")
+        let result=methods(cases[0])
+        let found=for choice in result.methods {
+            if choice.source==method.source { break true }
+        } else { false }
+        assert found && !result.permission
+    }
+}
+
+test "retain a maximum of three matches, avoid opt-outs and never echo a label" {
+    let result=methods("Brainstorm a web app with a design system, transitions, browser automation and a database branch for client-private.")
+    assert result.methods.len()==3 && !result.permission
+    assert !std.json.encode(result).contains("client-private")
+    assert methods("Without FMP, recommend a skill for an animation.").state=="skipped"
+    assert methods("No subagents. Stay solo.").state=="unmatched"
+    assert methods("I like the sky").state=="unmatched"
+    assert methods("Brainstorm with me").methods[0].source=="obra/superpowers"
+    assert methods("Review the hover transition, with no animation.").state=="unmatched"
+}

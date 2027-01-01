@@ -111,6 +111,11 @@ async function run(){
     if(command==='connect')return print({mcpServers:{fmp:{command:process.execPath,args:[here,'bridge']}}})
     return (await import('./bridge.mjs')).bridge('0.8.0-rc.51')
   }
+  if(command==='suggest'&&arg==='--methods'){
+    need(process.argv.length===4&&!process.stdin.isTTY,'Supply a task on stdin')
+    const {advise}=await import('./advisor.mjs')
+    return print(advise(10,await stdin()))
+  }
   if(command==='suggest'&&arg==='--skills'){
     need(process.argv.length===4&&!process.stdin.isTTY,'Expected a task and skill labels on stdin')
     const {strictRecord}=await import('./strict-record.mjs')
@@ -334,11 +339,8 @@ async function run(){
     return print({source:exact?'exact echo':'restored from checkpoint',exact,...row})
   }
   if(command==='ready'){
-    const {ready,verifyBatch}=await import('./ready.mjs')
-    const jobs=JSON.parse(await stdin())
-    const batch=ready(jobs)
-    need(verifyBatch(jobs,batch),'Independent queue check failed')
-    return print({batch,verified:true})
+    const {checkQueue}=await import('./ready.mjs')
+    return print(checkQueue(JSON.parse(await stdin())))
   }
   if(command==='prepare'){
     const text=await stdin()
@@ -450,6 +452,11 @@ async function run(){
     const {studio}=await import('./studio.mjs')
     const report=studio(readJSON(arg),arg2?readJSON(arg2):[])
     return print({...report,reviewMs:performance.now()-t})
+  }
+  if(command==='inspire'&&arg==='--brainstorm'){
+    need(!arg2&&!process.stdin.isTTY,'Supply a creative brief on stdin')
+    const {advise}=await import('./advisor.mjs')
+    return print(advise(4,await stdin()))
   }
   if(command==='inspire')return print(inspire(await stdin(),arg===undefined?0:Number(arg)))
   if(command==='originality'){
@@ -567,6 +574,7 @@ Start here
   prompt                       Return a plain-text guide suggestion for a local model
   connect                      Print portable MCP client settings
   bridge                       Run the read-only MCP server over standard I/O
+  suggest --methods           Match a task to up to three published methods and checks
   suggest [--short]            Suggest a guide from stdin as JSON or a one-line local summary
   start                        Recall project checks and suggest a route from stdin
 
@@ -623,7 +631,7 @@ Inspect and improve
   scan [directory] | scan-many DIR... | start | review FILE | adopt FILE CODE
   list | retire ID | revert ID | check-runs [FILE] | headroom [FILE]
   restart PLAN | audit [FILE] | route SCOPE RECORD | plan FILE [EDIT]
-  inspire [variation] | originality FILE... | studio PLAN [OBSERVATIONS]
+  inspire [variation | --brainstorm] | originality FILE... | studio PLAN [OBSERVATIONS]
   improve FILE... | principles | demo | library
 
 Connect a host

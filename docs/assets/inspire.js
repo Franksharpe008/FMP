@@ -26,7 +26,6 @@ const cues=[
 ]
 const general=['general',null,'Which concrete detail makes this brief different from the last one?',
   'Vary the central idea, arrangement and how the audience takes part. Check the actual result.']
-const creation=/\b(?:creat(?:e|ing)|imagine|sketch|invent|design|redesign|reimagine|brainstorm|ideate|concepts?|originality|creative direction|illustrate|animate|compose|make|build|write|develop|draft|produce)\b/i
 function classify(text){
   return cues.find(([,re])=>re.test(text))||general
 }

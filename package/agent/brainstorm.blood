@@ -1,0 +1,284 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Brainstorming is a plan the host can act on. A plan does not pass a test.
+namespace agent
+
+@derive(std.Json)
+struct Approach {
+    mechanism: str,
+    attempt: str,
+    cost: str,
+    evidence: str,
+}
+
+@derive(std.Json)
+struct Brainstorm {
+    domain: str,
+    mode: str,
+    question: str,
+    acceptance: str,
+    compare: Vec<Approach>,
+    first: str,
+    why: str,
+    check: str,
+    cue: str,
+    authorized: bool,
+}
+
+// The host can inspect every branch. The inline cue only needs the decision
+// that affects this turn, so it never contains a brief, a file or a skill name.
+fn silent_plan(mode: str, check: str) -> Brainstorm {
+    Brainstorm { domain: "general", mode: mode.clone(), question: "", acceptance: "",
+        compare: [], first: "", why: "", check: check.clone(), cue: "", authorized: false }
+}
+
+fn starting_point(t: str) -> str {
+    // Let a concrete constraint override the first noun. A business that needs
+    // an animation still gets motion guidance. Its delivery policy does not.
+    if any_word(t,"bookings|booked|customers|preorders|coworkers|buyers|pricing|prices|clients|sales|conversion") &&
+        !any_word(t,"animate|animation|video|film|logo|poster|storyboard|email|headline|website|page|campaign|song|music|story") {
+        return "business"
+    }
+    if any_word(t,"user flow|onboarding|screen reader|mobile layout|tap target|navigation|signup flow") &&
+        !any_word(t,"animation|storyboard|film") { return "interface" }
+    if any_word(t,"fix|bug|performance|latency|faster|slow|speed|rollback|deploy|test suite") &&
+        any_word(t,"code|project|repository|system|library|algorithm|app|agent") { return "software" }
+    domain(t)
+}
+
+fn narrow_edit(t: str) -> bool {
+    if any_word(t,"typo|proofread|resize|resizing|reencode|re encode|transcode|bug fix|bugfix|debug|install|benchmark|exactly as|no redesign|color only|colour only|without changing|without redesigning") { return true }
+    if action_object(t,WordPair { actions:"keep", items:"same|existing|original", articles:"the" }) || action_object(t,WordPair { actions:"preserve", items:"design|layout|style|brand", articles:"the" }) { return true }
+    if action_object(t,WordPair { actions:"do not|don t|dont", items:"alter|touch|modify|redesign|change", articles:"" }) { return true }
+    if any_word(t,"only change|only edit|only update|only replace|only adjust|only correct|change only|edit only|update only|replace only|adjust only|correct only") { return true }
+    let tokens = t.trim().split(" ")
+    for i in 0..tokens.len() {
+        let word = tokens[i]
+        let fixed = word=="leave" || word=="keep"
+        let edit = word=="change" || word=="edit" || word=="update" || word=="replace" || word=="adjust" || word=="correct"
+        if !fixed && !edit { continue }
+        let j = i+2
+        while j < tokens.len() && j <= i+6 {
+            let end = tokens[j]
+            if edit && end=="only" && j <= i+5 { return true }
+            if fixed && (end=="untouched" || end=="unchanged" || end=="intact" ||
+                (end=="as" && j+1<tokens.len() && tokens[j+1]=="is")) {
+                // Keeping other projects untouched is a workspace restriction.
+                if j>=2 && (tokens[j-1]=="projects" || tokens[j-1]=="project") &&
+                    (tokens[j-2]=="existing" || tokens[j-2]=="other" || tokens[j-2]=="unrelated") { break }
+                if tokens[j-1]=="prices" || tokens[j-1]=="price" || tokens[j-1]=="budget" { break }
+                return true
+            }
+            j += 1
+        }
+    }
+    false
+}
+
+fn business_routes(t: str) -> Vec<Approach> {
+    let routes = Vec.new<Approach>()
+    let time = any_word(t,"all day|waiting|pickup|pick up|time slot|drop off|can t wait|without their car")
+    let demand = any_word(t,"test demand|would pay|actually pay|will pay|paying|bottles|who ll pay|preorder|preorders|inventory|upfront")
+    if time {
+        routes.push(Approach {
+            mechanism:"control", attempt:"Let the customer pick a hand-back deadline before the job is accepted.",
+            cost:"Requires a buffer for overruns.", evidence:"Record actual time without the item, including travel."
+        })
+    } else if demand {
+        routes.push(Approach {
+            mechanism:"commitment", attempt:"Show one sample at the intended price. Separate interest from allowed, refundable paid orders.",
+            cost:"Requires handling refunds and checking sales rules first.", evidence:"Compare paid orders per offer for friends and outsiders separately."
+        })
+    } else {
+        routes.push(Approach {
+            mechanism:"choice", attempt:"Offer two real appointment times with the quote. Keep the price and scope fixed.",
+            cost:"One slot may sit empty.", evidence:"Count only agreed bookings out of all comparable quotes."
+        })
+    }
+    routes.push(Approach {
+        mechanism:"delivery", attempt:if time { "Bring one job to a nearby customer while keeping the same service." } else { "Try one small pickup window with a clear cutoff and no bulk purchase." },
+        cost:"Convenience may move time and expense onto the operator.", evidence:"Include travel, setup and cleanup in time per completed job."
+    })
+    routes.push(Approach {
+        mechanism:"proof", attempt:if time { "Before booking, show the last real start and return times with private details removed." } else { "Show one concrete before-and-after at the point where people hesitate." },
+        cost:"Evidence must be real and safe to share.", evidence:"Compare commitments per offer with the same audience, price and time window."
+    })
+    routes
+}
+
+fn design_routes(area: str) -> Vec<Approach> {
+    let routes = Vec.new<Approach>()
+    if area=="motion" {
+        routes.push(Approach {
+            mechanism:"continuity",attempt:"Follow one small detail through the action until its role changes in the last frame.",
+            cost:"The detail must stay legible at phone size.",evidence:"Can a silent viewer point to it at the start, turn and finish?"
+        })
+        routes.push(Approach {
+            mechanism:"rhythm",attempt:"Hold the viewpoint still. Break one repeated action at the moment of discovery.",
+            cost:"The pattern takes time to establish.",evidence:"Does the last beat still work with the sound off and no caption?"
+        })
+        routes.push(Approach {
+            mechanism:"agency",attempt:"Let the character in the background cause the foreground change.",
+            cost:"Two planes compete for attention.",evidence:"Can a viewer name who caused the change after one viewing?"
+        })
+    } else if area=="writing" {
+        routes.push(Approach {
+            mechanism:"point of view",attempt:"Tell it through someone who bears the cost of the decision.",
+            cost:"A narrow point of view hides some context.",evidence:"Identify a line only this speaker would say."
+        })
+        routes.push(Approach {
+            mechanism:"disclosure",attempt:"Start at the consequence and reveal the cause through a small action.",
+            cost:"Withholding too much can confuse the reader.",evidence:"Check which sentence makes the opening mean something new."
+        })
+        routes.push(Approach {
+            mechanism:"contradiction",attempt:"Let a repeated phrase acquire a different meaning when someone breaks a promise.",
+            cost:"The repeated line has to earn its place.",evidence:"Read both occurrences aloud and identify the change in stakes."
+        })
+    } else if area=="sound" {
+        routes.push(Approach {
+            mechanism:"space",attempt:"Use a brief silence to let a small texture become the focus.",
+            cost:"A pause can feel accidental.",evidence:"Can you locate the turn at low volume?"
+        })
+        routes.push(Approach {
+            mechanism:"distance",attempt:"Move one original sound from the far background into the foreground.",
+            cost:"A broad stereo effect may disappear on one speaker.",evidence:"Check the gesture in mono at matched loudness."
+        })
+        routes.push(Approach {
+            mechanism:"response",attempt:"Let the tail of one event set the timing of the next one.",
+            cost:"Long tails can blur the pulse.",evidence:"Mute the initiating event and check whether the response still reads."
+        })
+    } else if area=="visual" {
+        routes.push(Approach {
+            mechanism:"silhouette",attempt:"Use the outline of one object from the brief to carry the idea.",
+            cost:"Subtle detail can disappear.",evidence:"Reduce it to a small single-color mark."
+        })
+        routes.push(Approach {
+            mechanism:"negative space",attempt:"Place two subjects so that the gap between them completes the image.",
+            cost:"Tight cropping may remove the clue.",evidence:"Check narrow and square crops without a caption."
+        })
+        routes.push(Approach {
+            mechanism:"material",attempt:"Show the physical trace of an action instead of the object that made it.",
+            cost:"An unfamiliar trace may need context.",evidence:"Ask what happened before revealing the title."
+        })
+    } else if area=="interface" {
+        routes.push(Approach {
+            mechanism:"first action",attempt:"Put the first useful action beside its result and preload an editable example.",
+            cost:"An example can hide where personal input belongs.",evidence:"Try a fresh input, a mistake and a correction on a narrow screen."
+        })
+        routes.push(Approach {
+            mechanism:"decision order",attempt:"Let the visitor choose an outcome before showing configuration.",
+            cost:"Returning users may need a shortcut.",evidence:"Measure steps to a useful result on first and repeat visits."
+        })
+        routes.push(Approach {
+            mechanism:"recovery",attempt:"Show a reversible preview with the original still available.",
+            cost:"A comparison view takes space.",evidence:"Undo one change with a keyboard and verify focus and data survive."
+        })
+    } else if area=="software" {
+        routes.push(Approach {
+            mechanism:"small boundary",attempt:"Replace a single decision behind its existing interface. Keep a known-good path for rollback.",
+            cost:"Two paths need parity checks.",evidence:"Replay the same success, error and boundary inputs and compare outputs."
+        })
+        routes.push(Approach {
+            mechanism:"eliminate work",attempt:"Measure repeated work and reuse only results whose inputs and revision still match.",
+            cost:"Invalidation can be harder than recomputation.",evidence:"Change one dependency and check that a stale result is rejected."
+        })
+        routes.push(Approach {
+            mechanism:"independence",attempt:"Separate independent work with one owner for each output and a final integration check.",
+            cost:"Coordination adds latency.",evidence:"Compare end-to-end timings on identical work, including setup and failed attempts."
+        })
+    } else {
+        routes.push(Approach {
+            mechanism:"constraint",attempt:"Use the hardest fixed constraint as a useful part of the idea.",
+            cost:"This can narrow the audience.",evidence:"Show the exact detail that makes the constraint useful."
+        })
+        routes.push(Approach {
+            mechanism:"transfer",attempt:"Borrow a process from a familiar daily routine and change how the work is organized.",
+            cost:"The comparison might be decorative.",evidence:"Remove the metaphor and explain what actually changed."
+        })
+        routes.push(Approach {
+            mechanism:"control",attempt:"Give the person waiting for the result a choice earlier in the process.",
+            cost:"More choices may add friction.",evidence:"Walk through a single decision and its visible consequence."
+        })
+    }
+    routes
+}
+
+fn decision_question(t: str, area: str) -> str {
+    if any_word(t,"no questions|do not ask|don t ask|without questions|just answer|no follow up") { return "" }
+    if area=="business" && !any_word(t,"because|customer feedback|told me|turns out|people hate|customers hate|actually pay") {
+        return "At which exact step do interested people stop?"
+    }
+    if area=="software" && !any_word(t,"preserve|keep|existing|must|cannot|unchanged") {
+        return "Which behavior must survive the change?"
+    }
+    if area=="general" && t.split(" ").len()<10 {
+        return "Who needs to do something differently when this works?"
+    }
+    ""
+}
+
+fn brainstorm(text: str) -> Brainstorm {
+    let t = words(text)
+    if opted_out(t) { return silent_plan("skip","") }
+    if narrow_edit(t) || any_word(t,"no brainstorming|no brainstorm|don t brainstorm|do not brainstorm") {
+        return silent_plan("preserve","Check the requested detail and keep everything outside that scope unchanged.")
+    }
+    let area = starting_point(t)
+    let routes = if area=="business" { business_routes(t) } else { design_routes(area) }
+    let single = any_word(t,"one idea|one change|one option|just one|one way|one concept|single idea|one experiment")
+    let first = 0u64
+    let why = "Start with the smallest reversible change that exposes the result."
+    if area=="business" && any_word(t,"all day|without their car|drop off") && !any_word(t,"no travel|at the shop|no mobile|cannot travel") {
+        first = 1
+        why = "Try removing the trip. Include travel in the capacity check."
+    } else if area=="motion" && any_word(t,"fixed camera|static shot|no camera movement|locked camera") {
+        first = 1
+        why = "A break in the rhythm can show the turn without moving the camera."
+    } else if area=="software" && any_word(t,"latency|faster|speed|slow|performance") {
+        first = 1
+        why = "Time a repeated operation before adding concurrency."
+    } else if area=="interface" && any_word(t,"undo|mistake|recover|data loss|lost") {
+        first = 2
+        why = "Recovery protects the work the visitor has already done."
+    }
+    let choice = routes[first].clone()
+    let question = decision_question(t,area)
+    let contract = if single { "Return one recommendation only." } else { "Keep the requested count." }
+    let brief = if question.len>0 { "Ask only if the answer changes the choice." } else { "Use the supplied facts." }
+    let cue = "${contract} ${brief} Try ${choice.mechanism}. ${choice.attempt} Check this. ${choice.evidence}"
+    Brainstorm { domain: area.clone(), mode: "explore", question: question, compare: routes,
+        acceptance: "Preserve fixed constraints. Name a visible result, the test and what would change the decision.",
+        first: choice.mechanism.clone(), why: why, check: choice.evidence.clone(), cue: cue, authorized: false }
+}
+
+test "customer evidence changes the first move without making up results" {
+    let a = brainstorm("Brainstorm one change for my business. Two bookings. Price stays fixed.")
+    let b = brainstorm("I called customers. Turns out they hate leaving the car all day. I work alone.")
+    assert a.first=="choice" && b.first=="delivery"
+    assert a.compare.len()==3 && b.compare.len()==3
+    assert a.cue.starts_with("Return one recommendation only.")
+    assert a.question.len()>0 && b.question.len()==0 && !b.authorized
+    assert brainstorm("Customers hate waiting all day. No travel.").first=="control"
+}
+
+test "ambiguous briefs, refusal and restricted edits take separate paths" {
+    assert brainstorm("Brainstorm something.").question.len()>0
+    assert brainstorm("Brainstorm something. No questions.").question.len()==0
+    assert brainstorm("Brainstorm a logo. No need for FMP.").mode=="skip"
+    assert brainstorm("Change only the title.").mode=="preserve"
+    assert brainstorm("Make a new website. Leave other projects untouched.").mode=="explore"
+}
+
+test "use distinct mechanisms without echoing the private brief" {
+    for item in "animation|story|audio|poster|website|code|business|ideas".split("|") {
+        let plan = brainstorm("Brainstorm ${item} abc-secret-123")
+        assert plan.compare.len()==3
+        assert plan.compare[0].mechanism!=plan.compare[1].mechanism
+        assert plan.compare[0].mechanism!=plan.compare[2].mechanism
+        assert plan.compare[1].mechanism!=plan.compare[2].mechanism
+        assert !std.json.encode(plan).contains("abc-secret-123")
+    }
+    let film = brainstorm("Plan a short film with a static shot")
+    assert film.first=="rhythm"
+    assert brainstorm("Make my app faster").first=="eliminate work"
+    assert brainstorm("Customers love my hot sauce. Will they actually pay?").first=="commitment"
+}

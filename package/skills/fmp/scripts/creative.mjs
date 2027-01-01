@@ -85,6 +85,20 @@ export function inspirationCue(plan){
     'If reporting, cite a choice and check.'].filter(Boolean)
   // Keep the two host prompts compact. The structured plan retains all source practices.
   if(parts.join(' ').length>619&&parts.includes(brief.move))parts.splice(parts.indexOf(brief.move),1)
+  // An explicit brainstorm can request one output. Compare internally and
+  // give the decision and its concrete check priority over optional prompts.
+  if(plan.brainstorm){
+    const {cue,first,compare}=plan.brainstorm
+    const attempt=compare.find(p=>p.mechanism===first).attempt
+    const priority=cue.startsWith('Return one')?'Return one recommendation only. ':''
+    for(const optional of [brief.move,parallel.challenge.split(' Translate the principle')[0]]){
+      if(parts.join(' ').length+cue.length<600)break
+      if(parts.includes(optional))parts.splice(parts.indexOf(optional),1)
+    }
+    for(const extra of [cue,priority+attempt,priority+'Test the cost of '+first+'.',priority.trim()]){
+      if(extra&&parts.join(' ').length+extra.length<611){parts.splice(1,0,extra);break}
+    }
+  }
   const ref=digest(JSON.stringify(parts)).slice(0,10)
   return 'FMP creative check '+ref+'. '+parts.join(' ')
 }

@@ -1,0 +1,93 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Match short labels supplied by the host. Return positions only. A label
+// can suggest a capability, never prove installation or authorize a call.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Inventory {
+    specialties: Vec<str>,
+    skills: Vec<str>,
+}
+
+@derive(std.Json)
+struct CapabilityMatch {
+    specialty: str,
+    indices: Vec<u64>,
+    status: str,
+}
+
+fn spatial(t: str) -> bool {
+    any_word(t,"3d|threejs|three js|webgl|blender")
+}
+
+fn equipped(t: str, specialty: str) -> bool {
+    if any_word(t,"not|no|disabled|unavailable|without") { return false }
+    if specialty=="3D motion" { return spatial(t) }
+    if specialty=="animation" { return any_word(t,"animation|motion|animate|animated|animating|storyboard|vfx") }
+    if specialty=="sound design" { return any_word(t,"sound design|sound effect|sound effects|sfx|web audio|audio synthesis|foley|soundscape|soundscapes") }
+    if specialty=="music" { return any_word(t,"music|songwriting|composition|midi|composer") }
+    if specialty=="writing" { return any_word(t,"writing|copywriting|copywriter|editorial|fiction|poetry|screenplay|headline|headlines") }
+    if specialty=="visual design" { return any_word(t,"visual design|illustrator|illustration|illustrate|poster|posters|typography|logo|logos|graphic design|art direction") }
+    if specialty=="interface design" { return any_word(t,"ui|ux|interface|interfaces|web design|website|websites|front end|frontend|accessibility|frontend design") }
+    if specialty=="software" { return any_word(t,"engineering|software|coding|development") }
+    if specialty=="business" { return any_word(t,"business|marketing|sales|operations") }
+    false
+}
+
+fn match_inventory(request: Inventory) -> str {
+    if request.skills.len()>256 || request.specialties.len()>32 { return "invalid-inventory" }
+    let labels = Vec.new<str>()
+    for skill in request.skills {
+        if skill.trim().len==0 || skill.utf16_count()>200 { return "invalid-skill" }
+        labels.push(words(skill))
+    }
+    let matches=Vec.new<CapabilityMatch>()
+    for field in request.specialties {
+        let indices=Vec.new<u64>()
+        for i in 0..labels.len() {
+            if equipped(labels[i],field) { indices.push(i) }
+        }
+        let status=if indices.len()>1 { "compare" } else if indices.len()==1 { "candidate" } else { "unmatched" }
+        matches.push(CapabilityMatch { specialty:field.clone(), indices:indices, status:status })
+    }
+    std.json.encode(matches)
+}
+
+fn inventory_request(text: str) -> str {
+    try {
+        let input=std.json.decode<Inventory>(text)?
+        match_inventory(input)
+    } catch { std.json.Bad { .. } => "invalid-inventory" }
+}
+
+test "the same skills in different positions still match, and labels stay private" {
+    let request=Inventory {
+        specialties:["3D motion","sound design","writing"],
+        skills:["Disabled Three.js","Blender for client abc","Web Audio","WebGL","without poetry"]
+    }
+    let result=match_inventory(request)
+    assert !result.contains("client") && !result.contains("Blender")
+    assert result.contains("\"indices\":[1,3],\"status\":\"compare\"")
+    assert result.contains("\"indices\":[2],\"status\":\"candidate\"")
+    assert result.contains("\"indices\":[],\"status\":\"unmatched\"")
+    request.skills=["Three.js","Disabled Web Audio","not WebGL"]
+    assert match_inventory(request).contains("\"indices\":[0]")
+    request.skills=[" "]
+    assert match_inventory(request)=="invalid-skill"
+}
+
+test "specialist profiles have positive examples and boundary controls" {
+    assert equipped(words("motion"),"animation")
+    assert equipped(words("foley"),"sound design")
+    assert equipped(words("MIDI"),"music")
+    assert equipped(words("Copywriter"),"writing")
+    assert equipped(words("Art direction"),"visual design")
+    assert equipped(words("Web-design"),"interface design")
+    assert equipped(words("software development"),"software")
+    assert equipped(words("field sales"),"business")
+    assert !equipped(words("salesmanship"),"business")
+    assert !equipped(words("edition"),"writing")
+    assert !equipped(words("disabled MIDI"),"music")
+    assert !equipped(words("appointment"),"interface design")
+}

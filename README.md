@@ -10,9 +10,13 @@
 
 Start in [the page builder](website/page.blood) and follow a frame through [the opening waves](website/first_light.blood) and [the moving chip](website/instrument.blood). The same Blood engine powers [idea comparisons](package/engine/originality.blood), [record checks](package/engine/records.blood), [factory shifts](package/engine/shift.blood) and [workshop scheduling](package/engine/shop.blood). Try [a native command](package/engine/cli.blood) without Node.
 
+Try [brainstorming in Blood](package/agent/brainstorm.blood). Give it a decision and a constraint. Compare three approaches, see what each would cost, and pick one check to run before committing. [See the 20 repositories we studied](STUDY.md).
+
 [Build this branch](BUILD.md) · [See the measurements](BLOOD.md) · [Repeat the checks](tools/verify-blood.mjs)
 
 The migration is in progress. The website and ZIP links above serve the stable release. JavaScript still connects the engine to the browser and runs much of the skill and CLI. The project also uses HTML, CSS, Python, shell scripts, an optional C helper and third-party runtimes.
+
+[**Field tests**](BENCHMARKS.md) · Compare 46 timed handoffs with Superpowers’ helpers, see where each side won and download the paired results.
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 

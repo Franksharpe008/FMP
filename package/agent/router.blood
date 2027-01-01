@@ -1,0 +1,213 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The portable tools share this resolver. No network, shell or host state.
+// Only procedure names cross the boundary. A match cannot confer permission.
+namespace agent
+
+@derive(std.Json)
+struct Route {
+    names: Vec<str>,
+    hold: bool,
+    skipped: bool,
+}
+
+fn position(input: str, phrase: str, start: u64) -> u64 {
+    try { input.find_from(phrase,start)? } catch { NotFound {} => input.len }
+}
+
+// Both words must be part of the same request. A later verb can be closer
+// than the first, so consider every occurrence before rejecting the pair.
+fn nearby(input: str, verbs: str, objects: str, gap: u64) -> bool {
+    if !any_word(input,objects) { return false }
+    if !any_word(input,verbs) { return false }
+    let right = objects.split("|")
+    for term in verbs.split("|") {
+        let prefix = " ${term} "
+        for item in right {
+            let suffix = " ${item} "
+            let start = position(input,prefix,0)
+            let stop = position(input,suffix,0)
+            while start < input.len && stop < input.len {
+                let end = start+prefix.len-1
+                if stop < end {
+                    stop = position(input,suffix,end)
+                } else if stop+1-end <= gap {
+                    return true
+                } else {
+                    start = position(input,prefix,end)
+                }
+            }
+        }
+    }
+    false
+}
+
+struct WordPair { actions: str, items: str, articles: str }
+
+fn action_object(input: str, pair: WordPair) -> bool {
+    let actions = pair.actions
+    let items = pair.items
+    let articles = pair.articles
+    if !any_word(input,actions) || !any_word(input,items) { return false }
+    let actions_list = actions.split("|")
+    let items_list = items.split("|")
+    let middle = articles.split("|")
+    for action in actions_list {
+        for item in items_list {
+            if has(input,"${action} ${item}") { return true }
+            for article in middle {
+                if has(input,"${action} ${article} ${item}") { return true }
+            }
+        }
+    }
+    false
+}
+
+fn creative_request(t: str) -> bool {
+    if t.len <= 1 || begins(t,"how do|is the|where is|do you know|is there") { return false }
+    if action_object(t,WordPair { actions:"do not|don t|dont|never|no need to", items:"create|generate|write|design|make|build|brainstorm|animate", articles:"" }) { return false }
+    let creation = any_word(t,"create|creating|imagine|sketch|invent|design|redesign|reimagine|brainstorm|ideate|concept|concepts|originality|creative direction|illustrate|animate|compose|make|build|write|develop|draft|produce")
+    if !creation && begins(t,"should i|do i need to|can i open|can i install|can i download|how did|how does|how is|why|when|where|who|tell me about|what is|what does|what was|what did|will|are there") { return false }
+    if nearby(t,"check|proofread|fix","typo|typos|spelling|grammar",60) && !any_word(t,"poster|logo|animation") { return false }
+    if any_word(t,"creative brief|brainstorm|brainstorming|inspiration|creative direction|concept|concepts|ideate|reimagine|design a") { return true }
+    let area = domain(t)
+    if area == "software" || area == "business" {
+        return any_word(t,"invent|design|brainstorm|create|reimagine|creative") &&
+            !any_word(t,"install|fix|repair|debug|review|bug")
+    }
+    if area == "general" { return creation && any_word(t,"creative|unique|original|novel") }
+    if !creation && any_word(t,"install|uninstall|debug|download|compiler|traceback|bug|crash|regression") { return false }
+    if creation || any_word(t,"plan a|plan an|plan the|plan two") {
+        return !any_word(t,"install|uninstall")
+    }
+    let before = position(t," and ",0)
+    if before < t.len && begins(t,"i want|i need|give me|we need|please") {
+        let first = t[0..before+1]
+        if domain(first) == area && !any_word(first,"review|verify|check|debug|inspect|compare|repair|fix") { return true }
+    }
+    let lead = begins(t,"a|an|the|my|our|please|i want|i need|give me|we need|new|some|three|two")
+    let bytes: [u8] = t
+    let i = 1u64
+    while i < bytes.len() && bytes[i] >= 48 && bytes[i] <= 57 { i += 1 }
+    let number = i > 1 && i < bytes.len() && bytes[i] == 32
+    let review = any_word(t,"review|verify|check|inspect|compare")
+    if (lead || number) && !review && !any_word(t,"debug|repair|fix") { return true }
+    !review && any_word(t,"poster|logo|website|artwork|music|animation|storyboard|short story|illustration|poem|headline|design")
+}
+
+fn positive_repair(t: str) -> bool {
+    any_word(t,"patch|bug fix|repair") ||
+        action_object(t,WordPair { actions:"fix", items:"bug|bugs|regression|python", articles:"the|a|this|that|my|our|these" })
+}
+
+// A ban on editing tests protects the test files. It leaves the requested
+// repair in scope. Other negative instructions still require confirmation.
+fn cautioned(input: str, repair: bool) -> bool {
+    let tokens = input.trim().split(" ")
+    let i = 0u64
+    while i < tokens.len() {
+        if tokens[i]=="never" || tokens[i]=="avoid" || tokens[i]=="without" || tokens[i]=="except" || tokens[i]=="not" { return true }
+        if i+1 < tokens.len() && ((tokens[i]=="don" && tokens[i+1]=="t") || (tokens[i]=="do" && tokens[i+1]=="not")) {
+            if !repair || i+3 >= tokens.len() { return true }
+            let op = tokens[i+2]
+            if op!="touch" && op!="edit" && op!="modify" && op!="change" { return true }
+            i += 3
+            if tokens[i]=="the" { i += 1 }
+            if i >= tokens.len() || (tokens[i]!="test" && tokens[i]!="tests") { return true }
+        }
+        i += 1
+    }
+    false
+}
+
+fn multiple_items(t: str) -> bool {
+    if any_word(t,"roll call|missing item|missing items|missing job|missing jobs|skipped|batch coverage|missing records|missing record|duplicates") { return true }
+    if !has(t,"duplicate") { return false }
+    if !any_word(t,"one invoice|this invoice|the invoice|that invoice|an invoice|a invoice") { return true }
+    let left = t.clone()
+    for kind in "fee|fees|charge|charges|line item|line items".split("|") {
+        left = left.replace(" duplicate ${kind} "," ")
+    }
+    has(left,"duplicate")
+}
+
+fn product_copy(t: str) -> bool {
+    if !any_word(t,"creative brief|animation concept|animation concepts|launch page") { return false }
+    if !nearby(t,"turn|turns|into|get|extract|extracts|return|returns","next step",42) { return false }
+    if any_word(t,"what next|what s next|what is next|what left|what s left|what is left|unfinished|pending|remaining step") { return false }
+    t.split("next step").len() == 2
+}
+
+fn route(input: str, skipped: bool) -> Route {
+    let names = Vec.new<str>()
+    if skipped || input.len <= 1 { return Route { names: names, hold: false, skipped: skipped } }
+    let t = input
+    let creative = creative_request(t)
+    if any_word(t,"available commands|what can fmp do|capabilities") ||
+        nearby(t,"critique|evaluate|assess|review|explain|inspect|think of|think about|feedback|opinion|thoughts on|thoughts about","skill|fmp|first move protocol|first motion protocol",50) { names.push("find") }
+    if any_word(t,"what next|what s next|what is next|what left|what s left|what is left|unfinished|pending|remaining step|next step") &&
+        !(creative && product_copy(t)) { names.push("pending") }
+    if any_word(t,"resume|pick up where|left off|last checkpoint") ||
+        action_object(t,WordPair { actions:"continue", items:"project|work|chat|session", articles:"the|my|our" }) { names.push("resume") }
+    if any_word(t,"handoff|receipt|hand over|another agent|between agents|stale approval") { names.push("exchange") }
+    if any_word(t,"paired run|paired runs|run id|run ids|run version|run versions|stale run|stale runs|mismatched version|mismatched versions") { names.push("check-runs") }
+    let onboard = any_word(t,"header|headers|column name|column names|map columns|column mapping")
+    if onboard { names.push("onboard") }
+    if any_word(t,"scratch that|invoice|invoices|purchase order|purchase orders|protected fee|protected fees|document revision|document revisions") { names.push("scratch-that") }
+    let files = any_word(t,"csv filename|csv filenames|csv file name|csv file names|csv extension|csv extensions")
+    if !files && !onboard && (nearby(t,"reconcile|compare|match|check","csv|csvs|row|rows|spreadsheet|return|returns",64) ||
+        any_word(t,"expected and actual|expected and returned")) { names.push("reconcile") }
+    if multiple_items(t) { names.push("roll-call") }
+    if files { names.push("files") }
+    if any_word(t,"job shop|multi stage|makespan|production schedule") { names.push("shop") }
+    if any_word(t,"shift|machine schedule") { names.push("shift") }
+    if any_word(t,"queue|prerequisite|prerequisites|exclusive resource|exclusive resources") { names.push("ready") }
+    if any_word(t,"protected price|protected prices|integer price|integer prices|frame sampling|sample frames|file suffix") { names.push("resolve") }
+    if any_word(t,"traceback|stack trace|root cause|which file") ||
+        action_object(t,WordPair { actions:"locate|find", items:"bug|fault", articles:"the" }) { names.push("dev focus") }
+    let repair = positive_repair(t)
+    if repair { names.push("dev repair") }
+    if any_word(t,"acceptance example|acceptance examples") { names.push("dev examples") }
+    if any_word(t,"kaizen|repair series|repeated repairs|continuous improvement") { names.push("dev improve") }
+    if any_word(t,"worker|workers|subagent|subagents|sub agent|sub agents|agent team|multi agent|parallel agent|parallel agents|two agents|three agents|four agents|several agents|multiple agents|2 agents|3 agents|4 agents|5 agents|6 agents|7 agents|8 agents|9 agents") { names.push("team") }
+    if any_word(t,"development status|coding progress|code review|implementation plan|test driven") ||
+        action_object(t,WordPair { actions:"review|inspect|audit|look over", items:"code|change|changes|diff|pull request", articles:"the|this|my|our|that" }) { names.push("dev status") }
+    if any_word(t,"check for updates|watch list|version watch|upstream version") { names.push("current status") }
+    if any_word(t,"benchmark|matched trial|matched trials|paired result|paired results|speedup") { names.push("gains") }
+    if nearby(t,"learn|infer|discover","example|examples|method|transformation",60) { names.push("discover") }
+    if any_word(t,"lesson|lessons|remembered corrections") { names.push("list") }
+    let overlap = any_word(t,"originality|repeated layout|too similar|creative overlap")
+    if overlap { names.push("originality") }
+    let studio = nearby(t,"review|validate|verify|inspect|check","render|animation|frames|video|studio plan|motion",55)
+    if studio { names.push("studio") }
+    if nearby(t,"scan|map|explore|inspect|understand","repo|repository|project|codebase",40) { names.push("scan") }
+    if creative && !studio && !overlap { names.push("inspire") }
+    let hold = names.len() == 1 && cautioned(t,repair)
+    Route { names: names, hold: hold, skipped: false }
+}
+
+test "retrospective and opt-out requests cannot produce a fresh route" {
+    let input = words("Before I mentioned FMP did you use FMP to design a poster?")
+    assert route(input,opted_out(input)).names.len() == 0
+    assert route(words("Please write a poem"),true).skipped
+    assert !creative_request(words("Do not brainstorm new ideas"))
+}
+
+test "review, repair, payroll and mixed business requests remain distinct" {
+    assert route(words("what do you think of my creation FMP skill?"),false).names[0]=="find"
+    assert route(words("review this code for bugs"),false).names[0]=="dev status"
+    let fixes = route(words("Fix this bug in my code, don't touch the tests."),false)
+    assert !fixes.hold && fixes.names[0]=="dev repair"
+    assert route(words("Patch the bug but do not change accounts."),false).hold
+    let billing = route(words("Check the duplicate charge on this invoice"),false)
+    assert billing.names.len()==1 && billing.names[0]=="scratch-that"
+    let multi = route(words("Design a poster and check an invoice"),false)
+    assert multi.names.len()==2 && multi.names[0]=="scratch-that" && multi.names[1]=="inspire"
+}
+
+test "the call to action in a brief cannot silently suppress a separate request" {
+    let copy = route(words("Draft a creative brief for a launch page that turns ideas into one next step."),false)
+    assert copy.names.len()==1 && copy.names[0]=="inspire"
+    assert route(words("What is next? Design a poster"),false).names.len()==2
+    assert route(words("Check an animation and compare originality"),false).names.len()==2
+    assert route(words("compare rows and map columns in the spreadsheet"),false).names[0]=="onboard"
+}

@@ -1,4 +1,5 @@
 // FMP · Frank Sharpe · MIT. Capability matching only. No installs, secrets or host I/O.
+import {advise} from './advisor.mjs'
 const profiles=[
  ['3D motion',/\b(?:3d|three[ .-]?js|webgl|blender)\b/i],
  ['animation',/\b(?:animation|motion|animat(?:e|ed|ing)|storyboard|vfx)\b/i],
@@ -23,11 +24,7 @@ export function needs(domain,task,audible){
 // Never prefer a competing skill merely because it is listed first.
 export function matchSkills(specialties,skills){
   if(!Array.isArray(skills)||skills.length>256||!skills.every(s=>typeof s==='string'&&s.trim()&&s.length<=200))throw Error('Expected up to 256 short skill labels')
-  return specialties.map(specialty=>{
-    const re=profiles.find(([k])=>k===specialty)?.[1]
-    const indices=skills.flatMap((label,i)=>re?.test(label)&&!/\b(?:not|no|disabled|unavailable|without)\b/i.test(label)?[i]:[])
-    return {specialty,indices,status:indices.length>1?'compare':indices.length?'candidate':'unmatched'}
-  })
+  return advise(9,JSON.stringify({specialties,skills}),65536)
 }
 
 const reason={

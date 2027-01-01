@@ -4,7 +4,15 @@ The native [page builder](website/page.blood) turns the [HTML template](website/
 
 The [engine](package/engine/package.blood) compiles to WebAssembly. The website and CLI use the same build for the comparison of ideas and the indexed check of returned work. The host normalizes text, assigns exact word or record IDs and performs a second independent merge for records. The [native command](package/engine/cli.blood) handles run and version checks directly in Blood, including reading JSON and writing the receipt.
 
-The installed agent adapters, routing, most CLI commands, installers, browser event handlers and local model runtimes still have dependencies outside Blood. The stable download and live website are separate from this development branch.
+The [agent](package/agent/main.blood) runs the task router, capability search, brainstorming, skill matching, queue checks, team recommendation, evidence assessment and receiving policy. The local command and the host adapter call the same functions. A suggestion is advisory. It never launches a worker or approves the result. Read [the repository study](STUDY.md) for how we select methods.
+
+The full command line, host integrations, installers, browser event handlers, styling and local model runtimes still have dependencies outside Blood. The stable download and live website are separate from this development branch.
+
+## Whole-project measurement
+
+The starting point at [1cdf100](https://github.com/Franksharpe008/FMP/tree/1cdf100) was 51,037 Blood bytes among 1,520,735 source bytes, or 3.36%. The first agent checkpoint measured 173,296 of 1,634,911 bytes, or 10.60%. The target is at least 90%. Run the [source counter](package/agent/measure.blood) on the same revision as the software under test.
+
+Every tracked path with a source suffix listed in the counter counts at its full Git blob size. That includes the tests, site, source templates, generated browser code and third-party sources. Installed packages outside the tree, compiled binaries, archives, documentation and data files are outside the source metric. The numerator counts only Blood source. Milestones use integer byte counts before rounding.
 
 ## Repeat the comparison
 
@@ -15,6 +23,9 @@ work="$(mktemp -d)"
 git worktree add --detach "$work/base" bd183ed97d0eef89baa0af9a204e2d83ee8b03fe
 (cd package/engine && blood build firstmove.main --dev --opt 3 --lto off -o "$work/fmp-blood")
 node tools/verify-blood.mjs "$work/base" "$work/fmp-blood"
+(cd package/agent && blood build agent.main --dev --opt 3 --lto off -o "$work/fmp-agent")
+git ls-tree -rlz HEAD | "$work/fmp-agent" measure
+node tools/verify-agent.mjs "$work/base" "$work/fmp-agent"
 git worktree remove "$work/base"
 ```
 
@@ -34,6 +45,14 @@ Apple silicon, macOS, Node 24.21.0, Blood 0.0.30 and Zig 0.14.1. The [comparison
 The last row compares launching the full Node CLI with launching the dedicated native executable. The other rows exercise functions in a running Node process. Small timing differences may be noise. These numbers describe those workloads on one computer. They do not measure model speed or end-to-end agent performance.
 
 The first CSV port took 25.41 ms against 22.61 ms on the mismatch case. Comparing sorted pairs directly removed the cost of serializing two complete reports while keeping both checks. Run the tests again before promoting changes.
+
+## Agent checkpoint, January 1, 2027
+
+The full application suite passed 383 checks. Blood passed 26 agent tests, 27 engine tests and six site tests. The [agent comparison](tools/verify-agent.mjs) matched the baseline directory on 505 queries, routing on 47 prompts, job selection on 800 queues and receiving decisions on 500 batches. Five new brainstorming cases matched between the executable and the host. These checks measure compatibility. They cannot tell us whether a person prefers a proposal.
+
+One regression remains. Routing 47 short requests inside a running process rose from 0.24 ms to 1.00 ms per batch. Avoiding repeated text allocation and looking up individual entries cut the first port's 1.76 ms. This path still takes longer than the baseline.
+
+The same 13,789 earlier comparisons passed again. The repeated reference factories took 32.76 vs 2.40 ms and the mixed shift cases took 3.91 vs 1.26 ms. Workshop jobs took 30.72 vs 25.17 ms, fresh creative comparisons 15.61 vs 15.60 ms, unrelated returned IDs 24.28 vs 23.37 ms and startup with four run pairs 55.69 vs 4.30 ms. These repeat measurements compare with the earlier FMP. See [Superpowers comparisons](BENCHMARKS.md) for the separate tests on matched tasks.
 
 ## Check what a visitor sees
 

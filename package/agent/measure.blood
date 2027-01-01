@@ -1,0 +1,113 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Fixed whole-tree source metric. Consume NUL-delimited git ls-tree -rlz.
+// Paths with tabs, spaces and newlines are data. Directory names never
+// decide whether a blob counts. Every path counts even if Git shares a blob.
+namespace agent
+
+@derive(std.Json)
+struct SourceTotals {
+    version: u64,
+    files: u64,
+    source_files: u64,
+    blood_files: u64,
+    source_bytes: u64,
+    blood_bytes: u64,
+    percent: str,
+    milestone: u64,
+    goal_met: bool,
+}
+
+fn source_kind(path: str) -> u64 {
+    if path.ends_with(".blood") { return 2 }
+    for suffix in ".js|.mjs|.cjs|.ts|.py|.sh|.command|.cmd|.css|.html|.c|.h|.rb|.ps1|.jsx".split("|") {
+        if path.ends_with(suffix) { return 1 }
+    }
+    0
+}
+
+fn byte_count(s: str) -> Option<u64> {
+    let bytes: [u8]=s
+    if bytes.len()==0 || bytes.len()>12 { return .None }
+    let total=0u64
+    for b in bytes {
+        if b<48 || b>57 { return .None }
+        total=total*10+(b-48).to_u64()
+    }
+    .Some(total)
+}
+
+fn hex_object(s: str) -> bool {
+    let bytes: [u8]=s
+    if bytes.len()!=40 && bytes.len()!=64 { return false }
+    for c in bytes {
+        if (c<48 || c>57) && (c<97 || c>102) { return false }
+    }
+    true
+}
+
+fn measure(source: str) -> Option<SourceTotals> {
+    if source.len==0 || !source.ends_with("\x00") { return .None }
+    let paths: Set<str> = Set.new()
+    let files=0u64
+    let blood=0u64
+    let total=0u64
+    let counted=0u64
+    let native=0u64
+    let rows = source.split("\x00")
+    for i in 0..rows.len()-1 {
+        let row=rows[i]
+        let sep=position(row,"\t",0)
+        if sep==0 || sep+1>=row.len { return .None }
+        let path=row[sep+1..row.len]
+        if paths.contains(path) { return .None }
+        paths.insert(path.clone())
+        let parts=row[0..sep].split_whitespace()
+        if parts.len()!=4 || parts[1]!="blob" || !hex_object(parts[2]) { return .None }
+        let size=byte_count(parts[3]) ?? 1000000000000
+        if size>=1000000000000 { return .None }
+        let kind=source_kind(path)
+        files+=1
+        if kind==0 { continue }
+        total+=size
+        if total>100000000000000 { return .None }
+        counted+=1
+        if kind==2 {
+            blood+=size
+            native+=1
+        }
+    }
+    if total==0 { return .None }
+    let points=(blood*10000+total/2)/total
+    let pct=if points%100<10 { "${points/100}.0${points%100}" } else { "${points/100}.${points%100}" }
+    // Never round across a ten-point reporting boundary.
+    .Some(SourceTotals {
+        version:1,files:files,source_files:counted,blood_files:native,
+        source_bytes:total,blood_bytes:blood,percent:pct,
+        milestone:(blood*10/total)*10,goal_met:blood*10>=total*9,
+    })
+}
+
+test "measurement includes generated output, vendors, tests and duplicate blobs" {
+    let meta="100644 blob 0123456789012345678901234567890123456789 "
+    let input="${meta}50\tapp.blood\x00${meta}10\ttest/test.js\x00${meta}10\tdocs/generated.js\x00${meta}30\tvendor/with\ta\nbreak.css\x00${meta}900\tREADME.md\x00"
+    match measure(input) {
+        .Some(r) => {
+            assert r.percent=="50.00" && r.milestone==50 && !r.goal_met
+            assert r.blood_bytes==50 && r.source_bytes==100
+            assert r.files==5 && r.blood_files==1 && r.source_files==4
+        },
+        .None => { assert false },
+    }
+}
+
+test "rounded output cannot qualify a milestone and malformed input cannot shift the denominator" {
+    let meta="100644 blob 0123456789012345678901234567890123456789 "
+    match measure("${meta}89999\ta.blood\x00${meta}10001\tb.js\x00") {
+        .Some(r) => { assert r.percent=="90.00" && r.milestone==80 && !r.goal_met },
+        .None => { assert false },
+    }
+    assert measure("${meta}1\tx.blood\x00${meta}9\tx.blood\x00") is Option.None
+    assert measure("${meta}1\tx.blood") is Option.None
+    assert measure("${meta}0\tx.blood\x00") is Option.None
+    assert measure("${meta}1\tx.blood\x00${meta}x\tapp.js\x00") is Option.None
+}

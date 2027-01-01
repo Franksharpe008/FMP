@@ -3,7 +3,6 @@
 import {planShift,checkShift,stableJSON,digest} from './engine.mjs'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {exchange, verify} from './exchange.mjs'
-import {validateQueue} from './ready.mjs'
 const requireThat=(ok,msg)=>{if(!ok)throw Error(msg)}
 const integer=x=>Number.isSafeInteger(x)&&x>=0&&x<=64
 const exact=(o,fields)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&equal(Object.keys(o).sort(),[...fields].sort())
@@ -16,18 +15,20 @@ export function schedule(task,limit=200000){
   requireThat(Array.isArray(closed[r])&&closed[r].length<=64&&closed[r].every(t=>integer(t)&&t<64),'Invalid closure time')
   for(const t of closed[r])slots.push('ABC'.indexOf(r),t)
  }
- const queue=jobs.map((j,i)=>{
+ jobs.forEach((j,i)=>{
   requireThat(Array.isArray(j)&&j.length===5,'Review job fields')
   const [rs,lo,end,d,prior]=j
   requireThat(typeof rs==='string'&&/^[ABC]{1,3}$/.test(rs)&&new Set(rs).size===rs.length,'Invalid machine list')
   requireThat([lo,end,d].every(integer)&&d>0&&lo<end&&Array.isArray(prior)&&prior.length<=i&&prior.every(k=>integer(k)&&k<i),'Check bounds or dependency order')
   let machines=0,parents=0
   for(const letter of rs)machines|=1<<'ABC'.indexOf(letter)
-  for(const k of prior)parents|=1<<k
+  // Only earlier jobs may be prerequisites. No graph walk is necessary.
+  for(const k of prior){
+   requireThat(!(parents&(1<<k)),'Invalid prerequisites')
+   parents|=1<<k
+  }
   records.push(machines,lo,end,d,parents)
-  return {id:String(i),state:'open',requires:prior.map(String)}
  })
- validateQueue(queue)
  return planShift(records,slots,jobs.length,limit)
 }
 

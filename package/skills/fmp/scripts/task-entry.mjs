@@ -1,4 +1,5 @@
 // FMP · Frank Sharpe · MIT. Local suggestions only. Never interpolate task text.
+import {advise} from './advisor.mjs'
 import {coordinate} from './team-advice.mjs'
 import {matchSkills} from './specialists.mjs'
 import {suggest} from './entry.mjs'
@@ -11,6 +12,10 @@ export function recommend(raw){
   const match=decision.choice??(decision.options.length===1?decision.options[0]:null)
   if(match?.name!=='inspire')return decision
   const plan=inspire(task)
+  if(plan.scope==='explore'&&/\b(?:brainstorm(?:ing)?|ideate)\b/i.test(task)){
+    const proposal=advise(4,task)
+    if(proposal.mode==='explore')plan.brainstorm=proposal
+  }
   const cue=marker+'inspire · '+plan.domain+'. '+inspirationCue(plan)
   return {...decision,inspiration:{...plan,cue},coordination:coordinate(plan)}
 }

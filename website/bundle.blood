@@ -9,8 +9,11 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let b64 = std.text.from_utf8_slice(out)?
         let host = std.sys.Fs.read_text("canvas.js")?
         let result = host.replace("__BLOOD_MODULE__",b64)
-        let page = home_page(std.sys.Fs.read_text("shell.html")?)
-        if page.len == 0 || !host.contains("__BLOOD_MODULE__") {
+        let csv = std.sys.Fs.read_text("../docs/downloads/coordination.csv")?
+        let chart = results(csv,"{{fmp.github}}")
+        let shell = std.sys.Fs.read_text("shell.html")?
+        let page = home_page(shell.replace("{{fmp.results}}",chart))
+        if chart.len == 0 || !shell.contains("{{fmp.results}}") || page.len == 0 || !host.contains("__BLOOD_MODULE__") {
             std.sys.Stdio.write_err_bytes("Missing or unknown website template slot.\n")?
             std.sys.Process.exit(1)
             return

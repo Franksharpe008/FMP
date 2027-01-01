@@ -1,0 +1,139 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Single procedure index shared by the agent, text host and local bridge.
+namespace agent
+
+struct Topic { usage: str, purpose: str, guide: str, keys: str }
+
+// Resolve one entry without materializing the entire directory at task entry.
+fn topic_named(name: str) -> Option<Topic> {
+    if name=="prompt" { return .Some(Topic { usage:"prompt", purpose:"Read a sanitized task on stdin and print a plain suggestion for a text host.", guide:"portable", keys:"offline local models guidance" }) }
+    if name=="connect" { return .Some(Topic { usage:"connect", purpose:"Print local MCP client settings without editing any settings.", guide:"portable", keys:"integration mcp setup local model" }) }
+    if name=="bridge" { return .Some(Topic { usage:"bridge", purpose:"Serve read-only directory, suggestion and Blood checks over local MCP stdio.", guide:"portable", keys:"mcp tools adapter local model" }) }
+    if name=="find" { return .Some(Topic { usage:"find [WORDS] [--json]", purpose:"Search all capabilities by task or name.", guide:"entry", keys:"search list features catalog directory commands" }) }
+    if name=="suggest" { return .Some(Topic { usage:"suggest", purpose:"Get a read-only recommendation from a plain task on stdin.", guide:"entry", keys:"recommend choose navigate" }) }
+    if name=="start" { return .Some(Topic { usage:"start", purpose:"Read relevant checks and recommend a guide from a short task on stdin.", guide:"entry", keys:"first move advice prompt begin" }) }
+    if name=="scan" { return .Some(Topic { usage:"scan [DIR]", purpose:"Identify repository languages, tests and entry points.", guide:"entry", keys:"codebase map inspect project" }) }
+    if name=="scan-many" { return .Some(Topic { usage:"scan-many DIR...", purpose:"Inspect multiple approved repositories.", guide:"entry", keys:"repos languages bulk" }) }
+    if name=="audit" { return .Some(Topic { usage:"audit [FILE]", purpose:"Check a repository inventory or workflow alerts for omissions.", guide:"entry", keys:"failed builds superseded ci notices" }) }
+    if name=="demo" { return .Some(Topic { usage:"demo", purpose:"See the local example workflow.", guide:"entry", keys:"demonstrate example" }) }
+    if name=="checkup" { return .Some(Topic { usage:"checkup", purpose:"Try a correction in a fresh local process.", guide:"entry", keys:"offline test health" }) }
+    if name=="resume" { return .Some(Topic { usage:"resume", purpose:"Read the current project checkpoint.", guide:"continuity", keys:"continue session memory handoff pick up" }) }
+    if name=="pending" { return .Some(Topic { usage:"pending", purpose:"See the next unfinished step.", guide:"continuity", keys:"remaining outstanding next" }) }
+    if name=="recent" { return .Some(Topic { usage:"recent", purpose:"List recent checkpoints.", guide:"continuity", keys:"history prior sessions" }) }
+    if name=="checkpoint" { return .Some(Topic { usage:"checkpoint", purpose:"Save authorized progress with the current revision on stdin.", guide:"continuity", keys:"save remember handoff progress" }) }
+    if name=="preferences" { return .Some(Topic { usage:"preferences", purpose:"Record confirmed user preferences on stdin.", guide:"continuity", keys:"style person" }) }
+    if name=="forget" { return .Some(Topic { usage:"forget work", purpose:"Clear an authorized work or person record using its revision.", guide:"continuity", keys:"remove preferences person" }) }
+    if name=="prepare" { return .Some(Topic { usage:"prepare", purpose:"Add current context to a task on stdin.", guide:"continuity", keys:"handoff prompt" }) }
+    if name=="verify-pending" { return .Some(Topic { usage:"verify-pending", purpose:"Compare a proposed next step to current progress.", guide:"continuity", keys:"stale revision" }) }
+    if name=="files" { return .Some(Topic { usage:"files", purpose:"Filter a JSON list of CSV filenames on stdin.", guide:"continuity", keys:"extension suffix" }) }
+    if name=="practice" { return .Some(Topic { usage:"practice", purpose:"Exercise the filename check on synthetic cases.", guide:"continuity", keys:"csv trial" }) }
+    if name=="config" { return .Some(Topic { usage:"config HOST", purpose:"Preview host configuration for Codex or Claude.", guide:"activation", keys:"enable hooks setup" }) }
+    if name=="attach" { return .Some(Topic { usage:"attach HOST --project", purpose:"Install a separately approved hook in a project.", guide:"activation", keys:"codex claude activate" }) }
+    if name=="detach" { return .Some(Topic { usage:"detach HOST --project", purpose:"Remove an exact matching hook with permission.", guide:"activation", keys:"uninstall deactivate" }) }
+    if name=="hook" { return .Some(Topic { usage:"hook", purpose:"Process an approved host event on stdin.", guide:"activation", keys:"automatic pretool activation" }) }
+    if name=="ready" { return .Some(Topic { usage:"ready", purpose:"Check queue dependencies, holds and shared resources.", guide:"activation", keys:"schedule prerequisites tasks" }) }
+    if name=="review" { return .Some(Topic { usage:"review FILE", purpose:"Inspect lesson evidence before adoption.", guide:"evidence", keys:"learn validate correction" }) }
+    if name=="adopt" { return .Some(Topic { usage:"adopt FILE CODE", purpose:"Store a reviewed lesson with explicit approval.", guide:"evidence", keys:"learn confirmation" }) }
+    if name=="list" { return .Some(Topic { usage:"list", purpose:"Show active approved lessons in this scope.", guide:"evidence", keys:"corrections memory" }) }
+    if name=="retire" { return .Some(Topic { usage:"retire ID", purpose:"Withdraw a lesson in the current scope.", guide:"evidence", keys:"revoke obsolete" }) }
+    if name=="revert" { return .Some(Topic { usage:"revert ID", purpose:"Restore a prior lesson version.", guide:"evidence", keys:"rollback undo" }) }
+    if name=="library" { return .Some(Topic { usage:"library", purpose:"Inspect the local lesson library.", guide:"evidence", keys:"obsidian notes recall" }) }
+    if name=="first" { return .Some(Topic { usage:"first", purpose:"Retrieve checked methods for a structured job on stdin.", guide:"live", keys:"reuse verified lessons" }) }
+    if name=="unlearn" { return .Some(Topic { usage:"unlearn FIELD", purpose:"Retire a learned field rule.", guide:"live", keys:"withdraw revoke" }) }
+    if name=="live" { return .Some(Topic { usage:"live", purpose:"Read revisioned checks as JSON lines on stdin.", guide:"live", keys:"ongoing updates stream changes" }) }
+    if name=="discover" { return .Some(Topic { usage:"discover", purpose:"Infer a bounded transformation from examples on stdin.", guide:"discovery", keys:"learn pattern lists" }) }
+    if name=="apply" { return .Some(Topic { usage:"apply", purpose:"Use a saved method on a new input on stdin.", guide:"discovery", keys:"transform examples" }) }
+    if name=="challenge" { return .Some(Topic { usage:"challenge", purpose:"Check a method against a counterexample.", guide:"discovery", keys:"contradiction boundaries" }) }
+    if name=="research" { return .Some(Topic { usage:"research", purpose:"Launch a bounded local search using a specification on stdin.", guide:"discovery", keys:"background job" }) }
+    if name=="status" { return .Some(Topic { usage:"status JOB", purpose:"Check a research job using its returned job ID.", guide:"discovery", keys:"research progress" }) }
+    if name=="plan" { return .Some(Topic { usage:"plan FILE [EDIT]", purpose:"Plan dependencies and identify reusable work.", guide:"efficiency", keys:"incremental invalidation" }) }
+    if name=="route" { return .Some(Topic { usage:"route SCOPE RECORD", purpose:"Compare previously measured routes for a scope.", guide:"efficiency", keys:"choose path history timing" }) }
+    if name=="improve" { return .Some(Topic { usage:"improve FILE...", purpose:"Compare the results of successive trials.", guide:"efficiency", keys:"optimize speed efficiency" }) }
+    if name=="headroom" { return .Some(Topic { usage:"headroom [FILE]", purpose:"Estimate the remaining potential gain.", guide:"efficiency", keys:"performance speed bottleneck" }) }
+    if name=="gains" { return .Some(Topic { usage:"gains", purpose:"Audit matched comparisons including held-out trials.", guide:"gains", keys:"benchmark speed performance accuracy" }) }
+    if name=="check-runs" { return .Some(Topic { usage:"check-runs [FILE]", purpose:"Check paired run and version identifiers for stale results.", guide:"resolve", keys:"mismatch restart revision" }) }
+    if name=="resolve" { return .Some(Topic { usage:"resolve [FILE]", purpose:"Check exact rules for prices, filenames, versions or frames.", guide:"resolve", keys:"protected prices sampling" }) }
+    if name=="inspire" { return .Some(Topic { usage:"inspire [VARIATION]", purpose:"Explore creative directions from a brief on stdin.", guide:"originality", keys:"art music sound motion video film animation writing design story website ui song audio concept" }) }
+    if name=="originality" { return .Some(Topic { usage:"originality FILE...", purpose:"Compare alternatives to earlier work.", guide:"originality", keys:"creative repeated layout similarity novelty" }) }
+    if name=="principles" { return .Some(Topic { usage:"principles", purpose:"Browse source studies and creative principles.", guide:"originality", keys:"ideas creative inspiration architecture" }) }
+    if name=="studio" { return .Some(Topic { usage:"studio PLAN [OBSERVATIONS]", purpose:"Check a studio plan against supplied observations.", guide:"originality", keys:"quality animation film video audio render blender frames" }) }
+    if name=="restart" { return .Some(Topic { usage:"restart PLAN", purpose:"Start a fresh studio attempt from a plan.", guide:"originality", keys:"creative retry" }) }
+    if name=="cycle" { return .Some(Topic { usage:"cycle", purpose:"Check independent work or compare improvements using JSON on stdin.", guide:"cycle", keys:"quality workflow verify" }) }
+    if name=="adapt" { return .Some(Topic { usage:"adapt [FILE]", purpose:"Review repeated source lookups and paired trials.", guide:"adapt", keys:"optimize repeated code" }) }
+    if name=="reconcile" { return .Some(Topic { usage:"reconcile EXPECTED.csv RETURNED.csv", purpose:"Compare expected and returned rows, including protected exceptions.", guide:"batches", keys:"batch mismatch compare csv missing stale duplicates" }) }
+    if name=="onboard" { return .Some(Topic { usage:"onboard EXPECTED.csv RETURNED.csv", purpose:"Propose or verify a mapping for differing column headers.", guide:"onboard", keys:"csv aliases map columns" }) }
+    if name=="roll-call" { return .Some(Topic { usage:"roll-call check ...", purpose:"Detect missing, duplicated or unfinished items in a batch.", guide:"companions/roll-call/GUIDE.md", keys:"roll call coverage skipped omissions jobs" }) }
+    if name=="scratch-that" { return .Some(Topic { usage:"scratch-that ...", purpose:"Check changes to documents and preserve protected exceptions.", guide:"companions/scratch-that/GUIDE.md", keys:"scratch that invoice purchase order pdf word excel fees document revision" }) }
+    if name=="exchange" { return .Some(Topic { usage:"exchange [--verify]", purpose:"Check a cross-agent receipt against current evidence.", guide:"exchange", keys:"handoff stale verify receiver approval" }) }
+    if name=="team" { return .Some(Topic { usage:"team", purpose:"Inspect readiness and plan agent assignments.", guide:"readiness", keys:"coordination workers teams" }) }
+    if name=="team assess" { return .Some(Topic { usage:"team assess", purpose:"Check a packet of current evidence.", guide:"readiness", keys:"readiness" }) }
+    if name=="team receive" { return .Some(Topic { usage:"team receive", purpose:"Recheck a handoff at the receiving agent.", guide:"readiness", keys:"receiver verification" }) }
+    if name=="team route" { return .Some(Topic { usage:"team route", purpose:"Recommend assignments from a supplied policy.", guide:"readiness", keys:"routing scheduling" }) }
+    if name=="team gather" { return .Some(Topic { usage:"team gather -- EXEC", purpose:"Collect proposals from authorized workers.", guide:"team", keys:"parallel isolated" }) }
+    if name=="team export" { return .Some(Topic { usage:"team export PATH", purpose:"Prepare an optional connector in a new folder.", guide:"team", keys:"codex claude opencode plugin" }) }
+    if name=="shop" { return .Some(Topic { usage:"shop [--verify]", purpose:"Schedule or recheck multi-stage job-shop operations.", guide:"shop", keys:"machines durations makespan production replan" }) }
+    if name=="shift" { return .Some(Topic { usage:"shift [--verify]", purpose:"Check a constrained machine shift.", guide:"shift", keys:"schedule resource planner" }) }
+    if name=="current" { return .Some(Topic { usage:"current", purpose:"Inspect or maintain the version watch list.", guide:"current", keys:"updates watch source" }) }
+    if name=="current status" { return .Some(Topic { usage:"current status", purpose:"Read the current watch list.", guide:"current", keys:"version" }) }
+    if name=="current refresh" { return .Some(Topic { usage:"current refresh", purpose:"Refresh approved public source metadata.", guide:"current", keys:"updates" }) }
+    if name=="dev" { return .Some(Topic { usage:"dev", purpose:"Inspect the software development workflow.", guide:"development", keys:"coding development" }) }
+    if name=="dev approve" { return .Some(Topic { usage:"dev approve", purpose:"Record a real plan approval.", guide:"development", keys:"development" }) }
+    if name=="dev board" { return .Some(Topic { usage:"dev board", purpose:"Inspect tasks and owners.", guide:"team", keys:"team" }) }
+    if name=="dev branch-packet" { return .Some(Topic { usage:"dev branch-packet", purpose:"Inspect a branch work packet.", guide:"team", keys:"team" }) }
+    if name=="dev branch-review" { return .Some(Topic { usage:"dev branch-review", purpose:"Record a branch review.", guide:"team", keys:"team" }) }
+    if name=="dev catalog" { return .Some(Topic { usage:"dev catalog", purpose:"List development procedures.", guide:"development", keys:"development" }) }
+    if name=="dev checkup" { return .Some(Topic { usage:"dev checkup", purpose:"Check a handoff in an isolated project.", guide:"development", keys:"development" }) }
+    if name=="dev claim" { return .Some(Topic { usage:"dev claim", purpose:"Record assignment of a task.", guide:"development", keys:"development" }) }
+    if name=="dev conduct" { return .Some(Topic { usage:"dev conduct", purpose:"Coordinate an authorized Python repair with tests and review.", guide:"conduct", keys:"conduct" }) }
+    if name=="dev debug" { return .Some(Topic { usage:"dev debug", purpose:"Record debugging evidence.", guide:"development", keys:"development" }) }
+    if name=="dev design" { return .Some(Topic { usage:"dev design", purpose:"Compare design alternatives.", guide:"development", keys:"development" }) }
+    if name=="dev diagnose" { return .Some(Topic { usage:"dev diagnose", purpose:"Inspect the current failure.", guide:"development", keys:"development" }) }
+    if name=="dev dispatch" { return .Some(Topic { usage:"dev dispatch", purpose:"Coordinate worker assignments.", guide:"team", keys:"team" }) }
+    if name=="dev evolve" { return .Some(Topic { usage:"dev evolve", purpose:"Compare repair methods.", guide:"kaizen", keys:"kaizen" }) }
+    if name=="dev examples" { return .Some(Topic { usage:"dev examples", purpose:"Select approved acceptance examples.", guide:"examples", keys:"examples" }) }
+    if name=="dev finish" { return .Some(Topic { usage:"dev finish", purpose:"Record a proposed disposition.", guide:"development", keys:"development" }) }
+    if name=="dev focus" { return .Some(Topic { usage:"dev focus", purpose:"Locate the Python source of a bug.", guide:"focus", keys:"focus bug diagnosis traceback locate file root cause" }) }
+    if name=="dev guide" { return .Some(Topic { usage:"dev guide", purpose:"Read a development procedure.", guide:"development", keys:"development" }) }
+    if name=="dev handoff" { return .Some(Topic { usage:"dev handoff", purpose:"Inspect delivery evidence.", guide:"development", keys:"development" }) }
+    if name=="dev history" { return .Some(Topic { usage:"dev history", purpose:"Read development history.", guide:"development", keys:"development" }) }
+    if name=="dev improve" { return .Some(Topic { usage:"dev improve", purpose:"Manage a measured repair series.", guide:"kaizen", keys:"kaizen continuous improvement recovery kaizen" }) }
+    if name=="dev isolate" { return .Some(Topic { usage:"dev isolate", purpose:"Inspect isolation requirements.", guide:"development", keys:"development" }) }
+    if name=="dev packet" { return .Some(Topic { usage:"dev packet", purpose:"Read task context.", guide:"development", keys:"development" }) }
+    if name=="dev park" { return .Some(Topic { usage:"dev park", purpose:"Pause current work.", guide:"development", keys:"development" }) }
+    if name=="dev plan" { return .Some(Topic { usage:"dev plan", purpose:"Plan implementation steps.", guide:"development", keys:"development" }) }
+    if name=="dev reopen" { return .Some(Topic { usage:"dev reopen", purpose:"Reopen work for correction.", guide:"development", keys:"development" }) }
+    if name=="dev repair" { return .Some(Topic { usage:"dev repair", purpose:"Prepare or screen a proposed patch.", guide:"repair", keys:"repair patch fix regression" }) }
+    if name=="dev respond" { return .Some(Topic { usage:"dev respond", purpose:"Record a response to review.", guide:"development", keys:"development" }) }
+    if name=="dev review" { return .Some(Topic { usage:"dev review", purpose:"Record independent review evidence.", guide:"development", keys:"development" }) }
+    if name=="dev run" { return .Some(Topic { usage:"dev run", purpose:"Run an authorized test stage.", guide:"development", keys:"development" }) }
+    if name=="dev session" { return .Some(Topic { usage:"dev session", purpose:"Reuse a controller for fixed test commands.", guide:"development", keys:"development" }) }
+    if name=="dev status" { return .Some(Topic { usage:"dev status", purpose:"Read software project progress.", guide:"development", keys:"development" }) }
+    if name=="dev verify-handoff" { return .Some(Topic { usage:"dev verify-handoff", purpose:"Recheck delivery against current work.", guide:"development", keys:"development" }) }
+    .None
+}
+
+fn topics() -> Vec<Topic> {
+    let result=Vec.new<Topic>()
+    for name in "prompt|connect|bridge|find|suggest|start|scan|scan-many|audit|demo|checkup|resume|pending|recent|checkpoint|preferences|forget|prepare|verify-pending|files|practice|config|attach|detach|hook|ready|review|adopt|list|retire|revert|library|first|unlearn|live|discover|apply|challenge|research|status|plan|route|improve|headroom|gains|check-runs|resolve|inspire|originality|principles|studio|restart|cycle|adapt|reconcile|onboard|roll-call|scratch-that|exchange|team|team assess|team receive|team route|team gather|team export|shop|shift|current|current status|current refresh|dev|dev approve|dev board|dev branch-packet|dev branch-review|dev catalog|dev checkup|dev claim|dev conduct|dev debug|dev design|dev diagnose|dev dispatch|dev evolve|dev examples|dev finish|dev focus|dev guide|dev handoff|dev history|dev improve|dev isolate|dev packet|dev park|dev plan|dev reopen|dev repair|dev respond|dev review|dev run|dev session|dev status|dev verify-handoff".split("|") {
+        match topic_named(name) {
+            .Some(entry) => { result.push(entry) },
+            .None => {},
+        }
+    }
+    result
+}
+
+fn specific_help(name: str) -> str {
+    if name=="suggest" { return "Provide a short sanitized task on standard input. Use fmp suggest --short for a one-line local route. For method references and checks, use fmp suggest --methods. For optional matching, fmp suggest --skills takes JSON with task and skills (approved capability labels) on stdin. Match indices start at zero." }
+    if name=="status" { return "Use fmp status JOB with the ID returned by fmp research. For current work use fmp resume, or fmp dev status for coding." }
+    if name=="resume" { return "Run fmp resume from the intended project. Check the local workspace and record format." }
+    if name=="reconcile" { return "Supply expected and returned CSV files or a batch JSON object. For different headers see fmp help onboard." }
+    if name=="check-runs" { return "Supply an array of four-string rows, one per paired job. Check both run IDs and both versions." }
+    if name=="review" { return "Provide a lesson evidence file. For a code review see fmp help dev review." }
+    if name=="dev conduct" { return "Use fmp help dev conduct. Check the approved inputs and review settings before continuing." }
+    if name=="dev focus" { return "Supply an approved Python source packet on stdin. See fmp help dev focus." }
+    if name=="dev repair" { return "Use the current approved source packet on stdin. See fmp help dev repair." }
+    if name=="checkpoint" { return "Re-read fmp resume and confirm the latest revision before saving." }
+    if name=="inspire" { return "Use a short brief on stdin. Add --brainstorm to compare mechanisms, costs and verification steps." }
+    ""
+}

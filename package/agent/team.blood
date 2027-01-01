@@ -1,0 +1,116 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Host-checked facts enter here. No delivery, worker creation or approval.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TeamFacts {
+    queue: Vec<QueueItem> = [],
+    worker: bool = false,
+    slots: Option<i32>,
+    overlapMs: Option<f64>,
+    overheadMs: Option<f64>,
+    evidenceState: str = "none",
+}
+
+@derive(std.Json)
+struct Assignment {
+    mode: str,
+    why: str,
+    jobs: Vec<str>,
+    permission: bool,
+}
+
+fn no_split(mode: str, reason: str) -> Assignment {
+    Assignment { mode:mode.clone(), why:reason.clone(), jobs:[], permission:false }
+}
+
+fn team_advice(team: TeamFacts) -> Option<Assignment> {
+    if team.evidenceState=="recheck" {
+        return .Some(no_split("hold","Recheck the failed or outdated evidence before handing off."))
+    }
+    if team.evidenceState=="review" {
+        return .Some(no_split("review","An independent human decision is still required."))
+    }
+    if team.evidenceState!="none" && team.evidenceState!="ready" { return .None }
+    if team.worker { return .Some(no_split("solo","A worker must not delegate again.")) }
+    match checked_queue(team.queue) {
+        .None => .None,
+        .Some(plan) => {
+            if plan.batch.len()==0 {
+                return .Some(no_split("hold","No independent work is ready."))
+            }
+            if plan.batch.len()==1 {
+                return .Some(no_split("solo","One job is ready after checking dependencies and shared resources."))
+            }
+            for item in team.queue {
+                if item.resource is Option.None && plan.batch.contains(item.id) {
+                    return .Some(no_split("solo","Identify independent outputs before suggesting a split."))
+                }
+            }
+            if team.slots is Option.None || team.overlapMs is Option.None || team.overheadMs is Option.None {
+                return .Some(no_split("solo","Capacity or handoff cost is unknown."))
+            }
+            let slots = team.slots ?? 0
+            let gain = team.overlapMs ?? 0.0
+            let cost = team.overheadMs ?? 0.0
+            if slots<0 || slots>256 || gain<0.0 || gain>86400000.0 || cost<0.0 || cost>86400000.0 { return .None }
+            if slots<2 || gain<=cost {
+                return .Some(no_split("solo","The available workers or estimated savings do not justify a handoff."))
+            }
+            let jobs = Vec.new<str>()
+            for id in plan.batch {
+                if jobs.len()>=slots.to_u64() || jobs.len()>=8 { break }
+                jobs.push(id.clone())
+            }
+            .Some(Assignment {
+                mode:"consider-parallel",
+                why:"Separate ready outputs can overlap beyond estimated handoff cost. Confirm host permission and check the combined result.",
+                jobs:jobs,
+                permission:false
+            })
+        },
+    }
+}
+
+fn team_request(text: str) -> str {
+    try {
+        let facts = std.json.decode<TeamFacts>(text)?
+        match team_advice(facts) {
+            .None => "",
+            .Some(advice) => std.json.encode(advice),
+        }
+    } catch { std.json.Bad { .. } => "invalid-team" }
+}
+
+test "unverified or stale evidence always overrides available parallel work" {
+    assert team_request("{\"evidenceState\":\"recheck\",\"worker\":true}").contains("\"hold\"")
+    assert team_request("{\"evidenceState\":\"review\"}").contains("\"review\"")
+    assert team_request("{\"evidenceState\":\"approved\"}")==""
+    assert team_request("{\"worker\":true}").contains("\"solo\"")
+    assert team_request("{\"dispatch\":true}")=="invalid-team"
+}
+
+test "an advisory split needs independent outputs, positive savings and capacity" {
+    let facts = TeamFacts {queue:[],worker:false,slots:.Some(12),overlapMs:.Some(4.125),overheadMs:.Some(4.125),evidenceState:"ready"}
+    for i in 0..12 {
+        facts.queue.push(QueueItem {id:"id${i}",state:"open",r#requires:[],resource:.Some("key${i}")})
+    }
+    match team_advice(facts) {
+        .Some(plan) => { assert plan.mode=="solo" && plan.jobs.len()==0 },
+        .None => { assert false },
+    }
+    facts.overlapMs = .Some(4.126)
+    match team_advice(facts) {
+        .Some(plan) => {
+            assert plan.mode=="consider-parallel" && plan.jobs.len()==8
+            assert plan.jobs[7]=="id7" && !plan.permission
+        },
+        .None => { assert false },
+    }
+    facts.queue[9].resource=.None
+    match team_advice(facts) {
+        .Some(plan) => { assert plan.mode=="solo" },
+        .None => { assert false },
+    }
+}

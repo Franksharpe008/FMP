@@ -1,6 +1,6 @@
 # From source to a working copy
 
-The installer and local examples use the included WebAssembly file. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [compiler commands](package/engine/build.mjs) and the [optional native repository helper](package/engine/native/repository.c).
+The installer and local examples use the included WebAssembly files. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [compiler commands](package/engine/build.mjs) and the [optional native repository helper](package/engine/native/repository.c).
 
 ## Run the software tests
 
@@ -18,7 +18,7 @@ npm run build
 npm test
 ```
 
-If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The build checks and tests the engine, then replaces package/skills/fmp/scripts/engine.wasm. For a modified build, refresh the local runtime file list with `node tools/manifest.mjs` from the repository root after reviewing the changes. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
+If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The build tests both Blood packages and refreshes engine.wasm and advisor.wasm under package/skills/fmp/scripts. For a modified build, refresh the local runtime file list with `node tools/manifest.mjs` from the repository root after reviewing the changes. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
 
 The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
 
@@ -60,3 +60,21 @@ Serve the repository’s docs folder from localhost, for example with `python3 -
 Run `node tools/build-inspire-web.mjs` after editing the creative classifier, inspiration plan or principles. The adapter uses browser SHA-256 for deterministic selection. Run `node tools/build-blood-web.mjs` for the comparison, then check a locked revision, an empty input, a failed download and a retry. Check the exported draft against the edited text.
 
 The optional studio loads Liquid AI LFM2.5-350M or LFM2.5-1.2B-Instruct Q4_K_M GGUF directly from Hugging Face. See [model terms](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE). The browser adapter in docs/assets/wllama-4.1.0.js is the ESM index.min.js file from @wllama/wllama 4.1.0 (MIT). The model worker pins and verifies the model and matching runtime (regular or compatibility build) before loading. The model has no shell, external tools or remote inference endpoint.
+
+## Try the agent from the terminal
+
+Run these commands at the repository root with Blood 0.0.30 on your path.
+
+```sh
+work="$(mktemp -d)"
+(cd package/agent && blood build agent.main --dev --opt 3 --lto off -o "$work/fmp-agent")
+printf '%s' 'Brainstorm a way to get more bookings without cutting prices.' | "$work/fmp-agent" brainstorm
+printf '%s' 'What do you think of my FMP skill?' | "$work/fmp-agent" suggest
+printf '%s' 'invoice' | "$work/fmp-agent" find
+git ls-tree -rlz HEAD | "$work/fmp-agent" measure
+"$work/fmp-agent" --help
+```
+
+The plain text commands take a short task on standard input. The other commands read structured records. See the tests for [queue selection](package/agent/queue.blood), [team decisions](package/agent/team.blood), [matching](package/agent/partners.blood) and [receiving evidence](package/agent/assessment.blood). The separate fmp-blood executable checks paired runs.
+
+In a checkout of this branch, try the same brainstorm with `node package/skills/fmp/scripts/fmp.mjs inspire --brainstorm`. Use `suggest --methods` for a short reading list and a check for each method. The [repeatable comparison](BLOOD.md) covers both entry points.

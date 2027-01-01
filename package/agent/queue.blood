@@ -1,0 +1,227 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A validated snapshot can recommend work. It cannot release a worker.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct QueueItem {
+    id: str,
+    state: str,
+    r#requires: Vec<str>,
+    resource: Option<str>,
+}
+
+@derive(std.Json)
+struct CheckedQueue {
+    batch: Vec<str>,
+    verified: bool,
+}
+
+fn short_id(value: str) -> bool {
+    let b: [u8] = value
+    if b.len()<1 || b.len()>64 { return false }
+    for i in 0..b.len() {
+        let c = std.text.ascii_lower(b[i])
+        if (c>=97 && c<=122) || (c>=48 && c<=57) { continue }
+        if i==0 || (c!=46 && c!=95 && c!=45) { return false }
+    }
+    true
+}
+
+struct Dependencies {
+    index: Map<str,u64>,
+    unblocked: Vec<bool>,
+}
+
+// Validate all jobs before choosing even one. Walk a topological order
+// iteratively, including held jobs and closed components. A parent can occur
+// later in the input and an isolated cycle must still reject the snapshot.
+fn inspect_queue(jobs: Vec<QueueItem>) -> Option<Dependencies> {
+    let n = jobs.len()
+    if n==0 || n>256 { return .None }
+    let index: Map<str,u64> = Map.new()
+    let remaining = Vec.filled<u64>(n,0)
+    let unblocked = Vec.filled<bool>(n,true)
+    let following = Vec.new<Vec<u64>>()
+    let roots = Vec.new<u64>()
+    for i in 0..n {
+        let item = jobs[i]
+        if !short_id(item.id) || index.contains(item.id) { return .None }
+        if item.state!="open" && item.state!="hold" && item.state!="running" && item.state!="done" { return .None }
+        if item.r#requires.len()>n-1 { return .None }
+        match item.resource {
+            .Some(value) => { if !short_id(value) { return .None } },
+            .None => {},
+        }
+        index.insert(item.id.clone(),i)
+        following.push([])
+    }
+    let seen = Vec.filled<u64>(n,n)
+    for i in 0..n {
+        let item = jobs[i]
+        for dep in item.r#requires {
+            let parent = index.get(dep) ?? n
+            if parent>=n || parent==i || seen[parent]==i { return .None }
+            seen[parent]=i
+            if jobs[parent].state!="done" {
+                if item.state=="running" || item.state=="done" { return .None }
+                unblocked[i]=false
+            }
+            following[parent].push(i)
+            remaining[i]+=1
+        }
+        if remaining[i]==0 { roots.push(i) }
+    }
+    let cursor=0u64
+    while cursor<roots.len() {
+        let parent = roots[cursor]
+        cursor+=1
+        for child in following[parent] {
+            remaining[child]-=1
+            if remaining[child]==0 { roots.push(child) }
+        }
+    }
+    if cursor!=n { return .None }
+    .Some(Dependencies { index:index, unblocked:unblocked })
+}
+
+// Reserve every resource in use before looking at the first open job.
+fn choose_queue(jobs: Vec<QueueItem>, prerequisites: Dependencies) -> Vec<str> {
+    let busy: Set<str> = Set.new()
+    let selected = Vec.new<str>()
+    for item in jobs {
+        if item.state=="running" {
+            match item.resource {
+                .Some(value) => { busy.insert(value.clone()) },
+                .None => {},
+            }
+        }
+    }
+    for i in 0..jobs.len() {
+        if jobs[i].state!="open" || !prerequisites.unblocked[i] { continue }
+        let resource = jobs[i].resource ?? ""
+        if resource.len>0 {
+            if busy.contains(resource) { continue }
+            busy.insert(resource.clone())
+        }
+        selected.push(jobs[i].id.clone())
+    }
+    selected
+}
+
+// Independent check. Re-read parent states. Compare against running jobs
+// and the accepted prefix directly, without the planner's resource set.
+fn verify_selection(jobs: Vec<QueueItem>, index: Map<str,u64>, batch: Vec<str>) -> bool {
+    if batch.len()>jobs.len() { return false }
+    let cursor = 0u64
+    for job in jobs {
+        if job.state!="open" { continue }
+        let ready = for dep in job.r#requires {
+            let parent = index.get(dep) ?? jobs.len()
+            if parent>=jobs.len() || jobs[parent].state!="done" { break false }
+        } else { true }
+        if !ready { continue }
+        let key = job.resource ?? ""
+        if key.len()>0 {
+            for other in jobs {
+                if other.state=="running" && (other.resource ?? "")==key { ready=false; break }
+            }
+            for j in 0..cursor {
+                let previous = index.get(batch[j]) ?? jobs.len()
+                if previous>=jobs.len() || (jobs[previous].resource ?? "")==key { ready=false; break }
+            }
+        }
+        if !ready { continue }
+        if cursor>=batch.len() || batch[cursor]!=job.id { return false }
+        cursor+=1
+    }
+    cursor==batch.len()
+}
+
+fn checked_queue(jobs: Vec<QueueItem>) -> Option<CheckedQueue> {
+    match inspect_queue(jobs) {
+        .None => .None,
+        .Some(deps) => {
+            let picked = choose_queue(jobs,deps)
+            if !verify_selection(jobs,deps.index,picked) { return .None }
+            .Some(CheckedQueue {batch:picked, verified:true})
+        },
+    }
+}
+
+fn queue_request(text: str) -> str {
+    try {
+        let jobs = std.json.decode<Vec<QueueItem>>(text)?
+        match checked_queue(jobs) {
+            .Some(result) => std.json.encode(result),
+            .None => "",
+        }
+    } catch { std.json.Bad { .. } => "invalid-queue" }
+}
+
+test "queue honors later running jobs, shared resources and submitted order" {
+    let jobs: Vec<QueueItem> = [
+        QueueItem {id:"a",state:"open",r#requires:["z"],resource:.Some("line")},
+        QueueItem {id:"b",state:"open",r#requires:[],resource:.Some("desk")},
+        QueueItem {id:"c",state:"open",r#requires:[],resource:.Some("desk")},
+        QueueItem {id:"d",state:"open",r#requires:[],resource:.None},
+        QueueItem {id:"e",state:"running",r#requires:[],resource:.Some("line")},
+        QueueItem {id:"z",state:"done",r#requires:[],resource:.None},
+    ]
+    match inspect_queue(jobs) {
+        .None => { assert false },
+        .Some(deps) => {
+            let chosen = choose_queue(jobs,deps)
+            assert chosen.len()==2 && chosen[0]=="b" && chosen[1]=="d"
+            assert verify_selection(jobs,deps.index,chosen)
+            assert !verify_selection(jobs,deps.index,["d","b"])
+            assert !verify_selection(jobs,deps.index,["a","b","d"])
+            assert !verify_selection(jobs,deps.index,["b","c","d"])
+            assert !verify_selection(jobs,deps.index,["b"])
+            assert !verify_selection(jobs,deps.index,["b","d","z"])
+        },
+    }
+}
+
+test "an unreachable cycle invalidates otherwise usable work" {
+    let jobs: Vec<QueueItem> = [
+        QueueItem {id:"a",state:"open",r#requires:[],resource:.None},
+        QueueItem {id:"b",state:"hold",r#requires:["c"],resource:.None},
+        QueueItem {id:"c",state:"open",r#requires:["b"],resource:.None},
+    ]
+    assert inspect_queue(jobs) is Option.None
+    jobs[2].r#requires=[]
+    assert inspect_queue(jobs) is Option.Some
+    jobs[1].state="running"
+    assert inspect_queue(jobs) is Option.None
+    jobs[2].state="done"
+    assert inspect_queue(jobs) is Option.Some
+    jobs[1].r#requires=["c","c"]
+    assert inspect_queue(jobs) is Option.None
+    jobs[1].r#requires=["gone"]
+    assert inspect_queue(jobs) is Option.None
+}
+
+test "bounded graph validates the last vertex of a long chain" {
+    let tasks = Vec.new<QueueItem>()
+    for i in 0..256 {
+        let deps: Vec<str> = if i==0 { [] } else { ["job-${i-1}"] }
+        tasks.push(QueueItem { id:"job-${i}",state:"open",r#requires:deps,resource:.None })
+    }
+    match checked_queue(tasks) {
+        .Some(plan) => { assert plan.batch.len()==1 && plan.batch[0]=="job-0" },
+        .None => { assert false },
+    }
+    tasks[0].r#requires=["job-255"]
+    assert checked_queue(tasks) is Option.None
+    tasks.push(QueueItem { id:"extra",state:"open",r#requires:[],resource:.None })
+    assert checked_queue(tasks) is Option.None
+}
+
+test "accept a closed queue, reject unknown fields and invalid state" {
+    assert queue_request("[{\"id\":\"a\",\"state\":\"hold\",\"requires\":[]}]")=="{\"batch\":[],\"verified\":true}"
+    assert queue_request("[{\"id\":\"a\",\"state\":\"todo\",\"requires\":[]}]")==""
+    assert queue_request("[{\"id\":\"a\",\"state\":\"done\",\"requires\":[],\"extra\":1}]")=="invalid-queue"
+    assert queue_request("[]")==""
+    assert queue_request("bad")=="invalid-queue"
+}

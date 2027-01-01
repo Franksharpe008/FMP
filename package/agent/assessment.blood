@@ -1,0 +1,325 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The receiving agent owns the evidence snapshot and destination labels.
+// Assessing an upstream record never grants authority to execute its contents.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkRecord {
+    artifact: str,
+    run: str,
+    version: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Completion {
+    artifact: str,
+    author: str,
+    by: str,
+    checks: Map<str,bool>,
+    expires: i32,
+    run: str,
+    version: str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReviewItem {
+    human: bool,
+    id: str,
+    r#needs: Vec<str>,
+    proof: Option<Completion>,
+    tests: Vec<str>,
+    work: WorkRecord,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Snapshot {
+    batch: str,
+    items: Vec<ReviewItem>,
+    now: i32,
+    protocol: str,
+    revision: i32,
+}
+
+@derive(std.Json)
+struct ReviewResult {
+    id: str,
+    state: str,
+    reason: str,
+}
+
+fn edge_space(c: u32) -> bool {
+    c==32 || c==160 || c==0x1680 || (c>=0x2000 && c<=0x200A) ||
+        c==0x2028 || c==0x2029 || c==0x202F || c==0x205F || c==0x3000 || c==0xFEFF
+}
+
+// IDs in a host receipt are opaque. Never trim, fold case, parse numbers or
+// collapse interior spaces before testing a version, author or artifact.
+fn exact_token(s: str) -> bool {
+    if s.len==0 || s.utf16_count()>256 { return false }
+    let first = true
+    let last = 0u32
+    for c: u32 in s.chars() {
+        if c<32 || c==127 || (first && edge_space(c)) { return false }
+        first=false
+        last=c
+    }
+    !edge_space(last)
+}
+
+fn valid_keys(keys: Vec<str>, minimum: u64) -> bool {
+    if keys.len()<minimum || keys.len()>64 { return false }
+    let seen: Set<str> = Set.new()
+    for key in keys {
+        if !short_id(key) || seen.contains(key) { return false }
+        seen.insert(key.clone())
+    }
+    true
+}
+
+fn completion_well_formed(item: ReviewItem) -> bool {
+    if !short_id(item.id) || !valid_keys(item.r#needs,0) || !valid_keys(item.tests,1) { return false }
+    if !exact_token(item.work.version) || !exact_token(item.work.run) || !exact_token(item.work.artifact) { return false }
+    match item.proof {
+        .None => true,
+        .Some(p) => {
+            if p.expires<0 || p.checks.len()>64 || !exact_token(p.artifact) || !exact_token(p.run) ||
+                !exact_token(p.version) || !exact_token(p.author) || !exact_token(p.by) { return false }
+            for key in p.checks.keys_view() {
+                if !item.tests.contains(key) { return false }
+            }
+            true
+        },
+    }
+}
+
+// Same priority as the compact engine. A later human decision cannot hide
+// a missing proof, invalid run or stale dependency earlier in the chain.
+fn result_code(item: ReviewItem, now: i32, satisfied: bool) -> u64 {
+    match item.proof {
+        .None => 0,
+        .Some(p) => {
+            if item.work.version!=p.version { return 1 }
+            if item.work.run!=p.run { return 2 }
+            if item.work.artifact!=p.artifact { return 3 }
+            if p.expires<=now { return 4 }
+            if p.author==p.by { return 5 }
+            for name in item.tests {
+                if !(p.checks.get(name) ?? false) { return 6 }
+            }
+            if !satisfied { return 7 }
+            if item.human { return 8 }
+            9
+        },
+    }
+}
+
+fn reason_for(code: u64) -> str {
+    let reasons: [str;10] = ["no-proof","version","run","artifact","expired","reviewer","checks","dependency","human","complete"]
+    if code>=10 { return "unknown" }
+    reasons[code].clone()
+}
+
+fn state_for(code: u64) -> str {
+    if code==9 { "ready" } else if code==8 { "review" } else { "recheck" }
+}
+
+// Kahn traversal computes the failed-parent bit exactly once per edge. Final
+// results follow the incoming order even when that order is not topological.
+fn assess(input: Snapshot) -> str {
+    let n=input.items.len()
+    if input.protocol!="fmp/readiness/1" || input.revision<0 || input.now<0 ||
+        !short_id(input.batch) || n==0 || n>512 { return "invalid-batch" }
+    let index: Map<str,u64> = Map.new()
+    let edges = Vec.new<Vec<u64>>()
+    let pending = Vec.new<u64>()
+    let passed = Vec.filled<bool>(n,true)
+    let order = Vec.new<u64>()
+    let codes = Vec.filled<u64>(n,0)
+    for i in 0..n {
+        let item=input.items[i]
+        if index.contains(item.id) || !completion_well_formed(item) { return "invalid-record" }
+        index.insert(item.id.clone(),i)
+        edges.push([])
+        let count = item.r#needs.len()
+        pending.push(count)
+        if count==0 { order.push(i) }
+    }
+    for i in 0..n {
+        for dep in input.items[i].r#needs {
+            let parent = index.get(dep) ?? n
+            if parent>=n || parent==i { return "invalid-dependency" }
+            edges[parent].push(i)
+        }
+    }
+    let cursor=0u64
+    while cursor<order.len() {
+        let i=order[cursor]
+        cursor+=1
+        let code=result_code(input.items[i],input.now,passed[i])
+        codes[i]=code
+        for child in edges[i] {
+            pending[child]-=1
+            if code!=9 { passed[child]=false }
+            if pending[child]==0 { order.push(child) }
+        }
+    }
+    if cursor!=n { return "invalid-dependency" }
+    let results=Vec.new<ReviewResult>()
+    for i in 0..n {
+        results.push(ReviewResult {id:input.items[i].id.clone(),state:state_for(codes[i]),reason:reason_for(codes[i])})
+    }
+    std.json.encode(results)
+}
+
+fn assessment_request(text: str) -> str {
+    try {
+        let input=std.json.decode<Snapshot>(text)?
+        assess(input)
+    } catch { std.json.Bad { .. } => "invalid-snapshot" }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Destinations { ready: str, recheck: str, review: str }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DeliveryRequest {
+    current: Snapshot,
+    destinations: Destinations,
+    proposal: Option<Map<str,str>>,
+}
+
+@derive(std.Json)
+struct Delivery {
+    id: str,
+    state: str,
+    reason: str,
+    proposed: Option<str>,
+    destination: str,
+    source: str,
+}
+
+fn policy_ok(d: Destinations) -> bool {
+    if !short_id(d.ready) || !short_id(d.review) || !short_id(d.recheck) { return false }
+    let ready=std.text.lower(d.ready)
+    let review=std.text.lower(d.review)
+    let recheck=std.text.lower(d.recheck)
+    ready!=review && ready!=recheck && review!=recheck
+}
+
+fn apply_policy(rows: Vec<ReviewResult>, d: Destinations, proposal: Option<Map<str,str>>) -> str {
+    if !policy_ok(d) { return "invalid-policy" }
+    match proposal {
+        .Some(incoming) => { if incoming.len()!=rows.len() { return "invalid-proposal" } },
+        .None => {},
+    }
+    let routes=Vec.new<Delivery>()
+    for row in rows {
+        let destination = if row.state=="ready" { d.ready.clone() } else if row.state=="review" { d.review.clone() } else { d.recheck.clone() }
+        let label: Option<str> = match proposal {
+            .None => .None,
+            .Some(incoming) => {
+                let value=incoming.get(row.id) ?? ""
+                if value!=d.ready && value!=d.review && value!=d.recheck { return "invalid-proposal" }
+                .Some(value.clone())
+            },
+        }
+        let source = match label {
+            .None => "direct",
+            .Some(value) => if value==destination { "confirmed" } else { "corrected" },
+        }
+        routes.push(Delivery {
+            id:row.id.clone(), state:row.state.clone(), reason:row.reason.clone(),
+            proposed:label, destination:destination, source:source
+        })
+    }
+    std.json.encode(routes)
+}
+
+// Recompute with the receiving policy. Never route on the caller's version
+// of a verdict. The host separately binds the recomputation to its receipt.
+fn delivery_request(text: str) -> str {
+    try {
+        let request=std.json.decode<DeliveryRequest>(text)?
+        let encoded=assess(request.current)
+        if encoded.starts_with("invalid-") { return encoded }
+        let results=std.json.decode<Vec<ReviewResult>>(encoded)?
+        apply_policy(results,request.destinations,request.proposal)
+    } catch { std.json.Bad { .. } => "invalid-delivery" }
+}
+
+priv fn example_item(key: str) -> ReviewItem {
+    let checks: Map<str,bool> = Map.new()
+    checks.insert("visual",true)
+    checks.insert("run",true)
+    let p = Completion {version:"v2",run:"007",artifact:"shelf",author:"author",by:"reviewer",checks:checks,expires:42}
+    ReviewItem {
+        id:key.clone(),human:false,r#needs:[],tests:["visual","run"],
+        proof:.Some(p),work:WorkRecord {version:"v2",run:"007",artifact:"shelf"}
+    }
+}
+
+test "evidence checks exact run labels, expiration and missing tests in order" {
+    let item=example_item("hero")
+    assert completion_well_formed(item)
+    assert result_code(item,41,true)==9
+    item.human=true
+    assert result_code(item,41,true)==8
+    assert result_code(item,41,false)==7
+    item.tests.push("replay")
+    assert result_code(item,41,false)==6
+    assert result_code(item,42,false)==4
+    item.work.artifact="Shelf"
+    assert result_code(item,42,false)==3
+    item.work.run="7"
+    assert result_code(item,42,false)==2
+    item.work.version="v3"
+    assert result_code(item,42,false)==1
+    item.proof=.None
+    assert result_code(item,41,true)==0
+}
+
+test "stale approvals block all dependents but never affect other branches" {
+    let packet=Snapshot {batch:"demo",items:[],now:20,revision:1,protocol:"fmp/readiness/1"}
+    for key in "grandchild|parent|sibling|root".split("|") { packet.items.push(example_item(key)) }
+    packet.items[0].r#needs=["parent"]
+    packet.items[1].r#needs=["root"]
+    packet.items[3].human=true
+    let results=assess(packet)
+    assert results.contains("\"id\":\"sibling\",\"state\":\"ready\"")
+    assert results.contains("\"id\":\"grandchild\",\"state\":\"recheck\",\"reason\":\"dependency\"")
+    assert results.contains("\"id\":\"root\",\"state\":\"review\"")
+    packet.items[3].r#needs=["grandchild"]
+    assert assess(packet)=="invalid-dependency"
+    packet.items[3].r#needs=["absent"]
+    assert assess(packet)=="invalid-dependency"
+}
+
+test "a forged proposal cannot appoint a different destination" {
+    let labels=Destinations {ready:"green",recheck:"red",review:"amber"}
+    let rows: Vec<ReviewResult>=[ReviewResult {id:"record",state:"recheck",reason:"version"}]
+    let proposal: Map<str,str> = Map.new()
+    assert apply_policy(rows,labels,.None).contains("\"source\":\"direct\"")
+    assert apply_policy(rows,labels,.Some(proposal.clone()))=="invalid-proposal"
+    proposal.insert("record","green")
+    let routes=apply_policy(rows,labels,.Some(proposal))
+    assert routes.contains("\"proposed\":\"green\",\"destination\":\"red\",\"source\":\"corrected\"")
+    labels.recheck="GREEN"
+    assert !policy_ok(labels)
+}
+
+test "invalid evidence tokens never acquire meaning by trimming" {
+    assert exact_token("旧 棚")
+    assert !exact_token("\u{FEFF}tag")
+    assert !exact_token("key\u{3000}")
+    assert !exact_token("two\nlines")
+    assert !exact_token("")
+    assert !valid_keys(["one","one"],1)
+    assert !valid_keys([],1)
+    assert valid_keys([],0)
+}
