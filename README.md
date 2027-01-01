@@ -6,6 +6,8 @@
 
 [**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
 
+[**Field tests**](BENCHMARKS.md) · Compare 46 timed handoffs with Superpowers’ helpers, see where each side won and download the paired results.
+
 ## I asked for three ideas. I got the same idea in three different outfits.
 
 Then I’d finally get one I liked, ask for a small change and watch my agent rewrite the part I wanted to keep.

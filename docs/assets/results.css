@@ -1,0 +1,39 @@
+/* Paired field measurements · First Motion Protocol */
+.field-test{display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:4%;padding-block:78px 88px;scroll-margin-top:24px}
+.field-test h2{font-size:clamp(36px,3.6vw,53px);line-height:1.04;margin:24px 0;max-width:15ch;text-wrap:balance}
+.field-test p{font-size:17px;line-height:1.56;max-width:43ch;color:var(--mute);margin:14px 0}
+.field-test .compare-link{margin-top:7px}
+.duel{background:var(--ink);color:var(--paper);padding:clamp(24px,3vw,44px);border-radius:22px;min-width:0}
+.duel-top,.duel figcaption,.duel summary{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.duel-top strong{letter-spacing:-.068em;font-size:clamp(56px,6.5vw,92px);line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
+.duel-top span{line-height:1.45;text-align:right;color:#e1e5e6;font-size:15px}
+.duel figure{margin:22px 0 32px}
+.duel-trace{display:block;width:100%;height:auto;stroke-width:2.25;stroke:#a1aeb3;overflow:visible}
+.duel-trace path:nth-child(odd){stroke:#ff633a}
+.duel figcaption{justify-content:flex-start;gap:16px;flex-wrap:wrap;margin-top:13px;font:12px/1.45 var(--mono);color:#e0e5e6}
+.duel figcaption span:last-child{margin-left:auto;color:#b3bfc3}
+.duel figcaption span:not(:last-child)::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#a1aeb3}
+.duel figcaption span:first-child::before{background:#ff633a}
+.duel details{border-top:1px solid #424c53;padding:16px 0}
+.duel details:last-child{padding-bottom:0}
+.duel summary{font-size:17px;width:100%;letter-spacing:-.01em;list-style:none;transition:color .22s}
+.duel summary::-webkit-details-marker{display:none}
+.duel summary::after{content:"+";font:25px/1 var(--mono);transition:transform .24s}
+.duel details[open] summary::after{transform:rotate(45deg)}
+.duel a,.duel summary:hover,.duel summary::after{color:#ff8967}
+.duel a:hover{color:white}
+.duel details p,.duel details a{font-size:15px;max-width:60ch}
+.duel details p{color:#d4dbde}
+.duel :focus-visible{outline:2px solid #ff8967;outline-offset:4px}
+@media(min-width:761px) and (max-width:1080px){.duel-top{align-items:start;flex-direction:column}.duel-top span{text-align:left}.duel-top br{display:none}.duel figcaption span:last-child{margin:0}}
+@media(max-width:760px){.field-test{grid-template-columns:1fr;gap:22px;padding-block:48px}.field-test p{max-width:52ch}.duel{padding:24px;border-radius:15px}.duel-top span{font-size:13px}.duel summary{font-size:16px}.duel figcaption{gap:6px 14px}.duel figcaption span:last-child{margin:0}.duel figure{margin-bottom:24px}}
+@media(max-width:460px){.duel-top{display:block}.duel-top span{display:block;text-align:left;margin-top:9px}.duel-top span br{display:none}.duel figcaption span:last-child{width:100%}}
+@media(prefers-reduced-motion:no-preference){
+  .duel-trace path{transform-origin:50% 96%;transition:stroke .3s}
+  .duel:hover .duel-trace path:nth-child(odd){stroke:#ff9874}
+  @supports(animation-timeline:view()){
+    .duel-trace path{animation:plot-pairs linear both;animation-timeline:view();animation-range:entry 0% cover 29%}
+    .duel-trace path:nth-child(even){animation-range:entry 10% cover 34%}
+    @keyframes plot-pairs{from{transform:scaleY(.12);opacity:.35}to{transform:none;opacity:1}}
+  }
+}
