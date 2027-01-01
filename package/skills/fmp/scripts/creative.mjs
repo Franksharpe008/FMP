@@ -1,7 +1,7 @@
 // Frank Sharpe · MIT. Private by default. The agent makes and inspects the work.
 import {needs,guidance} from './specialists.mjs'
 import {guide} from './principles.mjs'
-import {creativeReview,digest} from './engine.mjs'
+import {creativeReview,creativePairs,digest} from './engine.mjs'
 const need=(ok,msg)=>{if(!ok)throw Error(msg)}
 const axes=['idea','structure','mechanism']
 import {classify,skipEntry,creativeIntent} from './creative-intent.mjs'
@@ -92,23 +92,6 @@ const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]
 function valid(v,max=300) {
   return typeof v==='string' && v.length<=max && words(v).length>0
 }
-function overlap(left,right){
-  let same=0
-  for(const word of left)if(right.has(word))same++
-  const union=left.size+right.size-same
-  return same/union>=.7 || (same>=3 && same===Math.min(left.size,right.size))
-}
-function phrases(text) {
-  const w=words(text), pieces=new Set()
-  for(let i=0;i+7<=w.length;i++)pieces.add(w.slice(i,i+7).join(' '))
-  return {pieces,full:w.join(' ')}
-}
-function repeated(a,b){
-  if(!a||!b)return false
-  if(a.full===b.full)return true
-  for(const part of a.pieces)if(b.pieces.has(part))return true
-  return false
-}
 // A comparison session owns its own previous revision. No disk or global cache.
 // Only immutable text features survive across revisions, never verdicts or requirements.
 function point(x,prev){
@@ -123,15 +106,14 @@ function point(x,prev){
     return terms
   })
   if(excerpt!==undefined)need(valid(excerpt,4096),'Use a short, nonempty excerpt')
-  return {idea,structure,mechanism,excerpt,fields,text:excerpt===undefined?null:phrases(excerpt),pairs:new WeakMap()}
+  return {idea,structure,mechanism,excerpt,fields,text:excerpt===undefined?[]:words(excerpt),pairs:new WeakMap()}
 }
-function compare(a,b,stats){
+function compare(a,b,stats,match){
   let pair=a.pairs.get(b)
   if(pair){stats.reused++;return pair}
   stats.evaluated++
-  const mask=(overlap(a.fields[0],b.fields[0])?1:0) |
-    (overlap(a.fields[1],b.fields[1])?2:0) | (overlap(a.fields[2],b.fields[2])?4:0)
-  pair={mask,sameText:repeated(a.text,b.text)}
+  const bits=match(a,b)
+  pair={mask:bits&7,sameText:Boolean(bits&8)}
   a.pairs.set(b,pair)
   b.pairs.set(a,pair)
   return pair
@@ -152,19 +134,22 @@ export function comparator(){
       need(x&&typeof x.id==='string'&&/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(x.id)&&!current.has(x.id),'Use distinct short IDs')
       current.set(x.id,point(x,previous.get(x.id)))
     }
+    const match=creativePairs()
+    const required=locked.length?{fields:axes.map(k=>new Set(locked.includes(k)?words(input.required[k]):[])),text:[]}:null
     const rows=directions.map(d=>{
       need(d.fitsBrief===undefined||typeof d.fitsBrief==='boolean','fitsBrief must be true, false or omitted')
       const issues=[],reasons=[],a=current.get(d.id)
       if(!references.length)reasons.push('No prior work supplied')
       if(open.length<2)reasons.push('Too few free dimensions')
       if(d.fitsBrief!==true)reasons.push(d.fitsBrief===false?'Fails the brief':'Brief fit needs review')
-      const missingLock=locked.filter(k=>!overlap(a.fields[axes.indexOf(k)],new Set(words(input.required[k]))))
+      const kept=required?match(a,required):0
+      const missingLock=locked.filter(k=>!(kept&(1<<axes.indexOf(k))))
       if(missingLock.length)reasons.push('Check required '+missingLock.join(', '))
       let revise=creativeReview(open.length,0,false,d.fitsBrief)==='revise'
       for(let i=0;i<all.length;i++){
         const x=all[i]
         if(x===d)continue
-        const {mask,sameText}=compare(a,current.get(x.id),stats)
+        const {mask,sameText}=compare(a,current.get(x.id),stats,match)
         const hits=mask&allowed
         const count=(hits&1)+((hits>>1)&1)+(hits>>2)
         if(creativeReview(open.length,count,sameText,true)==='revise'){

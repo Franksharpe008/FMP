@@ -125,6 +125,53 @@ export function creativeReview(openAxes, matchingAxes, repeated, fits) {
   return ['clear','revise','review'][code]??'review'
 }
 
+// Each revision gets its own word dictionary. The only durable cache is the
+// caller's pair of immutable points, never numeric IDs or WebAssembly views.
+export function creativePairs(){
+  const id=numbers(), encoded=new Map()
+  function pack(point){
+    if(encoded.has(point))return encoded.get(point)
+    const words=point.fields.map(set=>set.size)
+    for(const field of point.fields)words.push(...Array.from(field,id).sort((x,y)=>x-y))
+    for(const word of point.text)words.push(id(word))
+    encoded.set(point,words)
+    return words
+  }
+  return (a,b)=>block(pack(a),(p,n)=>block(pack(b),(q,m)=>{
+    const result=core.creative_pair(p,n,q,m)
+    need(result>=0,'Invalid comparison data')
+    return result
+  }))
+}
+
+// Marshal validated records without losing the distinction between "01" and "1".
+export function recordIndex({expected,returned}){
+  const ids=new Map(), labels=[], run=numbers(), value=numbers()
+  const rows=new Int32Array(4*(expected.length+returned.length))
+  let offset=0
+  for(const list of [expected,returned])for(const row of list){
+    let id=ids.get(row.id)
+    if(id===undefined){
+      id=labels.push(row.id)
+      ids.set(row.id,id)
+    }
+    rows[offset++]=id
+    rows[offset++]=run(row.run)
+    rows[offset++]=value(row.value)
+    rows[offset++]=row.keep===true?1:0
+  }
+  return block(rows,(p,n)=>block(new Int32Array(ids.size),(q,m)=>{
+    need(core.batch_index(p,n,expected.length,q,m)===0,'Invalid record index')
+    const flags=view(q,m), found=[]
+    const issue=['missing','stale','protected','wrong','duplicate','unexpected']
+    for(let i=0;i<m;i++){
+      const bits=flags[i]
+      if(bits)for(let k=0;k<issue.length;k++)if(bits&(1<<k))found.push([issue[k],labels[i]])
+    }
+    return found
+  }))
+}
+
 export function studioGate(status,passed,required,failures,uncertain){
   const match=status==='revise'?1:status==='no overlap flagged'?0:2
   return ['ready for human review','revise','needs evidence'][core.studio_gate(match,passed,required,failures,uncertain)]??'needs evidence'

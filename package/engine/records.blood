@@ -1,0 +1,62 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// IDs, runs and values are interned separately by the caller. No coercion of
+// leading zeroes, spaces, Unicode or quoted fields. One output slot per ID.
+namespace firstmove
+
+// Rows are (one-based ID, run, value, keep). IDs are assigned to expected
+// rows first, then any additional returned IDs in order of first sight.
+// Flags: 1 missing, 2 stale, 4 protected, 8 wrong, 16 duplicate, 32 unexpected.
+// An unexpected ID may also be duplicated. Duplicates have no trusted value.
+@export("batch_index")
+pub fn batch_index(rows: [i32], expected: i32, mut flags: [i32]) -> i32 {
+    if expected < 1 || expected > 10000 || rows.len()%4 != 0 { return -1 }
+    let n = expected.to_u64()
+    let count = rows.len()/4
+    if count < n || count > n+10000 || flags.len() < n || flags.len() > count { return -1 }
+    for i in 0..n {
+        let offset = i*4
+        if rows[offset] != i.to_i32()+1 || rows[offset+1] <= 0 || rows[offset+2] <= 0 ||
+            rows[offset+3] < 0 || rows[offset+3] > 1 { return -1 }
+        flags[i] = 1
+    }
+    let ids = n
+    for pos in n..count {
+        let offset = pos*4
+        let id = rows[offset]
+        if id <= 0 || id.to_u64() > flags.len() || rows[offset+1] <= 0 ||
+            rows[offset+2] <= 0 || rows[offset+3] != 0 { return -1 }
+        let i = id.to_u64()-1
+        if i > ids { return -1 }
+        if i == ids {
+            ids += 1
+            flags[i] = 32
+        } else if i >= n {
+            flags[i] = 48
+        } else if flags[i] != 1 {
+            flags[i] = 16
+        } else if rows[offset+1] != rows[i*4+1] {
+            flags[i] = 2
+        } else if rows[offset+2] != rows[i*4+2] {
+            flags[i] = if rows[i*4+3] == 1 { 4 } else { 8 }
+        } else {
+            flags[i] = 0
+        }
+    }
+    if ids == flags.len() { 0 } else { -1 }
+}
+
+test "an unexpected duplicate carries both flags and stale wins over a changed value" {
+    let rows: [i32;32] = [1,5,5,1, 2,7,3,1, 3,1,1,0, 4,1,1,0,
+                           5,1,1,0, 2,7,4,0, 1,7,9,0, 5,4,5,0]
+    let out: [i32;5] = [9;5]
+    assert batch_index(rows,4,mut out) == 0
+    assert out[0] == 2 && out[1] == 4 && out[2] == 1 && out[3] == 1 && out[4] == 48
+}
+test "a duplicate suppresses a wrong value and invalid IDs fail closed" {
+    let rows: [i32;20] = [1,1,1,0, 2,1,1,0, 2,1,2,0, 1,1,3,0, 1,1,1,0]
+    let out: [i32;2] = [0,0]
+    assert batch_index(rows,2,mut out) == 0
+    assert out[0] == 16 && out[1] == 8
+    let bad: [i32;8] = [1,1,1,0, 3,1,1,0]
+    assert batch_index(bad,1,mut out) == -1
+}

@@ -44,33 +44,40 @@
   }
 
   // Parse CSV as text. Whitespace, leading zeros and embedded line endings are significant.
-  function parseCSV(text,side){
+  function parseCSV(text,side){return decodeCSV(text,side)}
+  // Optional mapping is used only by the separate onboarding command.
+  function decodeCSV(text,side,select){
     requireThat(Object.hasOwn(columns,side),'Choose expected or returned.')
     requireThat(typeof text==='string' && text.length<=maxBytes &&
       new TextEncoder().encode(text).length<=maxBytes,side+' CSV exceeds 1 MiB.')
     text=text.replace(/^\ufeff/,'')
     const keys=columns[side]
+    let width=select?128:keys.length,indices
     const rows=[]
     let fields=[], token='', state='start', header=false
     const fail=msg=>{throw Error(side+' CSV record '+(header?rows.length+2:1)+'. '+msg)}
     function push(){
-      if(fields.length>=keys.length)fail('Too many columns.')
+      if(fields.length>=width)fail('Too many columns.')
       fields.push(token)
       token='';state='start'
     }
     function end(){
       push()
       if(!header){
-        if(keys.length!==fields.length||keys.some((k,i)=>k!==fields[i]))fail('Start with '+keys.join(',')+'.')
+        if(select){
+          indices=select([...fields],keys.slice())
+          width=fields.length
+        }else if(keys.length!==fields.length||keys.some((k,i)=>k!==fields[i]))fail('Start with '+keys.join(',')+'.')
         header=true
       }else{
-        if(fields.length!==keys.length)fail('Expected '+keys.length+' columns.')
+        if(fields.length!==width)fail('Expected '+keys.length+' columns.')
         if(rows.length>=limit)fail('Use up to 10,000 rows.')
-        if(keys.length===4){
+        if(indices)fields=indices.map(i=>fields[i])
+        if(keys.length===4&&(!select||indices)){
           if(!['true','false'].includes(fields[3]))fail('Use true or false for keep.')
           fields[3]=fields[3]==='true'
         }
-        rows.push(Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
+        rows.push(select&&!indices?null:Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
       }
       fields=[]
     }
@@ -93,7 +100,7 @@
     }
     if(state==='quoted')fail('Unclosed quote.')
     if(fields.length||state!=='start'||!header)end()
-    return validateRows(rows,side)
+    return select&&!indices?rows.length:validateRows(rows,side)
   }
   function indexed({expected,returned}){
     const byId=new Map(),found=[]
@@ -141,13 +148,17 @@
     }
     return sort(findings)
   }
-  function reconcile(batch,restart){
+  function reconcile(batch,restart,index=indexed){
     validate(batch)
-    const findings=indexed(batch)
-    requireThat(JSON.stringify(findings)===JSON.stringify(merged(batch,restart)),
+    const findings=index===indexed?indexed(batch):sort(index(batch))
+    // Compare the exact sorted pairs directly. Serializing two complete reports
+    // adds a second allocation proportional to the length of the customer IDs.
+    const audited=merged(batch,restart)
+    requireThat(findings.length===audited.length&&findings.every((pair,i)=>
+      Array.isArray(pair)&&pair.length===2&&pair[0]===audited[i][0]&&pair[1]===audited[i][1]),
       'Independent checks disagree. Review the source before proceeding.')
     return {state:findings.length?'review':'clean',expected:batch.expected.length,
       returned:batch.returned.length,findings}
   }
-  return Object.freeze({maxBytes,parseCSV,validate,indexed,merged,reconcile})
+  return Object.freeze({maxBytes,parseCSV,decodeCSV,validate,indexed,merged,reconcile})
 })

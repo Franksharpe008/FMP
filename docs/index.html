@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="assets/font.css">
 <link rel="stylesheet" href="assets/site.css">
 <script defer src="assets/methods.js"></script>
-<script defer src="assets/batch.js"></script>
+<script defer src="assets/batch.js?v=blood2"></script>
 <link rel="stylesheet" href="assets/studio.css?v=51a">
 <link rel="stylesheet" href="assets/first-light.css?v=blood1">
 <link rel="stylesheet" href="assets/guide.css?v=54">
@@ -34,8 +34,8 @@
 <script defer src="assets/finish.js?v=55"></script>
 <script defer src="assets/inspire.js"></script>
 <script defer src="assets/angles.js?v=55"></script>
-<script defer src="assets/site.js?v=55"></script>
-<script defer src="assets/blood.js?v=blood1"></script>
+<script defer src="assets/blood.js?v=blood2"></script>
+<script defer src="assets/site.js?v=blood3"></script>
 <script defer src="assets/instrument.js?v=blood1"></script>
 <script defer src="assets/detail.js"></script>
 <script defer src="assets/studio.js?v=55"></script>
@@ -100,9 +100,9 @@
     </div>
     <figcaption>
       <div class="selector" role="group" aria-label="Explore the three steps">
-        <button type="button" aria-pressed="true">01 <span>Check</span></button>
-        <button type="button" aria-pressed="false">02 <span>Correct</span></button>
-        <button type="button" aria-pressed="false">03 <span>Reuse</span></button>
+        <button type="button" data-description="Check two ideas for the same underlying pattern." aria-pressed="true">01 <span>Check</span></button>
+        <button type="button" data-description="Lock your favorite lines and rewrite the rest." aria-pressed="false">02 <span>Correct</span></button>
+        <button type="button" data-description="Take your finished draft into your next project." aria-pressed="false">03 <span>Reuse</span></button>
       </div>
       <div id="stage-text">Check two ideas for the same underlying pattern.</div>
     </figcaption>
@@ -121,10 +121,13 @@
 <noscript><div class="wrap">Enable JavaScript to use the local tools. The downloads and installation guide work without it.</div></noscript>
 <section id="lab" class="lab">
   <div class="wrap">
-    
+
     <div class="heading"><h2>Try it on your work.</h2><span class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg> Your inputs stay in this tab.</span></div>
     <div class="tabs" role="group" aria-label="Choose a tool">
-      <button id="studio-tab" type="button" aria-controls="studio" aria-pressed="false">Draft editor</button><button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button><button id="blood-tab" type="button" aria-controls="blood" aria-pressed="false">Compare ideas</button><button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
+      <button id="studio-tab" type="button" aria-controls="studio" aria-pressed="false">Draft editor</button>
+      <button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button>
+      <button id="blood-tab" type="button" aria-controls="blood" aria-pressed="false">Compare ideas</button>
+      <button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
       <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false">Check two CSVs</button>
     </div>
     <div id="studio" class="tool" hidden>
@@ -184,7 +187,7 @@
         </div>
       </div>
     </div>
-    <div class="tool" id="angles">
+    <div id="angles" class="tool">
 <div class="tooltitle"><div><h3>One idea, three ways to take it.</h3><p>Write a few words or try an example. Pick a direction to open in the draft editor, or copy it to use anywhere.</p></div></div>
 <form id="brief-form">
 <label for="brief">Your idea</label>
@@ -192,7 +195,7 @@
 <div class="actions"><button type="submit" class="button dark">Show three ways <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
 <div class="message" role="status" id="direction-status"></div>
 <div id="directions" class="receipt" hidden></div>
-</div><div class="tool" id="blood" hidden>
+</div><div id="blood" class="tool" hidden>
   <div class="tooltitle"><div>
     <h3>Did the idea change, or just the props?</h3>
     <p>Compare what happens and why. Pick the version you like to keep working on it. Use the same words for actions that are alike.</p>
@@ -217,7 +220,7 @@
   </form>
   <details class="hint"><summary>What did Blood check?</summary><p>FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. <a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/originality.md">See the matching rules</a>.</p></details>
 </div>
-<div class="tool" id="teach" hidden>
+<div id="teach" class="tool" hidden>
       <div class="tooltitle">
         <div><h3>Show FMP what to change.</h3>
         <p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div>

@@ -22,14 +22,14 @@ document.addEventListener('click',e=>{if(!e.target.closest('#menu'))menu(false)}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&byId('links').classList.contains('open')){menu(false);byId('menu').focus()}
 })
-const steps=['Check two ideas for the same underlying pattern.','Lock your favorite lines and rewrite the rest.','Take your finished draft into your next project.']
 const poses=all('.stage img')
 const controls=all('.selector button')
 controls.forEach((button,i)=>button.onclick=()=>{
   controls.forEach((b,j)=>{activate(b,i===j);poses[j].hidden=i!==j;poses[j].classList.toggle('arrive',i===j)})
-  byId('stage-text').textContent=steps[i]
+  byId('stage-text').textContent=button.dataset.description
 })
-const views=['studio','angles','blood','teach','batch']
+const views=all('.tabs button[aria-controls]').map(button=>button.getAttribute('aria-controls'))
+const firstView=byId('lab').querySelector('.tabs button[aria-pressed="true"]').getAttribute('aria-controls')
 function switchView(key){
   for(const name of views){
     byId(name).hidden=key!==name
@@ -43,7 +43,7 @@ for(const key of views)byId(key+'-tab').onclick=()=>{
 function openView(){
   const key=location.hash.slice(1)
   if(views.includes(key)||key==='lab'){
-    switchView(key==='lab'?'angles':key)
+    switchView(key==='lab'?firstView:key)
     byId('lab').scrollIntoView()
   }
 }
@@ -254,7 +254,7 @@ function checkBatch(scroll=true){
   try{
     const expected=FMPBatch.parseCSV(originals.get(ref)??ref.value,'expected')
     const returned=FMPBatch.parseCSV(originals.get(got)??got.value,'returned')
-    report=FMPBatch.reconcile({expected,returned})
+    report=FMPBatch.reconcile({expected,returned},undefined,window.fmpRecordIndex)
     const count=report.findings.length
     const next=new Set(report.findings.map(row=>JSON.stringify(row)))
     let delta=''

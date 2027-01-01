@@ -184,6 +184,10 @@ test "completion requires observed execution and matching output" {
 // Interned labels preserve exact identity, including case and leading zeroes.
 @export("restart_diff")
 pub fn restart_diff(run: i32, version: i32, received_run: i32, received_version: i32) -> i32 {
+    compare_run(run,version,received_run,received_version)
+}
+
+fn compare_run(run: i32, version: i32, received_run: i32, received_version: i32) -> i32 {
     if run < 1 || version < 1 || received_run < 1 || received_version < 1 { return -1 }
     if run != received_run || version != received_version { return 1 }
     0

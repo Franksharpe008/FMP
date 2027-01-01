@@ -22,13 +22,25 @@ If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable i
 
 The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
 
+## Build the standalone check-runs command
+
+This experimental entry point supports `check-runs` with JSON on standard input or in a regular file. The full `fmp` command still uses Node. From the repository root, use a local output directory outside the source tree.
+
+```sh
+out="$(mktemp -d)"
+(cd package/engine && blood build firstmove.main --dev --opt 3 --lto off -o "$out/fmp-blood")
+printf '%s' '[["a","1","a","1"],["a","1","a","2"]]' | "$out/fmp-blood" check-runs
+```
+
+Expect `{"stale":[false,true]}`. A malformed or empty batch should exit with an error and an empty standard output.
+
 ## Update the browser comparison
 
-After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
+After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js` and copies the shared CSV parser into `docs/assets/batch.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
 
-## Rebuild the website animation
+## Rebuild the page and animation
 
-Start in the repository root with the same compiler and linker. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
+Start in the repository root with the same compiler and linker. Edit the static markup in `website/shell.html` and the controls, linked panels and download version in `website/page.blood`. The build generates `docs/index.html`. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
 
 ```sh
 export BLOOD="$(command -v blood)"

@@ -1,4 +1,4 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Identical in the browser and Node. It cannot read a file or contact a service.
 ;(function (root, factory) {
   const api = factory()
@@ -148,10 +148,14 @@
     }
     return sort(findings)
   }
-  function reconcile(batch,restart){
+  function reconcile(batch,restart,index=indexed){
     validate(batch)
-    const findings=indexed(batch)
-    requireThat(JSON.stringify(findings)===JSON.stringify(merged(batch,restart)),
+    const findings=index===indexed?indexed(batch):sort(index(batch))
+    // Compare the exact sorted pairs directly. Serializing two complete reports
+    // adds a second allocation proportional to the length of the customer IDs.
+    const audited=merged(batch,restart)
+    requireThat(findings.length===audited.length&&findings.every((pair,i)=>
+      Array.isArray(pair)&&pair.length===2&&pair[0]===audited[i][0]&&pair[1]===audited[i][1]),
       'Independent checks disagree. Review the source before proceeding.')
     return {state:findings.length?'review':'clean',expected:batch.expected.length,
       returned:batch.returned.length,findings}

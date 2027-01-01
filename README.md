@@ -8,9 +8,11 @@
 
 ### Blood development branch
 
-Follow a frame from [the opening waves](website/first_light.blood) to [the chip and typing animation](website/instrument.blood). Blood also plans [factory shifts](package/engine/shift.blood) and [workshop jobs](package/engine/shop.blood). [Build this branch locally](BUILD.md) to try the changes. The website and ZIP links above serve the stable release.
+Start in [the page builder](website/page.blood) and follow a frame through [the opening waves](website/first_light.blood) and [the moving chip](website/instrument.blood). The same Blood engine powers [idea comparisons](package/engine/originality.blood), [record checks](package/engine/records.blood), [factory shifts](package/engine/shift.blood) and [workshop scheduling](package/engine/shop.blood). Try [a native command](package/engine/cli.blood) without Node.
 
-The migration is in progress. JavaScript still connects the engine to the browser and runs much of the skill and CLI. The project also uses HTML, CSS, Python, shell scripts, an optional C helper and third-party runtimes.
+[Build this branch](BUILD.md) · [See the measurements](BLOOD.md) · [Repeat the checks](tools/verify-blood.mjs)
+
+The migration is in progress. The website and ZIP links above serve the stable release. JavaScript still connects the engine to the browser and runs much of the skill and CLI. The project also uses HTML, CSS, Python, shell scripts, an optional C helper and third-party runtimes.
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 
@@ -64,7 +66,7 @@ On a supported host, FMP can ask the agent what one movement communicates with t
 
 FMP compares the words you use to describe the idea, the sequence and the cause of the reveal. Its [Blood function](package/engine/main.blood#L113) flags a revision when two of those three match. It can miss paraphrases. You still get the final call.
 
-The same engine can [stop an outdated handoff](package/engine/main.blood#L243) and [compare a proposed improvement against earlier results](package/engine/main.blood#L5). It compiles to WebAssembly, so you can run the included build without a Blood compiler.
+The same engine can [stop an outdated handoff](package/engine/main.blood#L247) and [compare a proposed improvement against earlier results](package/engine/main.blood#L5). It compiles to WebAssembly, so you can run the included build without a Blood compiler.
 
 [Blood source](package/engine/main.blood) · [Engine exports](package/engine/package.blood) · [Rebuild and test](BUILD.md) · [The Blood language](https://github.com/anomalyco/blood)
 

@@ -223,7 +223,7 @@ Use `fmp library` to verify. The loader checks up to 24 pinned notes, each at mo
 
 ## Rebuild and attribution
 
-The optional build needs Blood and a compatible WebAssembly linker. Development used Blood 0.0.23 and a wasm-ld wrapper around Zig 0.14.1. Set `BLOOD` and `BLOOD_WASM_LD` to the corresponding executables if needed. Run `npm run build` to check and test the Blood source and rebuild the packaged module, then `npm test` to check the adapter and recorded evidence.
+The optional build needs Blood and a compatible WebAssembly linker. Development used Blood 0.0.30 and a wasm-ld wrapper around Zig 0.14.1. Set `BLOOD` and `BLOOD_WASM_LD` to the corresponding executables if needed. Run `npm run build` to check and test the Blood source and rebuild the packaged module, then `npm test` to check the adapter and recorded evidence.
 
 See [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY](THIRD-PARTY). The optional renderers, model runtimes and weights have separate distribution terms and are outside this package.
 

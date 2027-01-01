@@ -1,9 +1,9 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 import checks from './batch.cjs'
-import {restartFlags} from './engine.mjs'
+import {restartFlags,recordIndex} from './engine.mjs'
 import {adapt} from './adaptive.mjs'
 export const {parseCSV}=checks
-export const reconcile=batch=>checks.reconcile(batch,restartFlags)
+export const reconcile=batch=>checks.reconcile(batch,restartFlags,recordIndex)
 
 // An opt-in adapter for hosts already asking a model to check a structured batch.
 // Pass a read-only callback, never untrusted code. No model or network is required.

@@ -1,0 +1,106 @@
+// FMP · Frank Sharpe · MIT
+// One comparison uses a shared dictionary of normalized words. A row begins
+// with three set sizes, then the sorted unique IDs for each axis, then the
+// excerpt in reading order. No sentence leaves the host.
+namespace firstmove
+
+fn axis_match(a: [i32], i: u64, n: u64, b: [i32], j: u64, m: u64) -> bool {
+    if n == 0 || m == 0 { return false }
+    let left = i
+    let right = j
+    let both = 0u64
+    while left < i+n && right < j+m {
+        let x = a[left]
+        let y = b[right]
+        if x == y { both += 1 }
+        if x <= y { left += 1 }
+        if y <= x { right += 1 }
+    }
+    // Seven tenths of the union, or at least three words in a complete subset.
+    10*both >= 7*(n+m-both) || (both >= 3 && (both == n || both == m))
+}
+
+fn same_words(a: [i32], i: u64, b: [i32], j: u64, n: u64) -> bool {
+    for k in 0..n {
+        if a[i+k] != b[j+k] { return false }
+    }
+    true
+}
+
+// The bucket narrows the candidate list. Only exact word IDs count as a match.
+fn bucket(a: [i32], i: u64) -> u64 {
+    let key = 0u64
+    for k in 0..7 { key = (key*31 + (a[i+k] & 511).to_u64()) & 511 }
+    key
+}
+
+fn shared_phrase(a: [i32], i: u64, b: [i32], j: u64) -> bool {
+    let n = a.len()-i
+    let m = b.len()-j
+    if n == 0 || m == 0 { return false }
+    if n == m && same_words(a,i,b,j,n) { return true }
+    if n < 7 || m < 7 { return false }
+    // Bounded scratch space even if Unicode normalization expanded the text.
+    let links: [u64;512] = [0;512]
+    let start = i
+    while start+7 <= a.len() {
+        let heads: [u64;512] = [0;512]
+        let count = std.num.min(512u64,a.len()-start-6)
+        for k in 0..count {
+            let h = bucket(a,start+k)
+            links[k] = heads[h]
+            heads[h] = k+1
+        }
+        for pos in j..(b.len()-6) {
+            let link = heads[bucket(b,pos)]
+            while link != 0 {
+                if same_words(a,start+link-1,b,pos,7) { return true }
+                link = links[link-1]
+            }
+        }
+        start += count
+    }
+    false
+}
+
+// Low bits: subject, structure, mechanism. Bit 3: copied excerpt.
+// A pair is independent of today's locked axes, so it can survive a revision.
+@export("creative_pair")
+pub fn creative_pair(a: [i32], b: [i32]) -> i32 {
+    if a.len() < 3 || b.len() < 3 || a.len() > 65536 || b.len() > 65536 { return -1 }
+    let i = 3u64
+    let j = 3u64
+    let hits = 0i32
+    for axis in 0..3 {
+        if a[axis] < 0 || b[axis] < 0 { return -1 }
+        let n = a[axis].to_u64()
+        let m = b[axis].to_u64()
+        if n > a.len()-i || m > b.len()-j { return -1 }
+        if axis_match(a,i,n,b,j,m) { hits = hits | (1i32 << axis.to_i32()) }
+        i += n
+        j += m
+    }
+    if shared_phrase(a,i,b,j) { hits = hits | 8 }
+    hits
+}
+
+test "creative axes match exactly at seventy percent and on a three-word subset" {
+    let a: [i32;15] = [7,3,2,1,2,3,4,5,6,7,1,2,3,1,2]
+    let b: [i32;23] = [10,6,4,1,2,3,4,5,6,7,8,9,10,1,2,3,4,5,6,1,2,3,4]
+    assert creative_pair(a,b) == 3
+    assert creative_pair(b,a) == 3
+    let bad: [i32;3] = [0,2,0]
+    assert creative_pair(a,bad) == -1
+}
+test "phrases compare full short texts or seven consecutive words" {
+    let a: [i32;11] = [0,0,0,9,1,2,3,4,5,6,7]
+    let b: [i32;11] = [0,0,0,1,2,3,4,5,6,7,8]
+    let c: [i32;11] = [0,0,0,513,2,3,4,5,6,7,8]
+    let short: [i32;5] = [0,0,0,4,5]
+    let empty: [i32;3] = [0,0,0]
+    assert creative_pair(a,b) == 8
+    assert creative_pair(a,c) == 0
+    assert creative_pair(short,a) == 0
+    assert creative_pair(short,short) == 8
+    assert creative_pair(empty,empty) == 0
+}
