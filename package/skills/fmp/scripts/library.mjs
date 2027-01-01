@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {digest,validate} from './engine.mjs'
+import {advise} from './advisor.mjs'
 const config=()=>path.join(process.env.FMP_HOME||path.join(os.homedir(),'.fmp'),'library.json')
 export function loadLibrary() {
   if((process.env.FMP_PERSON||'local')!=='local')return {cards:[],status:'off'}
@@ -35,12 +36,5 @@ export function toolText(event) {
     .filter(s=>typeof s==='string').join(' ').slice(0,32768)
 }
 export function guard(name,card) {
-  // A tool hook supplies advice only. Never change input, grant or deny permission.
-  const hint=card?'FMP · Previously tested check, only when relevant: '+JSON.stringify(card.lesson):''
-  if(hint)return hint
-  if(/^(apply_patch|Edit|Write|MultiEdit|NotebookEdit)$/i.test(name))
-    return 'FMP · Preserve the working case. Rebuild affected steps. Verify this change on the failing case and a fresh input.'
-  if(/^(Bash|exec_command|shell|shell_command)$/i.test(name))
-    return 'FMP · Check the actual result before relying on it. Avoid redundant work. Measure comparable work.'
-  return ''
+  return advise(93,JSON.stringify({kind:'tool',name:String(name),lesson:card?JSON.stringify(card.lesson):''}))
 }

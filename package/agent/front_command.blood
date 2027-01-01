@@ -1,0 +1,156 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Each binding names a local capability and the sources of its arguments.
+// No caller-supplied path, method or command is used to resolve a binding.
+namespace agent
+
+@derive(std.Json)
+struct FrontCall {
+    service:str,
+    method:str,
+    fields:Vec<str>,
+    option:bool=false,
+}
+
+@derive(std.Json)
+struct FrontCommand {
+    plan:CommandPlan,
+    call:Option<FrontCall>,
+}
+
+fn front_call(service:str,method:str,fields:Vec<str>) -> Option<FrontCall> {
+    .Some(FrontCall {service:service.clone(),method:method.clone(),fields:fields.clone()})
+}
+
+fn front_binding(p:CommandPlan,second:bool) -> Option<FrontCall> {
+    let op=p.op
+    let mode=p.mode
+    if op=="shop" {
+        let choices=["shop","reviseShop","reviewShop","verifyShop","verifyRevision","verifyReview"]
+        return front_call("shop",choices[p.action.to_u64()],["input"])
+    }
+    if op=="shift" {return front_call("shift",if mode=="--verify" {"verifyShift"} else {"shift"},["input"])}
+    if op=="team-batch" {
+        let method=if mode=="assess" {"assessBatch"} else if mode=="receive" {"receiveBatch"} else {"routeBatch"}
+        return front_call("readiness",method,["input"])
+    }
+    if op=="exchange" {
+        let method=if mode=="--route" {"route"} else if mode=="--verify" {"verify"} else {"exchange"}
+        return front_call("exchange",method,["input"])
+    }
+    if op=="cycle" {
+        if mode=="--batch" {return front_call("cycle","cycleBatch",["input","root"])}
+        if mode=="--learn" {return .None}
+        return .Some(FrontCall {service:"cycle",method:"cycle",fields:["input","root","option"],option:mode=="--save"})
+    }
+    if op=="local-adapt" || op=="trial-adapt" {
+        return .Some(FrontCall {service:"dev-cycle",method:"adapt",fields:["input","option"],option:op=="local-adapt"})
+    }
+    if op=="repair-check" || op=="repair-plan" {
+        let method=if op=="repair-check" {"check"} else {"prepare"}
+        return .Some(FrontCall {service:"dev-repair",method,fields:["input","option"],option:mode=="lean"})
+    }
+    if op=="focus" || op=="verify-focus" {
+        return .Some(FrontCall {service:"dev-focus",method:"focus",fields:["input","option","mode"],option:op=="verify-focus"})
+    }
+    if op=="examples" {
+        return .Some(FrontCall {service:"dev-examples",method:"examples",fields:["input","option"],option:mode=="--verify"})
+    }
+    if op=="plan" {
+        let fields:Vec<str> = if second {["revision","input"]} else {["input"]}
+        return front_call("workflow","plan",fields)
+    }
+    match op {
+        "current" => front_call("current","current",["flags","input","root"]),
+        "onboard" | "team" => front_call(op,op,["flags"]),
+        "gather" => front_call("worker-pool","gather",["flags","input"]),
+        "campaign" => front_call("dev-improve","improve",["mode","input"]),
+        "advance" => front_call("dev-cycle","advance",["input"]),
+        "trial-compare" => front_call("dev-evolve","compareTrial",["input"]),
+        "evolve" => front_call("dev-evolve","evolve",["input"]),
+        "dev-checkup" => front_call("dev-checkup","walkthrough",[]),
+        "development" => front_call("development","development",["flags","input"]),
+        "first" => front_call("lessons","first",["root","input"]),
+        "unlearn" => front_call("lessons","retire",["root","argument"]),
+        "gains" | "adapt" | "audit" | "reconcile" => front_call(op,op,["input"]),
+        "status" => front_call("research","status",["root","argument"]),
+        "research" => front_call("research","launch",["root","input"]),
+        "discover" => front_call("discovery","discover",["root","input"]),
+        "apply" => front_call("discovery","useMethod",["root","input"]),
+        "challenge" => front_call("discovery","auditMethod",["root","input"]),
+        "ready" => front_call("ready","checkQueue",["input"]),
+        "checkup" | "principles" => front_call(op,op,[]),
+        "resolve" => front_call("resolve","resolveWork",["input"]),
+        "resume" | "recent" | "pending" => front_call("continuity",op,["root"]),
+        "headroom" => front_call("refine","headroom",["input"]),
+        "route" => front_call("workflow","choosePath",["input","revision"]),
+        "improve" => front_call("improve","improve",["files"]),
+        "sequence" => front_call("sequence","sequence",["flags"]),
+        "originality" => front_call("creative","originality",["input"]),
+        "inspire" => front_call("creative","inspire",["input","variation"]),
+        "review" => front_call("engine","assess",["input"]),
+        "library" => front_call("library","loadLibrary",[]),
+        _ => .None,
+    }
+}
+
+fn front_command(line:CommandLine) -> str {
+    let plan=command_plan(line)
+    if plan.op=="usage" {plan.mode=command_usage()}
+    let call=front_binding(plan,line.args.len()>2 && line.args[2].len>0)
+    std.json.encode(FrontCommand {plan,call})
+}
+
+@derive(std.Json)
+struct CardVersion {id:str,profile:str,retired:bool,approval:str=""}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FrontHistory {
+    entries:Vec<CardVersion>,
+    action:str,
+    profile:str="",
+    id:str="",
+    approval:str="",
+}
+
+@derive(std.Json)
+struct HistorySelection {indices:Vec<u64>,retired:bool=false}
+
+fn front_history(h:FrontHistory) -> str {
+    if h.entries.len()>512 {return reject_board("Invalid history")}
+    let selection=HistorySelection {indices:[]}
+    let seen=Set.new<str>()
+    for i in 0..h.entries.len() {
+        let entry=h.entries[i]
+        if h.action=="retire" || h.action=="revert" {
+            if h.profile==entry.profile && h.id==entry.id {selection.indices.push(i)}
+            continue
+        }
+        let key="${entry.profile}/${entry.id}"
+        if seen.contains(key) {continue}
+        seen.insert(key)
+        if entry.retired {continue}
+        if h.action=="adopt" && entry.approval==h.approval {return reject_board("Already active")}
+        selection.indices.push(i)
+    }
+    if h.action=="retire" || h.action=="revert" {
+        if selection.indices.len()==0 {return reject_board("Unknown check in this profile")}
+        let slot=if h.action=="retire" {0u64} else {1u64}
+        if slot>=selection.indices.len() {return reject_board("No earlier version. Use retire to turn off this check.")}
+        let previous=selection.indices[slot]
+        selection.indices=[previous]
+        selection.retired=h.action=="retire" || h.entries[previous].retired
+    } else if h.action!="adopt" && h.action!="list" {return "invalid-history"}
+    std.json.encode(selection)
+}
+
+fn front_request(action:i32,text:str) -> str {
+    try {
+        if action==90 {return front_command(std.json.decode<CommandLine>(text)?)}
+        if action==91 {return front_history(std.json.decode<FrontHistory>(text)?)}
+        if action==92 {return front_policy(std.json.decode<FrontPolicy>(text)?)}
+        if action==93 {return front_entry(std.json.decode<EntryFacts>(text)?)}
+        if action==94 {return std.json.encode(rpc_decide(std.json.decode<FrontRpc>(text)?)?)}
+        "invalid-front"
+    } catch {std.json.Bad { .. } => "invalid-front"}
+}

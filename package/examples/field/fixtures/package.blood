@@ -1,0 +1,5 @@
+Package {
+    name: "fixtures"
+    entry: "fixtures.draw"
+    ffi: Ffi { symbols: ["draw"] }
+}

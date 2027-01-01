@@ -14,9 +14,8 @@ export function recommend(raw){
 export function withSkills(task,skills,team){
   const d=recommend(task)
   const matches=matchSkills(d.inspiration?.specialties??[],skills)
-  const ambiguous=d.options.length>1||(!d.inspiration&&!d.choice)||skipEntry(task)
-  if(ambiguous)return {...d,matches,coordination:{mode:'hold',why:'No single task selected.',jobs:[],permission:false}}
-  return {...d,matches,coordination:coordinate(d.inspiration,team)}
+  const hold=advise(93,JSON.stringify({kind:'skills',decision:d,skip:typeof task!=='string'||task.length>32768||skipEntry(task)}))
+  return {...d,matches,coordination:hold??coordinate(d.inspiration,team)}
 }
 // Local diagnostics do not claim an adapter ran, record a prompt or change the JSON contract.
 export function shortRoute(raw,decision=recommend(raw)){

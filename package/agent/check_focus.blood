@@ -1,0 +1,186 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Original repair ranking. Each distinct issue word counts once in a file
+// and once on each matching line. No supplied source is evaluated.
+namespace agent
+
+@derive(std.Json)
+struct CheckFile {text:str,mentioned:bool}
+
+@derive(std.Json)
+struct CheckFocus {issue:Vec<str>,files:Vec<CheckFile>,frequency:Vec<f64>}
+
+@derive(Copy)
+struct CheckWord {title:bool,identifier:bool}
+
+struct CheckTerms {ids:Map<str,u64>,terms:Vec<CheckWord>}
+
+@derive(Copy)
+struct CheckSpan {start:u64,end:u64}
+
+// Start with a letter and take at most 64 identifier bytes, then resume
+// scanning. A length cap must not drop a matching suffix of a long word.
+fn check_token(data:[u8],first:u64) -> Option<CheckSpan> {
+    let i=first
+    while i<data.len() {
+        if data[i]<97 || data[i]>122 {i+=1;continue}
+        let start=i
+        while i<data.len() && i-start<64 && retro_word(data[i]) {i+=1}
+        if i-start>=3 {return .Some(CheckSpan {start,end:i})}
+    }
+    .None
+}
+
+fn check_terms(parts:Vec<str>) -> CheckTerms {
+    let excluded=Set.new<str>()
+    for name in "the for from self that with this and error import def class return none true false not are was when should would using use can code file line python usr site packages tmp some has but is current actual expected any have there only test tests module other new example this issue working does see one which than will get while its what".split_whitespace() {
+        excluded.insert(name.clone())
+    }
+    let q=CheckTerms {ids:Map.new<str,u64>(),terms:[]}
+    let used=0u64
+    for window in 0..parts.len() {
+        let text=std.text.lower(parts[window])
+        let data:[u8]=text
+        let seen=Set.new<str>()
+        let pos=0u64
+        while used<280 {
+            let token=check_token(data,pos) ?? break
+            pos=token.end
+            let word=text[token.start..token.end]
+            if excluded.contains(word) || seen.contains(word) {continue}
+            seen.insert(word.clone())
+            // Bound the concatenation of the three per-window sets before
+            // merging the duplicates across title, opening and closing.
+            used+=1
+            if q.ids.contains(word) {continue}
+            q.ids.insert(word.clone(),q.terms.len())
+            q.terms.push(CheckWord {title:window==0,identifier:word.contains("_")})
+        }
+    }
+    q
+}
+
+fn check_matches(q:CheckTerms,text:str,mut freq:Vec<u64>) -> Vec<u64> {
+    let matched=Vec.new<u64>()
+    let seen=Vec.filled<bool>(q.terms.len(),false)
+    let data:[u8]=text
+    let pos=0u64
+    while matched.len()<q.terms.len() {
+        let token=check_token(data,pos) ?? break
+        pos=token.end
+        let id=q.ids.get(text[token.start..token.end]) ?? continue
+        if seen[id] {continue}
+        matched.push(id)
+        seen[id]=true
+        freq[id]+=1
+    }
+    matched
+}
+
+fn check_line_weight(line:str) -> f64 {
+    let data:[u8]=line
+    let at=retro_skip_space(data,0)
+    let prefix=line[at..line.len]
+    if prefix.starts_with("#") || prefix.starts_with("from ") || prefix.starts_with("import ") {return 0.45}
+    if prefix.starts_with("async") {
+        at+=5
+        if retro_skip_space(data,at)==at {return 1.0}
+        at=retro_skip_space(data,at)
+    }
+    let rest=line[at..line.len]
+    if rest.starts_with("def") {at+=3}
+    else if rest.starts_with("class") {at+=5}
+    else {return 1.0}
+    if retro_skip_space(data,at)>at {2.4} else {1.0}
+}
+
+fn check_lines(q:CheckTerms,raw:str,folded:str,weights:Vec<f64>) -> Vec<RatedLine> {
+    let best=Vec.new<RatedLine>()
+    let data:[u8]=folded
+    let seen=Vec.filled<u64>(weights.len(),0)
+    let start=0u64
+    let line=1u64
+    while start<folded.len {
+        let end=folded.find_sub_in(start,folded.len,"\n") ?? folded.len
+        let score=0.0
+        let cursor=start
+        while cursor<end {
+            let token=check_token(data[0..end],cursor) ?? break
+            cursor=token.end
+            let id=q.ids.get(folded[token.start..cursor]) ?? continue
+            if seen[id]!=line {score+=weights[id];seen[id]=line}
+        }
+        if score>0.0 {
+            let rating=score*check_line_weight(raw[start..end])
+            retro_keep(mut best,RatedLine {hit:RetroHit {line,start,end},rating})
+        }
+        start=end+1
+        line+=1
+    }
+    best
+}
+
+fn original_focus(request:CheckFocus) -> str {
+    let n=request.files.len()
+    if n==0 || n>512 || request.issue.len()!=3 || request.frequency.len()!=n+1 {return "invalid-focus"}
+    let q=check_terms(request.issue)
+    let freq=Vec.filled<u64>(q.terms.len(),0)
+    let matched=Vec.new<Vec<u64>>()
+    let folded=Vec.new<str>()
+    let size=0u64
+    for file in request.files {
+        size+=file.text.len
+        if size>2000000 {return "invalid-focus"}
+        let data:[u8]=file.text
+        for c in data {if c>=128 {return "invalid-focus"}}
+        let text=std.text.lower(file.text)
+        matched.push(check_matches(q,text,mut freq))
+        folded.push(text)
+    }
+    let weights=Vec.new<f64>()
+    for id in 0..freq.len() {
+        let weight=request.frequency[freq[id]]
+        if q.terms[id].title {weight*=3.0}
+        if q.terms[id].identifier {weight*=1.7}
+        weights.push(weight)
+    }
+    let scores=Vec.new<RetroScore>()
+    for i in 0..n {
+        let file=request.files[i]
+        if !file.mentioned && matched[i].len()==0 {continue}
+        let lines=if matched[i].len()==0 {[]} else {check_lines(q,file.text,folded[i],weights)}
+        let score=retro_select(i,0,lines)
+        let sum=0.0
+        for id in matched[i] {sum+=weights[id]}
+        if file.mentioned {score.weight+=60.0}
+        score.weight+=sum*0.32
+        scores.push(score)
+    }
+    // Source indices are already in the canonical path order.
+    scores.sort_by {a,b =>
+        if a.weight>b.weight {std.Ordering.Less}
+        else if a.weight<b.weight {std.Ordering.Greater}
+        else {a.choice.index.cmp(b.choice.index)}
+    }
+    let selected=Vec.new<RetroChoice>()
+    for row in scores {
+        selected.push(row.choice.clone())
+        if selected.len()==10 {break}
+    }
+    std.json.encode(selected)
+}
+
+fn check_focus_request(text:str) -> str {
+    try {original_focus(std.json.decode<CheckFocus>(text)?)}
+    catch {std.json.Bad {..} => "invalid-focus"}
+}
+
+test "ordinary focus keeps distant hits and a path-only candidate" {
+    let files:Vec<CheckFile>=[CheckFile {text:"alpha\ndef alpha()\nalpha alpha\n\n\n# alpha",mentioned:false},
+               CheckFile {text:"unrelated text",mentioned:true}]
+    let input=CheckFocus {issue:["alpha","alpha","alpha"],files,frequency:[2.0,1.5,1.0]}
+    try {
+        let rows=std.json.decode<Vec<RetroChoice>>(original_focus(input))?
+        assert rows.len()==2 && rows[0].index==1 && rows[0].hits.len()==0
+        assert rows[1].hits.len()==2 && rows[1].hits[0].line==2 && rows[1].hits[1].line==6
+    } catch {std.json.Bad {..} => {assert false}}
+}

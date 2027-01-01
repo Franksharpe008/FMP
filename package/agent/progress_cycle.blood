@@ -1,0 +1,111 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Dependencies supply their own results. Decide what is still open before
+// the host can offer to store a checkpoint.
+namespace agent
+
+@derive(std.Json)
+struct CycleFinding {ok:bool,next:str}
+
+@derive(std.Json)
+struct CycleTrials {keep:bool,next:str,tenfold:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CycleEvidence {
+    inspiration:Option<str>,
+    originality:Option<Vec<str>>,
+    batch:Option<str>,
+    repaired:Option<Vec<str>>,
+    adaptation:Option<CycleFinding>,
+    trials:Option<CycleTrials>,
+    coverage:Option<CycleFinding>,
+    gains:Option<CycleFinding>,
+}
+
+@derive(std.Json)
+struct CycleReport {
+    state:str,
+    gaps:Vec<str>,
+    followUp:Vec<str>,
+    next:str,
+    last:str,
+    constraints:str="Keep passing controls. Recheck new work before promoting a method. Respect the project, person and model scope.",
+    limit:str="Checks cover supplied data. No source edits or independent creative rating. A checkpoint records a next step, not an adopted method.",
+}
+
+fn cycle_report(e:CycleEvidence) -> str {
+    let checked=Vec.new<str>()
+    let gaps=Vec.new<str>()
+    let next=Vec.new<str>()
+    let repairs="none"
+    if e.inspiration is .Some(scope) {
+        checked.push("inspiration")
+        next.push(if scope=="preserve" {
+            "Keep the existing direction. Check only the requested change and verify the protected details."
+        } else {"Develop three directions and review what the audience can actually see."})
+    }
+    if e.originality is .Some(statuses) {
+        checked.push("originality")
+        if statuses.contains("revise") {gaps.push("Revise overlapping concepts and compare again.")}
+        if statuses.contains("review") {gaps.push("Resolve the open comparison or brief requirements before accepting a direction.")}
+        next.push("Check the finished work against the brief with a human reviewer.")
+    }
+    if e.batch is .Some(state) {
+        checked.push("batch")
+        if state!="clean" {gaps.push("Resolve the batch findings and recheck the actual returns.")}
+    }
+    if e.repaired is .Some(fields) {
+        checked.push("checked")
+        if fields.len()>0 {
+            repairs=std.text.join(fields,", ")
+            next.push("Replay the missed rule on a fresh input and a passing control.")
+        } else {next.push("Look for a boundary case that could disprove the rule.")}
+    }
+    if e.adaptation is .Some(item) {
+        checked.push("adaptation")
+        if item.ok {next.push(item.next.clone())} else {gaps.push(item.next.clone())}
+    }
+    if e.trials is .Some(round) {
+        checked.push("iterations")
+        if !round.keep {gaps.push(round.next.clone())}
+        else if e.coverage is .Some(c) {
+            checked.push("trialCoverage")
+            if !c.ok {gaps.push(c.next.clone())}
+            else if round.tenfold {next.push("Review the measured gain with the user before pursuing another target.")}
+            else {next.push(round.next.clone())}
+        } else {return reject_board("Missing trial coverage")}
+    }
+    if e.gains is .Some(item) {
+        checked.push("gains")
+        if item.ok {next.push(item.next.clone())} else {gaps.push(item.next.clone())}
+    }
+    if checked.len()==0 {return reject_board("Supply at least one task.")}
+    let state=if gaps.len()>0 {"review"} else {"checked"}
+    if gaps.len()==0 && next.len()==0 {next.push("Check the next delivery against its current reference before reusing this result.")}
+    let action=if gaps.len()>0 {gaps[0].clone()} else {next[next.len()-1].clone()}
+    let labels=std.text.join(checked,", ")
+    let last="Cycle ${state}. Checked ${labels}. Repaired fields ${repairs}. Open checks ${gaps.len()}."
+    std.json.encode(CycleReport {state:state,gaps:gaps,followUp:next,next:action,last:last})
+}
+
+fn progress_request(action:i32,text:str) -> str {
+    try {
+        if action==100 {return cycle_report(std.json.decode<CycleEvidence>(text)?)}
+        if action==101 {return progress_field(std.json.decode<ProgressField>(text)?)}
+        if action==102 {return progress_trials(std.json.decode<Vec<ProgressTrial>>(text)?)}
+        if action==103 {return progress_goal(std.json.decode<ProgressGoal>(text)?)}
+        progress_timing(std.json.decode<ProgressTiming>(text)?)
+    } catch {std.json.Bad {..} => "invalid-progress"}
+}
+
+test "cycle prioritizes the first open check and lists retained evidence in host order" {
+    let q=CycleEvidence {inspiration:.Some("preserve"),originality:.Some(["review","revise"]),batch:.Some("clean"),
+        repaired:.Some(["files","frames"]),adaptation:.None,trials:.None,coverage:.None,
+        gains:.Some(CycleFinding {ok:true,next:"Later check"})}
+    let row=std.json.decode<CycleReport>(cycle_report(q))?
+    assert row.gaps.len()==2 && row.next==row.gaps[0] && row.next.starts_with("Revise")
+    assert row.followUp[0].starts_with("Keep") && row.followUp[3]=="Later check"
+    assert row.last=="Cycle review. Checked inspiration, originality, batch, checked, gains. Repaired fields files, frames. Open checks 2."
+    q.originality=.None
+    assert std.json.decode<CycleReport>(cycle_report(q))?.next=="Later check"
+}

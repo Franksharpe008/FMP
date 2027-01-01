@@ -1,0 +1,106 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+// The same record drives the format menu, all three editor prompts,
+// alternative takes and the next suggestion in the draft editor.
+@derive(std.Json)
+struct DraftFormat {
+    key:str, title:str, steps:Vec<Vec<str>>,
+    ideas:Vec<str>, recipes:Vec<Vec<str>>,
+}
+
+fn lenses() -> Vec<str> { ["Detail","Analogy","Reversal"] }
+fn lens_methods() -> Vec<str> { ["Build from one small detail.","Borrow how something else works.","Flip what people expect."] }
+
+fn directions() -> Vec<DraftFormat> {
+    [
+        DraftFormat {key:"motion",title:"Storyboard",
+            steps:[
+                ["First frame","One image to open on","Start with one striking visible detail in a close-up. Describe what is in the frame."],
+                ["Movement","What changes in the shot","Continue the shot. Describe what the camera follows and one physical action that changes the scene."],
+                ["Reveal","What the last second gives away","Finish the action from the brief with a visual twist involving a physical object. What exactly does the last frame show?"]],
+            ideas:["Let the shadow move a moment before its owner.","Reveal the whole scene in a reflection.","End where the first frame began, with one tiny change."],
+            recipes:[
+                take("Follow one detail","Open close enough to see a surface move.","Follow that movement in a single shot.","Pull back until the movement makes sense."),
+                take("Borrow a rhythm","Establish a rhythm the viewer can follow silently.","Match the camera move to that rhythm.","Break the pattern on the last frame."),
+                take("Run it backward","Open on the impossible last frame.","Trace the movement back to its source.","End with the smallest gesture that could have caused it.")]
+        },
+        DraftFormat {key:"writing",title:"Story",
+            steps:[
+                ["Opening","A detail only this narrator would notice","Write the first line of the story. Begin in the middle of an action with a concrete detail."],
+                ["Turn","The moment the story changes","Continue the story with a discovery that changes what the character wants."],
+                ["Last line","One image to leave behind","Finish the story with a surprising action that changes the meaning of the first line."]],
+            ideas:["Let a minor character make the deciding choice.","Make a casual remark in the opening matter at the end.","Let the last line be a physical action instead of a thought."],
+            recipes:[
+                take("Plant a clue","Name one thing only the narrator would notice.","Let another person misread it.","Use that clue to give the opening line a second meaning."),
+                take("Borrow a structure","Start with a routine the reader recognizes.","Change one step each time the routine repeats.","Finish on the step the reader now expects but never gets."),
+                take("Switch narrators","Give the first line to the least powerful person in the room.","Let their version contradict the obvious explanation.","Give them the final choice.")]
+        },
+        DraftFormat {key:"business",title:"Business test",
+            steps:[
+                ["Offer","What someone can buy","Make one specific offer in the seller’s own voice. Name the product, buyer and what they get."],
+                ["First test","One action within your budget","Where and how could I test this offer today with real buyers before I spend the budget? Give one practical action."],
+                ["Decision","An observable sign of demand","Complete this rule with a specific number and a deadline: Only spend money if ___ customers commit to an order by ___."]],
+            ideas:["Find a first buyer without paid ads or discounts.","Try one small paid reservation before buying stock.","Show a low-cost test with a person outside my usual circle."],
+            recipes:[
+                take("Find one friction point","Ask a customer where they almost walked away.","Change only that moment for the next five people.","Compare confirmed bookings with the last five."),
+                take("Borrow a service model","Find another service that solves the same delay.","Test its handoff with one customer at the current price.","Measure time saved and whether the customer returns."),
+                take("Put buyers in charge","Ask what a buyer would commit to before making an offer.","Work backward to the smallest version you can deliver.","Count real commitments before you spend.")]
+        },
+        DraftFormat {key:"sound",title:"Sound design",
+            steps:[
+                ["Texture","An everyday sound to start with","Describe a physical object and how to record one distinctive sound for the brief."],
+                ["Change","A new rhythm, space or distance","Describe one audible change in texture or pace, using a practical technique."],
+                ["Silence","What we hear when a layer drops out","Take one sound away. Describe what the listener hears in its place at the end."]],
+            ideas:["Make the loudest moment happen in silence.","Bring a distant sound so close I can hear its texture.","Turn a noisy object into the quietest element."],
+            recipes:[
+                take("Isolate a texture","Record one short sound from the setting.","Repeat it at a different distance each time.","Cut the original and leave just its echo."),
+                take("Borrow a pulse","Choose a rhythm from an everyday movement.","Recreate it using a different material.","Remove the loudest hit and let the pause carry the beat."),
+                take("Start with the echo","Play a long decay before the source is heard.","Shorten each echo until it becomes a single impact.","End on the unprocessed sound.")]
+        },
+        DraftFormat {key:"visual",title:"Art direction",
+            steps:[
+                ["Subject","One unmistakable silhouette","Name a specific visual subject and give it a surprising shape that fits the brief."],
+                ["Composition","Where the eye travels","Describe the placement, negative space and contrast of the composition."],
+                ["Signature","The detail that stays with you","Add one unexpected, meaningful detail that is visible even at thumbnail size."]],
+            ideas:["Leave one detail in color and drain the rest.","Make the empty space form a second image.","Show the subject through a surface that changes its shape."],
+            recipes:[
+                take("Magnify one mark","Crop in on a texture specific to the subject.","Turn its edges into the main silhouette.","Shrink the image until only that mark reads."),
+                take("Borrow a shape","Find a familiar shape with the same function.","Build the subject inside its outline using empty space.","Hide one clue in the gap between the two images."),
+                take("Reverse the figure","Leave the expected subject blank.","Place the surrounding objects tight against its edges.","Let the viewer discover the missing shape from a distance.")]
+        },
+        DraftFormat {key:"interface",title:"Interface",
+            steps:[
+                ["First view","What the visitor sees first","Describe one concrete object a visitor sees and the decision it helps them make."],
+                ["Action","A single meaningful interaction","Describe exactly what the visitor selects or types and what changes on screen."],
+                ["Feedback","How someone knows it worked","Write specific feedback the interface gives when the action succeeds."]],
+            ideas:["Let me see the result before asking for any information.","Make the interaction reversible in one tap.","Replace a long instruction with an example I can edit."],
+            recipes:[
+                take("One decision","Show just the information needed for the first choice.","Make the next action a single tap.","Show what changed and how to undo it."),
+                take("A familiar gesture","Borrow a gesture from a physical version of this task.","Use the gesture to move one real item.","Let the changed position confirm the action."),
+                take("Show the result first","Start with an editable finished example.","Let the visitor replace one piece with their own.","Update the result beside the change.")]
+        },
+        DraftFormat {key:"software",title:"Software plan",
+            steps:[
+                ["Input","What the person brings","Define the smallest usable input and provide an example."],
+                ["Operation","What the program does","Describe an implementable first operation on the input and its outcome."],
+                ["Check","A test with an expected result","Give one edge case and the exact result that should pass."]],
+            ideas:["Handle an interrupted run without duplicating work.","Choose an edge case that looks like a success at first.","Find the smallest version that works offline."],
+            recipes:[
+                take("One passing case","Write the smallest real input and expected output.","Build just the operation needed to connect them.","Test the normal case and one empty value."),
+                take("Borrow a workflow","Sketch the manual version with one real example.","Automate the most repetitive step.","Compare the output with the manual result."),
+                take("Fail first","Start with an interrupted operation.","Design a retry that preserves the last good result.","Repeat it twice and check for duplicates.")]
+        },
+        DraftFormat {key:"general",title:"Concept",
+            steps:[
+                ["Idea","An unexpected starting point","Propose one specific imaginative answer to the brief. Name the central idea clearly."],
+                ["How it works","One practical step","Describe the first concrete step in making this idea work."],
+                ["Payoff","A result someone can see","Describe what the person experiences when it works, using one vivid detail."]],
+            ideas:["Turn the main obstacle into an advantage.","Find the unexpected use for the most ordinary detail.","Give the final choice to the person who usually watches."],
+            recipes:[
+                take("Choose one moment","Pick one concrete detail you can change today.","Make the smallest version you can try in ten minutes.","Decide what would make you keep it."),
+                take("Borrow a process","Find a familiar activity with the same challenge.","Try one step from that activity here.","Check whether the hard part became easier."),
+                take("Work backward","Describe what success would look like to someone else.","Remove one thing you assumed was necessary.","Try the last essential step first.")]
+        }
+    ]
+}

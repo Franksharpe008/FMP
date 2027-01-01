@@ -2,27 +2,22 @@
 namespace motion
 
 fn draft_formats() -> str {
-    identified("select","format",[
-        node("option",[("value","auto")],["Choose for me"]),
-        node("option",[("value","motion")],["Storyboard"]),
-        node("option",[("value","writing")],["Story"]),
-        node("option",[("value","business")],["Business test"]),
-        node("option",[("value","sound")],["Sound design"]),
-        node("option",[("value","visual")],["Art direction"]),
-        node("option",[("value","interface")],["Interface"]),
-        node("option",[("value","software")],["Software plan"]),
-        node("option",[("value","general")],["Concept"])
-    ])
+    let options:Vec<str> = [node("option",[("value","auto")],["Choose for me"])]
+    for f in directions() {
+        options.push(node("option",[("value",f.key.clone())],[esc(f.title)]))
+    }
+    identified("select","format",options)
 }
 
 fn draft_lenses() -> str {
+    let choices=Vec.new<str>()
+    for name in lenses() {
+        let selected=if choices.len()==0 {"true"} else {"false"}
+        choices.push(node("button",[("type","button"),("aria-pressed",selected)],[esc(name)]))
+    }
     node("fieldset",[("id","lenses"),("hidden","")],[
         caption("legend","How should it unfold?"),
-        identified("div","lens-buttons",[
-            node("button",[("type","button"),("aria-pressed","true")],["Detail"]),
-            node("button",[("type","button"),("aria-pressed","false")],["Analogy"]),
-            node("button",[("type","button"),("aria-pressed","false")],["Reversal"])
-        ]),
+        identified("div","lens-buttons",choices),
         node("div",[("id","lens-text"),("aria-live","polite")],[])
     ])
 }

@@ -3,40 +3,8 @@
 (()=>{
 'use strict'
 const $=id=>document.getElementById(id)
-const formats={
- motion:[
-  ['First frame','One image to open on','Start with one striking visible detail in a close-up. Describe what is in the frame.'],
-  ['Movement','What changes in the shot','Continue the shot. Describe what the camera follows and one physical action that changes the scene.'],
-  ['Reveal','What the last second gives away','Finish the action from the brief with a visual twist involving a physical object. What exactly does the last frame show?']],
- writing:[
-  ['Opening','A detail only this narrator would notice','Write the first line of the story. Begin in the middle of an action with a concrete detail.'],
-  ['Turn','The moment the story changes','Continue the story with a discovery that changes what the character wants.'],
-  ['Last line','One image to leave behind','Finish the story with a surprising action that changes the meaning of the first line.']],
- business:[
-  ['Offer','What someone can buy','Make one specific offer in the seller’s own voice. Name the product, buyer and what they get.'],
-  ['First test','One action within your budget','Where and how could I test this offer today with real buyers before I spend the budget? Give one practical action.'],
-  ['Decision','An observable sign of demand','Complete this rule with a specific number and a deadline: Only spend money if ___ customers commit to an order by ___.']],
- sound:[
-  ['Texture','An everyday sound to start with','Describe a physical object and how to record one distinctive sound for the brief.'],
-  ['Change','A new rhythm, space or distance','Describe one audible change in texture or pace, using a practical technique.'],
-  ['Silence','What we hear when a layer drops out','Take one sound away. Describe what the listener hears in its place at the end.']],
- visual:[
-  ['Subject','One unmistakable silhouette','Name a specific visual subject and give it a surprising shape that fits the brief.'],
-  ['Composition','Where the eye travels','Describe the placement, negative space and contrast of the composition.'],
-  ['Signature','The detail that stays with you','Add one unexpected, meaningful detail that is visible even at thumbnail size.']],
- interface:[
-  ['First view','What the visitor sees first','Describe one concrete object a visitor sees and the decision it helps them make.'],
-  ['Action','A single meaningful interaction','Describe exactly what the visitor selects or types and what changes on screen.'],
-  ['Feedback','How someone knows it worked','Write specific feedback the interface gives when the action succeeds.']],
- software:[
-  ['Input','What the person brings','Define the smallest usable input and provide an example.'],
-  ['Operation','What the program does','Describe an implementable first operation on the input and its outcome.'],
-  ['Check','A test with an expected result','Give one edge case and the exact result that should pass.']],
- general:[
-  ['Idea','An unexpected starting point','Propose one specific imaginative answer to the brief. Name the central idea clearly.'],
-  ['How it works','One practical step','Describe the first concrete step in making this idea work.'],
-  ['Payoff','A result someone can see','Describe what the person experiences when it works, using one vivid detail.']]
-}
+const {bank}=window.fmpIdeas
+const formats=Object.fromEntries(bank.formats.map(f=>[f.key,f.steps]))
 const size=$('model-size'),field=$('request'), select=$('format'), status=$('run-status'), controls=[...$('lens-buttons').children]
 const note=$('blood-note'), paper=$('paper'), tools=document.querySelector('.draft-tools')
 let generation=0,lens=0,domain='general',plan,worker,loaded=false,busy=false,active=null,history=[],timer,pending,cacheHint=false
@@ -55,16 +23,7 @@ function setAuto(value){
 }
 
 let reviseOnly=null
-const ideas={
- motion:['Let the shadow move a moment before its owner.','Reveal the whole scene in a reflection.','End where the first frame began, with one tiny change.'],
- writing:['Let a minor character make the deciding choice.','Make a casual remark in the opening matter at the end.','Let the last line be a physical action instead of a thought.'],
- business:['Find a first buyer without paid ads or discounts.','Try one small paid reservation before buying stock.','Show a low-cost test with a person outside my usual circle.'],
- visual:['Leave one detail in color and drain the rest.','Make the empty space form a second image.','Show the subject through a surface that changes its shape.'],
- interface:['Let me see the result before asking for any information.','Make the interaction reversible in one tap.','Replace a long instruction with an example I can edit.'],
- software:['Handle an interrupted run without duplicating work.','Choose an edge case that looks like a success at first.','Find the smallest version that works offline.'],
- sound:['Make the loudest moment happen in silence.','Bring a distant sound so close I can hear its texture.','Turn a noisy object into the quietest element.'],
- general:['Turn the main obstacle into an advantage.','Find the unexpected use for the most ordinary detail.','Give the final choice to the person who usually watches.']
-}
+const ideas=Object.fromEntries(bank.formats.map(f=>[f.key,f.ideas]))
 let twist=0
 $('nudge').onclick=()=>{
  const input=$('change'), prompts=ideas[domain]||ideas.general
@@ -252,7 +211,7 @@ $('edit-take').onclick=()=>{
 $('copy-take').onclick=async()=>{
  if(!route||busy||active)return
  const body=route.parts.map((part,i)=>formats[domain][i][0]+'\n'+part).join('\n\n')
- const text=route.ready?(field.value.trim()===window.fmpIdeas.situations[5]?route.parts[0]+'\n'+route.parts.slice(1).join(' '):body):field.value.trim()+'\n\n'+route.name+' · '+route.title+'\n'+route.hint+'\n\n'+body
+ const text=route.ready?(field.value.trim()===bank.letter?route.parts[0]+'\n'+route.parts.slice(1).join(' '):body):field.value.trim()+'\n\n'+route.name+' · '+route.title+'\n'+route.hint+'\n\n'+body
  try{await navigator.clipboard.writeText(text);$('draft-action').textContent='Copied.'}
  catch{$('draft-action').textContent='Select the text to copy it.'}
 }
@@ -538,7 +497,7 @@ window.fmpSession={
 }
 function draftText(){
  const parts=values()
- if(field.value.trim()===window.fmpIdeas.situations[5])return parts[0]+'\n'+parts.slice(1).join(' ')
+ if(field.value.trim()===bank.letter)return parts[0]+'\n'+parts.slice(1).join(' ')
  return parts.map((v,i)=>formats[domain][i][0]+'\n'+v).join('\n\n')
 }
 $('copy-draft').onclick=async()=>{

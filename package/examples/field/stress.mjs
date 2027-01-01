@@ -6,35 +6,7 @@ import {reconcile,parseCSV} from '../../skills/fmp/scripts/reconcile.mjs'
 import browser from '../../skills/fmp/scripts/batch.cjs'
 const rounds=Number(process.argv[2]||1),interval=Number(process.argv[3]||0)
 if(!Number.isInteger(rounds)||rounds<1||rounds>200||!Number.isInteger(interval)||interval<0||interval>60) throw Error('Use 1–200 rounds with a 0–60 second interval')
-const cells=['__proto__','constructor','A','a','α','001','01','1','東京','café','café','"a,b"','💡',' x ','<b>','+1','=1+1']
-function factory(seed){
-  let x=seed>>>0
-  const next=n=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)%n}
-  const str=()=>cells[next(cells.length)]
-  return function sample(size){
-    const expected=[],returned=[],truth=[]
-    for(let i=0;i<size;i++){
-      const id=i+'|'+str(),run=str(),value=str()+(next(7)===0?'\n"line"':'')
-      const row={id,run,value},keep=!!next(2)
-      expected.push({...row,keep})
-      switch(next(11)){
-        case 0:truth.push(['missing',id]);break
-        case 1:truth.push(['stale',id]);returned.push({...row,run:run+'-old',value:'x'});break
-        case 2:truth.push(['duplicate',id]);returned.push({...row,run:'old'},row,{...row,value:'new'});break
-        case 3:truth.push([keep?'protected':'wrong',id]);returned.push({...row,value:value+'!'});break
-        case 4:{
-          const other={...row,id:'!'+id}
-          truth.push(['unexpected',other.id]);returned.push(other,row)
-          if(next(2)){truth.push(['duplicate',other.id]);returned.push(other)}
-          break
-        }
-        default:returned.push(row)
-      }
-    }
-    for(let j=returned.length-1;j>0;j--){const i=next(j+1);[returned[i],returned[j]]=[returned[j],returned[i]]}
-    return {expected,returned,truth}
-  }
-}
+import {factory} from './cases.mjs'
 function csv(rows,header){
   return [header,...rows.map(row=>Object.values(row).map(x=>'"'+String(x).replaceAll('"','""')+'"').join(','))].join('\r\n')
 }

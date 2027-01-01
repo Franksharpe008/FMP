@@ -1,0 +1,87 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace fixtures
+
+@derive(Copy, std.Json)
+struct Stress {seed:u64,size:u64}
+@derive(std.Json)
+struct Sample {expected:Vec<Source>,returned:Vec<ReturnRow>,truth:Vec<Vec<str>>,seed:u64}
+
+fn advance(mut x:u64,limit:u64) -> u64 {
+    x=(x^(x<<13))&4294967295
+    x=x^(x>>17)
+    x=(x^(x<<5))&4294967295
+    x%limit
+}
+
+fn cell(mut x:u64) -> str {
+    let values=["__proto__","constructor","A","a","α","001","01","1","東京","café","café","\"a,b\"","💡"," x ","<b>","+1","=1+1"]
+    values[advance(mut x,values.len())].clone()
+}
+
+fn stress(q:Stress) -> Option<Sample> {
+    if q.size==0 || q.size>4800 || q.seed>4294967295 {return .None}
+    let x=q.seed
+    let expected=Vec.new<Source>()
+    let returned=Vec.new<ReturnRow>()
+    let truth=Vec.new<Vec<str>>()
+    for i in 0..q.size {
+        let id="${i}|${cell(mut x)}"
+        let run=cell(mut x)
+        let value=cell(mut x)
+        if advance(mut x,7)==0 {value.push("\n\"line\"")}
+        let keep=advance(mut x,2)==1
+        expected.push(Source {id:id.clone(),run:run.clone(),value:value.clone(),keep})
+        let row=ReturnRow {id:id.clone(),run:run.clone(),value:value.clone()}
+        match advance(mut x,11) {
+            0 => {truth.push(["missing",id])},
+            1 => {
+                truth.push(["stale",id])
+                row.run.push("-old")
+                row.value="x"
+                returned.push(row)
+            },
+            2 => {
+                truth.push(["duplicate",id])
+                let old=row.clone()
+                old.run="old"
+                returned.push(old)
+                returned.push(row.clone())
+                row.value="new"
+                returned.push(row)
+            },
+            3 => {
+                truth.push([if keep {"protected"} else {"wrong"},id])
+                row.value.push("!")
+                returned.push(row)
+            },
+            4 => {
+                let other=row.clone()
+                other.id="!${id}"
+                truth.push(["unexpected",other.id.clone()])
+                returned.push(other.clone())
+                returned.push(row)
+                if advance(mut x,2)==1 {
+                    truth.push(["duplicate",other.id.clone()])
+                    returned.push(other)
+                }
+            },
+            _ => {returned.push(row)},
+        }
+    }
+    let n=returned.len()
+    while n>1 {
+        let index=advance(mut x,n)
+        returned.swap(n-1,index)
+        n-=1
+    }
+    .Some(Sample {expected,returned,truth,seed:x})
+}
+
+test "the stream continues exactly across batch boundaries" {
+    if stress(Stress {seed:91735317,size:1}) is Option.Some(a) {
+        if stress(Stress {seed:a.seed,size:44}) is Option.Some(b) {
+            assert b.seed!=a.seed && b.expected.len()==44 && a.expected.len()==1
+        } else {assert false}
+    } else {assert false}
+    assert stress(Stress {seed:0,size:4801}) is Option.None
+}

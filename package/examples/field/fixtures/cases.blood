@@ -1,0 +1,126 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Independent by-construction labels. Never call either checker from here.
+namespace fixtures
+
+@derive(std.Json)
+struct Source {id:str,run:str,value:str,keep:bool}
+
+@derive(std.Json)
+struct ReturnRow {id:str,run:str,value:str}
+
+@derive(std.Json)
+struct Batch {expected:Vec<Source>,returned:Vec<ReturnRow>}
+
+@derive(std.Json)
+struct Trial {batch:Batch,issues:Vec<Vec<str>>,kind:str,n:u64}
+
+@derive(std.Json)
+struct Draw {kind:str,n:u64,seed:u64}
+
+fn pick(mut state:u64,n:u64) -> u64 {
+    state=(state*1664525+1013904223)&4294967295
+    (state*n)>>32
+}
+
+fn serial(n:u64) -> str {
+    if n<10 {"0${n}"} else {"${n}"}
+}
+
+// Keep each published draw stable. Unexpected IDs do not occupy a
+// slot among the expected records, even when the extra issue comes first.
+fn pattern(n:u64) -> Vec<str> {
+    match n%24 {
+        1 => ["missing","duplicate"],
+        2 => ["protected","wrong"],
+        3 => ["unexpected","missing"],
+        4 => ["stale"],
+        5 => ["duplicate","stale","wrong"],
+        6 => ["stale","protected"],
+        8 => ["duplicate","unexpected"],
+        9 => ["wrong","missing"],
+        10 => ["missing","stale","unexpected"],
+        11 => ["protected","missing","duplicate"],
+        12 => ["wrong","stale"],
+        13 => ["protected","duplicate","missing"],
+        14 => ["unexpected"],
+        16 => ["missing","stale"],
+        17 => ["protected","unexpected"],
+        18 => ["duplicate"],
+        19 => ["wrong","protected","unexpected"],
+        20 => ["missing"],
+        21 => ["stale","duplicate","missing"],
+        22 => ["wrong"],
+        _ => [],
+    }
+}
+
+fn build(q:Draw) -> Option<Trial> {
+    if q.n>9007199254740991 || q.seed>4294967295 {return .None}
+    let k=match q.kind {"shipping" => 0u64, "sound" => 1u64, "publishing" => 2u64, _ => return .None}
+    let state=(q.seed+((q.n&4294967295)*15991)+k*20147)&4294967295
+    let size=5+pick(mut state,5)
+    let rotate=pick(mut state,size)
+    let batch=100+pick(mut state,800)
+    let marks=Vec.new<str>()
+    let extra=false
+    for label in pattern(q.n) {
+        if label=="unexpected" {extra=true} else {marks.push(label.clone())}
+    }
+    let expected=Vec.new<Source>()
+    let returned=Vec.new<ReturnRow>()
+    let issues=Vec.new<Vec<str>>()
+    let codes=["PK","Q","ED"]
+    let bad=["Dock 18","440 ms","Rev 0"]
+    for j in 0..size {
+        let mark=if j<marks.len() {marks[j].clone()} else {""}
+        let id="${codes[k]}${batch}-${serial((j+rotate)%size+1)}"
+        let run="R${serial(1+pick(mut state,80))}"
+        let value=match k {
+            0 => "Dock ${1+pick(mut state,16)}",
+            1 => "${100+pick(mut state,220)} ms",
+            _ => "Rev ${1+pick(mut state,9)}",
+        }
+        let keep=mark=="protected" || (mark.len==0 && j==size-1)
+        expected.push(Source {id:id.clone(),run:run.clone(),value:value.clone(),keep:keep})
+        if mark.len>0 {issues.push([mark.clone(),id.clone()])}
+        if mark=="missing" {continue}
+        let row=ReturnRow {id:id,run:if mark=="stale" {"R0"} else {run},
+            value:if mark=="wrong" || mark=="protected" {bad[k].clone()} else {value}}
+        if mark=="duplicate" {returned.push(row.clone())}
+        returned.push(row)
+    }
+    if extra {
+        let id=std.text.lower(expected[0].id)
+        issues.push(["unexpected",id.clone()])
+        returned.push(ReturnRow {id:id,run:returned[0].run.clone(),value:returned[0].value.clone()})
+    }
+    let i=returned.len()
+    while i>1 {
+        let j=pick(mut state,i)
+        returned.swap(i-1,j)
+        i-=1
+    }
+    issues.sort_by {a,b => if a[0]==b[0] {std.Ord.cmp(a[1],b[1])} else {std.Ord.cmp(a[0],b[0])}}
+    .Some(Trial {batch:Batch {expected,returned},issues,kind:q.kind.clone(),n:q.n})
+}
+
+test "a missing first ID and an unexpected case variant remain distinct" {
+    if build(Draw {kind:"shipping",n:3,seed:642173}) is Option.Some(t) {
+        assert t.issues.len()==2 && t.issues[0][0]=="missing"
+        assert t.issues[0][1]==t.batch.expected[0].id
+        assert t.issues[1][1]==std.text.lower(t.issues[0][1])
+        assert t.batch.expected.len()==t.batch.returned.len()
+    } else {assert false}
+}
+
+test "all three domains cover every fault pattern" {
+    for kind in ["shipping","sound","publishing"] {
+        for n in 0..24 {
+            if build(Draw {kind:kind.clone(),n:n,seed:642173}) is Option.Some(t) {
+                assert t.batch.expected.len()>=5 && t.batch.expected.len()<=9
+                assert t.issues.len()==pattern(n).len()
+            } else {assert false}
+        }
+    }
+    assert build(Draw {kind:"other",n:1,seed:3}) is Option.None
+}

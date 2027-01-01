@@ -1,0 +1,80 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+// One help topic supplies the related button, input, context and animated
+// suggestions. Only published copy goes into the page.
+struct HelpTopic {
+    id:str,title:str,field:str,label:str,scope:str,question:str,hints:Vec<str>,
+}
+
+fn help_topics() -> Vec<HelpTopic> {
+    [
+        HelpTopic {id:"ideas",title:"Make it your own",field:"",label:"Adapt this example to my life",
+            scope:"This is a sample situation. Help adapt the example to the visitor’s needs.",question:"How could I try a simpler version today?",
+            hints:["Adapt this for my town.","What could I try today?","What if I only have $20?","Make it a two-person project."]},
+        HelpTopic {id:"support",title:"Get involved",field:"",label:"Help me report a problem",
+            scope:"Visitors can share feedback or contribute through GitHub. For donations, use the Ask Frank about donating link in Get involved. Never invent payment details. Leave private information out of public reports.",question:"How can I describe a problem so someone can reproduce it?",
+            hints:["How can I give feedback?","Help me report a bug.","What should I keep private?","Can I contribute a test?"]},
+        HelpTopic {id:"studio",title:"Refine the brief",field:"request",label:"Make my brief clearer",
+            scope:"The draft editor writes three sections. Lock any you want to keep exactly.",question:"Help me sharpen my brief while keeping its original intent.",
+            hints:["A tiny film with no dialogue","A pitch for weekend classes","An invitation to a pop-up","A short story set on a bus"]},
+        HelpTopic {id:"angles",title:"Explore another direction",field:"brief",label:"Help me find a fresh angle",
+            scope:"FMP offers three creative directions for your idea.",question:"Give me a surprising alternative that keeps the original purpose.",
+            hints:["A cafe for night owls","An app for lost recipes","A film about a paper boat","A neighborhood radio show","A story with no villain"]},
+        HelpTopic {id:"blood",title:"Rethink the reveal",field:"compare-result",label:"Give the second idea a different ending",
+            scope:"Blood checks for matching words in two or more of three fields. Similar structure can hide behind new wording.",question:"What could I change about the timing or cause of the second reveal?",
+            hints:["Two endings for a ghost story","A kite vs. a paper airplane","Two ads for a night market","A bookshop in a train station"]},
+        HelpTopic {id:"teach",title:"Explain the method",field:"program",label:"Explain how to test a rule",
+            scope:"FMP learns a list transformation from three pairs and checks two more. Use | between items. Explain only the operations in the current result. Use the checker’s exact test numbers and differences.",question:"How could I test this rule with one more example?",
+            hints:["Remove duplicate names","Sort my guest list","Reverse a shot list","Trim spaces and lowercase","How do I test my own list?"]},
+        HelpTopic {id:"batch",title:"Understand a mismatch",field:"csv-msg",label:"Help me understand a mismatch",
+            scope:"FMP matches text IDs exactly. The Expected CSV header is id,run,value,keep and Returned is id,run,value. True protects the value. You only see a summary. Matching files do not prove source accuracy. Never invent records or tell the visitor to overwrite a protected value.",question:"What should I check first if two deliveries disagree?",
+            hints:["What does a stale run mean?","Which issue comes first?","How do I check duplicates?","What does keep mean?","Show me the two headers."]},
+        HelpTopic {id:"capabilities",title:"Discover FMP",field:"",label:"What could I do with FMP?",
+            scope:"The Blood engine can flag repeated creative choices and stale handoffs. The full skill can carry verified work between sessions.",question:"How would FMP help me move a project between agents?",
+            hints:["What can Blood check?","Can I keep a line I love?","How can I use this at work?","What can an agent remember?"]},
+        HelpTopic {id:"install",title:"Get FMP on GitHub",field:"",label:"Which GitHub option should I use?",
+            scope:"The Get FMP on GitHub button opens the Franksharpe008/FMP repository. Its README offers Download ZIP, Install with Git, setup and undo, and a booking example. Direct visitors there for installation. Never give install commands or direct file links. The full skill adds local checks and handoffs between sessions.",question:"What can the full skill do with my agent?",
+            hints:["How do I start on a Mac?","How do I check the install?","What does the ZIP include?","Can I use my own agent?"]}
+    ]
+}
+
+@derive(std.Json)
+struct FieldHints {id:str,phrases:Vec<str>}
+
+fn hint(id:str,phrases:Vec<str>) -> FieldHints { FieldHints {id:id.clone(),phrases:phrases.clone()} }
+
+fn follow_ups() -> Vec<str> { ["Make it simpler.","Give me another option.","What would you try first?","Show me one example.","How could I test that?"] }
+
+fn form_hints(topics:Vec<HelpTopic>) -> Vec<FieldHints> {
+    let fields:Vec<FieldHints> = [
+        hint("seed",["Help me turn a sketch into a short film.","How could I test a business idea with $30?","Help me plan a weekend with no car.","What can I make with an old voice note?","Turn my notes into a two-line pitch."]),
+        hint("brief",["A mural that changes when it rains","A jazz night in a neighborhood laundromat","A pop-up lunch for people on the night shift","A short story told by a missing suitcase","A garden that children can play like an instrument","A quiet launch for a very loud hot sauce"]),
+        hint("request",["Write the first line of a mystery.","Pitch a mobile bike repair shop.","Design a sunrise using only sound.","Make a teaser for a midnight bakery.","Plan a workshop for young inventors."]),
+        hint("detail",["a worn brass key","the last yellow umbrella","one red paper crane","ticket number 32","the sound of a match"]),
+        hint("change",["Change who discovers the secret.","Let the customer decide.","Make the first line shorter.","Keep it under $30.","Start with the ending."]),
+        hint("question",["What can I do with a spare hour?","Write a pitch for my side project.","Turn a memory into a story.","Help me compare two offers.","How do I get started with FMP?"]),
+        hint("fresh",["Sky|Sky|Ocean","Blue|Teal|Blue","Rain|Sun|Snow","Pine|Pine|Oak"]),
+        hint("expected",["id,run,value,keep\n021,R1,Box 7,true","id,run,value,keep\n007,R4,Seat 9,false"]),
+        hint("returned",["id,run,value\n021,R1,Box 7","id,run,value\n007,R4,Seat 2"])
+    ]
+    for item in topics {
+        fields.push(hint("ask-${item.id}",item.hints))
+    }
+    // Offset each column so the two ideas do not start on the same frame.
+    let shots:Vec<Vec<str>> = [["An amber window","A single roller skate","One ticket on a bench"],["The light moves across the street","The wheels start to spin","The wind lifts the ticket"],["A hand flips the open sign","A cat pulls the lace","A train emerges from the paper"]]
+    for i in 0..2 {
+        for axis in 0..shots.len() {
+            let list=Vec.new<str>()
+            for j in 0..3 {list.push(shots[axis][(i+j)%3].clone())}
+            fields.push(hint("idea-${i}-${axis}",list))
+        }
+    }
+    let seeds=["Blue","Pine","Rain","Cat","Moss"]
+    for i in 0..seeds.len() {
+        let word=seeds[i]
+        fields.push(hint("case-${i}-0",["${word}|${word}","${std.text.upper(word)}|${word}"," ${word} "]))
+        fields.push(hint("case-${i}-1",[word.clone(),std.text.lower(word),word.clone()]))
+    }
+    fields
+}

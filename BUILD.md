@@ -128,3 +128,20 @@ The first comparison should be clean. The second finds four issues. One missing 
 The plan should start the two jobs at 1 and 2. For a receiver, supply the original request and the returned receipt together as `{"request":...,"receipt":...}` on standard input to `shift --verify`. A changed revision must fail even if the start times still fit.
 
 Both `gains` entry points take the same [registered trial format](package/test/gains.test.mjs). Cases with missing observations, slower repairs or inaccurate results keep the overall verdict in review.
+
+## Rebuild the independent test data generator
+
+The test cases live outside the installed skill. The generator uses its own seeds and builds labels before running either record checker. The checked-in binary lets the examples run without the compiler. Run these commands from the repository root to rebuild it from source.
+
+~~~sh
+(
+  cd package/examples/field/fixtures
+  "$BLOOD" check && "$BLOOD" test && "$BLOOD" build fixtures.draw --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o ../fixtures.wasm
+)
+node package/examples/field/stress.mjs 1
+node --test package/test/batch.test.mjs
+~~~
+
+## Edit the site examples
+
+The gallery and draft editor share [stories](website/stories.blood), [formats](website/directions.blood) and [assistant suggestions](website/suggestions.blood). The [catalog builder](website/catalog.blood) checks all links and section counts before it emits the page. Rebuild the page after an edit. The browser reads a data block in the generated page, so the examples do not need another download or a model call.

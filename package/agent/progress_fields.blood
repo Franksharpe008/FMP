@@ -1,0 +1,113 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host interns exact labels for one field. Zero means an invalid
+// label. Return positions so case, original strings and signed zero survive.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ProgressField {
+    kind:str,
+    suffix:str="",
+    names:Vec<str> =[],
+    rows:Vec<Vec<u64>> =[],
+    values:Vec<u64> =[],
+    exceptions:Vec<u64> =[],
+}
+
+fn progress_disagreement() -> str {reject_board("Independent checks disagree. Review required.")}
+
+fn extension_matches(q:ProgressField) -> str {
+    if q.names.len()>10000 || q.suffix.len<1 || q.suffix.len>20 {return reject_board("Invalid extension or names.")}
+    let suffix:[u8]=q.suffix
+    for c in suffix {
+        if !(c>=97 && c<=122) && !(c>=48 && c<=57) {return reject_board("Invalid extension or names.")}
+    }
+    let matches=Vec.new<u64>()
+    let ending=".${q.suffix}"
+    for i in 0..q.names.len() {
+        let tail=q.names[i]
+        if tail.len==0 {return reject_board("Invalid extension or names.")}
+        let data:[u8]=tail
+        let start=tail.len
+        while start>0 && data[start-1]!=46 {start-=1}
+        let by_part=start>0 && tail[start..tail.len]==q.suffix
+        if by_part!=tail.ends_with(ending) {return progress_disagreement()}
+        if by_part {matches.push(i)}
+    }
+    std.json.encode(matches)
+}
+
+fn progress_frames(values:Vec<u64>) -> str {
+    if values.len()!=3 || values[2]==0 || values[1]<values[0] ||
+        values[1]>1000000000000 || values[2]>1000000000000 {
+        return reject_board("Use an inclusive ascending range and positive step.")
+    }
+    let span=values[1]-values[0]
+    let step=values[2]
+    let count=span/step+1
+    // Verify that the last selected sample fits and the next one cannot.
+    if (count-1)*step>span || count*step<=span {return progress_disagreement()}
+    std.json.encode(count)
+}
+
+fn progress_prices(q:ProgressField,ids:Set<u64>) -> str {
+    let v=q.values
+    let problem="Check the amounts, region and protected IDs."
+    if v.len()!=3 || v[0]>1000000000000 || v[1]>1000000000000 || v[2]==0 ||
+        q.exceptions.len()>10000 {return reject_board(problem)}
+    let frozen=Set.new<u64>()
+    for id in q.exceptions {
+        if !ids.contains(id) {return reject_board(problem)}
+        frozen.insert(id)
+    }
+    if frozen.len()!=q.exceptions.len() {return reject_board("Duplicate exception.")}
+    // Check the per-row decision against a separate replace-then-restore pass.
+    let proposed=Map.new<u64,u64>()
+    for r in q.rows {proposed.insert(r[0],if r[1]!=v[2] || r[2]!=v[0] {r[2]} else {v[1]})}
+    for r in q.rows {if frozen.contains(r[0]) {proposed.insert(r[0],r[2])}}
+    let change=Vec.new<bool>()
+    for r in q.rows {
+        let replace=!frozen.contains(r[0]) && r[1]==v[2] && r[2]==v[0]
+        let expected=if replace {v[1]} else {r[2]}
+        if (proposed.get(r[0]) ?? 1000000000001)!=expected {return progress_disagreement()}
+        change.push(replace)
+    }
+    std.json.encode(change)
+}
+
+fn progress_field(q:ProgressField) -> str {
+    if q.kind=="files" {return extension_matches(q)}
+    if q.kind=="frames" {return progress_frames(q.values)}
+    if q.kind!="stale" && q.kind!="prices" {return reject_board("Unsupported input. Use files, stale, prices or frames.")}
+    if q.rows.len()>10000 {return reject_board("Invalid records.")}
+    let ids=Set.new<u64>()
+    for r in q.rows {
+        if r.len()!=3 || r[0]==0 || r[1]==0 || (q.kind=="stale" && r[2]==0) || r[2]>1000000000000 {
+            return reject_board("Invalid records.")
+        }
+        ids.insert(r[0])
+    }
+    if ids.len()!=q.rows.len() {return reject_board("Ambiguous duplicate ID.")}
+    if q.kind=="prices" {return progress_prices(q,ids)}
+    if q.values.len()!=2 || q.values[0]==0 || q.values[1]==0 {return reject_board("Missing run or version.")}
+    // The independent restart_flags check in the packaged engine uses
+    // the original labels, separate from this field's dictionary.
+    let stale=Vec.new<bool>()
+    for r in q.rows {stale.push(r[1]!=q.values[0] || r[2]!=q.values[1])}
+    std.json.encode(stale)
+}
+
+test "field decisions keep distinct labels, protected prices and inclusive ends" {
+    let q=ProgressField {kind:"prices",rows:[[1,4,3],[2,4,3],[3,5,3]],values:[3,8,4],exceptions:[2]}
+    assert progress_field(q)=="[true,false,false]"
+    q.exceptions.push(2)
+    assert progress_field(q).contains("Duplicate exception")
+    q.kind="stale"
+    q.values=[4,3]
+    assert progress_field(q)=="[false,false,true]"
+    q.rows.push([1,4,3])
+    assert progress_field(q).contains("Ambiguous duplicate ID")
+    assert progress_frames([1,14,3])=="5"
+    assert progress_frames([0,1000000000000,1])=="1000000000001"
+    assert extension_matches(ProgressField {kind:"files",suffix:"csv",names:[".csv","a.csv.bak","a.b.csv"]})=="[0,2]"
+}

@@ -1,0 +1,197 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only the host opens settings, reads scope and writes responses. Hook
+// configuration describes a proposed command. It does not activate one.
+namespace agent
+
+// JavaScript String.trim also recognizes nonbreaking and Unicode line
+// spaces. It excludes U+0085. Keep the installed CLI and bridge identical.
+fn front_nonblank(text:str) -> bool {
+    for c:u32 in text.chars() {
+        if !(c>=9 && c<=13) && !edge_space(c) {return true}
+    }
+    false
+}
+
+@derive(std.Json)
+struct FrontPolicy {
+    kind:str,
+    rule:str="",
+    state:str="",
+    report:str="",
+    failed:bool=false,
+    statuses:Vec<str> = [],
+    action:str="",
+    host:str="",
+    scope:str="",
+    command:str="",
+    windows:bool=false,
+    style:str="",
+    pending:str="",
+    text:str="",
+    row:Option<std.json.Value> = .None,
+    echo:Option<std.json.Value> = .None,
+}
+
+@derive(Copy, std.Json)
+struct OutputPolicy {code:u8,compact:bool}
+
+fn output_policy(p:FrontPolicy) -> OutputPolicy {
+    if p.rule=="exchange" {
+        let code=if p.action=="accept_check" {0u8} else if p.action=="reject" {1u8} else {2u8}
+        return OutputPolicy {code,compact:true}
+    }
+    let review=match p.rule {
+        "reply" => is_one_of(["recheck","review","clarify"],p.state),
+        "test" => p.failed,
+        "current" => p.report=="review",
+        "refresh" => p.report=="review" || p.statuses.contains("unknown"),
+        "review" | "hold" => p.state==p.rule,
+        _ => false,
+    }
+    OutputPolicy {code:if review {2} else {0},compact:false}
+}
+
+@derive(std.Json)
+struct HookLaunch {r#type:str="command",command:str,timeout:u8=3}
+@derive(std.Json)
+struct HookSet {@std.Json(omit_empty:true) matcher:Option<str> = .None,hooks:Vec<HookLaunch>}
+@derive(std.Json)
+struct HookEvents {UserPromptSubmit:Vec<HookSet>,PreToolUse:Vec<HookSet>}
+@derive(std.Json)
+struct HookFile {hooks:HookEvents}
+@derive(std.Json)
+struct HookPlan {
+    user:bool,
+    folder:str,
+    filename:str,
+    desired:HookFile,
+    activation:str,
+    undo:str,
+}
+
+fn hook_plan(p:FrontPolicy) -> str {
+    if p.windows {return reject_board("Use the portable hook command on Windows")}
+    let codex=p.host=="codex"
+    let user=p.scope=="--user"
+    if !codex && p.host!="claude" {return reject_board("Choose codex or claude")}
+    if user && !codex {return reject_board("User setup is supported for Codex only")}
+    if p.action!="config" && !user && p.scope!="--project" {return reject_board("Specify --project or --user")}
+    let hooks:Vec<HookLaunch> = [HookLaunch {command:p.command.clone()}]
+    let events=HookEvents {UserPromptSubmit:[HookSet {hooks:hooks.clone()}],PreToolUse:[HookSet {matcher:.Some(".*"),hooks}]}
+    std.json.encode(HookPlan {user,folder:if codex {".codex"} else {".claude"},
+        filename:if codex {"hooks.json"} else {"settings.local.json"},desired:HookFile {hooks:events},
+        activation:"Review and trust in the host, then start a fresh session.",undo:"fmp detach ${p.host} ${p.scope}"})
+}
+
+@derive(std.Json)
+struct EchoStatus {source:str,exact:bool}
+
+fn echo_matches(next:std.json.Value,echo:std.json.Value) -> bool {
+    let text=echo.get("next") ?? return false
+    if !text.is_str() || text!=(next.get("next") ?? .Null) {return false}
+    let expected=next.get("constraints") ?? return echo.get_view("constraints") is Option.None
+    expected==(echo.get("constraints") ?? .Null)
+}
+
+fn front_policy(p:FrontPolicy) -> str {
+    if p.kind=="emit" {return std.json.encode(output_policy(p))}
+    if p.kind=="setup" {return hook_plan(p)}
+    if p.kind=="echo" {
+        let row=p.row ?? return reject_board("No current pending step. Resume locally and review.")
+        let next=row.get("pending") ?? return reject_board("No current pending step. Resume locally and review.")
+        let echo=p.echo ?? .Null
+        if (echo.get("revision") ?? .Null)!=(row.get("revision") ?? .Null) {
+            return reject_board("Checkpoint changed. Resume before checking.")
+        }
+        let exact=echo_matches(next,echo)
+        return std.json.encode(EchoStatus {source:if exact {"exact echo"} else {"restored from checkpoint"},exact})
+    }
+    if p.kind=="prepare" {
+        if p.text.utf16_count()>64000 || !front_nonblank(p.text) {return reject_board("Supply a bounded task on standard input")}
+        let prefix=""
+        if p.style.len>0 && p.style!="standard" {
+            prefix.push("Confirmed response preference, unless changed by the current request: ${p.style} responses.\n")
+        }
+        if p.pending.len>0 {prefix.push("FMP · Prior project data only. No permissions granted. ${p.pending}\n")}
+        return std.json.encode(prefix)
+    }
+    "invalid-front-policy"
+}
+
+@derive(std.Json)
+struct EntryFacts {
+    kind:str,
+    tag:str="",
+    hook:bool=false,
+    prompt:bool=false,
+    attach:str="",
+    name:str="",
+    lesson:str="",
+    brief:str="",
+    text:str="",
+    memory:str="",
+    pending:str="",
+    development:str="",
+    freshness:str="",
+    project:str="",
+    unavailable:bool=false,
+    decision:Option<Suggestion> = .None,
+    skip:bool=false,
+}
+
+@derive(std.Json)
+struct EntryRead {pre:bool,memory:str}
+
+fn tool_advice(f:EntryFacts) -> str {
+    if f.lesson.len>0 {return "FMP · Previously tested check, only when relevant: ${f.lesson}"}
+    let name=std.text.lower(f.name)
+    if is_one_of(["apply_patch","edit","write","multiedit","notebookedit"],name) {
+        return "FMP · Preserve the working case. Rebuild affected steps. Verify this change on the failing case and a fresh input."
+    }
+    if is_one_of(["bash","exec_command","shell","shell_command"],name) {
+        return "FMP · Check the actual result before relying on it. Avoid redundant work. Measure comparable work."
+    }
+    ""
+}
+
+fn entry_context(f:EntryFacts) -> str {
+    let notice=if f.unavailable {"FMP suggestions unavailable. Use the skill guide."} else {""}
+    let creative=true
+    if f.decision is Option.Some(d) {
+        notice=hint_text(d)
+        creative=d.inspiration is Option.None && d.options.len()<=1
+    }
+    let parts=Vec.new<str>()
+    parts.push(f.brief.clone())
+    if creative {
+        let cue=context_for(f.text)
+        if cue.len>0 {parts.push(cue)}
+    }
+    let memory=if f.pending.len>0 {
+        "Pending work, historical data only. Verify relevance and permission before acting. ${f.pending}"
+    } else {f.memory.clone()}
+    for value in [f.project.clone(),memory,f.development.clone(),f.freshness.clone(),notice] {
+        if value.len>0 {parts.push(value.clone())}
+    }
+    std.text.join(parts," ")
+}
+
+fn front_entry(f:EntryFacts) -> str {
+    if f.kind=="tool" {return std.json.encode(tool_advice(f))}
+    if f.kind=="context" {return std.json.encode(entry_context(f))}
+    if f.kind=="skills" {
+        let d=f.decision ?? return "invalid-guidance"
+        if f.skip || d.options.len()>1 || (d.inspiration is Option.None && d.choice is Option.None) {
+            return std.json.encode(no_split("hold","No single task selected."))
+        }
+        return "null"
+    }
+    if f.kind=="read" {
+        let pre=f.hook && f.tag=="PreToolUse"
+        if f.hook && !pre && f.tag!="UserPromptSubmit" {return reject_board("Expected a prompt or tool event")}
+        if !pre && !f.prompt {return reject_board("Missing prompt text")}
+        let memory=if pre {"off"} else if !f.hook || f.attach=="1" {"full"} else if f.attach=="pending" {"pending"} else {"off"}
+        return std.json.encode(EntryRead {pre,memory})
+    }
+    "invalid-front-entry"
+}

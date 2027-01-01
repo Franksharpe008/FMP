@@ -1,5 +1,6 @@
 // First Move Protocol · Frank Sharpe · MIT
 // Plans are data. Only the host supplies executable functions, never a plan file.
+import {measuredPath} from './refine.mjs'
 import {assess,canReuse,digest,profile} from './engine.mjs'
 
 function check(ok,message){if(!ok)throw Error(message)}
@@ -106,14 +107,8 @@ export function choosePath(scope,record){
     return stay('missing fresh case or changed task')
   const card=assess(trial)
   if(!card.eligible||card.decision!=='speed improved'||!card.evidence.freshPassed)return stay(card.decision)
-  const median=values=>{
-    const a=values.slice().sort((a,b)=>a-b)
-    return (a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2
-  }
-  for(const c of [...trial.cases,trial.fresh]){
-    const b=c.runs.map(r=>r.beforeMs),a=c.runs.map(r=>r.afterMs)
-    if(!c.runs.every(r=>r.beforeMs>0&&r.afterMs>0&&r.afterMs<=r.beforeMs*2)
-        ||!canReuse(true,true,true,median(b),median(a)))return stay('insufficient savings on a case')
-  }
+  const cases=[...trial.cases,trial.fresh]
+  const samples=k=>cases.map(c=>c.runs.map(r=>r[k]??0))
+  if(!measuredPath({times:samples('afterMs'),paired:samples('beforeMs')}).kept)return stay('insufficient savings on a case')
   return {path:'candidate',reason:'verified speed improvement on every case'}
 }

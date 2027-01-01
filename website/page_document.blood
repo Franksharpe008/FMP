@@ -36,15 +36,15 @@ fn document_head() -> str {
         sheet("finish.css?v=55"),
         deferred("finish.js?v=55"),
         deferred("planner.js"),
-        deferred("angles.js?v=55"),
+        deferred("angles.js?v=studio5"),
         deferred("blood.js?v=blood2"),
         deferred("site.js?v=gh1b"),
         deferred("instrument.js?v=blood1"),
         deferred("detail.js"),
-        deferred("studio.js?v=55"),
+        deferred("studio.js?v=studio5"),
         deferred("voice.js?v=54"),
-        deferred("guide.js?v=gh1b"),
-        deferred("motion.js?v=blood1")
+        deferred("guide.js?v=studio5"),
+        deferred("motion.js?v=studio5")
     ])
 }
 

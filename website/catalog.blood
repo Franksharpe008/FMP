@@ -1,0 +1,142 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Resolve the cross-links once, before publishing. A missing example, tool
+// or editor section must stop the build instead of stranding a visitor.
+namespace motion
+
+@derive(std.Json)
+struct Play {
+    prompt:str,domain:str,takes:Vec<Vec<str>>,
+}
+
+@derive(std.Json)
+struct GalleryCard {
+    category:str,label:str,slot:u64,result:str,button:str,tool:str,
+}
+
+@derive(std.Json)
+struct Topic {
+    key:str,content:Vec<str>,suggestion:str,
+}
+
+@derive(std.Json)
+struct StudioCatalog {
+    starters:Vec<Play>,
+    scenes:Vec<GalleryCard>,
+    chat:Vec<u64>,
+    formats:Vec<DraftFormat>,
+    topics:Vec<Topic>,
+    fields:Vec<FieldHints>,
+    follow:Vec<str>,
+    names:Vec<str>,
+    methods:Vec<str>,
+    letter:str,
+    bakery:str,
+}
+
+fn complete_steps(rows:Vec<Vec<str>>,width:u64) -> bool {
+    if rows.len()!=3 {return false}
+    let seen=Set.new<str>()
+    for row in rows {
+        if row.len()!=width || seen.contains(row[0]) {return false}
+        seen.insert(row[0].clone())
+        for cell in row {if cell.trim().len==0 {return false}}
+    }
+    true
+}
+
+fn studio_catalog(takes:Vec<Example>,cards:Vec<Scene>,formats:Vec<DraftFormat>,topics:Vec<HelpTopic>) -> Option<StudioCatalog> {
+    let ids=Map.new<str,u64>()
+    let keys=Set.new<str>()
+    let prompts=Set.new<str>()
+    let destinations=Set.new<str>()
+    let starters=Vec.new<Play>()
+    let scenes=Vec.new<GalleryCard>()
+    let chat=Vec.new<u64>()
+    let helpers=Vec.new<Topic>()
+    let letter=""
+    let bakery=""
+    for f in formats {
+        if keys.contains(f.key) || f.key.len==0 || f.key=="auto" || f.title.len==0 {return .None}
+        if !complete_steps(f.steps,3) || !complete_steps(f.recipes,4) || f.ideas.len()!=3 {return .None}
+        keys.insert(f.key.clone())
+    }
+    if !keys.contains("general") {return .None}
+    for ex in takes {
+        if ids.contains(ex.id) || ex.id.len==0 || !keys.contains(ex.domain) {return .None}
+        if ex.prompt.trim().len==0 || prompts.contains(ex.prompt) || !complete_steps(ex.takes,4) {return .None}
+        if ex.id=="friend" {letter=ex.prompt.clone()}
+        if ex.id=="night" {bakery=ex.prompt.clone()}
+        ids.insert(ex.id.clone(),starters.len())
+        prompts.insert(ex.prompt.clone())
+        starters.push(Play {prompt:ex.prompt.clone(),domain:ex.domain.clone(),takes:ex.takes.clone()})
+    }
+    if letter.len==0 || bakery.len==0 {return .None}
+    for t in tools() {destinations.insert(t.key.clone())}
+    let chosen=Set.new<u64>()
+    for card in cards {
+        if !destinations.contains(card.tool) || card.category.len==0 || card.result.len==0 {return .None}
+        let slot=ids.get(card.example_id) ?? starters.len()
+        if slot>=starters.len() || chosen.contains(slot) {return .None}
+        if card.tool=="blood" && starters[slot].domain!="motion" {return .None}
+        if card.chat {chat.push(scenes.len())}
+        scenes.push(GalleryCard {category:card.category.clone(),label:card.label.clone(),slot:slot,
+            result:card.result.clone(),button:card.button.clone(),tool:card.tool.clone()})
+        chosen.insert(slot)
+    }
+    if chat.len()==0 {return .None}
+    let stations=Set.new<str>()
+    for t in topics {
+        if stations.contains(t.id) || t.question.len==0 || t.label.len==0 {return .None}
+        if !destinations.contains(t.id) && t.id!="support" && t.id!="install" && t.id!="ideas" && t.id!="capabilities" {return .None}
+        stations.insert(t.id.clone())
+        helpers.push(Topic {key:t.id.clone(),content:[t.title.clone(),t.scope.clone(),t.question.clone(),t.field.clone()],
+            suggestion:t.label.clone()})
+    }
+    if stations.len()!=destinations.len()+4 {return .None}
+    let fields=form_hints(topics)
+    let ids_seen=Set.new<str>()
+    for f in fields {
+        if ids_seen.contains(f.id) || f.phrases.len()==0 {return .None}
+        ids_seen.insert(f.id.clone())
+    }
+    .Some(StudioCatalog {starters:starters,scenes:scenes,chat:chat,formats:formats.clone(),
+        topics:helpers,fields:fields,follow:follow_ups(),names:lenses(),methods:lens_methods(),letter:letter,bakery:bakery})
+}
+
+// Use an inert data block so the same page works from disk. In particular,
+// a literal script end tag must never be able to terminate the block.
+fn studio_data() -> str {
+    if studio_catalog(story_examples(),gallery(),directions(),help_topics()) is Option.Some(c) {
+        let encoded=std.json.encode(c).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+        return node("script",[("type","application/json"),("id","fmp-catalog")],[encoded])
+    }
+    ""
+}
+
+test "six scenes connect to the right starter after reordering" {
+    let changed=story_examples()
+    let first=changed[0].clone()
+    changed[0]=changed[1].clone()
+    changed[1]=first
+    if studio_catalog(changed,gallery(),directions(),help_topics()) is Option.Some(c) {
+        assert c.starters.len()==15 && c.scenes.len()==6 && c.chat==[0,1,2,5]
+        assert c.scenes[0].slot==1 && c.scenes[1].slot==0
+        assert c.starters[c.scenes[1].slot].prompt==c.bakery
+        assert c.topics.len()==9 && c.fields.len()==34
+    } else {assert false}
+}
+
+test "missing prompts, broken links and repeated takes stop the site build" {
+    let cards=gallery()
+    cards[0].example_id="unknown"
+    assert studio_catalog(story_examples(),cards,directions(),help_topics()) is Option.None
+    let examples=story_examples()
+    examples[1].takes[2]=examples[1].takes[0].clone()
+    assert studio_catalog(examples,gallery(),directions(),help_topics()) is Option.None
+    let formats=directions()
+    formats[0].steps[0][1]=" "
+    assert studio_catalog(story_examples(),gallery(),formats,help_topics()) is Option.None
+    let help=help_topics()
+    help[0].id="studio"
+    assert studio_catalog(story_examples(),gallery(),directions(),help) is Option.None
+}

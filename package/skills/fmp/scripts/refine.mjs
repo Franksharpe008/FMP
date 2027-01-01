@@ -1,8 +1,19 @@
-// Frank Sharpe · First Move Protocol · MIT
+// Frank Sharpe · First Motion Protocol · MIT
 // Only explicitly supplied host functions run. Never load code from a trial or message.
+import {advise} from './advisor.mjs'
 import {stableJSON,canReuse,digest} from './engine.mjs'
 const require=(pass,msg)=>{if(!pass)throw Error(msg)}
-const median=a=>{const s=a.slice().sort((a,b)=>a-b);return (s[Math.floor((s.length-1)/2)]+s[Math.floor(s.length/2)])/2}
+function decision(action,input){
+ const result=advise(action,JSON.stringify(input),65536)
+ require(!result.error,result.error)
+ return result
+}
+// Keep the existing conservative microsecond gate shared with live reuse.
+export function measuredPath(sample){
+ const {medians,reference,ratios,floor,improved}=decision(104,{sample})
+ const kept=improved&&medians.every((v,i)=>canReuse(true,true,true,reference[i],v))
+ return {medians,ratios,floor,kept}
+}
 export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit=8,budgetMs=60000,signal}){
   require(typeof baseline==='function'&&typeof propose==='function','Supply trusted baseline and strategy provider')
   require([scope?.project,scope?.profile,scope?.environment,scope?.evaluator].every(v=>typeof v==='string'&&v.trim()),'Freeze project, profile, environment and evaluator')
@@ -30,15 +41,13 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
         times[j].push(performance.now()-t)
       }
     }
-    return {name,valid:true,times,medians:times.map(median)}
+    const reference=original?.valid?original:best
+    const {kept,...stats}=measuredPath({times,reference:reference?.medians,best:best?.medians})
+    return {name,valid:true,times,...stats,...(name==='baseline'?{}:{kept:!best||kept})}
   }
   original=await measure(baseline,'baseline')
   data.push(original)
-  if(original.valid){
-    best=original
-    original.ratios=original.medians.map(()=>1)
-    original.floor=1
-  }
+  if(original.valid)best=original
   for(let i=1;i<=limit;i++){
     if(stop()){reason=stop();break}
     const choice=await propose(structuredClone({round:i,retained:best?.name??null,history:data,minimum:10,stretch:20,contract}))
@@ -49,35 +58,22 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
     tried.add(choice.name)
     const row=await measure(choice.run,choice.name)
     data.push(row)
-    if(!row.valid)continue
-    const reference=original.valid?original:best
-    row.ratios=row.medians.map((v,j)=>reference?reference.medians[j]/Math.max(v,.000001):1)
-    row.floor=Math.min(...row.ratios)
-    if(!best||row.medians.every((v,j)=>v<best.medians[j]&&canReuse(true,true,true,reference.medians[j],v)
-          &&row.times[j].every(t=>t<=2*reference.medians[j]))){
-      row.kept=true
+    if(row.kept){
       best=row
       if(original.valid&&row.floor>10){reason='awaiting user decision';break}
-    }else row.kept=false
+    }
   }
-  const floor=original.valid?best.floor:null
-  const firstGain=original.valid?data.find(t=>t.kept&&t.floor>1)?.floor:null
-  const squareTarget=firstGain?firstGain**2:null
-  const ask=reason==='awaiting user decision'
-  return {contract,scope,firstGain:firstGain??null,squareTarget,needsApproval:ask,question:ask?'This workload passed 10× with matching checks. Continue improving capability, speed, accuracy and reasoning?':null,retained:best?.name??null,minimumMet:floor>=10,stretchMet:floor>=20,
-    worstCaseSpeedup:floor,reason,rounds:data,totalMs:elapsed(),decision:!best?'no valid path':!original.valid?'corrected, retime against a valid control':floor>=10?'target reached':'below target, investigate next bottleneck'}
+  const finish={valid:original.valid,retained:!!best,floor:best?.floor,first:data.find(t=>t.kept&&t.floor>1)?.floor,reason}
+  const {firstGain,squareTarget,needsApproval,question,decision:outcome,...metrics}=decision(104,{finish})
+  return {contract,scope,firstGain,squareTarget,needsApproval,question,retained:best?.name??null,...metrics,
+    reason,rounds:data,totalMs:elapsed(),decision:outcome}
 }
 
-// Forecast only. A target never supplies permission to start another experiment.
 export function headroom({baselineMs,currentMs,firstGain,minimumMs=null}){
-  require([baselineMs,currentMs,firstGain].every(x=>Number.isFinite(x)&&x>0)&&firstGain>1,'Supply measured times and first gain above one')
-  require(minimumMs===null||Number.isFinite(minimumMs)&&minimumMs>=0&&minimumMs<=currentMs,'Invalid measured floor')
-  const current=baselineMs/currentMs,square=firstGain**2
-  require([current,square].every(Number.isFinite),'Targets out of range')
-  const targets=[...new Set([10,20,30,100,square])].sort((a,b)=>a-b).map(gain=>{
-    const budgetMs=baselineMs/gain
-    return {gain,budgetMs,additionalFactor:Math.max(1,gain/current),state:gain<=current?'already measured or exceeded':
-      minimumMs===null?'unproven':budgetMs<minimumMs?'requires a different approach':'within time budget, unproven'}
-  })
-  return {current,square,minimumMs,targets,approvalRequired:current>10,limit:'Same input, full timing boundary and quality checks required. No work is started.'}
+ const measured=x=>Number.isFinite(x)?x:-1
+ const out=decision(103,{baselineMs:measured(baselineMs),currentMs:measured(currentMs),
+   firstGain:measured(firstGain),minimumMs:minimumMs===null?null:measured(minimumMs)})
+ out.minimumMs=minimumMs
+ for(const target of out.targets)if(target.additionalFactor===null)target.additionalFactor=Infinity
+ return out
 }

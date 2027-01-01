@@ -1,0 +1,165 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host measures trusted callbacks. A target is a forecast, never a
+// measurement and never authorization to start an additional experiment.
+namespace agent
+
+@derive(Copy, std.Json)
+@std.Json(deny_unknown_fields)
+struct ProgressGoal {
+    baselineMs:f64,
+    currentMs:f64,
+    firstGain:f64,
+    minimumMs:Option<f64>,
+}
+
+@derive(std.Json)
+struct GoalEstimate {gain:f64,budgetMs:f64,additionalFactor:f64,state:str}
+
+@derive(std.Json)
+struct GoalReport {
+    current:f64,
+    square:f64,
+    minimumMs:Option<f64>,
+    targets:Vec<GoalEstimate>,
+    approvalRequired:bool,
+    limit:str="Same input, full timing boundary and quality checks required. No work is started.",
+}
+
+fn progress_goal(q:ProgressGoal) -> str {
+    if q.baselineMs<=0.0 || q.currentMs<=0.0 || q.firstGain<=1.0 {
+        return reject_board("Supply measured times and first gain above one")
+    }
+    let floor=q.minimumMs ?? 0.0
+    if floor<0.0 || floor>q.currentMs {return reject_board("Invalid measured floor")}
+    let current=q.baselineMs/q.currentMs
+    let square=q.firstGain*q.firstGain
+    if !current.is_finite() || !square.is_finite() {return reject_board("Targets out of range")}
+    let gains:Vec<f64> = [10.0,20.0,30.0,100.0]
+    if !gains.contains(square) {
+        let i=gains.len()
+        gains.push(square)
+        while i>0 && gains[i-1]>square {gains[i]=gains[i-1];i-=1}
+        gains[i]=square
+    }
+    let targets=Vec.new<GoalEstimate>()
+    for gain in gains {
+        let budget=q.baselineMs/gain
+        let state=if gain<=current {"already measured or exceeded"}
+            else if q.minimumMs is Option.None {"unproven"}
+            else if budget<floor {"requires a different approach"} else {"within time budget, unproven"}
+        targets.push(GoalEstimate {gain:gain,budgetMs:budget,additionalFactor:if gain<=current {1.0} else {gain/current},state:state})
+    }
+    std.json.encode(GoalReport {current:current,square:square,minimumMs:q.minimumMs,targets:targets,approvalRequired:current>10.0})
+}
+
+@derive(std.Json)
+struct ObservedTimes {
+    times:Vec<Vec<f64>>,
+    reference:Vec<f64> =[],
+    best:Vec<f64> =[],
+    paired:Vec<Vec<f64>> =[],
+}
+
+@derive(std.Json)
+struct TimingResult {
+    medians:Vec<f64>,
+    reference:Vec<f64>,
+    ratios:Vec<f64>,
+    floor:f64,
+    improved:bool,
+}
+
+// A route has a measured control for every pair. During a live search the
+// control is a fixed baseline median. A faster later candidate must also
+// beat the previously retained result on every individual input.
+fn progress_times(q:ObservedTimes) -> str {
+    let n=q.times.len()
+    let paired=q.paired.len()>0
+    if n==0 || n>257 || (paired && q.paired.len()!=n) ||
+        (q.reference.len()>0 && q.reference.len()!=n) || (q.best.len()>0 && q.best.len()!=n) {
+        return reject_board("Invalid timing sample")
+    }
+    let r=TimingResult {medians:[],reference:[],ratios:[],floor:1.0,improved:true}
+    for i in 0..n {
+        let series=q.times[i]
+        let .Some(median)=observed_median(series) else {return reject_board("Invalid timing sample")}
+        r.medians.push(median)
+        let reference=if paired {
+            if q.paired[i].len()!=series.len() {return reject_board("Invalid timing sample")}
+            observed_median(q.paired[i]) ?? 0.0
+        } else if q.reference.len()>0 {q.reference[i]} else {median}
+        r.reference.push(reference)
+        let ratio=if !paired && q.reference.len()==0 {1.0}
+            else {reference/(if median<0.000001 {0.000001} else {median})}
+        r.ratios.push(ratio)
+        if i==0 || ratio<r.floor {r.floor=ratio}
+        if q.best.len()>0 && median>=q.best[i] {r.improved=false}
+        for j in 0..series.len() {
+            let control=if paired {q.paired[i][j]} else {reference}
+            if (paired && (series[j]<=0.0 || control<=0.0)) || series[j]>2.0*control {r.improved=false}
+        }
+    }
+    std.json.encode(r)
+}
+
+@derive(std.Json)
+struct SearchOutcome {
+    valid:bool,
+    retained:bool,
+    first:Option<f64>,
+    floor:Option<f64>,
+    reason:str,
+}
+
+@derive(std.Json)
+struct SearchReport {
+    firstGain:Option<f64>,
+    squareTarget:Option<f64>,
+    needsApproval:bool,
+    question:Option<str>,
+    minimumMet:bool,
+    stretchMet:bool,
+    worstCaseSpeedup:Option<f64>,
+    decision:str,
+}
+
+fn progress_finish(q:SearchOutcome) -> str {
+    let ask=q.reason=="awaiting user decision"
+    let question:Option<str> = if ask {
+        .Some("This workload passed 10× with matching checks. Continue improving capability, speed, accuracy and reasoning?")
+    } else {.None}
+    let floor:Option<f64> =if q.valid && q.retained {q.floor} else {.None}
+    let first:Option<f64> =if q.valid {q.first} else {.None}
+    let gain=floor ?? 0.0
+    let square:Option<f64> = if first is .Some(n) {.Some(n*n)} else {.None}
+    let decision=if !q.retained {"no valid path"} else if !q.valid {"corrected, retime against a valid control"}
+        else if gain>=10.0 {"target reached"} else {"below target, investigate next bottleneck"}
+    std.json.encode(SearchReport {firstGain:first,squareTarget:square,needsApproval:ask,question:question,
+        minimumMet:gain>=10.0,stretchMet:gain>=20.0,worstCaseSpeedup:floor,decision:decision})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ProgressTiming {sample:Option<ObservedTimes>,finish:Option<SearchOutcome>}
+
+fn progress_timing(q:ProgressTiming) -> str {
+    if q.sample is .Some(sample) && q.finish is Option.None {return progress_times(sample)}
+    if q.finish is .Some(finish) && q.sample is Option.None {return progress_finish(finish)}
+    "invalid-progress"
+}
+
+test "a slower individual pair can reject a faster median" {
+    let sample=ObservedTimes {times:[[1.0,1.0,5.0]],paired:[[4.0,4.0,2.0]]}
+    let row=std.json.decode<TimingResult>(progress_times(sample))?
+    assert !row.improved && row.floor==4.0
+    sample.times[0][2]=4.0
+    assert std.json.decode<TimingResult>(progress_times(sample))?.improved
+}
+
+test "the square is a distinct forecast and ten times exactly does not authorize more work" {
+    let q=ProgressGoal {baselineMs:100.0,currentMs:10.0,firstGain:10.0,minimumMs:.Some(2.0)}
+    let row=std.json.decode<GoalReport>(progress_goal(q))?
+    assert !row.approvalRequired && row.targets.len()==4 && row.targets[3].state=="requires a different approach"
+    q.currentMs=9.0
+    assert std.json.decode<GoalReport>(progress_goal(q))?.approvalRequired
+}

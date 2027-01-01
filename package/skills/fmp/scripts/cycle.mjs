@@ -1,4 +1,5 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
+import {advise} from './advisor.mjs'
 import {inspire,originality} from './creative.mjs'
 import {resolveWork} from './resolve.mjs'
 import {reconcile} from './reconcile.mjs'
@@ -16,58 +17,27 @@ export function cycle(request,cwd,commit=false){
  need(taskKeys.some(k=>Object.hasOwn(request,k)),'Supply at least one task.')
  const has=k=>Object.hasOwn(request,k)
  if(has('brief'))need(typeof brief==='string'&&brief.trim()&&brief.length<=4096,'Invalid creative brief')
- const result={},gaps=[],next=[]
- if(has('brief')){
-  result.inspiration=inspire(brief)
-  next.push(result.inspiration.scope==='preserve'?
-   'Keep the existing direction. Check only the requested change and verify the protected details.':
-   'Develop three directions and review what the audience can actually see.')
- }
- if(has('concepts')){
-  result.originality=originality(concepts)
-  if(result.originality.rows.some(r=>r.status==='revise'))gaps.push('Revise overlapping concepts and compare again.')
-  if(result.originality.rows.some(r=>r.status==='review'))gaps.push('Resolve the open comparison or brief requirements before accepting a direction.')
-  next.push('Check the finished work against the brief with a human reviewer.')
- }
- if(has('batch')){
-  result.batch=reconcile(batch)
-  if(result.batch.state!=='clean')gaps.push('Resolve the batch findings and recheck the actual returns.')
- }
- if(has('work')){
-  result.checked=resolveWork(work)
-  next.push(result.checked.repaired.length?'Replay the missed rule on a fresh input and a passing control.':'Look for a boundary case that could disprove the rule.')
- }
- if(has('adaptation')){
-  result.adaptation=adapt(adaptation)
-  if(!result.adaptation.eligible)gaps.push(result.adaptation.next)
-  else next.push(result.adaptation.next)
- }
+ const result={}
+ if(has('brief'))result.inspiration=inspire(brief)
+ if(has('concepts'))result.originality=originality(concepts)
+ if(has('batch'))result.batch=reconcile(batch)
+ if(has('work'))result.checked=resolveWork(work)
+ if(has('adaptation'))result.adaptation=adapt(adaptation)
  if(has('trials')){
   result.iterations=improve(trials)
-  const t=result.iterations
-  if(!t.rounds.at(-1).keep)gaps.push(t.next)
-  else {
-   result.trialCoverage=gainsForTrial(trials.at(-1))
-   if(!result.trialCoverage.allObservedGained)gaps.push(result.trialCoverage.next)
-   else next.push(t.timeRatio>=10?'Review the measured gain with the user before pursuing another target.':t.next)
-  }
+  if(result.iterations.rounds.at(-1).keep)result.trialCoverage=gainsForTrial(trials.at(-1))
  }
- if(has('gains')){
-  result.gains=gains(request.gains)
-  if(!result.gains.allObservedGained)gaps.push(result.gains.next)
-  else next.push(result.gains.next)
- }
- const state=gaps.length?'review':'checked'
- if(!gaps.length&&!next.length)next.push('Check the next delivery against its current reference before reusing this result.')
- const action=gaps[0]||next.at(-1)
- let saved=null
- if(commit){
-  const repaired=result.checked?.repaired||[]
-  const summary={goal,state:'paused',last:'Cycle '+state+'. Checked '+Object.keys(result).join(', ')+'. Repaired fields '+(repaired.join(', ')||'none')+'. Open checks '+gaps.length+'.',next:action,
-  constraints:'Keep passing controls. Recheck new work before promoting a method. Respect the project, person and model scope.'}
-  saved=saveCheckpoint(cwd,'work',{previous:request.previous,data:summary})
- }
- return {state,result,gaps,followUp:next,next:action,saved,limit:'Checks cover supplied data. No source edits or independent creative rating. A checkpoint records a next step, not an adopted method.'}
+ if(has('gains'))result.gains=gains(request.gains)
+ const {inspiration,originality:comparison,adaptation:a,iterations:t}=result
+ const measured=x=>x&&{ok:x.allObservedGained,next:x.next}
+ const report=advise(100,JSON.stringify({inspiration:inspiration?.scope,originality:comparison?.rows.map(r=>r.status),
+  batch:result.batch?.state,repaired:result.checked?.repaired,adaptation:a&&{ok:a.eligible,next:a.next},
+  trials:t&&{keep:t.rounds.at(-1).keep,next:t.next,tenfold:t.timeRatio>=10},
+  coverage:measured(result.trialCoverage),gains:measured(result.gains)}))
+ need(!report.error,report.error)
+ const {state,gaps,followUp,next,last,constraints,limit}=report
+ const saved=commit?saveCheckpoint(cwd,'work',{previous:request.previous,data:{goal,state:'paused',last,next,constraints}}):null
+ return {state,result,gaps,followUp,next,saved,limit}
 }
 
 // A single process, independent read-only jobs. Nothing in this path may

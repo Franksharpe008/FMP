@@ -1,0 +1,148 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Canonical digests bind arbitrary host values. Compare rounds only against
+// the last retained outputs and times, never against a rejected experiment.
+namespace agent
+
+@derive(std.Json)
+struct ProgressCase {
+    id:str,
+    broken:bool,
+    before:Vec<Option<f64>>,
+    after:Vec<Option<f64>>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ProgressTrial {
+    rubric:str,
+    before:str,
+    after:str,
+    eligible:bool,
+    fresh:bool,
+    decision:str,
+    approval:str,
+    cases:Vec<ProgressCase>,
+}
+
+@derive(std.Json)
+struct ProgressRound {
+    round:u64,
+    comparedTo:u64,
+    keep:bool,
+    reason:str,
+    broken:Vec<str>,
+    retained:u64,
+    candidateMs:Option<f64>,
+    retainedMs:Option<f64>,
+    approval:Option<str>,
+}
+
+@derive(std.Json)
+struct ProgressReport {
+    rounds:Vec<ProgressRound>,
+    retainedRound:u64,
+    baselineMs:Option<f64>,
+    retainedMs:Option<f64>,
+    timeRatio:Option<f64>,
+    consecutiveMisses:u64,
+    next:str,
+    limit:str="Sum of per-case medians including the reserved input. No adoption, changed files or model training.",
+}
+
+fn observed_median(times:Vec<f64>) -> Option<f64> {
+    if times.len()==0 || times.len()>32 {return .None}
+    let sorted=times.clone()
+    sorted.sort_by {a,b =>
+        if a<b {std.Ordering.Less} else if a>b {std.Ordering.Greater} else {std.Ordering.Equal}
+    }
+    let mid=sorted.len()/2
+    if sorted.len()%2==1 {return .Some(sorted[mid])}
+    .Some((sorted[mid-1]+sorted[mid])/2.0)
+}
+
+fn progress_total(cases:Vec<ProgressCase>,before:bool) -> Option<f64> {
+    let total:f64=0.0
+    for item in cases {
+        let times=Vec.new<f64>()
+        let input=if before {item.before.clone()} else {item.after.clone()}
+        for t in input {
+            let value=t ?? 0.0
+            if !value.is_finite() || value<=0.0 {return .None}
+            times.push(value)
+        }
+        total+=observed_median(times)?
+    }
+    .Some(total)
+}
+
+// Preserve overflow separately from an absent timing at the JSON boundary.
+fn progress_wire(ms:Option<f64>) -> Option<f64> {
+    if ms is .Some(n) && !n.is_finite() {return .Some(-1.0)}
+    ms
+}
+
+fn progress_trials(input:Vec<ProgressTrial>) -> str {
+    if input.len()<1 || input.len()>24 {return reject_board("Give 1–24 evidence files in measured order")}
+    let initial=progress_total(input[0].cases,true)
+    let now=initial
+    let head=input[0].before.clone()
+    let champion=0u64
+    let stalled=0u64
+    let rounds=Vec.new<ProgressRound>()
+    for i in 0..input.len() {
+        let trial=input[i]
+        if trial.rubric!=input[0].rubric {
+            return reject_board("Keep the same task, profile, cases, expected values and run counts, project, environment and evaluator")
+        }
+        if trial.before!=head {
+            return reject_board("Stale baseline. Use the retained outputs and timings as the next before values")
+        }
+        let previous=champion
+        let candidate=progress_total(trial.cases,false)
+        let keep=trial.eligible && trial.fresh
+        let reason=trial.decision.clone()
+        if keep && reason=="speed improved" &&
+            (candidate is Option.None || now is Option.None || (candidate ?? 0.0)>=(now ?? 0.0)) {
+            keep=false
+            reason="total median time did not improve"
+        }
+        if keep {
+            head=trial.after.clone()
+            champion=i+1
+            now=candidate
+            stalled=0
+        } else {stalled+=1}
+        let broken=Vec.new<str>()
+        for item in trial.cases {if item.broken {broken.push(item.id.clone())}}
+        rounds.push(ProgressRound {round:i+1,comparedTo:previous,keep:keep,reason:reason,broken:broken,
+            retained:champion,candidateMs:progress_wire(candidate),retainedMs:progress_wire(now),
+            approval:if keep {.Some(trial.approval.clone())} else {.None}})
+    }
+    let last=rounds[rounds.len()-1]
+    let next=if stalled>=2 {"Pause. Revisit the failing check or bottleneck before collecting another round."}
+        else if last.broken.len()>0 {"Repair failed cases. Use the retained result as the baseline."}
+        else if !last.keep {"Keep the current result. Test a different mechanism."}
+        else {"Check a new independent input before adopting. Use the retained result for the next comparison."}
+    let ratio:Option<f64> = .None
+    if initial is .Some(a) && now is .Some(b) && a>0.0 && b>0.0 {ratio=.Some(a/b)}
+    std.json.encode(ProgressReport {rounds:rounds,retainedRound:champion,baselineMs:progress_wire(initial),retainedMs:progress_wire(now),
+        timeRatio:ratio,consecutiveMisses:stalled,next:next})
+}
+
+test "a failed fresh run cannot move the retained baseline or count as a new comparison" {
+    let c=ProgressCase {id:"reserved",broken:true,before:[.Some(8.0),.Some(10.0)],after:[.Some(2.0),.Some(4.0)]}
+    let t=ProgressTrial {rubric:"same",before:"original",after:"faster",eligible:true,fresh:false,
+        decision:"fresh check failed",approval:"reviewed",cases:[c]}
+    let rounds:Vec<ProgressTrial> = [t.clone(),t]
+    let stalled=std.json.decode<ProgressReport>(progress_trials(rounds))?
+    assert stalled.next.starts_with("Pause.") && stalled.retainedRound==0 && stalled.baselineMs==Option.Some(9.0)
+    rounds[1].before="faster"
+    assert progress_trials(rounds).contains("Stale baseline")
+    rounds[0].fresh=true
+    rounds[0].decision="speed improved"
+    rounds[0].cases[0].broken=false
+    let accepted=std.json.decode<ProgressReport>(progress_trials(rounds))?
+    assert accepted.retainedRound==1 && accepted.timeRatio==Option.Some(3.0)
+    rounds[0].cases[0].after[0]=.None
+    assert progress_trials(rounds).contains("Stale baseline")
+}

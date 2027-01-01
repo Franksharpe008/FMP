@@ -1,0 +1,118 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+// A stable ID links a situation to the draft and comparison tools.
+// Reordering the gallery must never pair one brief with another's result.
+struct Scene {
+    example_id:str, category:str, label:str, button:str,
+    tool:str, chat:bool, result:str,
+}
+
+struct Example {
+    id:str, domain:str, prompt:str, takes:Vec<Vec<str>>,
+}
+
+fn take(title:str,opening:str,change:str,finish:str) -> Vec<str> {
+    [title.clone(),opening.clone(),change.clone(),finish.clone()]
+}
+
+fn example(key:str,domain:str,brief:str,detail:Vec<str>,analogy:Vec<str>,reversal:Vec<str>) -> Example {
+    Example {id:key.clone(),domain:domain.clone(),prompt:brief.clone(),takes:[detail.clone(),analogy.clone(),reversal.clone()]}
+}
+
+fn story_examples() -> Vec<Example> {
+    [
+        example("sauce","business",
+            "My coworkers love my hot sauce. How could I test demand with $30 before I order bottles?",
+            take("The empty bottle","Display one empty bottle with a sample label and the price you plan to charge.","Spend at most $30 on a mockup. Invite coworkers and people outside work to reserve a bottle. Track the groups separately.","Wait for five reservations, including two from outside work. Then check how many become paid orders before buying in bulk."),
+            take("A box office","Treat your first batch like a small show with ten seats. Put ten numbered slips beside one empty bottle.","Post the price. Move a slip to the sold side only for a confirmed order. Keep the $30 for a sample label and signs.","If fewer than five slots fill by Friday, ask people who passed what held them back. Hold off on bottles."),
+            take("The buyer writes the label","Ask each fan what meal they would put the sauce on. Let their answers name two versions.","Make two paper labels for under $30. Offer both at the same price and ask people to reserve just one.","Order a small batch only if one label gets five confirmed buyers. Keep compliments off the tally.")),
+        example("night","motion",
+            "How could a silent five-second film show that a bakery only opens after midnight without showing a clock?",
+            take("The last light","One amber bakery window fills the frame.","Pull back as every other light on the street goes dark.","A hand flips the sign to OPEN."),
+            take("A theater curtain","A red striped awning drops like a curtain as the last bus passes.","A burst of steam lifts it from below.","A tray of pastries slides out to the waiting night crew."),
+            take("The first customer","The street is pitch black. A paper bag glides along the pavement.","Follow it backward from a night worker to a shuttered counter.","A hatch flips up, spilling light and flour onto the street.")),
+        example("kitchen_audio","sound",
+            "How do I make a kitchen sound like a spaceship taking off with only objects I have at home?",
+            take("Kitchen liftoff","Start with a close recording of the fridge hum.","Rub a wet finger along the rim of a glass for a climbing whine. Bring it up over the hum.","Cut both as a fork lifts off the counter. Leave a single tine ringing."),
+            take("A pressure valve","Shake rice in a sealed jar for a soft engine rattle.","Pour sparkling water near the mic. Swell the hiss until it covers the rattle.","Mute the hiss on a cupboard slam. Leave the rice spinning."),
+            take("The quiet launch","Start loud. Roll a whisk in a mixing bowl while drumming on a cutting board.","Slow both rhythms until the beats line up.","Drop the roar at liftoff. One grain of rice bounces in the bowl.")),
+        example("friend","writing",
+            "Help me thank a friend who called me every morning while I was out of work. Keep it to two lines.",
+            take("Two minutes early","I used to set my alarm for two minutes before your call.","You gave me a reason to get up before I had somewhere to go.","Thank you for showing up every morning."),
+            take("The first shift","You took the first shift in my day.","Every morning, while I was looking for work, you clocked in just to listen.","Thank you for making time for me."),
+            take("My turn","Tomorrow morning, let me call you.","You carried me through those long months without a job, one call at a time.","Thank you. I want to hear how you’re doing.")),
+        example("orders","general",
+            "Two lists disagree about which orders arrived. What should I check before I call the supplier?",
+            take("Check the paper trail","Set the order list and delivery list side by side.","Match order IDs and run labels. Separate duplicate lines and check any protected delivery instructions.","Contact the supplier with only the missing or conflicting rows."),
+            take("A roll call","Read each expected order ID once.","Tick it off for one current delivery. Set repeat answers aside.","Check the unmarked IDs for typos before calling."),
+            take("Start at the dock","Start with the delivery receipts instead of the order sheet.","Trace each receipt back to one order and confirm the destination.","List any unclaimed orders separately from unexpected deliveries.")),
+        example("film","motion",
+            "A five-second silent film for a bakery that opens only after midnight. Show the surprise from the street.",
+            take("The last light","One rectangle of amber light lies across wet pavement.","A delivery bike cuts the light into moving spokes.","The rider passes. Steam has written OPEN on the glass."),
+            take("A stage curtain","Two strips of red dough hang in a dark window.","A baker pulls them apart like theater curtains.","A single pastry rises into a pool of light. The first customer takes a bow."),
+            take("The street wakes up","Every storefront rolls its shutter down in sequence.","The last shutter stops an inch from the ground. A floury hand catches it.","It flies back up. A line of night workers steps out of the shadows.")),
+        example("bikes","business",
+            "Test a weekend bike repair business with $30. Find a way to get a paying customer before buying tools.",
+            take("The squeaky wheel","Offer a $10 brake noise check to riders at the bike rack.","Ask five riders to pick a Saturday slot. Use borrowed equipment for the first job.","Spend only if two riders book and one pays for a completed check."),
+            take("A pit stop","Offer a single quick fix while the rider gets coffee.","Ask one café to host a trial. Offer two ten-minute chain cleanings using borrowed supplies.","Repeat only if both slots sell and the fee covers supplies."),
+            take("Let riders pick","Ask riders to name the one fix they keep putting off.","Quote just the most requested fix you can deliver with tools you can borrow.","Wait for a paid job before spending any of the $30.")),
+        example("sound","sound",
+            "Design the sound of an empty train station waking up. Use only everyday objects.",
+            take("The ticket punch","Click a stapler once in a tiled hallway.","Move farther away with each click until the echo fills the gaps.","Stop clicking. A paper ticket slides under the door."),
+            take("Mechanical heartbeat","Tap a wooden spoon against a closed suitcase in pairs.","Layer a rolling coin between each pair. Shorten the gap like a pulse speeding up.","Cut the taps. A long zipper opens like a train door."),
+            take("Subtract the crowd","Start with keys shaking, shoes tapping and a kettle whistling together.","Silence one layer at a time as a drawer slides shut.","In the quiet, a single alarm buzzes inside a lunchbox. The first shift begins.")),
+        example("story","writing",
+            "Write a tiny story about a tailor who finds a letter in a coat that has never been worn.",
+            take("The extra stitch","I know my stitches. The last one on the pocket was my mother’s.","I snipped the thread and unfolded a letter addressed to the child I used to be.","She had left room in the sleeves for me to grow."),
+            take("A map in the lining","The letter read like directions. Two inches west from the heart.","My finger followed the seam to a brass key sewn into the hem.","Across the street, the old shop was still locked."),
+            take("Return to sender","The customer brought back the new coat without trying it on.","Inside the pocket was a letter offering me the job of my dreams.","I put on the coat. The interview had already begun.")),
+        example("poster","visual",
+            "Make a poster for a rooftop cinema. Use only black ink and the color of the paper.",
+            take("The missing tooth","Draw a single strip of film with one torn sprocket hole.","Enlarge the tear until its edges form a city skyline.","Set the date in the one window still lit."),
+            take("A seat in the sky","Stack rows of folding chairs like a staircase.","Let the last chair break the roofline into empty paper.","Its rectangular backrest becomes the movie screen."),
+            take("The sky watches","Draw a huge pair of eyes where the screen should be.","Arrange a tiny audience along the bottom edge, facing us.","The city is reflected in each pupil.")),
+        example("app","interface",
+            "Design an app that helps neighbors lend each other tools without a long signup form.",
+            take("One missing drill","Open on a drill and the next time it is free.","Tap a return time and add a first name to request it.","Show “Request sent” with an option to withdraw before the owner replies."),
+            take("A checkout slip","Show each tool with a library slip and its due date.","Choose the next open date and stamp it with a tap.","Turn the slip over to show the request and a cancel button."),
+            take("Start with the job","Ask “What are you fixing?” before showing any tools.","Pick “Hang a shelf” and request a drill from the suggested kit.","Show who needs to confirm and when to check back.")),
+        example("offline","software",
+            "Plan a small offline tool to find duplicate photos without deleting anything.",
+            take("Exact copies","Drop two copies of a photo with different filenames into a folder.","Group by file size, then compare each candidate byte for byte.","Show one match, keep both paths and leave both files intact."),
+            take("A contact sheet","Choose a folder of pictures, including two near-identical frames.","Lay similar thumbnails side by side for a person to compare.","Keep a near match separate from verified identical copies."),
+            take("Start with the exception","Choose one favorite photo that must stay exactly where it is.","Look only for copies of that photo and list their paths in a read-only report.","Rename a copy and scan again. It should still appear once.")),
+        example("guests","general",
+            "I have 20 minutes before friends come over. The kitchen is a mess. Where do I start?",
+            take("Start at the table","Spend five minutes clearing the table where everyone will sit.","Give the sink ten minutes. Leave the drawers alone.","Use five minutes to wipe the table and put out water."),
+            take("Follow the guest","Walk from the door to the kitchen with a glass in hand.","Spend 15 minutes clearing only what gets in the way on that route.","Walk it again. Use the remaining time for the first round of drinks."),
+            take("Set the table first","Put out the plates and glasses before you start cleaning.","Clear one place at a time. Stack the dishes in a single tub.","Stop at the 20-minute mark. Leave the rest for after dinner.")),
+        example("plane","motion",
+            "A five-second animation of a paper airplane finding its way home in the rain.",
+            take("One dry crease","A drop runs along a fold of blue paper.","The plane tilts, tracing the drop’s path between two balconies.","It lands in the only dry spot on a child’s windowsill."),
+            take("A migrating flock","Paper planes gather into a V above a bus stop.","The smallest one slips out of formation and glides toward a window.","The V closes behind it as two hands open below."),
+            take("Home comes to meet it","The plane hangs motionless in the rain.","An entire street folds up toward it like a pop-up book.","A bedroom window closes around the plane. It is already on the desk.")),
+        example("cars","business",
+            "I detail cars alone on weekends. Keep the price the same and help customers avoid losing their car for a day.",
+            take("Give the keys back","Offer an exact handback time based on your last three similar jobs.","Quote one car at a time and record the actual finish.","Expand only after two customers book and get their keys on time."),
+            take("A house call","Offer the usual detail at the customer’s home for the same price.","Try one nearby driveway with permission, water, power and a safe work area.","Repeat if the customer books and travel still leaves the usual margin."),
+            take("Let the customer set the finish","Ask when the car has to be back before you offer a slot.","Work backward from that deadline, allowing a buffer. Offer only windows that fit the whole job.","Track confirmed jobs and missed deadlines for one weekend."))
+    ]
+}
+
+fn gallery() -> Vec<Scene> {
+    [
+        Scene {example_id:"sauce",category:"Business",label:"Who would buy it?",button:"Draft a business test",tool:"studio",chat:true,
+            result:"Label one empty bottle with a price. Ask coworkers and strangers separately to reserve one. Count reservations, then check how many turn into purchases before ordering more."},
+        Scene {example_id:"night",category:"Film",label:"A five-second story",button:"Compare two endings",tool:"blood",chat:true,
+            result:"Start on a single amber pane. Pull back as every light on the block goes out except that window. In the last beat, a hand turns the sign to OPEN."},
+        Scene {example_id:"guests",category:"Everyday",label:"A quick plan",button:"Explore this idea",tool:"angles",chat:true,
+            result:"Give the sink five minutes, the counters five and the table five. Spend the last five putting out glasses and a pitcher of water. Leave the drawers alone."},
+        Scene {example_id:"kitchen_audio",category:"Sound",label:"A world in one room",button:"Draft a sound scene",tool:"studio",chat:false,
+            result:"Start with the fridge hum. Rub a wet finger along a glass rim for the rising whine. Cut both sounds the instant a fork lifts off the counter."},
+        Scene {example_id:"orders",category:"Work",label:"A missing delivery",button:"Check sample CSVs",tool:"batch",chat:false,
+            result:"Match order IDs first. Set duplicates aside and compare run labels before disputing quantities. The sample check finds four problems. Load the corrections and run it again."},
+        Scene {example_id:"friend",category:"Writing",label:"A personal note",button:"Draft a note",tool:"studio",chat:true,
+            result:"I used to set my alarm for two minutes before your call. You gave me a reason to get up before I had somewhere to go."}
+    ]
+}

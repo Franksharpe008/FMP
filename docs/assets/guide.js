@@ -14,20 +14,8 @@ const el=(tag,cls,copy='')=>{
 const voice=window.FMPVoice
 voice?.attach(input,$('send'))
 voice?.attach($('seed'),one('#launch-studio [type=submit]'))
-const scenes=[
- ['Business','Who would buy it?',window.fmpIdeas.situations[0],
- 'Label one empty bottle with a price. Ask coworkers and strangers separately to reserve one. Count reservations, then check how many turn into purchases before ordering more.','Draft a business test','studio'],
- ['Film','A five-second story',window.fmpIdeas.situations[1],
- 'Start on a single amber pane. Pull back as every light on the block goes out except that window. In the last beat, a hand turns the sign to OPEN.','Compare two endings','blood'],
- ['Everyday','A quick plan',window.fmpIdeas.situations[2],
- 'Give the sink five minutes, the counters five and the table five. Spend the last five putting out glasses and a pitcher of water. Leave the drawers alone.','Explore this idea','angles'],
- ['Sound','A world in one room',window.fmpIdeas.situations[3],
- 'Start with the fridge hum. Rub a wet finger along a glass rim for the rising whine. Cut both sounds the instant a fork lifts off the counter.','Draft a sound scene','studio'],
- ['Work','A missing delivery',window.fmpIdeas.situations[4],
- 'Match order IDs first. Set duplicates aside and compare run labels before disputing quantities. The sample check finds four problems. Load the corrections and run it again.','Check sample CSVs','batch'],
- ['Writing','A personal note',window.fmpIdeas.situations[5],
- 'I used to set my alarm for two minutes before your call. You gave me a reason to get up before I had somewhere to go.','Draft a note','studio']
-]
+const {bank}=window.fmpIdeas
+const scenes=bank.scenes.map(s=>[s.category,s.label,bank.starters[s.slot].prompt,s.result,s.button,s.tool])
 $('ideas').hidden=false
 one('.launch-mode').hidden=false
 let index=0
@@ -132,17 +120,7 @@ $('launch-studio').onsubmit=e=>{
 }
 $('scene-try').onclick=()=>launch(scenes[index][2])
 const facts='FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.'
-const cases={
- ideas:['Make it your own','This is a sample situation. Help adapt the example to the visitor’s needs.','How could I try a simpler version today?'],
- support:['Get involved','Visitors can share feedback or contribute through GitHub. For donations, use the Ask Frank about donating link in Get involved. Never invent payment details. Leave private information out of public reports.','How can I describe a problem so someone can reproduce it?'],
- studio:['Refine the brief','The draft editor writes three sections. Lock any you want to keep exactly.','Help me sharpen my brief while keeping its original intent.','request'],
- angles:['Explore another direction','FMP offers three creative directions for your idea.','Give me a surprising alternative that keeps the original purpose.','brief'],
- blood:['Rethink the reveal','Blood checks for matching words in two or more of three fields. Similar structure can hide behind new wording.','What could I change about the timing or cause of the second reveal?','compare-result'],
- teach:['Explain the method','FMP learns a list transformation from three pairs and checks two more. Use | between items. Explain only the operations in the current result. Use the checker’s exact test numbers and differences.','How could I test this rule with one more example?','program'],
- batch:['Understand a mismatch','FMP matches text IDs exactly. The Expected CSV header is id,run,value,keep and Returned is id,run,value. True protects the value. You only see a summary. Matching files do not prove source accuracy. Never invent records or tell the visitor to overwrite a protected value.','What should I check first if two deliveries disagree?','csv-msg'],
- capabilities:['Discover FMP','The Blood engine can flag repeated creative choices and stale handoffs. The full skill can carry verified work between sessions.','How would FMP help me move a project between agents?'],
- install:['Get FMP on GitHub','The Get FMP on GitHub button opens the Franksharpe008/FMP repository. Its README offers Download ZIP, Install with Git, setup and undo, and a booking example. Direct visitors there for installation. Never give install commands or direct file links. The full skill adds local checks and handoffs between sessions.','What can the full skill do with my agent?'],
-}
+const cases=Object.fromEntries(bank.topics.map(t=>[t.key,t.content]))
 function contextFor(key){
  const [title,info,example,id]=cases[key]
  if(toolHelp[key]){
@@ -157,17 +135,7 @@ function contextFor(key){
  return {title,info,question,detail:detailText}
 }
 const aids=[]
-const prompts={
- ideas:'Adapt this example to my life',
- studio:'Make my brief clearer',
- angles:'Help me find a fresh angle',
- blood:'Give the second idea a different ending',
- teach:'Explain how to test a rule',
- batch:'Help me understand a mismatch',
- capabilities:'What could I do with FMP?',
- install:'Which GitHub option should I use?',
- support:'Help me report a problem'
-}
+const prompts=Object.fromEntries(bank.topics.map(t=>[t.key,t.suggestion]))
 // Choose a destination before sending. Only a visitor action writes to a tool.
 // Remember just the last automatic write and invalidate it on manual changes.
 function linkTool(aid,panel){
@@ -646,7 +614,7 @@ function switchTo(item){
  if(ctx){
    const b=button(ctx.question,()=>launch(ctx.question,null,true))
    b.className='ctx-ask';$('starters').append(b)
- }else for(const i of [0,1,2,5]){
+ }else for(const i of bank.chat){
    const [category,title,q]=scenes[i]
    const b=button(title,()=>launch(q,null,true))
    b.prepend(el('small','',category));b.title=q

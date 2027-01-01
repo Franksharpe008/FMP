@@ -1,49 +1,21 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Rank approved source text, never execute it. A map cannot authorize an edit.
 import {need,rel,id,stamp} from './dev-workspace.mjs'
 import {isDeepStrictEqual} from 'node:util'
-const ignored=new Set('the for from self that with this and error import def class return none true false not are was when should would using use can code file line python usr site packages tmp some has but is current actual expected any have there only test tests module other new example this issue working does see one which than will get while its what'.split(' '))
-function words(s){
- const tokens=s.toLowerCase().match(/[a-z][a-z0-9_]{2,63}/g)??[]
- return new Set(tokens.filter(x=>!ignored.has(x)))
-}
+import {advise} from './advisor.mjs'
 const order=(a,b)=>a.file<b.file?-1:a.file>b.file?1:0
+// Preserve JS case folding and whitespace for non-ASCII characters. Original
+// case still matters for declaration and import prefixes in the Blood scan.
+const lexical=s=>s.replace(/[^\x09-\x0d\x20-\x7e]+/g,v=>v.toLowerCase().replace(/\s/gu,'\r').replace(/[^a-z\r]/g,'?'))
 function shortlist(issue,sources){
- const title=words(issue.split('\n',1)[0])
- const query=new Set([...title,...words(issue.slice(0,10000)),...words(issue.slice(-3000))].slice(0,280))
  const paths=issue.replaceAll('\\','/').toLowerCase()
- const freq=new Map()
- const docs=sources.map(({file,source})=>{
-  const matches=[...words(source)].filter(t=>query.has(t))
-  for(const t of matches)freq.set(t,(freq.get(t)||0)+1)
-  return {file,source,matches}
+ const files=sources.map(({file,source})=>({text:lexical(source),mentioned:paths.includes(file.toLowerCase())}))
+ const parts=[issue.split('\n',1)[0],issue.slice(0,10000),issue.slice(-3000)].map(lexical)
+ const frequency=Array.from({length:files.length+1},(_,i)=>1+Math.log((files.length+1)/(i+1)))
+ return advise(95,JSON.stringify({issue:parts,files,frequency})).map(({index,hits})=>{
+  const {file,source}=sources[index],lines=source.split('\n')
+  return {file,hits:hits.map(({line})=>({line,text:lines[line-1].trim().slice(0,155)}))}
  })
- const scored=[]
- for(const {file,source,matches}of docs){
-  const ref=paths.includes(file.toLowerCase())
-  if(!ref&&!matches.length)continue
-  const weights=new Map(matches.map(t=>[t,(1+Math.log((1+docs.length)/(1+freq.get(t))))*(title.has(t)?3:1)*(t.includes('_')?1.7:1)]))
-  const lines=source.split('\n')
-  const windows=[]
-  for(let idx=0;idx<lines.length;idx++){
-   const line=lines[idx]
-   let score=0
-   for(const t of words(line))score+=weights.get(t)||0
-   if(!score)continue
-   if(/^\s*(?:async\s+)?(?:class|def)\s+/.test(line))score*=2.4
-   if(/^\s*(?:from |import |#)/.test(line))score*=.45
-   windows.push({line:idx+1,text:line.trim().slice(0,155),score})
-  }
-  windows.sort((a,b)=>b.score-a.score||a.line-b.line)
-  const hits=[]
-  for(const row of windows){
-   if(hits.every(p=>Math.abs(p.line-row.line)>3))hits.push(row)
-   if(hits.length===3)break
-  }
-  const rank=(ref?60:0)+hits.reduce((total,r,i)=>total+r.score/(1+i),0)+[...weights.values()].reduce((a,b)=>a+b,0)*.32
-  if(rank>0)scored.push({file,rank,hits:hits.map(({line,text})=>({line,text}))})
- }
- return scored.sort((a,b)=>b.rank-a.rank||order(a,b)).slice(0,10).map(({file,hits})=>({file,hits}))
 }
 import {prioritize} from './retro-evidence.mjs'
 export function focus(req,verify=false,mode='original'){

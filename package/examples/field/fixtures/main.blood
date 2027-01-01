@@ -1,0 +1,26 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// No imports from the runtime being checked.
+namespace fixtures
+
+fn eval_trial(action:i32,src:str) -> str fails {std.json.Bad} {
+    if action==1 {
+        if build(std.json.decode<Draw>(src)?) is Option.Some(result) {return std.json.encode(result)}
+    }
+    if action==2 {
+        if stress(std.json.decode<Stress>(src)?) is Option.Some(result) {return std.json.encode(result)}
+    }
+    ""
+}
+
+@export("draw")
+pub fn draw(action:i32,raw:[u8],mut output:[u8]) -> i32 {
+    if raw.len()>4194304 {return -1}
+    try {
+        let src=std.text.from_utf8_slice(raw)?
+        let reply=eval_trial(action,src)?
+        if reply.len==0 || reply.len>output.len() {return -2}
+        let bytes:[u8]=reply
+        for i in 0..bytes.len() {output[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.Malformed { .. } => -3, std.json.Bad { .. } => -4}
+}
