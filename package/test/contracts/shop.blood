@@ -1,0 +1,151 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn workshop(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let q=std.json.Value.parse("{\"protocol\":\"fmp/shop/1\",\"id\":\"job-42\",\"revision\":2,\"jobs\":[[[0,3],[1,1]],[[1,3],[0,1]]],\"proposal\":null}")?
+    if id==0 {
+        let result=invoke("shop",q)?
+        expect(result,"span","4")?
+        expect(result,"provedOptimal","true")?
+        expect(result,"permission","false")?
+        expect(invoke("verifyShop",handoff(q,result))?,"verified","true")?
+        return true
+    }
+    if id==1 {
+        let plan=field(invoke("shop",q)?,"plan")?
+        let result=invoke("shop",patch(q,"proposal",plan)?)?
+        same(result,"plan",plan)?
+        expect(result,"source","\"preserved\"")?
+        return true
+    }
+    if id==2 {
+        let result=invoke("shop",changed(q,"proposal","[[5,8],[5,8]]")?)?
+        expect(result,"original","9")?
+        expect(result,"span","4")?
+        expect(result,"source","\"refined\"")?
+        return true
+    }
+    if id==3 {
+        rejected("shop",changed(q,"windows","[]")?)?
+        rejected("shop",changed(q,"id","\"\"")?)?
+        rejected("shop",changed(q,"revision","-1")?)?
+        for bad in ["[]","[[[0,2],[0,3]]]","[[[0,1.5]]]","[[[0,-1]]]","[[[0,1]],[]]","[[[0,3000000000]]]"] {
+            rejected("shop",changed(q,"jobs",bad)?)?
+        }
+        let jobs=Vec.filled<str>(65,"[[0,1]]")
+        let many=std.text.join(jobs,",")
+        rejected("shop",changed(q,"jobs","[${many}]")?)?
+        return true
+    }
+    if id==4 {
+        for bad in ["[[0,1],[0,3]]","[[0,4],[4,7]]","[[0,3],[0,3.5]]","[[0,3],[0]]",
+            "[[0,3],[0,10000000000]]","[[0,3],[\"0\",3]]","[]"] {
+            rejected("shop",changed(q,"proposal",bad)?)?
+        }
+        return true
+    }
+    let reversed="[[[1,3],[0,1]],[[0,3],[1,1]]]"
+    if id==5 {
+        let receipt=invoke("shop",q)?
+        for other in [changed(q,"id","\"other\"")?,changed(q,"revision","3")?,changed(q,"jobs",reversed)?,
+            patch(q,"proposal",field(receipt,"plan")?)?] {
+            rejected("verifyShop",handoff(other,receipt))?
+        }
+        for (key,value) in [("permission","true"),("span","2"),("source","\"anything\""),
+            ("plan","[[0,0],[0,0]]"),("extra","0"),("requestDigest","\"stale\"")] {
+            rejected("verifyShop",handoff(q,changed(receipt,key,value)?))?
+        }
+        return true
+    }
+    if id==6 {
+        let job=changed(q,"jobs","[[[0,4]],[[0,0]]]")?
+        rejected("shop",changed(job,"proposal","[[0],[1]]")?)?
+        expect(invoke("shop",changed(job,"proposal","[[0],[4]]")?)?,"span","4")?
+        expect(invoke("shop",changed(q,"jobs","[[[0,0]]]")?)?,"span","0")?
+        return true
+    }
+    if id==7 {
+        let receipt=accepted("cli",q)?
+        let _checked=accepted("check",handoff(q,receipt))?
+        refused("check",handoff(changed(q,"revision","4")?,receipt))?
+        return true
+    }
+    let original=std.json.object()
+    original.push("id",field(q,"id")?)
+    original.push("revision",field(q,"revision")?)
+    original.push("jobs",field(q,"jobs")?)
+    original.push("plan",field(invoke("shop",q)?,"plan")?)
+    let baseline=original.finish()
+    let delta=std.json.Value.parse("{\"protocol\":\"fmp/shop-revision/1\",\"id\":\"job-42\",\"revision\":3,\"started\":false,\"jobs\":[[[0,6],[1,1]],[[1,3],[0,2]]]}")?
+    let next=patch(delta,"baseline",baseline)?
+    if id==8 {
+        let result=invoke("reviseShop",next)?
+        expect(result,"previousSpan","4")?
+        expect(result,"retimedSpan","8")?
+        expect(result,"span","8")?
+        expect(invoke("verifyRevision",handoff(next,result))?,"permission","false")?
+        rejected("verifyRevision",handoff(next,patch(result,"plan",field(baseline,"plan")?)?))?
+        return true
+    }
+    if id==9 {
+        for (key,value) in [("started","true"),("started","null"),("revision","1"),("id","\"other\""),("jobs",reversed),
+            ("baseline","null"),("lockedJobs","[1]")] {
+            rejected("reviseShop",changed(next,key,value)?)?
+        }
+        rejected("reviseShop",patch(next,"baseline",changed(baseline,"plan","[[0,2],[0,3]]")?)?)?
+        return true
+    }
+    if id==10 {
+        let receipt=invoke("reviseShop",next)?
+        for modified in [changed(next,"revision","5")?,patch(next,"baseline",changed(baseline,"revision","0")?)?,
+            changed(next,"jobs","[[[0,6],[1,1]],[[1,2],[0,2]]]")?] {
+            rejected("verifyRevision",handoff(modified,receipt))?
+        }
+        return true
+    }
+    if id==11 {
+        let past=changed(changed(baseline,"jobs","[[[0,3]],[[0,0]]]")?,"plan","[[0],[0]]")?
+        let now=patch(changed(next,"jobs","[[[0,1]],[[0,2]]]")?,"baseline",past)?
+        expect(invoke("reviseShop",now)?,"plan","[[2],[0]]")?
+        return true
+    }
+    if id==12 {
+        let result=accepted("revise",next)?
+        let _checked=accepted("recheck",handoff(next,result))?
+        refused("recheck",handoff(next,changed(result,"permission","true")?))?
+        return true
+    }
+    let input=std.json.object()
+    input.push("request",next)
+    let bare=input.finish()
+    let missing=patch(bare,"alternative",.Null)?
+    if id==13 {
+        let alternative=field(invoke("reviseShop",next)?,"plan")?
+        let request=patch(bare,"alternative",alternative)?
+        let receipt=invoke("reviewShop",request)?
+        expect(receipt,"source","\"alternative\"")?
+        same(receipt,"plan",alternative)?
+        expect(receipt,"permission","false")?
+        expect(invoke("verifyReview",handoff(request,receipt))?,"verified","true")?
+        rejected("verifyReview",handoff(missing,receipt))?
+        rejected("verifyReview",handoff(request,changed(receipt,"comparisons","{}")?))?
+        rejected("verifyReview",handoff(request,changed(receipt,"permission","true")?))?
+        return true
+    }
+    if id==14 {
+        rejected("reviewShop",changed(bare,"alternative","[[0,0],[1,2]]")?)?
+        rejected("reviewShop",bare)?
+        expect(invoke("reviewShop",missing)?,"span","8")?
+        let receipt=invoke("reviewShop",changed(bare,"alternative","[[4,10],[4,10]]")?)?
+        expect(receipt,"span","8")?
+        expect(field(receipt,"comparisons")?,"alternative","12")?
+        return true
+    }
+    if id==15 {
+        let receipt=accepted("review",missing)?
+        let _checked=accepted("checkReview",handoff(missing,receipt))?
+        refused("checkReview",handoff(patch(bare,"alternative",field(receipt,"plan")?)?,receipt))?
+        return true
+    }
+    false
+}

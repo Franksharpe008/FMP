@@ -1,0 +1,23 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The only permitted host import belongs to tests. Do not relax linking for
+// any missing production symbol or run a shell to process linker arguments.
+namespace testlink
+
+pub fn main() fails {std.sys.IoError,std.sys.Nonzero} {
+    provide {std.sys.Host} {
+        let executable=std.sys.Env.var_non_empty("FMP_TEST_WASM_LD") ?? "wasm-ld"
+        let stage=std.test.TempDir.with_prefix("fmp-contract")?
+        defer stage.close_quiet()
+        let allowed="${stage.path()}/imports.txt"
+        std.sys.write_text(allowed,"fmp_call\n")?
+        let cmd:Vec<str>=[executable,"--allow-undefined-file=${allowed}"]
+        for arg in std.os.args() {cmd.push(arg.clone())}
+        let result=std.sys.Process.run_status(std.sys.argv_command(cmd))?
+        std.sys.Stdio.write_out(result.stdout)?
+        std.sys.Stdio.write_err_bytes(result.stderr)?
+        match result.status {
+            .Code {code} if code==0 => {},
+            _ => {fail std.sys.Nonzero {output:result}},
+        }
+    }
+}

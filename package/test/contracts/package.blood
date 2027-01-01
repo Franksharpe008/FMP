@@ -1,0 +1,5 @@
+Package {
+    name: "checks"
+    entry: "checks.exercise"
+    ffi: Ffi { symbols: ["exercise","case_count","fmp_call"] }
+}

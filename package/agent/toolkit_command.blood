@@ -1,0 +1,134 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Reuse the installed command grammar and the existing capability table.
+// The host supplies program locations and entropy only where required.
+namespace agent
+
+fn toolkit_request(action:i32,text:str) -> str {
+    try {
+        if action==145 {return toolkit_command(std.json.decode<ToolkitLine>(text)?)?}
+        if action==146 {return toolkit_history(std.json.decode<HistoryAccess>(text)?)}
+        if action==147 {return toolkit_guide(std.json.decode<GuideRequest>(text)?)}
+        if action==148 {return toolkit_scans(std.json.decode<ScanSet>(text)?)}
+        if action==149 {return toolkit_opening(std.json.decode<OpeningFacts>(text)?)}
+        "invalid-toolkit"
+    } catch {std.json.Bad {..} => "invalid-toolkit"}
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ToolkitLine {
+    args:Vec<str>,
+    tty:bool,
+    node:str,
+    script:str,
+    windows:bool,
+    ids:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct ToolkitSteps {
+    plan:CommandPlan,
+    call:Option<FrontCall> = .None,
+    @std.Json(omit_empty:true) settings:Option<HookPlan> = .None,
+    @std.Json(omit_empty:true) paths:Vec<str> = [],
+    @std.Json(omit_empty:true) attempts:Vec<Vec<str>> = [],
+    @std.Json(omit_empty:true) attempt:str="",
+}
+
+@derive(std.Json)
+struct ToolkitLineReply {line:str,diagnostic:str="",code:u8=0}
+
+@derive(std.Json)
+struct LocalBridge {command:str,args:Vec<str>}
+@derive(std.Json)
+struct LocalServers {fmp:LocalBridge}
+@derive(std.Json)
+struct LocalConnection {mcpServers:LocalServers}
+
+fn shell_word(word:str) -> str {
+    let quoted=word.replace("'","'\\''")
+    "'${quoted}'"
+}
+
+fn toolkit_command(q:ToolkitLine) -> str fails {std.json.Bad} {
+    let line=CommandLine {args:q.args.clone(),tty:q.tty}
+    let plan=command_plan(line)
+    let op=plan.op
+    let n=q.args.len()
+    let first=if n>1 {q.args[1].clone()} else {""}
+    let second=if n>2 {q.args[2].clone()} else {""}
+    if op=="reject" {return reject_board(plan.note)}
+    if op=="usage" {
+        return std.json.encode(ToolkitLineReply {line:command_usage(),diagnostic:plan.note.clone(),code:if plan.note.len>0 {2} else {0}})
+    }
+    if op=="version" {return std.json.encode(ToolkitLineReply {line:"FMP ${plan.note}"})}
+    if op=="directory" {
+        let terms=Vec.new<str>()
+        for i in 1..n {terms.push(q.args[i].clone())}
+        let result=directory_result(DirectoryQuery {args:terms,asHelp:plan.mode=="help"})
+        return std.json.encode(ToolkitLineReply {line:result.output,code:if result.missing {2} else {0}})
+    }
+    if op=="connect" {
+        let server=LocalBridge {command:q.node.clone(),args:[q.script.clone(),"bridge"]}
+        return std.json.encode(LocalConnection {mcpServers:LocalServers {fmp:server}})
+    }
+    let steps=ToolkitSteps {plan:plan.clone(),call:front_binding(plan,second.len>0)}
+    if op=="setup" {
+        let node=shell_word(q.node)
+        let script=shell_word(q.script)
+        let launch=FrontPolicy {kind:"setup",action:plan.mode.clone(),host:first.clone(),scope:second.clone(),
+            command:"${node} ${script} hook",windows:q.windows}
+        let prepared=hook_plan(launch)
+        if prepared.starts_with("{\"error\"") {return prepared}
+        let settings=std.json.decode<HookPlan>(prepared)?
+        if plan.mode=="config" {return std.json.encode(settings.desired)}
+        steps.settings=.Some(settings)
+    } else if op=="scan" {
+        if plan.mode=="scan" {steps.paths.push(if first.len==0 {"."} else {first.clone()})}
+        else {for i in 1..n {steps.paths.push(q.args[i].clone())}}
+    } else if op=="save" {
+        steps.plan.input="record"
+        steps.call=.Some(FrontCall {service:"continuity",method:"saveCheckpoint",fields:["root","mode","input","option"],option:q.args[0]=="forget"})
+    } else if op=="bridge" || op=="session" {
+        steps.plan.exit_on="silent"
+        steps.call=if op=="bridge" {front_call("bridge","bridge",["note"])} else {front_call("dev-session","session",["second"])}
+    } else if op=="companion" {
+        steps.plan.exit_on="status"
+        steps.call=front_call("companions","companion",["mode","flags"])
+    } else if op=="short" || op=="prompt" || op=="suggest" || op=="partners" {
+        steps.plan.op="guide"
+        steps.plan.mode=op.clone()
+        if op=="short" || op=="prompt" {steps.plan.exit_on="line"}
+    } else if op=="practice" {
+        if q.ids.len()!=4 {return "invalid-practice"}
+        let suffixes=["CSV","cSv","csv","CsV"]
+        for i in 0..4 {
+            let id=q.ids[i]
+            steps.attempts.push(["${id}.${suffixes[i]}","${id}.csv.bak","${id}.csv"])
+        }
+        steps.plan.op="files"
+        steps.plan.mode="csv-filenames"
+    } else if op=="restart" {
+        if q.ids.len()!=1 {return "invalid-attempt"}
+        let compact=q.ids[0].replace("-","")
+        steps.attempt="run-${compact}"
+    }
+    if is_one_of(["live","prepare","demo","setup","adopt","retire","revert"],op) {steps.plan.exit_on="silent"}
+    if op=="conduct" {steps.plan.exit_on="status"}
+    std.json.encode(steps)
+}
+
+test "the installed command routes preserve fixed capabilities and quote host paths" {
+    let q=ToolkitLine {args:["forget","work"],tty:false,node:"/node",script:"/a'b/fmp.mjs",windows:false}
+    let save=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?
+    assert save.call is Option.Some(_)
+    let call=save.call ?? return
+    assert call.option && call.method=="saveCheckpoint" && save.plan.input=="record"
+    q.args=["config","codex"]
+    let cfg=std.json.decode<HookFile>(toolkit_command(q)?)?
+    assert cfg.hooks.UserPromptSubmit[0].hooks[0].command=="'/node' '/a'\\''b/fmp.mjs' hook"
+    q.args=["attach","codex"]
+    assert toolkit_command(q)?.contains("Specify --project or --user")
+    q.args=["help","missing-operation-az339"]
+    assert std.json.decode<ToolkitLineReply>(toolkit_command(q)?)?.code==2
+}

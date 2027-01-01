@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {need} from './dev-workspace.mjs'
+import {need,worktree} from './dev-workspace.mjs'
 const cli=fileURLToPath(new URL('./fmp.mjs',import.meta.url))
 
 export function walkthrough(){
@@ -16,7 +16,7 @@ export function walkthrough(){
   if(process.env.SystemRoot)env.SystemRoot=process.env.SystemRoot
   function run(program,args,body,stale=false){
    const p=spawnSync(program,args,{cwd,input:JSON.stringify(body),env,encoding:'utf8',timeout:12000})
-   if(stale){need(p.status===1&&/stale final evidence/i.test(p.stderr),'Changed evidence was not rejected');return true}
+   if(stale)return p.status===1&&/stale final evidence/i.test(p.stderr)
    need(!p.error&&p.status===0,p.stderr.trim().slice(0,300)||'Checkup failed. Check Node and Git.')
    return p.stdout
   }
@@ -34,8 +34,9 @@ export function walkthrough(){
    revision=r.revision
    return r
   }
-  send('design',{scope:'small',goal:'Preserve contract prices',accept:['Unlocked prices update','Locked prices stay the same'],alternatives:['Guard in the calculator','Filter orders before export'],choice:0})
-  send('plan',{tasks:[{id:'protect',files:['price.cjs'],tests:['lock.cjs'],outcome:'Respect the flag',check:'Locked price is unchanged'}]})
+  const {design,tasks}=worktree(161,{})
+  send('design',design)
+  send('plan',{tasks})
   send('approve',{by:'example-owner'})
   send(['run','baseline','--',process.execPath,'before.cjs'])
   send('claim',{id:'protect',by:'example-writer'})
@@ -46,7 +47,7 @@ export function walkthrough(){
   const green=send(test('green'))
   env.FMP_PROFILE='demo-reviewer'
   for(const stage of ['spec','quality'])send('review',{id:'protect',stage,by:'example-reviewer',pass:true,note:'Simulated check of the price rule and implementation'})
-  send(['run','verify','--',process.execPath,'before.cjs'])
+  const original=send(['run','verify','--',process.execPath,'before.cjs'])
   send('finish',{decision:'keep'})
   const receipt=send('handoff')
   env.FMP_PROFILE='demo-receiver'
@@ -54,7 +55,6 @@ export function walkthrough(){
   const verified=JSON.parse(run(process.execPath,verify,receipt)).matched
   write('price.cjs','module.exports=()=>0')
   const staleRejected=run(process.execPath,verify,receipt,true)
-  need(verified&&red.check.exit===1&&green.check.exit===0,'Unverified development walkthrough')
-  return {verified,staleRejected,failingTestObserved:true,repairPassed:true,originalCheckPassed:true,scope:'Temporary Git repository. Review roles are simulated. No app or model access.'}
+  return worktree(162,{verified,staleRejected,red:red.check.exit,green:green.check.exit,original:original.check.exit}).report
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 }

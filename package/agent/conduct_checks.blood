@@ -1,0 +1,142 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan the observations before a launch. The controller owns the actual
+// command, workspace snapshot, comparison digests, and launch authority.
+namespace agent
+
+@derive(std.Json)
+struct RunMark {
+    command:str="",
+    tests:str="",
+    files:str="",
+    snapshot:str="",
+    confirm:str="",
+    feedback:str="",
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RunSetup {
+    board:BoardRequest,
+    action:str,
+    key:str,
+    suiteCommand:bool,
+    taskCommand:bool,
+    grouped:bool,
+    marks:Vec<RunMark>,
+    baseline:str="",
+    approved:str="",
+}
+
+@derive(std.Json)
+struct RunPlan {
+    run:RunRequest,
+    index:u64,
+    offset:u64,
+    tree:bool=false,
+    sources:bool=false,
+    current:bool=false,
+    inspect:str="",
+    permission:bool=false,
+}
+
+fn plan_run(q:RunSetup) -> str {
+    let action=q.action
+    let suite=action=="baseline" || action=="verify"
+    if !suite && !is_one_of(["red","green","confirm","refactor"],action) {return reject_board("Unknown check")}
+    if !(if suite {q.suiteCommand} else {q.taskCommand}) {return reject_board("Supply an explicit test command")}
+    let board=q.board
+    let n=board.tasks.len()
+    if q.marks.len()!=n {return "invalid-setup"}
+    let run=RunRequest {action:action.clone(),phase:board.phase.clone(),team:board.team,command:""}
+    let plan=RunPlan {run,index:n,offset:if suite {3} else {4},tree:suite}
+    if suite {
+        plan.run.previous=q.baseline.clone()
+        plan.run.approved=q.approved.clone()
+        if action=="verify" {
+            // Reject out-of-scope edits before requesting another confirmation.
+            if board.phase=="verify" {plan.inspect="before"}
+            for i in 0..n {
+                plan.run.jobs.push(RunRecord {state:board.tasks[i].state.clone(),
+                    snapshot:q.marks[i].snapshot.clone(),confirm:q.marks[i].confirm.clone()})
+            }
+        }
+    } else {
+        let index=task_number(board.tasks,q.key) ?? n
+        plan.index=index
+        if action=="confirm" {
+            if !q.grouped {plan.inspect="after"}
+        } else {
+            let unavailable="Task is not ready"
+            if index==n || board.phase!="build" {return reject_board(unavailable)}
+            if !board_valid(board) {return reject_board("Check the work plan, owners and earlier prerequisites")}
+            if !board_ready(board).contains(q.key) {return reject_board(unavailable)}
+            if !q.grouped {plan.inspect="before"}
+            plan.sources=true
+            let mark=q.marks[index]
+            plan.run.feedback=mark.feedback.clone()
+            plan.run.green=mark.files.clone()
+            if action!="red" {plan.run.before=mark.tests.clone()}
+            plan.current=mark.feedback.len>0 || action=="refactor"
+        }
+        if index<n {
+            plan.run.state=board.tasks[index].state.clone()
+            plan.run.worker=board.tasks[index].worker.len>0
+            plan.run.previous=q.marks[index].command.clone()
+        }
+    }
+    std.json.encode(plan)
+}
+
+@derive(std.Json)
+struct GroupJob {keys:str,id:str,allowed:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GroupSetup {phase:str,keys:str,jobs:Vec<GroupJob>}
+
+@derive(std.Json)
+struct GroupRun {ids:Vec<str>,expected:i32,permission:bool=false}
+
+fn plan_test_group(q:GroupSetup) -> str {
+    if !is_one_of(["red","green","confirm"],q.phase) || q.keys!="jobs revision" {
+        return reject_board("Unknown task group")
+    }
+    if q.jobs.len()<2 || q.jobs.len()>32 {return reject_board("Expected 2 to 32 jobs")}
+    let keys=if q.phase=="red" {"argv id signal"} else {"argv id"}
+    let ids=Vec.new<str>()
+    for job in q.jobs {
+        if job.keys!=keys {return reject_board("Unexpected job or command")}
+        if !short_id(job.id) {return reject_board("Expected a short ID")}
+        if ids.contains(job.id) || !job.allowed {return reject_board("Unexpected job or command")}
+        ids.push(job.id.clone())
+    }
+    std.json.encode(GroupRun {ids,expected:if q.phase=="red" {1} else {0}})
+}
+
+test "grouped commands are only observed, never granted by a group plan" {
+    let q=GroupSetup {phase:"red",keys:"jobs revision",jobs:[
+        GroupJob {keys:"argv id signal",id:"first",allowed:true},
+        GroupJob {keys:"argv id signal",id:"other",allowed:true}]}
+    let result=std.json.decode<GroupRun>(plan_test_group(q))?
+    assert result.expected==1 && !result.permission && result.ids==["first","other"]
+    q.jobs[1].allowed=false
+    assert plan_test_group(q).contains("Unexpected job")
+    q.jobs[1].allowed=true
+    q.jobs[1].id="first"
+    assert plan_test_group(q).contains("Unexpected job")
+}
+
+test "verification observes every confirmation and task tests remain bound to the red command" {
+    let board=BoardRequest {tasks:[BoardItem {id:"a",state:"red",worker:"one",failedFirst:true}],
+        team:true,phase:"build",assignments:.None}
+    let setup=RunSetup {board,action:"green",key:"a",suiteCommand:true,taskCommand:true,grouped:false,
+        marks:[RunMark {command:"failure",tests:"fixed",snapshot:"verified",confirm:"later"}],baseline:"suite"}
+    let green=std.json.decode<RunPlan>(plan_run(setup))?
+    assert green.sources && green.inspect=="before" && green.run.previous=="failure" && green.run.before=="fixed"
+    setup.board.phase="verify"
+    setup.action="confirm"
+    assert std.json.decode<RunPlan>(plan_run(setup))?.inspect=="after"
+    setup.action="verify"
+    let finalPlan=std.json.decode<RunPlan>(plan_run(setup))?
+    assert finalPlan.tree && finalPlan.run.previous=="suite" && finalPlan.run.jobs[0].confirm=="later"
+}

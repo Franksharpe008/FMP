@@ -16,9 +16,9 @@ export function measuredPath(sample){
 }
 export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit=8,budgetMs=60000,signal}){
   require(typeof baseline==='function'&&typeof propose==='function','Supply trusted baseline and strategy provider')
-  require([scope?.project,scope?.profile,scope?.environment,scope?.evaluator].every(v=>typeof v==='string'&&v.trim()),'Freeze project, profile, environment and evaluator')
-  require(Array.isArray(cases)&&cases.length>=3&&cases.length<=64&&fresh,'Supply three controls and a distinct reserved case')
-  require(Number.isInteger(repeats)&&repeats>=3&&repeats<=32&&Number.isInteger(limit)&&limit>0&&limit<=32&&Number.isFinite(budgetMs)&&budgetMs>0,'Bound the repeat, strategy and time budgets')
+  const count=x=>Number.isSafeInteger(x)&&x>0?x:0
+  const order=decision(137,{scope:[scope?.project,scope?.profile,scope?.environment,scope?.evaluator].every(v=>typeof v==='string'&&v.trim()),
+    controls:Array.isArray(cases)&&fresh?cases.length:0,repeats:count(repeats),limit:count(limit),budget:Number.isFinite(budgetMs)&&budgetMs>0})
   const inputs=structuredClone([...cases,fresh])
   require(new Set(inputs.map(c=>stableJSON(c.input))).size===inputs.length,'Duplicate input')
   const expected=inputs.map(c=>stableJSON(c.expected))
@@ -29,17 +29,14 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
   let best=null,original,reason='strategy limit'
   async function measure(run,name){
     const times=inputs.map(()=>[])
-    for(let i=0;i<repeats;i++){
-      for(let n=0;n<inputs.length;n++){
-        if(stop())return {name,valid:false,reason:stop()}
-        const j=(n+i)%inputs.length
-        const t=performance.now()
-        try {
-          const out=await run(structuredClone(inputs[j].input),signal)
-          if(stableJSON(out)!==expected[j])return {name,valid:false,reason:j===cases.length?'fresh mismatch':'control mismatch',case:j}
-        }catch{return {name,valid:false,reason:'execution failed',case:j}}
-        times[j].push(performance.now()-t)
-      }
+    for(const j of order){
+      if(stop())return {name,valid:false,reason:stop()}
+      const t=performance.now()
+      try {
+        const out=await run(structuredClone(inputs[j].input),signal)
+        if(stableJSON(out)!==expected[j])return {name,valid:false,reason:j===cases.length?'fresh mismatch':'control mismatch',case:j}
+      }catch{return {name,valid:false,reason:'execution failed',case:j}}
+      times[j].push(performance.now()-t)
     }
     const reference=original?.valid?original:best
     const {kept,...stats}=measuredPath({times,reference:reference?.medians,best:best?.medians})
@@ -63,8 +60,8 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
       if(original.valid&&row.floor>10){reason='awaiting user decision';break}
     }
   }
-  const finish={valid:original.valid,retained:!!best,floor:best?.floor,first:data.find(t=>t.kept&&t.floor>1)?.floor,reason}
-  const {firstGain,squareTarget,needsApproval,question,decision:outcome,...metrics}=decision(104,{finish})
+  const trials=data.map(({valid,kept,floor})=>({valid,kept,floor}))
+  const {firstGain,squareTarget,needsApproval,question,decision:outcome,...metrics}=decision(138,{trials,reason})
   return {contract,scope,firstGain,squareTarget,needsApproval,question,retained:best?.name??null,...metrics,
     reason,rounds:data,totalMs:elapsed(),decision:outcome}
 }

@@ -1,0 +1,141 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Output choices remain separate from permission to open a project or tool.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GuideRequest {
+    mode:str,
+    size:u64,
+    task:str,
+    normalized:str="",
+    folded:str="",
+    keys:Vec<str> = [],
+}
+
+fn toolkit_guide(q:GuideRequest) -> str {
+    let valid=q.size<=8192 && front_nonblank(q.task)
+    if q.mode=="partners" {
+        for key in q.keys {
+            if !is_one_of(["task","skills","team"],key) {return reject_board("Expected a short task and skills")}
+        }
+        if !valid {return reject_board("Expected a short task and skills")}
+        return "true"
+    }
+    if !valid {return reject_board("Supply 1 to 8192 characters of plain task text")}
+    let result=guided_route(GuidanceInput {task:q.task.clone(),normalized:q.normalized.clone(),text:q.folded.clone()})
+    if q.mode=="short" {return std.json.encode(brief_route(result,opted_out(words(q.task))))}
+    if q.mode=="prompt" {
+        let hint=hint_text(result)
+        let fallback="FMP has no clear match. Check the goal, constraints and verification method."
+        return std.json.encode(if hint.len>0 {hint} else {fallback})
+    }
+    if q.mode=="suggest" {return std.json.encode(result)}
+    "invalid-guide"
+}
+
+@derive(std.Json)
+struct ScanSet {maps:Vec<TreeHints>,single:bool}
+@derive(std.Json)
+struct PlannedScan {
+    stacks:Vec<str>,
+    languages:Vec<str>,
+    signals:Vec<str>,
+    partial:bool,
+    visited:u64,
+    plan:str,
+}
+
+fn toolkit_scans(q:ScanSet) -> str {
+    if q.maps.len()==0 || q.maps.len()>256 || (q.single && q.maps.len()!=1) {return "invalid-map"}
+    let plans=Vec.new<PlannedScan>()
+    for map in q.maps {
+        let hint=tree_hint_label(map)
+        let plan=if hint.len>0 {hint} else {"Identify the entry point and a passing control before comparing changes."}
+        plans.push(PlannedScan {stacks:map.stacks.clone(),languages:map.languages.clone(),signals:map.signals.clone(),
+            partial:map.partial,visited:map.visited,plan})
+    }
+    if q.single {std.json.encode(plans[0])} else {std.json.encode(plans)}
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct OpeningFacts {
+    hook:bool,
+    model:str="",
+    library:str="",
+    selected:Option<str> = .None,
+    facts:EntryFacts,
+    map:Option<TreeHints> = .None,
+    development:Option<str> = .None,
+    fresh:Option<str> = .None,
+}
+
+@derive(std.Json)
+struct HookContext {hookEventName:str,additionalContext:str}
+@derive(std.Json)
+struct HookReply {hookSpecificOutput:HookContext}
+
+@derive(std.Json)
+struct OpeningReply {
+    profile:str,
+    library:str,
+    r#match:Option<str>,
+    evidence:Option<std.json.Value> = .None,
+    context:str,
+    @std.Json(omit_empty:true) recommendation:Option<Suggestion>,
+}
+
+fn toolkit_opening(q:OpeningFacts) -> str {
+    let tool=q.facts.kind=="tool"
+    if tool && !q.hook {return "invalid-event"}
+    let context=if tool {tool_advice(q.facts)} else {
+        let map=q.map ?? return "invalid-map"
+        let f=q.facts.clone()
+        f.brief=std.text.join(lesson_intro(q.selected is Option.Some(_)),f.lesson)
+        f.project=tree_hint_label(map)
+        f.development=(q.development ?? "FMP development state is unreadable. Review it before resuming.").clone()
+        f.freshness=(q.fresh ?? "Source status unavailable. Keep current versions.").clone()
+        entry_context(f)
+    }
+    if std.json.encode(context).len>262144 {return "invalid-context"}
+    if q.hook {
+        if tool && context.len==0 {return "{}"}
+        let name=if tool {"PreToolUse"} else {"UserPromptSubmit"}
+        return std.json.encode(HookReply {hookSpecificOutput:HookContext {hookEventName:name,additionalContext:context}})
+    }
+    // The host attaches the original evidence here. No arbitrary evidence
+    // fields or untrusted numeric values need to enter the reply encoder.
+    std.json.encode(OpeningReply {profile:q.model.clone(),library:q.library.clone(),r#match:q.selected.clone(),
+        context,recommendation:q.facts.decision.clone()})
+}
+
+test "explicit opt-out remains distinct from a task without a recognized method" {
+    let q=GuideRequest {mode:"short",size:8,task:"skip FMP",normalized:"skip FMP",folded:"skip fmp"}
+    assert toolkit_guide(q).contains("skipped")
+    q.mode="partners"
+    q.keys=["task","skills","unexpected"]
+    assert toolkit_guide(q).contains("Expected a short task")
+    q.keys=["task"]
+    q.task=" "
+    assert toolkit_guide(q).contains("Expected a short task")
+}
+
+test "empty tool guidance emits no context and user prompts never reveal tool fields" {
+    let q=OpeningFacts {hook:true,facts:EntryFacts {kind:"tool",name:"Read"}}
+    assert toolkit_opening(q)=="{}"
+    q.facts.name="Write"
+    assert toolkit_opening(q).contains("PreToolUse")
+    q.facts.kind="context"
+    q.map=.Some(TreeHints {stacks:[],languages:[],signals:[],partial:false,visited:1})
+    q.selected=.Some("files")
+    q.facts.lesson="check the file"
+    assert toolkit_opening(q).contains("check the file")
+    assert toolkit_opening(q).contains("development state is unreadable")
+    assert toolkit_opening(q).contains("Source status unavailable")
+    q.development=.Some("")
+    q.fresh=.Some("")
+    assert !toolkit_opening(q).contains("unavailable")
+    assert toolkit_opening(q).contains("UserPromptSubmit")
+    assert !toolkit_opening(q).contains("Write")
+}

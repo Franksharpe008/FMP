@@ -3,6 +3,7 @@
 // starts a new review. Only the protected list and proposal can be replaced.
 import {journalFor} from './lessons.mjs'
 import {randomUUID} from 'node:crypto'
+import {advise} from './advisor.mjs'
 import {liveAction} from './engine.mjs'
 const need=(ok,m)=>{if(!ok)throw Error(m)}
 const word=x=>typeof x==='string'&&x.length<=512&&x.trim()!==''&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x)
@@ -13,36 +14,40 @@ function shape(x,keys){
 function prepare(d){
  shape(d,['rows','region','old','new','protected'])
  need(word(d.region)&&amount(d.old)&&amount(d.new)&&Array.isArray(d.rows)&&d.rows.length<=10000,'Invalid terms')
- const byId=new Map(),rows=[],base=[]
+ const byId=new Map(),rows=[],prices=[],inRegion=[]
  for(const row of d.rows){
   need(Array.isArray(row)&&row.length===3,'Use three values per row')
   const [id,region,price]=row
   need(word(id)&&word(region)&&amount(price)&&!byId.has(id),'Invalid row or duplicate ID')
   byId.set(id,rows.length)
   rows.push([id,region,price])
-  base.push(region===d.region&&price===d.old?d.new:price)
+  prices.push(price)
+  inRegion.push(region===d.region)
  }
- return {byId,base,rows,region:d.region,old:d.old,new:d.new}
+ const selected=advise(140,JSON.stringify({inRegion,prices,old:d.old}),65536)
+ need(!selected.error,selected.error)
+ for(const i of selected)prices[i]=d.new
+ return {byId,rows,region:d.region,old:d.old,new:d.new,base:prices}
 }
 function evaluate(table,protectedIds,proposal){
- const {byId,base,region,old,rows}=table
+ const {byId,rows,old,region}=table
  need(Array.isArray(protectedIds)&&protectedIds.length<=rows.length,'Invalid exceptions')
  const frozen=new Set(protectedIds)
  need(frozen.size===protectedIds.length,'Duplicate exception')
- const prices=base.slice()
+ const prices=table.base.slice(),locked=new Uint8Array(rows.length)
  for(const id of frozen){
   const i=byId.get(id)
-  need(i!==undefined,'Unknown exception')
+  need(i!==undefined&&rows[i][0]===id,'Unknown exception')
   prices[i]=rows[i][2]
+  locked[i]=1
  }
- let agree=Array.isArray(proposal)&&proposal.length===rows.length
+ let agree=proposal.length===prices.length
  for(let i=0;i<rows.length;i++){
-  const [id,r,p]=rows[i]
-  const expected=frozen.has(id)||region!==r||p!==old?p:table.new
+  const row=rows[i],expected=locked[i]||row[1]!==region||row[2]!==old?row[2]:table.new
   need(prices[i]===expected,'Disagreement on a price')
   if(agree&&!Object.is(proposal[i],expected))agree=false
  }
- return {table,protectedIds:[...frozen],proposal:Array.isArray(proposal)?proposal.slice(0,rows.length+1):null,prices,repaired:!agree}
+ return {table,protectedIds:[...frozen],proposal:proposal.slice(0,rows.length+1),prices,repaired:!agree}
 }
 export function createRates({learn=false,cwd=process.cwd()}={}){
  const observe=learn?journalFor(cwd,true):null
@@ -52,9 +57,10 @@ export function createRates({learn=false,cwd=process.cwd()}={}){
   const initial=revision===null
   shape(msg,['revision',initial?'open':'patch','final'])
   const changes=initial?msg.open:msg.patch
-  need(typeof msg.final==='boolean'&&liveAction(false,false,msg.revision===revision,age)>=0,'Invalid review revision')
+  const reuse=liveAction(true,msg.final===true,msg.revision===revision,age)
+  need(typeof msg.final==='boolean'&&reuse>=0,'Invalid review revision')
   need(Array.isArray(changes)&&changes.length<=128&&(!initial||changes.length>0),'Invalid review size')
-  const full=initial||msg.final||age>=15
+  const full=initial||!reuse
   const next=new Map(state),changed=new Set(),results=[],records=[]
   for(const x of changes){
    shape(x,initial?['id','terms','proposal']:['id','protected','proposal'])

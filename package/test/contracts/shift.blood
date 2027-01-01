@@ -1,0 +1,95 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn request(key:str,answer:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let q=std.json.object()
+    q.push("protocol",.Str {value:"fmp/shift/1"})
+    q.push("id",.Str {value:key.clone()})
+    q.push("revision",.Str {value:"R1"})
+    q.push("task",invoke("plan",.Str {value:key.clone()})?)
+    q.push("proposal",answer)
+    q.finish()
+}
+
+fn verify_factory(key:str,correct:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let hold=correct.as_str()==.Some("HOLD")
+    let wrong=if hold {std.json.Value.parse("[0,0,0,0,0,0,0,0]")?} else {std.json.Value.Str {value:"HOLD"}}
+    let job=request(key,wrong)?
+    let receipt=invoke("shift",job)?
+    same(receipt,"answer",correct)?
+    expect(receipt,"state",if hold {"\"hold\""} else {"\"verified-plan\""})?
+    expect(receipt,"source","\"software-repair\"")?
+    expect(invoke("verifyShift",handoff(job,receipt))?,"matched","true")?
+    let given=request(key,correct)?
+    expect(invoke("shift",given)?,"source","\"unchanged\"")?
+    refused_for("verifyShift",handoff(given,receipt),"changed")?
+    let task=field(job,"task")?
+    let calendar=field(task,"closed")?
+    let hours=field(calendar,"C")?
+    match hours {
+        .List {items} => {
+            let longer=Vec.new<std.json.Value>()
+            for i in 0..items.len() {longer.push(items.get(i).clone())}
+            longer.push(std.json.Value.from_u64(60))
+            let closed=patch(calendar,"C",.List {items:longer.items})?
+            let modified=patch(job,"task",patch(task,"closed",closed)?)?
+            refused_for("verifyShift",handoff(modified,receipt),"changed")?
+            true
+        },
+        _ => false,
+    }
+}
+
+fn shifts(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        for (input,expected) in [("[false,true,false]","reject"),("[true,null,false]","reject"),
+            ("[true,true]","reject"),("[true,false,false]","resolve"),("[true,true,false]","accept_check"),
+            ("[true,true,true]","human_review")] {
+            let gate=invoke("gate",std.json.Value.parse(input)?)?
+            if gate.as_str()!=.Some(expected.clone()) {return false}
+        }
+        return true
+    }
+    if id==1 {
+        let task=std.json.Value.parse("{\"task\":{\"closed\":{\"A\":[1],\"B\":[],\"C\":[]},\"jobs\":[[\"AB\",0,4,1,[]],[\"C\",0,5,1,[0]],[\"B\",0,6,2,[]]]}}")?
+        for plan in ["[0,1,1]","[1,3,2]","[0,0,1]","[0,1,0]","[0,1,5]","[0,-1,1]","[0,1]","[0,1,0.8]"] {
+            let result=invoke("check",changed(task,"answer",plan)?)?
+            if result!=(std.json.Value.Bool {value:plan=="[0,1,1]"}) {return false}
+        }
+        return true
+    }
+    if id==2 {
+        let reference=invoke("reference",.Null)?
+        match reference {
+            .Object {keys,values} => {
+                if keys.len()!=6 {return false}
+                for i in 0..keys.len() {
+                    if !verify_factory(keys.get(i),values.get(i))? {return false}
+                }
+                return true
+            },
+            _ => return false,
+        }
+    }
+    if id==3 {
+        let job=request("S0",.Null)?
+        let task=field(job,"task")?
+        refused_for("incomplete",task,"incomplete")?
+        rejected("unspecified",job)?
+        rejected("shift",patch(job,"task",changed(task,"extra","\"x\"")?)?)?
+        rejected("shift",changed(job,"task","{\"closed\":{\"A\":[],\"B\":[],\"C\":[]},\"jobs\":[[\"A\",0,9,1,[0]]]}")?)?
+        return true
+    }
+    if id==4 {
+        let q=request("S3",.Null)?
+        let receipt=accepted("cli",q)?
+        expect(accepted("verify",handoff(q,receipt))?,"matched","true")?
+        expect(invoke("verify",handoff(changed(q,"revision","\"R2\"")?,receipt))?,"status","1")?
+        expect(invoke("verify",handoff(q,changed(receipt,"source","\"unchanged\"")?))?,"status","1")?
+        let deferred=invoke("cli",request("S1",.Null)?)?
+        expect(deferred,"status","2")?
+        expect(field(deferred,"body")?,"state","\"hold\"")?
+        return true
+    }
+    false
+}

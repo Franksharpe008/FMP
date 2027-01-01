@@ -1,0 +1,19 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Select positions once for the immutable book. JS retains the original
+// numbers (including signed zero) and independently checks every edited row.
+namespace agent
+
+@derive(std.Json)
+struct PrepBook {inRegion:Vec<bool>,prices:Vec<u64>,old:u64}
+
+fn prep_book(book:PrepBook) -> str {
+    let selected=Vec.new<u64>()
+    if book.prices.len()>10000 || book.prices.len()!=book.inRegion.len() || book.old>1000000000000 {
+        return reject_board("Invalid terms")
+    }
+    for i in 0..book.prices.len() {
+        if book.prices[i]>1000000000000 {return reject_board("Invalid row or duplicate ID")}
+        if book.inRegion[i] && book.prices[i]==book.old {selected.push(i)}
+    }
+    std.json.encode(selected)
+}

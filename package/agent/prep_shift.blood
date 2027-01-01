@@ -1,0 +1,65 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Translate bounded machine labels, closures and predecessor lists into
+// the compact solver's existing record format. Search stays in shift_plan.
+namespace agent
+
+@derive(std.Json)
+struct PrepJob {machines:str,times:Vec<u64>,parents:Vec<u64>}
+
+@derive(std.Json)
+struct PrepShift {jobs:Vec<PrepJob>,closed:Vec<Vec<u64>>,limit:u64}
+
+@derive(std.Json)
+struct ShiftWords {records:Vec<u64> = [],slots:Vec<u64> = []}
+
+fn prep_invalid_shift() -> str {reject_board("Invalid task, resources, times or dependencies")}
+
+fn prep_shift(q:PrepShift) -> str {
+    if q.jobs.len()==0 || q.jobs.len()>16 || q.closed.len()!=3 || q.limit==0 || q.limit>500000 {
+        return prep_invalid_shift()
+    }
+    let data=ShiftWords {}
+    for i in 0..3 {
+        if q.closed[i].len()>64 {return prep_invalid_shift()}
+        for t in q.closed[i] {
+            if t>64 {return prep_invalid_shift()}
+            data.slots.push(i)
+            data.slots.push(t)
+        }
+    }
+    for job in q.jobs {
+        let bytes:[u8]=job.machines
+        if bytes.len()==0 || bytes.len()>3 || job.times.len()!=3 || job.parents.len()>15 {return prep_invalid_shift()}
+        let machines=0u64
+        for c in bytes {
+            if c<65 || c>67 {return prep_invalid_shift()}
+            let bit=1u64<<(c-65).to_u64()
+            if (machines & bit)!=0 {return prep_invalid_shift()}
+            machines=machines | bit
+        }
+        data.records.push(machines)
+        for time in job.times {
+            if time>64 {return prep_invalid_shift()}
+            data.records.push(time)
+        }
+        let parents=0u64
+        for n in job.parents {
+            if n>=16 {return prep_invalid_shift()}
+            let bit=1u64<<n
+            if (parents & bit)!=0 {return prep_invalid_shift()}
+            parents=parents | bit
+        }
+        data.records.push(parents)
+    }
+    std.json.encode(data)
+}
+
+test "repeated closures remain legal but duplicate resource and parent claims do not" {
+    let q=PrepShift {jobs:[PrepJob {machines:"AC",times:[0,4,2],parents:[0,2]}],closed:[[0,0],[],[5]],limit:4}
+    assert prep_shift(q)=="{\"records\":[5,0,4,2,5],\"slots\":[0,0,0,0,2,5]}"
+    q.jobs[0].parents=[1,1]
+    assert prep_shift(q).contains("Invalid task")
+    q.jobs[0].parents=[]
+    q.jobs[0].machines="AA"
+    assert prep_shift(q).contains("Invalid task")
+}

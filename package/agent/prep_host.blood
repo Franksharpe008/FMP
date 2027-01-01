@@ -1,0 +1,15 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn prep_request(action:i32,text:str) -> str {
+    try {
+        if action==135 {return prep_layout(std.json.decode<Vec<PrepStep>>(text)?)}
+        if action==136 {return std.json.encode(prep_advice(std.json.decode<Vec<PrepRevision>>(text)?))}
+        if action==137 {return prep_experiment(std.json.decode<PrepExperiment>(text)?)}
+        if action==138 {return prep_search(std.json.decode<PrepSearch>(text)?)}
+        if action==139 {return prep_shift(std.json.decode<PrepShift>(text)?)}
+        if action==140 {return prep_book(std.json.decode<PrepBook>(text)?)}
+        if action==141 {return prep_route(std.json.decode<PrepRoute>(text)?)}
+        "invalid-prep"
+    } catch {std.json.Bad {..} => if action==139 {prep_invalid_shift()} else {"invalid-prep"}}
+}

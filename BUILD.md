@@ -6,6 +6,30 @@ The installer and local examples use the included WebAssembly files. Building it
 
 Use Node.js 20 or newer, npm, Python 3, and Git. Start from a clean copy. In the package directory run `npm test`. The main command line tool needs no npm dependencies. A few optional tasks have their own requirements in the companion folders.
 
+## Rebuild the tests for the public commands
+
+The five suites for shop scheduling, shifts, timing gains, price revisions and mixed records use [Blood test cases](package/test/contracts). The [host](package/test/contracts.mjs) calls the actual functions and command line. The test module receives just one named import. The [linker helper](package/test/testlink/main.blood) permits that import for this test build only. The installed skill never loads the test module.
+
+From the repository root with Blood 0.0.30 and Zig on the path, build in a temporary directory and compare the result before replacing anything.
+
+```sh
+(
+  set -eu
+  export BLOOD="$(command -v blood)"
+  export FMP_TEST_WASM_LD="$PWD/package/engine/link-wasm.sh"
+  stage="$(mktemp -d)"
+  trap 'for f in "$stage/wasm-ld" "$stage/contracts.wasm"; do if test -f "$f"; then unlink "$f"; fi; done; rmdir "$stage"' EXIT
+  cd package/test
+  (cd testlink && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" build testlink.main --dev -o "$stage/wasm-ld")
+  (cd contracts && "$BLOOD" check && "$BLOOD" lint && BLOOD_WASM_LD="$stage/wasm-ld" "$BLOOD" build checks.exercise --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o "$stage/contracts.wasm")
+  cmp "$stage/contracts.wasm" contracts.wasm
+  cd ..
+  node --test test/shop.test.mjs test/shift.test.mjs test/gains.test.mjs test/rates.test.mjs test/resolve.test.mjs
+)
+```
+
+A deliberate change to the test source should produce a different binary. Review it first, then replace the comparison with a copy of the staged module and rerun all package tests.
+
 ## Rebuild the engine
 
 Use Blood 0.0.30 and a WebAssembly linker. The tested linker was Zig 0.14.1 running its wasm-ld command. On a POSIX shell the following example assumes blood and zig are available on PATH. Use absolute paths to your trusted tools if they are elsewhere.

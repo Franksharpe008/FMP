@@ -1,0 +1,180 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A stored task can only be offered in its first-pass position or as the
+// named recovery. Reuse the campaign judge for every state transition.
+namespace agent
+
+fn conduct_keys(value:std.json.Value,names:Vec<str>) -> bool {
+    match value {
+        .Object {keys, ..} => {
+            if keys.len()!=names.len() {return false}
+            for name in names {if value.get_view(name) is Option.None {return false}}
+            true
+        },
+        _ => false,
+    }
+}
+
+@derive(std.Json)
+struct RoundSnapshot {
+    current:CampaignProgress,
+    tasks:Vec<std.json.Value>,
+    position:u64,
+    incumbent:str,
+    candidate:str,
+    goal:u64,
+}
+
+fn offered_task(s:RoundSnapshot) -> std.json.Value {
+    if s.current.action=="attempt" && s.position<s.tasks.len() {return s.tasks[s.position].clone()}
+    if s.current.action=="challenge" {
+        for task in s.tasks {
+            if proof_string(task,"id")==s.current.next.case {return task.clone()}
+        }
+    }
+    .Null
+}
+
+fn offered_tactic(p:CampaignProgress) -> std.json.Value {
+    let tactic=std.json.object()
+    if p.action=="attempt" {
+        let recipe=p.progress.recipe
+        tactic.push("method",.Str {value:p.progress.trial.clone()})
+        tactic.push("format",.Str {value:recipe.format.clone()})
+        tactic.push("radius",std.json.Value.from_u64(recipe.radius))
+        tactic.push("callers",std.json.Value.from_u64(recipe.callers))
+        tactic.push("guide",.Str {value:recipe.guide.clone()})
+    } else if p.action=="challenge" {
+        tactic.push("method",.Str {value:p.next.method.clone()})
+        tactic.push("guide",.Str {value:p.next.guide.clone()})
+        tactic.push("format",.Str {value:p.next.format.clone()})
+    } else {return .Null}
+    tactic.finish()
+}
+
+@derive(std.Json)
+struct RoundInspection {token:str,state:RoundSnapshot,decision:std.json.Value,round:u64,previous:std.json.Value}
+
+@derive(std.Json)
+struct RoundStatus {
+    token:str,
+    action:str,
+    task:std.json.Value,
+    tactic:std.json.Value,
+    permission:bool=false,
+    firstPass:u64,
+    recovered:u64,
+    required:u64,
+    size:u64,
+    incumbent:str,
+    candidate:str,
+    currentGoal:u64,
+    decision:std.json.Value,
+    round:u64,
+    previous:std.json.Value,
+    remaining:u64,
+    scope:str,
+    history:str,
+}
+
+fn round_status(q:RoundInspection) -> str {
+    let s=q.state
+    let p=s.current
+    std.json.encode(RoundStatus {token:q.token.clone(),action:p.action.clone(),task:offered_task(s),tactic:offered_tactic(p),
+        firstPass:p.progress.passed,recovered:p.next.recovered,required:p.progress.required,size:s.tasks.len(),
+        incumbent:s.incumbent.clone(),candidate:s.candidate.clone(),currentGoal:s.goal,decision:q.decision.clone(),
+        round:q.round,previous:q.previous.clone(),remaining:p.next.remaining,scope:p.progress.scope.clone(),history:p.history.clone()})
+}
+
+@derive(std.Json)
+struct OldRound {
+    binding:str,
+    round:u64,
+    closed:std.json.Value,
+    history:std.json.Value,
+    suggested:str,
+    seen:Vec<str>,
+}
+
+@derive(std.Json)
+struct OpenRound {binding:str,request:std.json.Value,prior:Option<OldRound>}
+
+@derive(std.Json)
+struct NewHistory {scope:std.json.Value,policy:str,events:Vec<Attempt> = [],size:u64,goal:u64}
+
+@derive(std.Json)
+struct NewRound {
+    binding:str,
+    round:u64,
+    previous:std.json.Value,
+    incumbent:str,
+    candidate:str,
+    history:NewHistory,
+    tasks:std.json.Value,
+    seen:Vec<str>,
+    timings:Vec<f64> = [],
+    recoveries:Vec<LaterAttempt> = [],
+    retryTimes:Vec<f64> = [],
+    closed:std.json.Value= .Null,
+    suggested:str,
+}
+
+@derive(std.Json)
+struct RoundOpened {fields:NewRound,permission:bool=false}
+
+fn open_round(q:OpenRound) -> str {
+    let fields=q.request
+    let malformed="Unexpected improvement input"
+    if !conduct_keys(fields,["candidate","goal","incumbent","scope","tasks","token"]) {return reject_board(malformed)}
+    let short="Expected a short ID"
+    let candidate=proof_field(fields,"candidate").as_str() ?? return reject_board(short)
+    let incumbent=proof_field(fields,"incumbent").as_str() ?? return reject_board(short)
+    let raw=proof_field(fields,"tasks")
+    let tasks=Vec.new<CampaignTask>()
+    match raw {
+        .List {items} => {
+            for i in 0..items.len() {
+                let item=items[i]
+                if !conduct_keys(item,["fresh","id","input"]) {return reject_board(malformed)}
+                let id=proof_field(item,"id").as_str() ?? return reject_board(short)
+                let input=proof_field(item,"input").as_str() ?? return reject_board("Bind an exact input")
+                let fresh=proof_field(item,"fresh").as_bool() ?? return reject_board("Invalid or repeated task")
+                tasks.push(CampaignTask {id,input,fresh})
+            }
+        },
+        _ => {return reject_board("Require distinct strategies and a bounded draw")},
+    }
+    let goal=proof_field(fields,"goal").as_u64() ?? return "invalid-campaign"
+    let prior:Option<CampaignPrior> = .None
+    let round=1u64
+    if q.prior is Option.Some(last) {
+        round=last.round+1
+        let closed=last.closed
+        prior=.Some(CampaignPrior {binding:last.binding.clone(),retained:proof_string(closed,"retained"),
+            promoted:proof_field(closed,"promoted").as_bool() ?? false,nextGoal:proof_field(closed,"nextGoal").as_u64() ?? 0,
+            policy:proof_string(last.history,"policy"),suggested:last.suggested.clone(),seen:last.seen.clone()})
+    }
+    let verdict=campaign_draw(CampaignStart {binding:q.binding.clone(),incumbent:incumbent.clone(),
+        candidate:candidate.clone(),goal,tasks:tasks.clone(),prior})
+    let draw=try {std.json.decode<CampaignDraw>(verdict)?} catch {std.json.Bad { .. } => {return verdict}}
+    let history=NewHistory {scope:proof_field(fields,"scope"),policy:draw.policy.clone(),size:tasks.len(),goal}
+    // Keep the submitted key order. The host appends just the new history
+    // tags before calculating the revision digest over the complete journal.
+    let next=NewRound {binding:q.binding.clone(),round,previous:proof_field(fields,"token"),incumbent,candidate,
+        history,tasks:raw,seen:draw.added,suggested:draw.policy}
+    std.json.encode(RoundOpened {fields:next})
+}
+
+fn conduct_request(action:i32,text:str) -> str {
+    try {
+        if action==155 {return round_status(std.json.decode<RoundInspection>(text)?)}
+        if action==156 {return open_round(std.json.decode<OpenRound>(text)?)}
+        if action==157 {return record_round(std.json.decode<RecordRound>(text)?)}
+        if action==158 {return trace_request(text)}
+        if action==159 {return plan_run(std.json.decode<RunSetup>(text)?)}
+        if action==160 {return plan_test_group(std.json.decode<GroupSetup>(text)?)}
+        if action==161 {return walkthrough_plan()}
+        if action==162 {return check_walkthrough(std.json.decode<WalkChecks>(text)?)}
+        if action==163 {return review_receipt(std.json.decode<ReceiptCheck>(text)?)}
+        "invalid-conduct"
+    } catch {std.json.Bad { .. } => "invalid-conduct"}
+}

@@ -1,0 +1,113 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Exact IDs are interned by the host for this graph. Parent indices are
+// resolved in order. No inputs, cache keys or executable callbacks cross.
+namespace agent
+
+@derive(std.Json)
+struct PrepStep {id:u64,depends:Vec<u64>,pure:bool,callable:bool}
+
+@derive(std.Json)
+struct PrepLayout {
+    level:u64=0,
+    safe:bool=false,
+    parents:Vec<u64> = [],
+    @std.Json(omit_empty:true) error:Option<str> = .None,
+}
+
+fn prep_layout(steps:Vec<PrepStep>) -> str {
+    if steps.len()==0 || steps.len()>128 {return reject_board("Give 1–128 ordered steps")}
+    let known=Map.new<u64,u64>()
+    let rows=Vec.new<PrepLayout>()
+    for step in steps {
+        let row=PrepLayout {level:1,safe:step.pure}
+        if step.id==0 || known.contains(step.id) {
+            row.error=.Some("Give each step a unique ID and version")
+        } else {
+            for dep in step.depends {
+                let index=known.get(dep) ?? rows.len()
+                if index==rows.len() || row.parents.contains(index) {
+                    row.error=.Some("Dependencies must be unique earlier steps")
+                    break
+                }
+                let parent=rows[index]
+                if !parent.safe {row.safe=false}
+                if parent.level>=row.level {row.level=parent.level+1}
+                row.parents.push(index)
+            }
+            if !step.callable && row.error is Option.None {row.error=.Some("Supply trusted build and verify functions")}
+        }
+        // Stop at the first malformed step. The host must still surface
+        // any clone or freeze error on an earlier input first.
+        if row.error is Option.Some {rows.push(row);break}
+        known.insert(step.id,rows.len())
+        rows.push(row)
+    }
+    std.json.encode(rows)
+}
+
+@derive(Copy,std.Json)
+struct PrepRevision {safe:bool,prior:Option<bool>,same:bool}
+
+@derive(std.Json)
+struct PrepAdvice {action:str,reason:str}
+
+fn prep_advice(steps:Vec<PrepRevision>) -> Vec<PrepAdvice> {
+    let out=Vec.new<PrepAdvice>()
+    for s in steps {
+        let unchanged=s.safe && (s.prior ?? false) && s.same
+        let action=if unchanged {"verify before reuse"} else {"run"}
+        let reason=if !s.safe {"effect or unverified dependency"}
+            else if s.prior is Option.None {"new step"}
+            else if unchanged {"same inputs and dependencies"}
+            else {"changed scope, inputs or dependency"}
+        out.push(PrepAdvice {action,reason})
+    }
+    out
+}
+
+test "an effect on one branch prevents reuse through a later merge" {
+    let steps:Vec<PrepStep>=[
+        PrepStep {id:1,depends:[],pure:false,callable:true},
+        PrepStep {id:2,depends:[],pure:true,callable:true},
+        PrepStep {id:3,depends:[1],pure:true,callable:true},
+        PrepStep {id:4,depends:[2,3],pure:true,callable:true}]
+    let layout=std.json.decode<Vec<PrepLayout>>(prep_layout(steps))?
+    assert layout[1].safe && !layout[3].safe && layout[3].level==3
+    steps[3].depends=[2,2]
+    assert prep_layout(steps).contains("unique earlier steps")
+    steps[3].depends=[9]
+    assert prep_layout(steps).contains("unique earlier steps")
+}
+
+@derive(std.Json)
+struct PrepRoute {
+    record:bool=false,
+    same:bool=false,
+    eligible:Option<bool>,
+    decision:str="",
+    fresh:bool=false,
+    measured:Option<bool>,
+}
+
+@derive(std.Json)
+struct PrepPath {path:str="current",reason:str}
+
+// The host must not run the timing comparison on inadmissible evidence.
+fn prep_route(q:PrepRoute) -> str {
+    let reason=if !q.record {"no evidence"}
+        else if !q.same {"scope changed"}
+        else if q.eligible is Option.None {"missing fresh case or changed task"}
+        else if !(q.eligible ?? false) || q.decision!="speed improved" || !q.fresh {q.decision.clone()}
+        else if q.measured is Option.None {return "false"}
+        else if q.measured ?? false {
+            return std.json.encode(PrepPath {path:"candidate",reason:"verified speed improvement on every case"})
+        } else {"insufficient savings on a case"}
+    std.json.encode(PrepPath {reason})
+}
+
+test "a timing result cannot override a changed scope" {
+    let q=PrepRoute {record:true,eligible:.Some(true),decision:"speed improved",fresh:true,measured:.Some(true)}
+    assert prep_route(q).contains("scope changed")
+    q.same=true
+    assert prep_route(q).contains("candidate")
+}

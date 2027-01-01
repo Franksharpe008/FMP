@@ -1,0 +1,81 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Process the same ordered snapshot that will be written under the host lock.
+// Only validation facts and approval identifiers cross the boundary.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct StoredLesson {
+    facts:LessonFacts,
+    scoped:bool,
+    eligible:bool,
+    retired:bool,
+    approval:str="",
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct HistoryAccess {
+    action:str,
+    items:Vec<StoredLesson> = [],
+    profile:str="",
+    id:str="",
+    approval:str="",
+    eligible:bool=false,
+    supplied:str="",
+    reason:str="",
+}
+
+fn toolkit_history(q:HistoryAccess) -> str {
+    if q.action=="approve" {
+        if !q.eligible {return reject_board("Rejected: ${q.reason}")}
+        if q.approval.len==0 || q.supplied!=q.approval {
+            return reject_board("First review the exact lesson and evidence, then supply its approval code")
+        }
+        return "true"
+    }
+    if q.items.len()>512 {return reject_board("Invalid history")}
+    let entries=Vec.new<CardVersion>()
+    let unscoped=false
+    for row in q.items {
+        // Validation and approval alternate, even when a later card is
+        // malformed. Never overlook a bad record because it was retired.
+        let valid=lesson_choices(LessonQuery {mode:"validate",cards:[row.facts.clone()]})
+        if valid!="[]" {return valid}
+        if !row.eligible {return reject_board("Unapproved record")}
+        if !row.scoped {unscoped=true}
+        entries.push(CardVersion {id:row.facts.id.clone(),profile:row.facts.profile.clone(),
+            retired:row.retired,approval:row.approval.clone()})
+    }
+    if unscoped {return "invalid-history"}
+    let result=front_history(FrontHistory {entries,action:q.action.clone(),profile:q.profile.clone(),
+        id:q.id.clone(),approval:q.approval.clone()})
+    if q.action!="list" && q.items.len()==512 {
+        try {
+            let _=std.json.decode<HistorySelection>(result)?
+            return reject_board("Local history full. Review and archive before adding more.")
+        } catch {std.json.Bad {..} => return result}
+    }
+    result
+}
+
+test "history checks earlier evidence before a malformed later lesson" {
+    let card=StoredLesson {facts:LessonFacts {id:"dock",size:12,trimmed:12,tags:["exports","clip"]},
+        scoped:true,eligible:false,retired:true}
+    let request=HistoryAccess {action:"list",items:[card.clone(),card]}
+    request.items[1].facts.tags=["file","files"]
+    assert toolkit_history(request).contains("Unapproved record")
+    request.items[0].eligible=true
+    assert toolkit_history(request).contains("distinct lower-case keywords")
+    request.items[0].facts.id="invalid id"
+    assert toolkit_history(request).contains("Invalid lesson ID")
+}
+
+test "adoption needs both fresh eligibility and the exact reviewed approval" {
+    let q=HistoryAccess {action:"approve",approval:"a",supplied:"b",reason:"regression"}
+    assert toolkit_history(q).contains("Rejected: regression")
+    q.eligible=true
+    assert toolkit_history(q).contains("First review")
+    q.supplied="a"
+    assert toolkit_history(q)=="true"
+}

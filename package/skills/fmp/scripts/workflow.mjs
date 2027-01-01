@@ -1,5 +1,6 @@
 // First Move Protocol · Frank Sharpe · MIT
 // Plans are data. Only the host supplies executable functions, never a plan file.
+import {advise} from './advisor.mjs'
 import {measuredPath} from './refine.mjs'
 import {assess,canReuse,digest,profile} from './engine.mjs'
 
@@ -21,32 +22,34 @@ function graph(spec,live=false){
   check(text(project)&&text(environment),'Give a project and environment revision')
   check(Array.isArray(steps)&&steps.length>0&&steps.length<=128,'Give 1–128 ordered steps')
   const scope=[project,environment,profile(spec.profile)]
-  const seen=new Map()
-  return steps.map(s=>{
+  const started=performance.now(),names=new Map(),keys=[]
+  const label=x=>{if(!names.has(x))names.set(x,names.size+1);return names.get(x)}
+  const facts=steps.map(s=>{
+    const {id,version,depends=[],pure,build,verify}=s??{}
+    return {id:text(id)&&text(version)?label(id):0,pure:pure===true,
+      depends:Array.isArray(depends)&&depends.length<128?Array.from(depends,label):[0],
+      callable:!live||typeof build==='function'&&typeof verify==='function'}
+  })
+  const layout=advise(135,JSON.stringify(facts),65536)
+  const share=(performance.now()-started)/steps.length
+  return steps.map((s,i)=>{
     const start=performance.now()
     const {id,version,depends=[],build,verify}=s
-    check(text(id)&&text(version)&&!seen.has(id),'Give each step a unique ID and version')
-    check(Array.isArray(depends)&&depends.every(x=>seen.has(x))&&new Set(depends).size===depends.length,'Dependencies must be unique earlier steps')
-    if(live)check(typeof build==='function'&&typeof verify==='function','Supply trusted build and verify functions')
+    const {parents,level,safe,error}=layout[i]
+    check(!error,error)
     const input=freezeJSON(typeof s.input==='object'&&s.input!==null?structuredClone(s.input):s.input)
-    const parents=depends.map(k=>seen.get(k))
-    const level=1+Math.max(0,...parents.map(p=>p.level))
-    const safe=s.pure===true&&parents.every(p=>p.safe)
-    const signature=JSON.stringify([scope,id,version,input,parents.map(p=>p.key)])
+    const signature=JSON.stringify([scope,id,version,input,parents.map(j=>keys[j])])
     const key=signature.length<=256?signature:digest(signature)
-    const row={id,key,level,safe,input,depends:depends.slice(),build,verify,prepMs:performance.now()-start}
-    seen.set(id,row)
-    return row
+    keys.push(key)
+    return {id,key,level,safe,input,depends:depends.slice(),build,verify,prepMs:share+performance.now()-start}
   })
 }
 export function plan(current,previous){
   const old=new Map(previous?graph(previous).map(s=>[s.id,s]):[])
-  return graph(current).map(({id,level,key,safe})=>{
-    const prior=old.get(id)
-    const unchanged=safe&&prior?.safe&&key===prior.key
-    return {id,level,action:unchanged?'verify before reuse':'run',
-      reason:!safe?'effect or unverified dependency':!prior?'new step':unchanged?'same inputs and dependencies':'changed scope, inputs or dependency'}
-  })
+  const rows=graph(current)
+  const facts=rows.map(({id,key,safe})=>({safe,prior:old.get(id)?.safe,same:old.get(id)?.key===key}))
+  const advice=advise(136,JSON.stringify(facts),32768)
+  return rows.map(({id,level},i)=>({id,level,...advice[i]}))
 }
 export function createWorkflow({immutable=false}={}){
   // Immutable mode is an explicit contract for plain, read-only JSON outputs.
@@ -97,18 +100,12 @@ export function createWorkflow({immutable=false}={}){
 
 // Decide once per batch using previously collected trials. Never execute a plan.
 export function choosePath(scope,record){
-  const stay=reason=>({path:'current',reason})
-  if(!record)return stay('no evidence')
-  const {trial}=record
-  for(const k of ['environment','version','project']){
-    if(!text(scope[k])||record[k]!==scope[k])return stay('scope changed')
-  }
-  if(!trial||!trial.fresh||!text(scope.id)||scope.id!==trial.id||profile(scope.profile)!==profile(trial.profile))
-    return stay('missing fresh case or changed task')
-  const card=assess(trial)
-  if(!card.eligible||card.decision!=='speed improved'||!card.evidence.freshPassed)return stay(card.decision)
-  const cases=[...trial.cases,trial.fresh]
-  const samples=k=>cases.map(c=>c.runs.map(r=>r[k]??0))
-  if(!measuredPath({times:samples('afterMs'),paired:samples('beforeMs')}).kept)return stay('insufficient savings on a case')
-  return {path:'candidate',reason:'verified speed improvement on every case'}
+  const t=record?.trial
+  const same=!!record&&['environment','version','project'].every(k=>text(scope[k])&&scope[k]===record[k])
+  const card=same&&t?.fresh&&text(scope.id)&&scope.id===t.id&&profile(scope.profile)===profile(t.profile)?assess(t):null
+  const route=measured=>advise(141,JSON.stringify({record:!!record,same,eligible:card?.eligible,decision:card?.decision,fresh:card?.evidence.freshPassed,measured}))
+  const hold=route()
+  if(hold)return hold
+  const samples=k=>[...t.cases,t.fresh].map(c=>c.runs.map(r=>r[k]??0))
+  return route(measuredPath({times:samples('afterMs'),paired:samples('beforeMs')}).kept)
 }

@@ -1,0 +1,121 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Imported in tests only. The host presents an explicit map of public functions
+// and fixes the executable, command family and working directory for CLI reads.
+extern service Api {
+    fn run(op:[u8],request:[u8],mut out:[u8]) -> i32 = "fmp_call"
+}
+
+fn invoke(op:str,q:std.json.Value) -> std.json.Value needs { Api } fails {std.json.Bad,std.Malformed} {
+    let output=Vec.filled<u8>(65536,0)
+    let length=Api.run(op,std.json.encode(q),mut output)
+    if length<=0 || length>65536 {fail std.Malformed {at:1}}
+    std.json.decode_value_bytes(output[0..length.to_u64()],64)?
+}
+
+fn field(v:std.json.Value,key:str) -> std.json.Value fails {std.Malformed} {
+    if v.get_view(key) is Option.Some(value) {return value.to_owned()}
+    fail std.Malformed {at:2}
+}
+
+fn patch(v:std.json.Value,key:str,replacement:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let result=std.json.object()
+    match v {
+        .Object {keys,values} => {
+            let changed=false
+            for i in 0..keys.len() {
+                let name=keys.get(i)
+                if name==key {result.push(key,replacement);changed=true}
+                else {result.push(name,values.get(i))}
+            }
+            if !changed {result.push(key,replacement)}
+            result.finish()
+        },
+        _ => fail std.Malformed {at:3},
+    }
+}
+
+fn changed(v:std.json.Value,key:str,replacement:str) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    patch(v,key,std.json.Value.parse(replacement)?)?
+}
+
+fn expect(v:std.json.Value,key:str,literal:str) fails {std.Malformed,std.json.Bad} {
+    if field(v,key)?!=std.json.Value.parse(literal)? {fail std.Malformed {at:4}}
+}
+
+fn rejected(op:str,q:std.json.Value) needs { Api } fails {std.Malformed} {
+    let message=Vec.filled<u8>(8192,0)
+    if Api.run(op,std.json.encode(q),mut message)>=0 {fail std.Malformed {at:5}}
+}
+
+fn handoff(q:std.json.Value,receipt:std.json.Value) -> std.json.Value {
+    let data=std.json.object()
+    data.push("request",q)
+    data.push("receipt",receipt)
+    data.finish()
+}
+
+@export("case_count")
+pub fn case_count(suite:i32) -> i32 {
+    if suite==1 {return 16}
+    if suite==2 {return 5}
+    if suite==3 {return 9}
+    if suite==4 {return 4}
+    if suite==5 {return 6}
+    0
+}
+
+fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if suite==1 {return workshop(id)?}
+    if suite==2 {return shifts(id)?}
+    if suite==3 {return measurements(id)?}
+    if suite==4 {return rate_cases(id)?}
+    if suite==5 {return resolver_cases(id)?}
+    false
+}
+
+@export("exercise")
+pub fn exercise(suite:i32,id:i32) -> i32 {
+    provide {Api} {
+        try {if run_case(suite,id)? {0} else {10}}
+        catch {std.Malformed {at} => at.to_i32(),std.json.Bad {..} => 11}
+    }
+}
+
+fn accepted(op:str,q:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let reply=invoke(op,q)?
+    expect(reply,"status","0")?
+    field(reply,"body")?
+}
+
+fn refused(op:str,q:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let reply=invoke(op,q)?
+    if field(reply,"status")?==std.json.Value.from_u64(0) {fail std.Malformed {at:6}}
+}
+
+fn same(v:std.json.Value,key:str,other:std.json.Value) fails {std.Malformed} {
+    if field(v,key)?!=other {fail std.Malformed {at:7}}
+}
+
+fn refused_for(op:str,q:std.json.Value,reason:str) needs {Api} fails {std.Malformed} {
+    let message=Vec.filled<u8>(8192,0)
+    let size=Api.run(op,std.json.encode(q),mut message)
+    if size>=0 || size< -8192 {fail std.Malformed {at:5}}
+    let note=std.text.from_utf8_slice(message[0..(-size).to_u64()])?
+    if !note.contains(reason) {fail std.Malformed {at:8}}
+}
+
+fn at_index(v:std.json.Value,index:u64) -> std.json.Value fails {std.Malformed} {
+    match v {
+        .List {items} => {
+            if index>=items.len() {fail std.Malformed {at:9}}
+            items.get(index).clone()
+        },
+        _ => fail std.Malformed {at:9},
+    }
+}
+
+fn vector(move values:Vec<std.json.Value>) -> std.json.Value {
+    .List {items:values.items}
+}

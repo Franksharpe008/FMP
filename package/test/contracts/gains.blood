@@ -1,0 +1,214 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Build a control with four inputs and three repeats. Each mutation tests a
+// different way a reported speedup could lose its supporting evidence.
+@derive(Copy,std.Json)
+struct Subject {n:u64}
+
+@derive(std.Json)
+struct Member {id:str,input:Subject,expected:Vec<u64>,reserved:bool}
+
+@derive(std.Json)
+struct Run {
+    id:str,input:Subject,repeat:u64,before:Vec<u64>,after:Vec<u64>,beforeMs:u64=100,afterMs:u64=50,
+}
+
+@derive(std.Json)
+struct Sample {
+    scope:str="offline-replay",repeats:u64=3,roster:Vec<Member>,observations:Vec<Run>,
+}
+
+fn gain_sample() -> Sample {
+    let sample=Sample {roster:[],observations:[]}
+    for n in 1..5 {
+        let id="job${n}"
+        sample.roster.push(Member {id:id.clone(),input:Subject {n},expected:[n],reserved:n==4})
+        for repeat in 1..4 {
+            sample.observations.push(Run {id:id.clone(),input:Subject {n},repeat,before:[n],after:[n]})
+        }
+    }
+    sample
+}
+
+fn sample_value(sample:Sample) -> std.json.Value fails {std.json.Bad} {
+    std.json.Value.parse(std.json.encode(sample))?
+}
+
+fn replace_row(q:std.json.Value,index:u64,row:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let list=field(q,"observations")?
+    match list {
+        .List {items} => {
+            if index>=items.len() {fail std.Malformed {at:9}}
+            let result=Vec.new<std.json.Value>()
+            for i in 0..items.len() {
+                result.push(if i==index {row.clone()} else {items.get(i).clone()})
+            }
+            patch(q,"observations",vector(result))?
+        },
+        _ => fail std.Malformed {at:9},
+    }
+}
+
+fn broken_cases(c:Sample) -> Vec<Sample> {
+    let bad=Vec.new<Sample>()
+    let q=c.clone()
+    q.roster[3].reserved=false
+    bad.push(q)
+    let r=c.clone()
+    r.roster[3].input=Subject {n:1}
+    bad.push(r)
+    let s=c.clone()
+    s.observations[0].id="other"
+    bad.push(s)
+    let t=c.clone()
+    t.observations[0].repeat=2
+    bad.push(t)
+    let v=c.clone()
+    v.roster[2].id="job1"
+    bad.push(v)
+    let w=c.clone()
+    w.repeats=1
+    bad.push(w)
+    bad
+}
+
+fn check_gain(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let sample=gain_sample()
+    let initial=sample_value(sample)?
+    if id==0 {
+        let g=invoke("gains",initial)?
+        expect(g,"atLeastDouble","12")?
+        expect(g,"wins","12")?
+        expect(g,"allObservedGained","true")?
+        let _original=accepted("cli",initial)?
+        sample.observations[11].afterMs=86
+        let slower=invoke("cli",sample_value(sample)?)?
+        expect(slower,"status","2")?
+        expect(field(slower,"body")?,"wins","11")?
+        return true
+    }
+    if id==1 {
+        let first=at_index(field(initial,"observations")?,0)?
+        for (key,value) in [("afterMs","100"),("afterMs","105"),("after","[]"),("afterMs","0.0001"),("beforeMs","null")] {
+            let changed_sample=replace_row(initial,0,changed(first,key,value)?)?
+            let result=invoke("gains",changed_sample)?
+            expect(result,"state","\"review\"")?
+            expect(result,"wins","11")?
+        }
+        let invalid=invoke("nonfinite",initial)?
+        expect(invalid,"state","\"review\"")?
+        expect(invalid,"wins","11")?
+        return true
+    }
+    if id==2 {
+        let row=changed(at_index(field(initial,"observations")?,1)?,"before","null")?
+        let g=invoke("gains",replace_row(initial,1,row)?)?
+        expect(g,"atLeastDouble","11")?
+        expect(field(g,"reasons")?,"accuracy","1")?
+        let lower=invoke("gains",replace_row(initial,1,changed(row,"afterMs","101")?)?)?
+        expect(lower,"allObservedGained","false")?
+        expect(at_index(field(lower,"issues")?,0)?,"reason","\"slower\"")?
+        return true
+    }
+    if id==3 {
+        let _omitted=sample.observations.remove(11) ?? return false
+        let q=patch(std.json.Value.parse("{\"goal\":\"Inspect output\"}")?,"gains",sample_value(sample)?)?
+        let result=invoke("cycle",q)?
+        expect(result,"state","\"review\"")?
+        let g=field(field(result,"result")?,"gains")?
+        expect(at_index(field(g,"issues")?,0)?,"reason","\"missing\"")?
+        expect(g,"total","12")?
+        expect(g,"wins","11")?
+        return true
+    }
+    if id==4 {
+        for bad in broken_cases(sample) {rejected("gains",sample_value(bad)?)?}
+        let first=at_index(field(initial,"observations")?,0)?
+        rejected("gains",replace_row(initial,0,changed(first,"input","\"wrong\"")?)?)?
+        let second=std.json.Value.parse("{\"id\":\"job1\",\"input\":{\"n\":1},\"repeat\":2,\"before\":[1],\"beforeMs\":100,\"afterMs\":50}")?
+        rejected("gains",replace_row(initial,1,second)?)?
+        return true
+    }
+    if id==5 {
+        for (controls,count) in [("[true,true,100,85]","2"),("[true,true,100,85.001]","0"),
+            ("[false,true,5,6]","-1"),("[true,false,700000,1]","-2"),("[true,true,700000,350000]","2"),
+            ("[true,true,0,1]","-4")] {
+            if invoke("pair",std.json.Value.parse(controls)?)?!=std.json.Value.parse(count)? {return false}
+        }
+        return true
+    }
+    false
+}
+
+fn batch_checks(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let a=std.json.Value.parse("{\"id\":\"a\",\"request\":{\"goal\":\"Select files\",\"work\":{\"input\":{\"files\":{\"names\":[\"x.JS\",\"x.Js.tmp\"],\"extension\":\"js\"}}}}}")?
+    let b=std.json.Value.parse("{\"id\":\"b\",\"request\":{\"goal\":\"Inspect changes\",\"adaptation\":{\"language\":\"Unknown\",\"source\":\"a\"}}}")?
+    let jobs=vector([a.clone(),b.clone()])
+    if id==6 {
+        let reply=invoke("batch",jobs)?
+        expect(reply,"status","2")?
+        let body=field(reply,"body")?
+        expect(body,"review","[\"b\"]")?
+        let items=field(body,"items")?
+        match items {.List {items:rows} if rows.len()==2 => {},_ => return false}
+        for i in 0..2 {
+            let task=field(at_index(jobs,i)?,"request")?
+            same(at_index(items,i)?,"value",invoke("cycle",task)?)?
+        }
+        let result=field(field(at_index(items,0)?,"value")?,"result")?
+        expect(field(field(result,"checked")?,"answer")?,"files","[\"x.JS\"]")?
+        return true
+    }
+    let request=field(b,"request")?
+    for bad in [changed(b,"id","\"a\"")?,patch(b,"request",changed(request,"previous","null")?)?,
+        patch(b,"request",changed(request,"unknown","true")?)?,changed(b,"request","null")?,changed(b,"id","\"\"")?] {
+        rejected("cycleBatch",vector([a.clone(),bad.clone()]))?
+    }
+    let extra=patch(b,"request",changed(request,"broken","1")?)?
+    let reply=invoke("batch",vector([a,extra]))?
+    expect(reply,"status","1")?
+    expect(reply,"empty","true")?
+    expect(invoke("save",jobs)?,"status","1")?
+    rejected("cycleBatch",vector([]))?
+    rejected("cycleBatch",vector(Vec.filled<std.json.Value>(129,std.json.Value.parse("{}")?)))?
+    true
+}
+
+@derive(Copy,std.Json)
+struct Observation {before:u64,after:u64,beforeMs:u64=100,afterMs:u64=40}
+
+@derive(std.Json)
+struct TrialCase {id:str,input:u64,expected:u64,runs:Vec<Observation>}
+
+fn control(n:u64) -> TrialCase {
+    TrialCase {id:"c${n}",input:n,expected:n,runs:Vec.filled<Observation>(5,Observation {before:n,after:n})}
+}
+
+@derive(std.Json)
+struct Trial {id:str,tags:Vec<str>,lesson:str,cases:Vec<TrialCase>,fresh:TrialCase}
+
+@derive(std.Json)
+struct TrialList {goal:str,trials:Vec<Trial>}
+
+fn measurements(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id<=5 {return check_gain(id)?}
+    if id==6 || id==7 {return batch_checks(id)?}
+    if id!=8 {return false}
+    let trial=Trial {id:"win",tags:["example","speed"],lesson:"Preserve the original result.",
+        cases:[control(1),control(2),control(3)],fresh:control(4)}
+    let q=TrialList {goal:"Check throughput",trials:[trial]}
+    expect(invoke("cycle",std.json.Value.parse(std.json.encode(q))?)?,"state","\"checked\"")?
+    q.trials[0].fresh.runs[4].afterMs=102
+    let updated=std.json.Value.parse(std.json.encode(q))?
+    let report=invoke("cycle",updated)?
+    expect(report,"state","\"review\"")?
+    let result=field(report,"result")?
+    let rounds=field(field(result,"iterations")?,"rounds")?
+    expect(at_index(rounds,0)?,"keep","true")?
+    let coverage=field(result,"trialCoverage")?
+    expect(coverage,"wins","19")?
+    expect(at_index(field(coverage,"issues")?,0)?,"id","\"c4\"")?
+    expect(invoke("loop",updated)?,"status","2")?
+    true
+}

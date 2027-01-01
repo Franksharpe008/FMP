@@ -4,6 +4,7 @@
 import {isDeepStrictEqual as equal} from 'node:util'
 import {exchange,verify} from './exchange.mjs'
 import {planShift} from './engine.mjs'
+import {memoryPolicy} from './memory-port.mjs'
 import {shopCall} from './advisor.mjs'
 
 function call(action,request){
@@ -12,33 +13,15 @@ function call(action,request){
   return shopCall(action,text)
 }
 export function schedule(task,limit=200000){
-  // In-memory callers already have arrays. Preserve the typed fast path.
-  const invalid=()=>{throw Error('Invalid task, resources, times or dependencies')}
-  const exact=(obj,n)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===n
-  const int=n=>Number.isInteger(n)&&n>=0&&n<=64
-  if(!exact(task,2)||!Object.hasOwn(task,'jobs')||!Object.hasOwn(task,'closed')||!exact(task.closed,3)||!Array.isArray(task.jobs)||task.jobs.length<1||task.jobs.length>16||
-      !Number.isInteger(limit)||limit<1||limit>500000)invalid()
-  const records=[],slots=[]
-  for(let machine=0;machine<3;machine++){
-    if(!Object.hasOwn(task.closed,'ABC'[machine]))invalid()
-    const times=task.closed['ABC'[machine]]
-    if(!Array.isArray(times)||times.length>64)invalid()
-    for(const time of times){if(!int(time))invalid();slots.push(machine,time)}
-  }
-  for(const job of task.jobs){
-    if(!Array.isArray(job)||job.length!==5)invalid()
-    const [labels,lo,end,length,deps]=job
-    if(typeof labels!=='string'||labels.length<1||labels.length>3||!int(lo)||!int(end)||!int(length)||!Array.isArray(deps)||deps.length>15)invalid()
-    let machines=0,parents=0
-    for(const c of labels){
-      const n=c.charCodeAt(0)-65
-      if(n<0||n>2||(machines&(1<<n)))invalid()
-      machines|=1<<n
-    }
-    for(const n of deps){if(!int(n)||n>=16||(parents&(1<<n)))invalid();parents|=1<<n}
-    records.push(machines,lo,end,length,parents)
-  }
-  return planShift(records,slots,task.jobs.length,limit)
+  const shape=(v,...keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
+  const int=x=>Number.isSafeInteger(x)?x:null
+  const list=(v,n,map=int)=>Array.isArray(v)&&v.length<=n?Array.from(v,map):null
+  const closed=shape(task,'closed','jobs')&&shape(task.closed,'A','B','C')?Array.from('ABC',k=>list(task.closed[k],64)):null
+  const jobs=closed&&list(task.jobs,16,r=>Array.isArray(r)&&r.length===5?{
+    machines:typeof r[0]==='string'&&r[0].length<=3?r[0]:'',times:[int(r[1]),int(r[2]),int(r[3])],parents:list(r[4],15)
+  }:null)
+  const {records,slots}=memoryPolicy(139,{jobs,closed,limit:int(limit)})
+  return planShift(records,slots,jobs.length,limit)
 }
 export function shift(input){
   const result=call(7,input)

@@ -1,0 +1,50 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Rotate the starting case for each repeat. Only the host may invoke a
+// strategy, compare its actual answer or observe a cancellation.
+namespace agent
+
+@derive(Copy,std.Json)
+struct PrepExperiment {scope:bool,controls:u64,repeats:u64,limit:u64,budget:bool}
+
+fn prep_experiment(q:PrepExperiment) -> str {
+    if !q.scope {return reject_board("Freeze project, profile, environment and evaluator")}
+    if q.controls<3 || q.controls>64 {return reject_board("Supply three controls and a distinct reserved case")}
+    if q.repeats<3 || q.repeats>32 || q.limit==0 || q.limit>32 || !q.budget {
+        return reject_board("Bound the repeat, strategy and time budgets")
+    }
+    let sequence=Vec.new<u64>()
+    let count=q.controls+1
+    for cycle in 0..q.repeats {
+        for pos in 0..count {sequence.push((cycle+pos)%count)}
+    }
+    std.json.encode(sequence)
+}
+
+@derive(Copy,std.Json)
+struct PrepTrial {valid:bool,kept:bool=false,floor:Option<f64>}
+
+@derive(std.Json)
+struct PrepSearch {trials:Vec<PrepTrial>,reason:str}
+
+fn prep_search(q:PrepSearch) -> str {
+    if q.trials.len()==0 || q.trials.len()>33 {return reject_board("Invalid timing sample")}
+    let original=q.trials[0]
+    let progress=SearchOutcome {valid:original.valid,retained:original.valid,floor:original.floor,first:.None,reason:q.reason.clone()}
+    for i in 1..q.trials.len() {
+        let trial=q.trials[i]
+        if !trial.valid || !trial.kept {continue}
+        let gain=trial.floor ?? return reject_board("Invalid timing sample")
+        progress.retained=true
+        progress.floor=.Some(gain)
+        if gain>1.0 && progress.first is Option.None {progress.first=.Some(gain)}
+    }
+    progress_finish(progress)
+}
+
+test "a reserved case moves through the run order and a failed control cannot establish a speedup" {
+    let q=PrepExperiment {scope:true,controls:3,repeats:3,limit:8,budget:true}
+    assert prep_experiment(q)=="[0,1,2,3,1,2,3,0,2,3,0,1]"
+    let outcome=PrepSearch {reason:"strategy limit",trials:[
+        PrepTrial {valid:false,floor:.None},PrepTrial {valid:true,kept:true,floor:.Some(20.0)}]}
+    assert prep_search(outcome).contains("retime against a valid control")
+}

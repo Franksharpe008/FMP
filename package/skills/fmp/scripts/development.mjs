@@ -7,7 +7,7 @@ import {worktree,need,id,workspace,isolate,journal,load,commit,snapshot,stamp,su
 import {advise} from './advisor.mjs'
 import {digest,handoffGate,profile} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
-import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
+import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,boardFacts,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
 const catalogURL=new URL('../references/fmp-guides.json',import.meta.url)
 function guides([op,name,file]){
  const {version,documents}=JSON.parse(fs.readFileSync(catalogURL,'utf8'))
@@ -32,7 +32,6 @@ function plan(tasks){
  }
  return jobs
 }
-const boardItems=s=>s.tasks.map(t=>({id:t.id,state:t.state,depends:t.depends,resources:t.resources,worker:t.worker,failedFirst:!!t.red}))
 function report(s,root,op='status'){
  let stale=false
  if(s?.team&&s.final){
@@ -42,7 +41,7 @@ function report(s,root,op='status'){
  }
  const status={phase:s?.phase??'idle',revision:s?.revision??0,team:!!s?.team,
   reviewed:s?.team?.review?.pass===true,verifiedRun:!!s?.final,stale,
-  tasks:s&&op!=='active'?boardItems(s):undefined,history:op==='diagnose'?s?.history||[]:undefined}
+  tasks:s&&op!=='active'?boardFacts(s).tasks:undefined,history:op==='diagnose'?s?.history||[]:undefined}
  const {active,report,diagnosis}=worktree(117,{op,status,updated:s?.updated,branch:s?.team?.branch,design:s?.design},262144)
  if(op==='active')return active
  if(s&&op==='history')Object.assign(report,{tasks:s.tasks,history:s.history,baseline:s.baseline,final:s.final,decision:s.decision,approver:s.approver})
@@ -69,8 +68,7 @@ function task(s,key){const t=s.tasks.find(x=>x.id===key);need(t&&s.phase==='buil
 // Preserve the actual journal object and job references. The concurrency
 // guard binds the original bytes to that object for the whole transaction.
 function update(s,action,key,facts={},rows,event){
- const board={tasks:boardItems(s),team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true}
- const result={board,action,key:text(key),revision:s.revision,...facts}
+ const result={board:boardFacts(s),action,key:text(key),revision:s.revision,...facts}
  const {change,fields}=event?worktree(119,result,32768):{change:worktree(59,{result})}
  if(event)Object.assign(event,fields)
  const apply=(target,fields)=>{
@@ -85,45 +83,36 @@ function update(s,action,key,facts={},rows,event){
  for(const {index,fields} of change.tasks)apply(s.tasks[index],fields)
 }
 function checkpoint(s,action,facts={}){
- const decision=advise(31,JSON.stringify({action,phase:s.phase,team:!!s.team,...facts}),1024)
- need(!decision.error&&decision.permission===false&&decision.next,decision.error||'Check the development action')
- return decision.next
+ const {next}=worktree(31,{action,phase:s.phase,team:!!s.team,...facts},1024)
+ need(next,'Check the development action')
+ return next
 }
 function prepare(s,root,args,x,rows,consistentGroup=false){
- const phase=args[1],single=['green','red','refactor','confirm'].includes(phase)
- need(['baseline','verify'].includes(phase)||single,'Unknown check')
- const split=single?3:2
- need(args[split]==='--'&&args[split+1],'Supply an explicit test command')
- const argv=args.slice(split+1)
- const run={action:phase,phase:s.phase,team:!!s.team,command:stamp(argv)}
- let t
- if(!single){
-  // Report an unplanned edit before suggesting a new confirmation.
-  if(phase==='verify'&&s.phase==='verify')consistent(s,rows)
-  run.tree=stamp(rows)
-  run.approved=s.approvedSnapshot
-  run.previous=s.baseline?.command
-  if(phase==='verify')run.jobs=s.tasks.map(a=>({state:a.state,confirm:a.confirm,snapshot:a.green?.snapshot}))
- }else{
-  t=phase==='confirm'?s.tasks.find(a=>a.id===args[2]):task(s,args[2])
-  Object.assign(run,{state:t?.state,worker:!!t?.worker,previous:t?.red?.command})
-  if(phase!=='confirm'){
-   if(!consistentGroup)consistent(s,rows,t.id)
-   Object.assign(run,{testsPresent:t.tests.every(f=>Object.hasOwn(rows,f)),tests:subset(rows,t.tests),
-    source:subset(rows,t.files),original:subset(s.original,t.files),
-    before:phase==='red'?subset(s.original,t.tests):t.red?.tests,signal:phase==='red'?x.signal:undefined,
-    feedback:t.mustChange,green:t.green?.files,
-    current:t.mustChange||phase==='refactor'?subset(rows,[...t.files,...t.tests]):undefined})
-  }
+ const phase=args[1],command=i=>args[i]==='--'&&!!args[i+1]
+ const marks=s.tasks.map(t=>({command:t.red?.command,tests:t.red?.tests,files:t.green?.files,
+  snapshot:t.green?.snapshot,confirm:t.confirm,feedback:t.mustChange}))
+ const {run,offset,index,tree,sources,current,inspect}=worktree(159,{action:text(phase),key:text(args[2]),
+  board:boardFacts(s),marks,suiteCommand:command(2),taskCommand:command(3),grouped:consistentGroup,
+  approved:s.approvedSnapshot,baseline:s.baseline?.command})
+ const argv=args.slice(offset),t=s.tasks[index]
+ run.command=stamp(argv)
+ if(inspect==='before')consistent(s,rows,t?.id)
+ if(tree)run.tree=stamp(rows)
+ if(sources){
+  run.testsPresent=t.tests.every(f=>Object.hasOwn(rows,f))
+  run.tests=subset(rows,t.tests)
+  run.source=subset(rows,t.files)
+  run.original=subset(s.original,t.files)
+  if(phase==='red'){run.before=subset(s.original,t.tests);run.signal=x.signal}
+  if(current)run.current=subset(rows,[...t.files,...t.tests])
  }
  need(worktree(59,{run}).next==='test','Check the development action')
- if(phase==='confirm'&&!consistentGroup)consistent(s,rows)
- const head=s.team&&['baseline','verify'].includes(phase)?cleanHead(root,s.team.branch):null
+ if(inspect==='after')consistent(s,rows)
+ const head=s.team&&tree?cleanHead(root,s.team.branch):null
  if(s.team&&phase==='baseline')need(head===s.team.base,'Baseline commit changed')
  return {phase,t,rows,head,argv,x}
 }
-function runCheck(s,root,args,x){
- const prepared=prepare(s,root,args,x,snapshot(root))
+function runCheck(s,root,prepared){
  const {head,rows,argv}=prepared
  const {before,proof,log}=trial(root,argv)
  if(s.team){assertBranch(root,s);if(head)need(head===cleanHead(root,s.team.branch),'Commit changed during check')}
@@ -169,13 +158,8 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   if(process.env.FMP_FAST_GROUPS==='1')need(unchangedRecord(file,s.revision,s),'Assignment changed during verification')
   if(op==='handoff')return packet
   const current=isDeepStrictEqual(x,packet)
-  if(s.team){
-   const decision=handoffGate(current,Boolean(packet.branchEvidence),false)
-   need(decision==='accept_check','Stale or mismatched development receipt')
-   return {matched:true,revision:s.revision,tree:packet.tree,action:'review-delivery',decision,permission:false}
-  }
-  need(current,'Stale or mismatched development receipt')
-  return {matched:true,revision:s.revision,tree:packet.tree,action:'review-delivery'}
+  const decision=s.team?handoffGate(current,Boolean(packet.branchEvidence),false):undefined
+  return worktree(163,{current,decision,team:!!s.team,revision:s.revision,tree:packet.tree}).review
  }
  if(op==='packet')return packet(s,task(s,args[1]))
  need(x&&typeof x==='object'&&Number.isSafeInteger(x.revision)&&x.revision===(s?.revision??0),'Stale revision. Check dev status.')
@@ -195,35 +179,31 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   s.phase=checkpoint(s,op);s.approver=id(x.by);s.approvedSnapshot=stamp(snapshot(root))
   event.plan=stamp([s.design,s.tasks]);event.by=s.approver
  }else if(op==='run'){
-  if(slot&&s.team&&process.env.FMP_FAST_GROUPS==='1'&&['red','green','refactor','confirm'].includes(args[1])){
-   const prepared=prepare(s,root,args,x,snapshot(root))
-   const {rows,argv,phase}=prepared,tree=stamp(rows)
-   const head=git(root,'rev-parse','HEAD')
-   need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Stale individual test')
-   return slot.run(root,argv).then(({exit,log,elapsedMs,launcher})=>probe(()=>{
-    assertBranch(root,s)
-    checkLiveHead(root,head)
-    need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Workspace changed during individual test')
-    proof=applyCheck(s,prepared,{command:stamp(argv),snapshot:tree,exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log)
-    return record()
-   }))
+  const prepared=prepare(s,root,args,x,snapshot(root))
+  const {head,rows,argv}=prepared
+  if(slot&&s.team&&(head||process.env.FMP_FAST_GROUPS==='1')){
+   const tree=stamp(rows),initial=head||git(root,'rev-parse','HEAD')
+   if(head){
+    need(stamp(probe(()=>snapshot(root)))===tree,'Changed input at launch')
+    need(unchangedRecord(file,rev,s),'Superseded check')
+   }else need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Stale individual test')
+   return slot.run(root,argv).then(({exit,log,elapsedMs,launcher})=>{
+    const finish=()=>{
+     assertBranch(root,s)
+     if(head){
+      need(cleanHead(root,s.team.branch)===head&&stamp(snapshot(root))===tree,'Workspace changed during check')
+      probe(()=>{checkLiveHead(root,head);need(currentBranch(root)===s.team.branch,'Branch changed during check')})
+     }else{
+      checkLiveHead(root,initial)
+      need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Workspace changed during individual test')
+     }
+     proof=applyCheck(s,prepared,{command:stamp(argv),snapshot:tree,exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log)
+     return record()
+    }
+    return head?overlapReview('run',()=>sessionOperation(finish)):probe(finish)
+   })
   }
-  if(slot&&s.team&&['baseline','verify'].includes(args[1])){
-   const prepared=prepare(s,root,args,x,snapshot(root))
-   const {head,rows,argv,phase}=prepared
-   const before=probe(()=>snapshot(root))
-   need(stamp(before)===stamp(rows),'Changed input at launch')
-   // Read the active revision immediately before releasing the test.
-   need(unchangedRecord(file,rev,s),'Superseded check')
-   return slot.run(root,argv).then(({exit,log,elapsedMs,launcher})=>overlapReview('run',()=>sessionOperation(()=>{
-    assertBranch(root,s)
-    need(cleanHead(root,s.team.branch)===head&&stamp(snapshot(root))===stamp(before),'Workspace changed during check')
-    probe(()=>{checkLiveHead(root,head);need(currentBranch(root)===s.team.branch,'Branch changed during check')})
-    proof=applyCheck(s,prepared,{command:stamp(argv),snapshot:stamp(before),exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log)
-    return record()
-   })))
-  }
-  proof=runCheck(s,root,args,x)
+  proof=runCheck(s,root,prepared)
  }else if(op==='dispatch'){
   assigned=assign(s,x.assignments)
   event.assignments=assigned.map(t=>({id:t.id,by:t.worker}))
@@ -280,21 +260,16 @@ function runChild(root,argv){
 }
 const probe=fn=>sessionOperation(fn,true)
 export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
- need(['red','green','confirm'].includes(phase)&&Object.keys(x).sort().join(' ')==='jobs revision','Unknown task group')
- const jobs=x.jobs
- need(Array.isArray(jobs)&&jobs.length>=2&&jobs.length<=32,'Expected 2 to 32 jobs')
- const ids=new Set()
- for(const j of jobs){
-  need(j&&Object.keys(j).sort().join(' ')===(phase==='red'?'argv id signal':'argv id')&&
-    !ids.has(id(j.id))&&policy.readOnly.some(a=>isDeepStrictEqual(a,j.argv)),'Unexpected job or command')
-  ids.add(j.id)
- }
+ const jobs=x.jobs,keys=v=>Object.keys(v||{}).sort().join(' ')
+ const observed=Array.isArray(jobs)&&jobs.length<=32?jobs.map(j=>({keys:keys(j),id:text(j?.id),
+  allowed:policy.readOnly.some(a=>isDeepStrictEqual(a,j?.argv))})):[]
+ const {ids,expected}=worktree(160,{phase:text(phase),keys:keys(x),jobs:observed})
  const root=probe(()=>workspace(process.cwd())),file=journal(root),s=load(file)
  need(s?.team&&Number.isSafeInteger(x.revision)&&s.revision===x.revision,'Latest team revision required')
  const verifyTree=()=>{assertBranch(root,s);return git(root,'rev-parse','HEAD')}
  const {head,rows}=await groupBoundary(root,()=>({head:probe(verifyTree),rows:sessionOperation(()=>snapshot(root))}))
  const tree=stamp(rows)
- inspectBoard(s,{group:[...ids]})
+ inspectBoard(s,{group:ids})
  // All jobs have the same immutable starting snapshot. This includes checks
  // of every completed task, all unclaimed sources and every unplanned file.
  const consistentGroup=process.env.FMP_FAST_GROUPS==='1'
@@ -341,7 +316,7 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
   checks.push({id:task,proof})
   s.history.push({action:phase,task,model,at:proof.at,exit:proof.exit,ms:proof.elapsedMs,proof,group:x.revision+1})
  }
- const failed=checks.some(item=>item.proof.exit!==(phase==='red'?1:0))
+ const failed=checks.some(item=>item.proof.exit!==expected)
  commit(file,x.revision,s)
  if(pipeline)pool.lastGroup=phase==='green'&&!failed?{root,rows,tree}:null
  return {phase:s.phase,revision:s.revision,checks,failed,permission:false}

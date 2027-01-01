@@ -1,0 +1,110 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A frame can narrow a repair to one titled definition. Count lines on LF
+// only, even when a carriage return starts another declaration.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SourceTrace {
+    available:Vec<str>,
+    size:u64,
+    selected:Option<Vec<str>>,
+    traceOnly:bool,
+    title:Vec<str>,
+    frames:Vec<TraceFrame>,
+    lengths:Vec<u64> = [],
+}
+
+fn trace_symbol(rest:str) -> str {
+    let prefix=if rest.starts_with("class") {5u64} else if rest.starts_with("def") {3u64}
+        else if rest.starts_with("async def") {9u64} else {return ""}
+    let data:[u8]=rest
+    let first=prefix
+    while first<rest.len && (data[first]==32 || data[first]==9) {first+=1}
+    if first==prefix || first==rest.len || (data[first]>=48 && data[first]<=57) {return ""}
+    let end=first
+    while end<rest.len && retro_word(std.text.ascii_lower(data[end])) {end+=1}
+    rest[first..end].clone()
+}
+
+fn trace_extent(text:str,start:u64,line:u64) -> u64 {
+    let data:[u8]=text
+    let cursor=start
+    let end=line
+    while cursor<text.len {
+        let next=text.find_sub_in(cursor,text.len,"\n") ?? break
+        cursor=next+1
+        if cursor<text.len && data[cursor]!=32 && (data[cursor]<9 || data[cursor]>13) {break}
+        end+=1
+    }
+    end
+}
+
+fn trace_request(text:str) -> str {
+    let split=text.find_sub_in(0,text.len,"\n") ?? return "invalid-source-trace"
+    try {
+        let q=std.json.decode<SourceTrace>(text[0..split])?
+        source_trace(q,text[split+1..text.len])
+    } catch {std.json.Bad { .. } => "invalid-source-trace"}
+}
+
+fn source_trace(q:SourceTrace,body:str) -> str {
+    let scope=RepairScope {available:q.available.clone(),size:q.size,selected:q.selected.clone(),
+        traceOnly:q.traceOnly,title:q.title.clone(),frames:q.frames.clone(),declarations:[]}
+    if q.selected is Option.Some || (!q.traceOnly && q.available.len()<=3 && q.size<=32768) ||
+        q.frames.len()==0 || q.frames.len()>200 {return repair_scope(scope)}
+    if q.lengths.len()!=q.available.len() {return "invalid-source-trace"}
+    let names=Set.new<str>()
+    for frame in q.frames {
+        if frame.line>0 && q.title.contains(frame.symbol) {names.insert(frame.symbol.clone())}
+    }
+    if names.len()==0 {return repair_scope(scope)}
+    let raw:[u8]=body
+    let offset=0u64
+    for i in 0..q.lengths.len() {
+        if q.lengths[i]>body.len-offset {return "invalid-source-trace"}
+        let stop=offset+q.lengths[i]
+        if stop<body.len && (raw[stop] & 192)==128 {return "invalid-source-trace"}
+        let text=body[offset..stop]
+        offset=stop
+        let data:[u8]=text
+        let pos=0u64
+        let line=1u64
+        while pos<text.len {
+            let c=data[pos]
+            let symbol=if c==97 || c==99 || c==100 {trace_symbol(text[pos..text.len])} else {""}
+            if symbol.len>0 && names.contains(symbol) {
+                // Any second titled declaration is ambiguous, even in a
+                // different path or beyond the frame's exact line number.
+                if scope.declarations.len()>0 {
+                    scope.declarations[0].multiple=true
+                    return repair_scope(scope)
+                }
+                let end=trace_extent(text,pos,line)
+                scope.declarations.push(Declaration {file:q.available[i].clone(),symbol,start:line,end,multiple:false})
+            }
+            while pos<text.len && data[pos]!=10 && data[pos]!=13 {pos+=1}
+            if pos==text.len {break}
+            if data[pos]==10 {line+=1}
+            pos+=1
+        }
+    }
+    if offset!=body.len {return "invalid-source-trace"}
+    repair_scope(scope)
+}
+
+test "trace selection preserves case, includes indented bodies and rejects duplicate titles" {
+    let first="async def Run():\n\n    pass\nnext = 1\n"
+    let second="def run():\n    pass\n"
+    let trial=SourceTrace {available:["first.py","other.py"],size:80,selected:.None,traceOnly:true,title:["Run"],
+        frames:[TraceFrame {symbol:"Run",line:3,path:"src/first.py"}],lengths:[first.len,second.len]}
+    assert std.json.decode<RepairSelection>(source_trace(trial,"${first}${second}"))?.files==["first.py"]
+    trial.frames[0].line=4
+    assert std.json.decode<RepairSelection>(source_trace(trial,"${first}${second}"))?.files.len()==0
+    trial.frames[0].line=3
+    let duplicate="x=2\rclass Run:\n    pass"
+    trial.lengths[1]=duplicate.len
+    assert std.json.decode<RepairSelection>(source_trace(trial,"${first}${duplicate}"))?.files.len()==0
+    trial.lengths[0]=1
+    assert source_trace(trial,"é")=="invalid-source-trace"
+}

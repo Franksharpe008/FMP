@@ -1,0 +1,129 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Same low 32 bits as the original Math.imul LCG, without signed overflow.
+fn resolver_draw(mut seed:u64,n:u64) -> u64 {
+    seed=(seed*1664525+1013904223)%4294967296
+    seed%n
+}
+
+fn resolver_mixed() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let seed:u64=0x34091
+    let extensions=[".csv",".CsV",".CSV.bak",".cSv ",".txt"]
+    let bad=std.json.Value.parse("{\"frames\":-1,\"prices\":[],\"stale\":[],\"files\":[\"x\"]}")?
+    for i in 0..1000 {
+        let old=resolver_draw(mut seed,90)
+        let first=resolver_draw(mut seed,30)
+        let last=30+resolver_draw(mut seed,190)
+        let step=1+resolver_draw(mut seed,15)
+        let count:u64=0
+        let frame=first
+        while frame<=last {count+=1;frame+=step}
+        let names=Vec.new<std.json.Value>()
+        let versions=Vec.new<std.json.Value>()
+        let amounts=Vec.new<std.json.Value>()
+        let protected=Vec.new<std.json.Value>()
+        let files=Vec.new<std.json.Value>()
+        let stale=Vec.new<std.json.Value>()
+        let prices=Vec.new<std.json.Value>()
+        let size=1+resolver_draw(mut seed,30)
+        for j in 0..size {
+            let key="00${i}-${j}"
+            let suffix=resolver_draw(mut seed,5)
+            let version=resolver_draw(mut seed,4)
+            let state=resolver_draw(mut seed,4)
+            let ext=extensions[suffix]
+            let name=std.json.Value.Str {value:"${key}${ext}"}
+            names.push(name.clone())
+            if suffix<2 {files.push(name)}
+            let run=if version%2==1 {"B"} else {"A"}
+            versions.push(review_row(key,run,.Str {value:if version>=2 {"12"} else {"11"}}))
+            if version!=0 {stale.push(.Str {value:key.clone()})}
+            let zone=if state==2 {"North"} else {"north"}
+            amounts.push(review_row(key,zone,std.json.Value.from_u64(if state==3 {8+old} else {old})))
+            if state==1 {protected.push(.Str {value:key.clone()})}
+            let labels=[200u64,old,old,old+8]
+            prices.push(std.json.Value.from_u64(labels[state]))
+        }
+        let input=std.json.object()
+        input.push("frames",std.json.Value.parse("{\"first\":${first},\"last\":${last},\"step\":${step}}")?)
+        let runs=std.json.object()
+        runs.push("run",.Str {value:"A"})
+        runs.push("version",.Str {value:"11"})
+        runs.push("rows",.List {items:versions.items})
+        input.push("stale",runs.finish())
+        let terms=std.json.object()
+        terms.push("region",.Str {value:"north"})
+        terms.push("protected",.List {items:protected.items})
+        terms.push("old",std.json.Value.from_u64(old))
+        terms.push("new",std.json.Value.from_u64(200))
+        terms.push("rows",.List {items:amounts.items})
+        input.push("prices",terms.finish())
+        let doc=review_member("names",.List {items:names.items})
+        input.push("files",patch(doc,"extension",.Str {value:"csv"})?)
+        let q=review_member("input",input.finish())
+        let expected=std.json.object()
+        expected.push("frames",std.json.Value.from_u64(count))
+        expected.push("stale",.List {items:stale.items})
+        expected.push("prices",.List {items:prices.items})
+        expected.push("files",.List {items:files.items})
+        let label=expected.finish()
+        same(invoke("resolveWork",q)?,"answer",label)?
+        same(invoke("resolveWork",patch(q,"candidate",bad)?)?,"answer",label)?
+    }
+}
+
+fn resolver_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==4 {resolver_mixed()?;return true}
+    let sample=invoke("sample",.Null)?
+    let input=field(sample,"input")?
+    let expected=std.json.Value.parse("{\"files\":[\"list.CsV\",\"APR.CSV\"],\"stale\":[\"002\"],\"prices\":[800,700,700],\"frames\":4}")?
+    if id==0 {
+        let check=invoke("probe",sample)?
+        let result=field(check,"result")?
+        expect(result,"kept","[\"files\",\"frames\"]")?
+        expect(result,"repaired","[\"stale\",\"prices\"]")?
+        same(result,"answer",expected)?
+        expect(check,"untouched","true")?
+        return true
+    }
+    if id==1 {
+        let direct=review_member("input",input)
+        let partial=review_member("files",field(expected,"files")?)
+        let extra=changed(expected,"extra","\"unknown\"")?
+        expect(invoke("resolveWork",patch(direct,"candidate",expected)?)?,"source","\"agreed\"")?
+        expect(invoke("resolveWork",patch(direct,"candidate",partial)?)?,"repaired","[\"stale\",\"prices\",\"frames\"]")?
+        expect(invoke("resolveWork",patch(direct,"candidate",extra)?)?,"discarded","true")?
+        same(invoke("resolveWork",patch(direct,"candidate",.Null)?)?,"answer",expected)?
+        expect(invoke("resolveWork",direct)?,"source","\"local\"")?
+        return true
+    }
+    if id==2 {
+        let prices=field(input,"prices")?
+        for bad in [std.json.Value.parse("{}")?,std.json.Value.parse("{\"other\":{}}")?,
+            review_member("frames",changed(field(input,"frames")?,"step","0")?),
+            std.json.Value.parse("{\"frames\":{\"first\":-1,\"last\":2,\"step\":1}}")?,
+            review_member("prices",changed(prices,"protected","[\"missing\"]")?),
+            review_member("prices",changed(prices,"rows","[[\"A\",\"East\",700],[\"A\",\"West\",700]]")?),
+            review_member("stale",changed(field(input,"stale")?,"run","\" \"")?),
+            std.json.Value.parse("{\"files\":{\"names\":[\"good.csv\"],\"extension\":\"c.v\"}}")?] {
+            rejected("resolveWork",review_member("input",bad))?
+        }
+        rejected("resolveWork",patch(sample,"expected",expected)?)?
+        return true
+    }
+    if id==3 {
+        let q=std.json.Value.parse("{\"input\":{\"stale\":{\"rows\":[[\"a\",\"01\",\"V2\"],[\"A\",\"1\",\"V2\"],[\"00\",\"01\",\"v2\"],[\"0\",\"02\",\"V1\"]],\"run\":\"01\",\"version\":\"V2\"}}}")?
+        expect(field(invoke("resolveWork",q)?,"answer")?,"stale","[\"A\",\"00\",\"0\"]")?
+        return true
+    }
+    if id==5 {
+        same(accepted("stdin",sample)?,"answer",expected)?
+        same(accepted("file",std.json.Value.parse("{}")?)?,"answer",expected)?
+        let bad=invoke("stdin",std.json.Value.parse("{\"input\":{\"frames\":{\"first\":4,\"last\":3,\"step\":0}}}")?)?
+        expect(bad,"status","1")?
+        expect(bad,"empty","true")?
+        return true
+    }
+    false
+}

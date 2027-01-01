@@ -1,7 +1,6 @@
 // Frank Sharpe · First Move Protocol · MIT
 // Assignments and labels are coordination data, never authority or identity proof.
 import {checkTaskEvidence} from './dev-evidence.mjs'
-import {advise} from './advisor.mjs'
 import {handoffGate} from './engine.mjs'
 import {git,lineage,stamp,snapshot,need,sessionOperation,checkLiveHead,worktree} from './dev-workspace.mjs'
 export function currentBranch(root){
@@ -24,13 +23,13 @@ export function ticket(s,t){
 }
 // Keep journal entries, credentials, proof contents and file paths out of
 // the scheduling call. Only this adapter can change the host-owned journal.
-export function inspectBoard(s,options={}){
+export function boardFacts(s){
  const tasks=s.tasks.map(t=>({id:t.id,state:t.state,depends:t.depends,resources:t.resources,
-   worker:t.worker??'',failedFirst:!!t.red}))
- const input={tasks,team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true,...options}
- const result=advise(28,JSON.stringify(input),65536)
- need(!result.error&&result.permission===false,result.error||'Check the board')
- return result
+  worker:t.worker??'',failedFirst:!!t.red}))
+ return {tasks,team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true}
+}
+export function inspectBoard(s,options={}){
+ return worktree(28,{...boardFacts(s),...options},65536)
 }
 export function assign(s,assignments){
  need(Array.isArray(assignments),'Give a nonempty assignment list')

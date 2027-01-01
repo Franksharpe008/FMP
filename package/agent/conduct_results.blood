@@ -1,0 +1,114 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Preserve task and baseline key order in the evidence packet. Its digest
+// binds the incumbent's actual observations to this particular trial.
+namespace agent
+
+@derive(std.Json)
+struct RecordRound {
+    state:RoundSnapshot,
+    op:str,
+    request:std.json.Value,
+    states:Vec<str> = [],
+    timings:Vec<std.json.Value> = [],
+}
+
+@derive(std.Json)
+struct RoundChange {
+    operation:str,
+    entry:std.json.Value= .Null,
+    cases:Vec<std.json.Value> = [],
+    permission:bool=false,
+}
+
+fn paired_observation(q:RecordRound,i:u64,b:std.json.Value) -> std.json.Value {
+    let item=q.state.tasks[i]
+    let pair=std.json.object()
+    let before=std.json.object()
+    let after=std.json.object()
+    match item {
+        .Object {keys,values} => {for k in 0..keys.len() {pair.push(keys[k].clone(),values[k].clone())}},
+        _ => {return .Null},
+    }
+    match b {
+        .Object {keys,values} => {
+            for k in 0..keys.len() {if keys[k]!="id" {before.push(keys[k].clone(),values[k].clone())}}
+        },
+        _ => {return .Null},
+    }
+    after.push("version",.Str {value:q.state.candidate.clone()})
+    after.push("state",.Str {value:q.states[i].clone()})
+    after.push("ms",q.timings[i].clone())
+    after.push("input",proof_field(item,"input"))
+    after.push("scope",.Str {value:q.state.current.progress.scope.clone()})
+    pair.push("before",before.finish())
+    pair.push("after",after.finish())
+    pair.finish()
+}
+
+fn close_round(q:RecordRound) -> str {
+    let malformed="Unexpected improvement input"
+    if !conduct_keys(q.request,["baseline","scope","token"]) {return reject_board(malformed)}
+    let s=q.state
+    let baseline=proof_field(q.request,"baseline")
+    let moveRequest=CampaignUpdate {op:"close",action:s.current.action.clone(),task:.None,compare:!baseline.is_null()}
+    for item in s.tasks {moveRequest.expected.push(proof_string(item,"id"))}
+    match baseline {
+        .List {items} => {
+            for i in 0..items.len() {
+                let field=proof_field(items[i],"id")
+                let id=if field.is_null() {""} else {field.as_str() ?? return "invalid-campaign"}
+                moveRequest.baseline.push(id)
+            }
+        },
+        _ => {},
+    }
+    let raw=campaign_move(moveRequest)
+    let step=try {std.json.decode<CampaignMove>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let change=RoundChange {operation:step.operation.clone()}
+    if step.operation=="retain" {
+        let entry=std.json.object()
+        entry.push("permission",.Bool {value:false})
+        entry.push("retained",.Str {value:s.incumbent.clone()})
+        entry.push("promoted",.Bool {value:false})
+        entry.push("nextGoal",std.json.Value.from_u64(s.goal))
+        entry.push("reason",.Str {value:"no comparison"})
+        entry.push("record",proof_field(q.request,"token"))
+        change.entry=entry.finish()
+    } else {
+        match baseline {
+            .List {items} => {
+                if q.states.len()!=items.len() || q.timings.len()!=items.len() {return reject_board("Cannot promote without complete evidence")}
+                for i in 0..items.len() {
+                    if !conduct_keys(items[i],["id","input","ms","scope","state","version"]) {return reject_board(malformed)}
+                    change.cases.push(paired_observation(q,i,items[i]))
+                }
+            },
+            _ => {return reject_board(malformed)},
+        }
+    }
+    std.json.encode(change)
+}
+
+fn record_round(q:RecordRound) -> str {
+    if q.op=="close" {return close_round(q)}
+    let r=q.request
+    if !conduct_keys(r,["id","input","ms","scope","state","token"]) {return reject_board("Unexpected improvement input")}
+    let id=proof_field(r,"id").as_str() ?? return "invalid-campaign"
+    let input=proof_field(r,"input").as_str() ?? return "invalid-campaign"
+    let task:Option<CampaignTask> =try {std.json.decode<Option<CampaignTask>>(std.json.encode(offered_task(q.state)))?}
+        catch {std.json.Bad { .. } => {return "invalid-campaign"}}
+    let current=q.state.current
+    let raw=campaign_move(CampaignUpdate {op:q.op.clone(),action:current.action.clone(),task,id:id.clone(),input,
+        ms:proof_field(r,"ms").as_f64() ?? 0.0})
+    let step=try {std.json.decode<CampaignMove>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let entry=std.json.object()
+    entry.push("case",.Str {value:id})
+    if step.operation=="record" {
+        entry.push("policy",.Str {value:current.progress.trial.clone()})
+        entry.push("scope",.Str {value:current.progress.scope.clone()})
+    } else {
+        entry.push("revision",.Str {value:current.revision.clone()})
+    }
+    entry.push("state",proof_field(r,"state"))
+    std.json.encode(RoundChange {operation:step.operation,entry:entry.finish()})
+}

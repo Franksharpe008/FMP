@@ -1,0 +1,88 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only observed test results and a rejected stale receipt can close the
+// walkthrough. Its simulated reviewers cannot authorize a delivery.
+namespace agent
+
+@derive(std.Json)
+struct ExamplePlan {design:ProposedDesign,tasks:Vec<JobOutline>,permission:bool=false}
+
+@derive(Copy,std.Json)
+@std.Json(deny_unknown_fields)
+struct WalkChecks {verified:bool,staleRejected:bool,red:i32,green:i32,original:i32}
+
+@derive(std.Json)
+struct WalkResult {
+    verified:bool,
+    staleRejected:bool,
+    failingTestObserved:bool,
+    repairPassed:bool,
+    originalCheckPassed:bool,
+    scope:str,
+}
+
+@derive(std.Json)
+struct WalkReport {report:WalkResult,permission:bool=false}
+
+fn walkthrough_plan() -> str {
+    let design=prepare_design(ProposedDesign {scope:"small",goal:"Preserve contract prices",
+        accept:["Unlocked prices update","Locked prices stay the same"],
+        alternatives:["Guard in the calculator","Filter orders before export"],choice:0}) ?? return "invalid-example"
+    let tasks=prepare_jobs([JobOutline {id:"protect",files:["price.cjs"],tests:["lock.cjs"],
+        outcome:"Respect the flag",check:"Locked price is unchanged"}]) ?? return "invalid-example"
+    std.json.encode(ExamplePlan {design,tasks})
+}
+
+fn check_walkthrough(q:WalkChecks) -> str {
+    if !q.staleRejected {return reject_board("Changed evidence was not rejected")}
+    let report=WalkResult {verified:q.verified,staleRejected:q.staleRejected,
+        failingTestObserved:q.red==1,repairPassed:q.green==0,originalCheckPassed:q.original==0,
+        scope:"Temporary Git repository. Review roles are simulated. No app or model access."}
+    if !report.verified || !report.failingTestObserved || !report.repairPassed || !report.originalCheckPassed {
+        return reject_board("Unverified development walkthrough")
+    }
+    std.json.encode(WalkReport {report})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReceiptCheck {team:bool,current:bool,decision:str="",revision:u64,tree:str}
+
+@derive(std.Json)
+struct ReceiptReview {
+    matched:bool=true,
+    revision:u64,
+    tree:str,
+    action:str="review-delivery",
+    @std.Json(omit_empty:true) decision:Option<str> = .None,
+    @std.Json(omit_empty:true) permission:Option<bool> = .None,
+}
+
+@derive(std.Json)
+struct CheckedReceipt {review:ReceiptReview,permission:bool=false}
+
+fn review_receipt(q:ReceiptCheck) -> str {
+    if !q.current || (q.team && q.decision!="accept_check") {
+        return reject_board("Stale or mismatched development receipt")
+    }
+    let review=ReceiptReview {revision:q.revision,tree:q.tree.clone()}
+    if q.team {
+        review.decision=.Some(q.decision.clone())
+        review.permission=.Some(false)
+    }
+    std.json.encode(CheckedReceipt {review})
+}
+
+test "a clean demonstration still needs a failing control and evidence invalidation" {
+    let q=WalkChecks {verified:true,staleRejected:true,red:1,green:0,original:0}
+    assert std.json.decode<WalkReport>(check_walkthrough(q))?.report.originalCheckPassed
+    q.red=0
+    assert check_walkthrough(q).contains("Unverified")
+    q.staleRejected=false
+    assert check_walkthrough(q).contains("Changed evidence")
+    let claim=ReceiptCheck {current:true,team:true,revision:5,tree:"proof"}
+    assert review_receipt(claim).contains("Stale or mismatched")
+    claim.decision="accept_check"
+    assert review_receipt(claim).contains("\"decision\":\"accept_check\",\"permission\":false")
+    claim.current=false
+    assert review_receipt(claim).contains("Stale or mismatched")
+}

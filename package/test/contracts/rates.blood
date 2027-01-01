@@ -1,0 +1,102 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn review_member(key:str,value:std.json.Value) -> std.json.Value {
+    let obj=std.json.object()
+    obj.push(key,value)
+    obj.finish()
+}
+
+fn review_row(key:str,zone:str,last:std.json.Value) -> std.json.Value {
+    let row=Vec.new<std.json.Value>()
+    row.push(.Str {value:key.clone()})
+    row.push(.Str {value:zone.clone()})
+    row.push(last.clone())
+    .List {items:row.items}
+}
+
+fn rate_request(revision:std.json.Value,edit:std.json.Value,operation:str,close:bool) -> std.json.Value {
+    let q=std.json.object()
+    q.push("revision",revision)
+    let changes=Vec.new<std.json.Value>()
+    if !edit.is_null() {changes.push(edit.clone())}
+    q.push(operation,.List {items:changes.items})
+    q.push("final",.Bool {value:close})
+    q.finish()
+}
+
+fn rate_answer(v:std.json.Value,prices:std.json.Value,repaired:bool) fails {std.Malformed} {
+    let results=field(v,"results")?
+    if results.at_view(0) is Option.Some(row) {
+        same(row,"prices",prices)?
+        same(row,"repaired",.Bool {value:repaired})?
+    } else {fail std.Malformed {at:40}}
+}
+
+fn rate_pairs(group:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    for k in 1..26 {
+        let rows=Vec.new<std.json.Value>()
+        let amounts=Vec.new<std.json.Value>()
+        for j in 0..k*7 {
+            let price=std.json.Value.from_u64(if j%5==0 {3} else {8})
+            rows.push(review_row("L${j}",if j%4==0 {"y"} else {"x"},price))
+            amounts.push(price)
+        }
+        let proposal=std.json.Value.List {items:amounts.items}
+        let terms=patch(field(group,"terms")?,"rows",.List {items:rows.items})?
+        let revision=std.json.Value.Null
+        for i in 0..19 {
+            let frozen=Vec.new<std.json.Value>()
+            for j in 0..k*7 {
+                if (j+i)%7==0 {frozen.push(.Str {value:"L${j}"})}
+            }
+            let protected=std.json.Value.List {items:frozen.items}
+            let current=patch(terms,"protected",protected)?
+            let q=review_member("input",review_member("prices",current))
+            let original=invoke("resolveWork",patch(q,"candidate",review_member("prices",proposal))?)?
+            let edit=review_member("id",field(group,"id")?)
+            let changes=if i==0 {patch(edit,"terms",current)?} else {patch(edit,"protected",protected)?}
+            let msg=rate_request(revision,patch(changes,"proposal",proposal)?,if i==0 {"open"} else {"patch"},i==18)
+            let result=invoke(if i==0 {"open"} else {"review"},msg)?
+            rate_answer(result,field(field(original,"answer")?,"prices")?,field(original,"repaired")?.len()==1)?
+            if i==16 {expect(result,"full","true")?}
+            revision=field(result,"revision")?
+        }
+    }
+}
+
+fn rate_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let group=std.json.Value.parse("{\"id\":\"unit\",\"terms\":{\"rows\":[[\"001\",\"x\",8],[\"1\",\"x\",8],[\"z\",\"X\",8],[\"k\",\"x\",6]],\"region\":\"x\",\"old\":8,\"new\":9,\"protected\":[\"1\"]},\"proposal\":[9,9,9,9]}")?
+    let terms=field(group,"terms")?
+    if id==0 || id==1 {
+        let first=invoke("open",rate_request(.Null,group,"open",false))?
+        let revision=field(first,"revision")?
+        if id==0 {
+            let _changed=invoke("mutate",std.json.Value.from_u64(12))?
+            let last=invoke("review",rate_request(revision,.Null,"patch",true))?
+            rate_answer(last,std.json.Value.parse("[9,8,8,6]")?,true)?
+            rejected("review",rate_request(field(last,"revision")?,.Null,"patch",true))?
+            return true
+        }
+        let edit=std.json.Value.parse("{\"id\":\"unit\",\"protected\":[\"001\"],\"proposal\":[8,9,8,6]}")?
+        for bad in [changed(edit,"protected","[\"bad\"]")?,patch(edit,"terms",terms)?,
+            changed(edit,"id","\"other\"")?,changed(edit,"protected","[\"1\",\"1\"]")?] {
+            rejected("review",rate_request(revision,bad,"patch",false))?
+        }
+        rejected("review",rate_request(.Null,edit,"patch",false))?
+        let result=invoke("review",rate_request(revision,edit,"patch",true))?
+        rate_answer(result,field(edit,"proposal")?,false)?
+        return true
+    }
+    if id==2 {rate_pairs(group)?;return true}
+    if id==3 {
+        for (key,value) in [("rows","[[\"001\",\"x\",8],[\"1\",\"x\",8],[\"z\",\"X\",8],[\"k\",\"x\",6],[\"001\",\"x\",8]]"),
+            ("old","0.5"),("new","-1"),("region","\"\""),("extra","true"),
+            ("rows","[[\"\",\"x\",8],[\"1\",\"x\",8],[\"z\",\"X\",8],[\"k\",\"x\",6]]")] {
+            let bad=patch(group,"terms",changed(terms,key,value)?)?
+            rejected("open",rate_request(.Null,bad,"open",true))?
+        }
+        return true
+    }
+    false
+}

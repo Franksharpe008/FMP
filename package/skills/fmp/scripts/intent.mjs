@@ -8,7 +8,7 @@ export function profile(x='default'){
   return x
 }
 const fold=s=>s.normalize('NFKC').toLowerCase()
-function facts(c,recall=false){
+export function facts(c,recall=false){
   const s=typeof c?.lesson==='string'?c.lesson:''
   const tag=t=>typeof t==='string'&&t.length<=40&&fold(t)===t&&/^[\p{L}\p{N}]+$/u.test(t)?t:''
   return {id:label(c?.id),profile:c?.profile===undefined?'default':label(c.profile),

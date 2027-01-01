@@ -2,34 +2,26 @@
 import {need,stamp} from './dev-workspace.mjs'
 import {focus} from './dev-focus.mjs'
 import {campaign} from './dev-cycle.mjs'
+import {advise} from './advisor.mjs'
 import {concerns} from './retro-evidence.mjs'
 import {isDeepStrictEqual} from 'node:util'
 const exact=(value,keys)=>value && typeof value==='object'&&!Array.isArray(value) && Object.keys(value).sort().join(' ')===keys
 const string=s=>typeof s==='string'&&!s.includes('\0')&&Buffer.byteLength(s)<=65536
 
-// Extract Python traceback syntax and definition extents. Keep the first
-// declaration and a duplicate flag per symbol, even across different files.
+// Preserve JavaScript line boundaries and leading whitespace. Lengths
+// delimit each source without a second JSON copy of the entire inventory.
+const lexical=text=>text.replace(/[^\S\t-\r ]/g,c=>/[\u2028\u2029]/.test(c)?'\r':'\v')
 function selection(issue,sources,selected,traceOnly){
  const title=issue.split('\n',1)[0].match(/[A-Za-z_]\w{2,}/g)||[]
  const frames=Array.from(issue.matchAll(/^\s*File\s+["']?([^\n"']+?\.py)(?:["'], line |:)(\d+), in ([A-Za-z_]\w*)(?=[.(\s]|$)/gm),
   m=>({path:m[1].replaceAll('\\','/'),line:Math.min(Number(m[2]),Number.MAX_SAFE_INTEGER),symbol:m[3]}))
- const symbols=new Set(frames.map(f=>f.symbol)),defs=new Map()
- if(symbols.size&&selected===undefined)for(const {file,source} of sources){
-  const lines=source.split('\n')
-  let start=1,offset=0
-  for(const m of source.matchAll(/^(?:class|def|async def)[ \t]+([A-Za-z_]\w*)\b/gm)){
-   const symbol=m[1]
-   if(!symbols.has(symbol))continue
-   if(defs.has(symbol)){defs.get(symbol).multiple=true;continue}
-   while(offset+lines[start-1].length<m.index){offset+=lines[start-1].length+1;start++}
-   let end=start
-   while(end<lines.length&&(!lines[end].trim()||/^\s/.test(lines[end])))end++
-   defs.set(symbol,{file,symbol,start,end,multiple:false})
-  }
- }
  if(selected!==undefined)need(Array.isArray(selected)&&selected.every(f=>typeof f==='string'),'Invalid source selection')
- return campaign(88,{available:sources.map(x=>x.file),size:sources.reduce((n,v)=>n+Buffer.byteLength(v.source),0),
-  selected:selected??null,traceOnly,title,frames,declarations:[...defs.values()]})
+ const texts=frames.length&&selected===undefined?sources.map(x=>lexical(x.source)):[]
+ const header={available:sources.map(x=>x.file),size:sources.reduce((n,v)=>n+Buffer.byteLength(v.source),0),
+  selected:selected??null,traceOnly,title,frames,lengths:texts.map(s=>Buffer.byteLength(s))}
+ const result=advise(158,JSON.stringify(header)+'\n'+texts.join(''))
+ need(!result.error&&result.permission===false,result.error||'Invalid source selection')
+ return result
 }
 export function traceSelection(issue,sources){return selection(issue,sources,undefined,true).files}
 export function prepare(request,lean=false){
