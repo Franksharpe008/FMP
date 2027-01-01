@@ -1,0 +1,146 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn continuity_request(cmd:str,input:std.json.Value) -> std.json.Value {
+    vector([.Str {value:cmd.clone()},input.clone()])
+}
+
+fn continuity_reject(q:std.json.Value,reason:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let rejected=qa_append(qa_append(q,std.json.Value.parse("{}")?)?,.Bool {value:true})?
+    if !qa_text(invoke("run",rejected)?)?.contains(reason) {fail std.Malformed {at:220}}
+}
+
+fn continuity_adapt() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let opts=std.json.Value.parse("{\"scope\":{\"project\":\"movie\",\"profile\":\"M\",\"environment\":\"runtime\",\"evaluator\":\"exact\"},\"family\":\"verify\",\"version\":\"1\",\"input\":\"two\",\"strategies\":[{\"name\":\"one\",\"tool\":\"check\",\"readOnly\":true},{\"name\":\"two\",\"tool\":\"check\",\"readOnly\":true}]}")?
+    for n in [2u64,1] {
+        if field(invoke("adapt",opts)?,"trace")?.len()!=n {fail std.Malformed {at:221}}
+    }
+    for key in ["project","profile","environment","evaluator"] {
+        let next=qa_edit(opts,"scope.${key}","\"other\"")?
+        if field(invoke("adapt",next)?,"trace")?.len()!=2 {fail std.Malformed {at:222}}
+    }
+    if field(invoke("adapt",changed(opts,"version","\"2\"")?)?,"trace")?.len()!=2 {fail std.Malformed {at:223}}
+    let miss=invoke("adapt",changed(opts,"input","\"never\"")?)?
+    expect(miss,"state","\"unresolved\"")?
+    expect(field(miss,"adaptation")?,"action","\"reset\"")?
+    if field(invoke("adapt",changed(opts,"input","\"one\"")?)?,"trace")?.len()!=1 {fail std.Malformed {at:224}}
+    let first=at_index(field(opts,"strategies")?,0)?
+    refused_for("adapt",patch(opts,"strategies",vector([changed(first,"readOnly","false")?]))?,"read-only")?
+}
+
+fn continuity_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==4 {continuity_adapt()?;return true}
+    let data=invoke("data",.Null)?
+    let last=qa_text(field(data,"last")?)?
+    let next=qa_text(field(data,"next")?)?
+    let initial=continuity_request("checkpoint",patch(review_member("previous",.Null),"data",data)?)
+    if id==0 {
+        expect(qa_call("run","[\"resume\"]")?,"work","null")?
+        qa_command("run","[\"preferences\",{\"previous\":null,\"data\":{\"name\":\"A\",\"preferences\":\"Brief updates\"}}]")?
+        let first=invoke("run",initial)?
+        qa_command("mkdir","null")?
+        let other=std.json.Value.parse("{\"FMP_HOST\":\"terminal\",\"FMP_MODEL\":\"pen\"}")?
+        let saved=invoke("run",vector([.Str {value:"resume"},.Null,other.clone(),.Bool {value:false},.Bool {value:true}]))?
+        let work=field(saved,"work")?
+        let revision=field(first,"revision")?
+        same(work,"revision",revision)?
+        same(work,"savedAt",invoke("iso",field(first,"savedAt")?)?)?
+        expect(work,"model","\"lens\"")?
+        expect(work,"host","\"editor\"")?
+        let actual=field(work,"data")?
+        if actual.len()!=data.len() {return false}
+        for key in ["goal","state","last","next","mode","constraints"] {same(actual,key,field(data,key)?)?}
+        let b=qa_call("run","[\"resume\",null,{\"FMP_PROJECT\":\"other\"}]")?
+        expect(b,"work","null")?
+        expect(field(field(b,"person")?,"data")?,"preferences","\"Brief updates\"")?
+        let guest=qa_call("run","[\"resume\",null,{\"FMP_PERSON\":\"different\"}]")?
+        qa_equal(guest,"{\"project\":\"movie\",\"person\":null,\"work\":null}")?
+        same(at_index(qa_call("run","[\"recent\"]")?,0)?,"goal",field(data,"goal")?)?
+        qa_equal(qa_call("run","[\"recent\",null,{\"FMP_PERSON\":\"different\"}]")?,"[]")?
+        let old=qa_edit(initial,"1.previous",std.json.encode(revision))?
+        let second=invoke("run",qa_append(qa_edit(old,"1.data.state","\"satisfied\"")?,other)?)?
+        continuity_reject(old,"Stale")?
+        expect(field(qa_call("run","[\"resume\"]")?,"work")?,"model","\"pen\"")?
+        let _forget=invoke("run",continuity_request("forget work",review_member("previous",field(second,"revision")?)))?
+        expect(field(qa_call("run","[\"resume\"]")?,"work")?,"data","null")?
+        qa_equal(qa_call("run","[\"recent\"]")?,"[]")?
+        continuity_reject(initial,"Stale")?
+        return true
+    }
+    if id==1 || id==5 {
+        let _stored=invoke("run",initial)?
+        if id==1 && !qa_text(field(qa_call("run","[\"start\",\"resume\"]")?,"context")?)?.contains(next) {return false}
+        let cwd=invoke("cwd",.Null)?
+        let event=patch(review_member("cwd",cwd),"prompt",.Str {value:if id==1 {"resume"} else {"Where next?"}})?
+        let hook=continuity_request("hook",changed(event,"hook_event_name","\"UserPromptSubmit\"")?)
+        if id==1 {
+            if std.json.encode(invoke("run",hook)?).contains(next) {return false}
+            let opt=qa_append(hook,std.json.Value.parse("{\"FMP_ATTACH_HANDOFF\":\"1\"}")?)?
+            if !std.json.encode(invoke("run",opt)?).contains(next) {return false}
+            let tool=qa_edit(qa_edit(opt,"1.hook_event_name","\"PreToolUse\"")?,"1.tool_name","\"Edit\"")?
+            return !std.json.encode(invoke("run",tool)?).contains(next)
+        }
+        let scoped=patch(review_member("FMP_ATTACH_HANDOFF",.Str {value:"pending"}),"FMP_WORKSPACE",cwd)?
+        let response=invoke("run",qa_append(hook,scoped)?)?
+        let text=qa_text(field(field(response,"hookSpecificOutput")?,"additionalContext")?)?
+        if !text.contains(next) || text.contains(last) {return false}
+        for wrong in [patch(scoped,"FMP_WORKSPACE",invoke("tmp",.Null)?)?,changed(scoped,"FMP_PROJECT","\"unrelated\"")?] {
+            if std.json.encode(invoke("run",qa_append(hook,wrong)?)?).contains(next) {return false}
+        }
+        return true
+    }
+    if id==2 {
+        qa_equal(qa_call("run","[\"pending\"]")?,"null")?
+        let previous=std.json.Value.Null
+        for state in ["active","paused","waiting","satisfied"] {
+            let q=qa_edit(initial,"1.previous",std.json.encode(previous))?
+            let update=qa_edit(q,"1.data.state",std.json.encode(state))?
+            let put=invoke("run",qa_edit(update,"1.data.question","\"Which revision?\"")?)?
+            previous=field(put,"revision")?
+            let r=qa_call("run","[\"pending\"]")?
+            same(r,"revision",previous)?
+            if state=="paused" || state=="active" {
+                let expect_step=patch(review_member("next",field(data,"next")?),"constraints",field(data,"constraints")?)?
+                same(r,"pending",expect_step)?
+            } else {expect(r,"pending","null")?}
+            if state=="waiting" {expect(r,"question","\"Which revision?\"")?}
+            else if r.get_view("question") is Option.Some {return false}
+            if std.json.encode(r).contains(last) {return false}
+        }
+        return true
+    }
+    if id==3 {
+        let files=std.json.Value.parse("[\"files\",[\"a.csv\",\"d.CSV\",\"c.csv.bak\"]]")?
+        let a=invoke("run",files)?
+        expect(a,"matches","[\"a.csv\",\"d.CSV\"]")?
+        expect(a,"attempts","[\"literal\",\"folded\"]")?
+        let b=qa_call("run","[\"files\",[\"x.csv.old\",\"spot.CsV\",\"x.csv\"],{\"FMP_HOST\":\"next\"}]")?
+        expect(b,"matches","[\"spot.CsV\",\"x.csv\"]")?
+        expect(b,"attempts","[\"folded\"]")?
+        for scope in ["{\"FMP_PROJECT\":\"elsewhere\"}","{\"FMP_PERSON\":\"other\"}"] {
+            same(invoke("run",qa_append(files,std.json.Value.parse(scope)?)?)?,"attempts",field(a,"attempts")?)?
+        }
+        let practice=qa_call("run","[\"practice\",null,{\"FMP_PROJECT\":\"new\"}]")?
+        let attempts=qa_columns(field(practice,"trials")?,"attempts")?
+        if attempts.len()!=4 {return false}
+        for i in 0..4 {if at_index(attempts,i)?.len()!=(if i==0 {2} else {1}) {return false}}
+        expect(qa_call("run","[\"resume\"]")?,"work","null")?
+        return true
+    }
+    if id==6 {
+        let revision=field(invoke("run",initial)?,"revision")?
+        let query=changed(review_member("revision",revision),"next","\"unknown\"")?
+        let verify=continuity_request("verify-pending",query)
+        let answer=invoke("run",verify)?
+        expect(answer,"exact","false")?
+        let pending=field(answer,"pending")?
+        for key in ["next","constraints"] {same(pending,key,field(data,key)?)?}
+        let exact=patch(pending,"revision",revision)?
+        expect(invoke("run",continuity_request("verify-pending",exact))?,"exact","true")?
+        let delta=qa_edit(initial,"1.previous",std.json.encode(revision))?
+        let _stored=invoke("run",qa_edit(delta,"1.data.next","\"New step\"")?)?
+        continuity_reject(verify,"changed")?
+        return true
+    }
+    false
+}

@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.9` | [File-handling strategies](package/agent/toolkit_adaptive.blood), [task decisions](package/agent/toolkit_tasks.blood) and [team checks](package/test/contracts/teams.blood). | Ran real worker processes, interrupted checks and compared outcomes. |
+| `0.8.0-rc.52.dev.10` | [Benchmark records](package/test/contracts/archive.blood), [prior work](package/test/contracts/continuity.blood) and [command tests](package/test/contracts/fmp.blood). | Reconstructed the recorded comparisons and checked that changing each set failed its original test. |
+| [`0.8.0-rc.52.dev.9`](https://github.com/Franksharpe008/FMP/tree/5742aee1a4161df7b57e3ca01069d77713c0fc50) | [File-handling strategies](package/agent/toolkit_adaptive.blood), [task decisions](package/agent/toolkit_tasks.blood) and [team checks](package/test/contracts/teams.blood). | Ran real worker processes, interrupted checks and compared outcomes. |
 | [`0.8.0-rc.52.dev.8`](https://github.com/Franksharpe008/FMP/tree/1ec7d23b4470ea03dd468c222a5c4afa61f8099e) | [Workflow steps](package/agent/prep_workflow.blood), [saved work](package/agent/toolkit_history.blood), [development checks](package/agent/conduct_checks.blood) and [independent tests](package/test/contracts). | Compared command output and checked that deliberate errors still fail. |
 | [`0.8.0-rc.52.dev.7`](https://github.com/Franksharpe008/FMP/tree/e65783bd2734f5281435188640a8e1ef61732098) | [Editor](website/editor), [batch planning](package/agent/run_batch.blood), [evidence](package/agent/eval_priority.blood) and [saved methods](package/agent/setup_next_methods.blood). | Compared each change with the prior behavior. |
 | [`0.8.0-rc.52.dev.6`](https://github.com/Franksharpe008/FMP/tree/a3af4d207e906fec202d35b80853206939587807) | [Lesson choices](package/agent/runtime_lessons.blood), [session checks](package/agent/session_controller.blood), [reserved examples](package/agent/evolution_pool.blood) and [report validation](package/examples/field/fixtures/replay.blood). | Reproduced the earlier report from all five saved record sets. |
@@ -221,3 +222,11 @@ Development build 9 contains **1,182,832 / 2,438,909 source bytes in Blood (48.5
 - All 34 group, early-start, overlap and streaming tests passed with real processes. Interruptions included changed files, approvals, permissions, branches and stop requests. A deliberately incorrect progress record failed four affected checks.
 
 The integrated build passed 384 package tests, 175 agent checks, 31 startup checks, 21 site checks and seven editor checks. The 296 command comparisons matched with the expected version change. Installation, rollback, reinstallation and the five-width website check passed. These results cover correctness and compatibility. They make no new comparative speed claim.
+
+### Halfway by source bytes
+
+Development build 10 contains **1,243,302 / 2,470,854 source bytes in Blood (50.32%)**. The same whole-project count leaves 1,227,552 bytes, down 28,525 from build 9. This step replaced test code. The percentage measures the files in the tree, including generated and third-party source. It does not measure the fraction of product features finished.
+
+The [archive checks](package/test/contracts/archive.blood) replay the project’s historical results, including failures. Both implementations rejected changes to the Orbit timings, Blender sample count, export ratio and a recent model regression. The command, continuity and discovery tests matched 1,099, 62 and 61 recorded calls respectively. File and hook checks still exercise the host.
+
+All 384 package tests, 175 agent checks and 31 startup checks passed. The 296 command comparisons matched with the expected version change. The compiled test module rebuilt byte for byte, and the upgrade, rollback, reinstall and five-width site checks passed. The public download remains on release candidate 51.

@@ -1,0 +1,177 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn method_call(op:str,body:std.json.Value,target:bool) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("run",vector([.Str {value:op.clone()},body.clone(),.Str {value:if target {"second"} else {"first"}}]))?
+}
+
+fn method_error(op:str,body:std.json.Value,target:bool) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
+    let args=vector([.Str {value:op.clone()},body.clone(),.Str {value:if target {"second"} else {"first"}},
+        std.json.Value.parse("{}")?,.Bool {value:true}])
+    qa_text(invoke("run",args)?)?
+}
+
+fn method_transfer(spec:std.json.Value,marker:str) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let copy=changed(spec,"fromProfile","\"first\"")?
+    for key in ["examples","holdout"] {
+        let rows=field(spec,key)?
+        let updated=Vec.new<std.json.Value>()
+        for i in 0..rows.len() {
+            let row=at_index(rows,i)?
+            let input=qa_append(field(row,"input")?,.Str {value:std.text.ascii_upper_str(marker)})?
+            let expected=qa_append(field(row,"expected")?,.Str {value:marker.clone()})?
+            updated.push(patch(patch(row,"input",input)?,"expected",expected)?)
+        }
+        copy=patch(copy,key,vector(updated))?
+    }
+    copy
+}
+
+fn method_count(v:std.json.Value,key:str) -> u64 fails {std.Malformed} {
+    field(v,key)?.as_u64() ?? fail std.Malformed {at:230}
+}
+
+fn discovery_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let spec=invoke("spec",.Null)?
+    let sample=invoke("sample",.Null)?
+    if id==1 {
+        for program in ["[\"constructor\"]","[\"__proto__\"]"] {
+            rejected("transform",vector([std.json.Value.parse("[\"x\"]")?,std.json.Value.parse(program)?]))?
+        }
+        let long=vector(Vec.filled<std.json.Value>(9,.Str {value:"trim"}))
+        rejected("transform",vector([std.json.Value.parse("[\"x\"]")?,long]))?
+        let first=at_index(field(spec,"examples")?,0)?
+        let leak=patch(spec,"holdout",qa_append(field(spec,"holdout")?,first)?)?
+        if !method_error("discover",leak,false)?.contains("distinct") {return false}
+        let bad=qa_edit(spec,"holdout.1.expected","[\"impossible\"]")?
+        expect(method_call("discover",bad,false)?,"stored","false")?
+        let prop=method_call("discover",changed(spec,"checks","[\"keep-count\"]")?,false)?
+        expect(prop,"stored","false")?
+        let failed=field(at_index(field(prop,"probes")?,0)?,"failed")?
+        if failed.as_bool()!=.Some(true) && (failed.as_u64() ?? 0)==0 {return false}
+        let _miss=method_error("apply",sample,false)?
+        return true
+    }
+    if id==2 {
+        let baseline=std.json.Value.parse("[\"lower\",\"trim\",\"trim\",\"nonempty\",\"unique\",\"unique\"]")?
+        let result=method_call("discover",patch(spec,"baseline",baseline)?,false)?
+        expect(field(result,"evidence")?,"beforePassed","3")?
+        expect(result,"stored","true")?
+        let program=field(result,"program")?
+        if !program.is_array() || program.len()>=baseline.len() {return false}
+        expect(field(result,"evidence")?,"blood","\"no proven gain\"")?
+        return true
+    }
+    if id==9 {
+        let other=changed(changed(spec,"fromProfile","\"first\"")?,"checks","[\"unknown\"]")?
+        return method_error("discover",other,true)?.contains("No active original")
+    }
+    let first=method_call("discover",spec,false)?
+    if id==0 {
+        expect(first,"stored","true")?
+        expect(field(first,"evidence")?,"blood","\"accuracy improved\"")?
+        let probes=field(first,"probes")?
+        let total:u64=0
+        for i in 0..probes.len() {total+=method_count(at_index(probes,i)?,"trials")?}
+        if total!=18 {return false}
+        let issue=field(first,"openQuestion")?
+        if field(issue,"current")?==field(issue,"alternative")? {return false}
+        expect(method_call("apply",sample,false)?,"verified","true")?
+        let later=method_call("discover",invoke("extension",.Null)?,false)?
+        expect(later,"stored","true")?
+        let search=field(later,"search")?
+        if method_count(search,"withPrior")?>=method_count(search,"fromScratch")? {return false}
+        expect(field(later,"evidence")?,"passed","2")?
+        return true
+    }
+    if id==3 {
+        expect(first,"stored","true")?
+        let _miss=method_error("apply",sample,true)?
+        for key in ["FMP_PROJECT","FMP_PERSON"] {
+            let over=review_member(key,.Str {value:"second"})
+            let _wrong=invoke("run",vector([.Str {value:"apply"},sample.clone(),.Str {value:"first"},over,.Bool {value:true}]))?
+        }
+        let prior=changed(spec,"fromProfile","\"first\"")?
+        if !method_error("discover",prior,true)?.contains("independent") {return false}
+        let other=method_transfer(spec,"new")?
+        let bad=qa_edit(other,"holdout.0.expected","[\"wrong\"]")?
+        expect(method_call("discover",bad,true)?,"stored","false")?
+        expect(method_call("discover",other,true)?,"stored","true")?
+        expect(method_call("apply",qa_omit(sample,"expected")?,true)?,"verified","false")?
+        expect(method_call("apply",changed(sample,"expected","[\"changed\"]")?,true)?,"retired","true")?
+        let _retired=method_error("apply",sample,true)?
+        expect(method_call("apply",sample,false)?,"verified","true")?
+        let text=qa_text(invoke("stored",.Null)?)?
+        return !text.contains("SunSET") && !text.contains("Moss")
+    }
+    if id==4 {
+        let config=std.json.Value.parse("{\"previous\":null,\"data\":{\"name\":\"Editor\",\"preferences\":\"Keep original case.\",\"preserve\":\"case\",\"style\":\"brief\"}}")?
+        let pref=method_call("preferences",config,false)?
+        let _no_apply=method_error("apply",sample,false)?
+        let task=std.json.Value.Str {value:"current task"}
+        if !qa_text(method_call("prepare",task,false)?)?.contains("brief responses") {return false}
+        expect(method_call("discover",spec,false)?,"stored","false")?
+        let updated=patch(config,"previous",field(pref,"revision")?)?
+        let next=qa_edit(qa_edit(updated,"data.style","\"detailed\"")?,"data.preserve","\"order\"")?
+        let _changed=method_call("preferences",next,false)?
+        if !qa_text(method_call("prepare",task,false)?)?.contains("detailed responses") {return false}
+        expect(method_call("discover",spec,false)?,"stored","true")?
+        expect(method_call("discover",invoke("extension",.Null)?,false)?,"stored","false")?
+        return true
+    }
+    if id==5 {
+        let issue=field(first,"openQuestion")?
+        let correction=patch(review_member("input",field(issue,"input")?),"expected",field(issue,"alternative")?)?
+        let revision=patch(patch(correction,"family",field(spec,"family")?)?,"version",field(spec,"version")?)?
+        expect(method_call("apply",revision,false)?,"retired","true")?
+        let rows=field(spec,"examples")?
+        let holdout=field(spec,"holdout")?
+        for i in 0..holdout.len() {rows=qa_append(rows,at_index(holdout,i)?)?}
+        let training=patch(spec,"examples",qa_append(rows,correction)?)?
+        let next=changed(training,"holdout","[{\"input\":[\" JADE    Green\",\"Jade Green\",\"\"],\"expected\":[\"jade green\"]},{\"input\":[\"   aqua \",\"Azure  Sea\"],\"expected\":[\"aqua\",\"azure sea\"]}]")?
+        expect(method_call("discover",next,false)?,"stored","true")?
+        let future=changed(changed(sample,"input","[\" a  b \",\"A B\",\"b\"]")?,"expected","[\"a b\",\"b\"]")?
+        expect(method_call("apply",future,false)?,"verified","true")?
+        let bad=qa_edit(next,"examples.0.expected","[\"wrong\"]")?
+        return method_error("discover",bad,false)?.contains("verified expected answer changed")
+    }
+    if id==6 {
+        let next=changed(invoke("extension",.Null)?,"compareSearch","false")?
+        let result=method_call("discover",next,false)?
+        expect(result,"stored","true")?
+        if result.get_view("search") is Option.Some || method_count(result,"evaluated")?>=100 {return false}
+        let _missing=method_error("discover",qa_omit(spec,"family")?,false)?
+        return true
+    }
+    if id==7 {
+        expect(first,"stored","true")?
+        let other=method_transfer(spec,"azure")?
+        expect(method_call("discover",other,true)?,"stored","true")?
+        expect(method_call("apply",sample,true)?,"verified","true")?
+        let correction=changed(changed(sample,"input","[\"A  B\",\"a b\"]")?,"expected","[\"a b\"]")?
+        expect(method_call("apply",correction,false)?,"retired","true")?
+        let apply=std.text.ascii_lower_str(method_error("apply",sample,true)?)
+        if !apply.contains("no active method") && !apply.contains("recheck") {return false}
+        let challenge=changed(sample,"checks","[\"unique\"]")?
+        let message=std.text.ascii_lower_str(method_error("challenge",challenge,true)?)
+        if !message.contains("no current method") && !message.contains("recheck") {return false}
+        return method_error("discover",other,true)?.contains("No active original")
+    }
+    if id==8 {
+        expect(first,"stored","true")?
+        qa_command("locate","null")?
+        let other=method_transfer(spec,"new")?
+        expect(method_call("discover",other,true)?,"stored","true")?
+        qa_command("remove","null")?
+        if !method_error("apply",sample,true)?.contains("No active method") {return false}
+        expect(method_call("discover",spec,false)?,"stored","true")?
+        if !method_error("apply",sample,true)?.contains("No active method") {return false}
+        let stale=method_call("discover",other,true)?
+        expect(stale,"stored","false")?
+        if !qa_text(field(stale,"reason")?)?.contains("new reserved examples") {return false}
+        expect(method_call("discover",method_transfer(spec,"fresh")?,true)?,"stored","true")?
+        expect(method_call("apply",sample,true)?,"verified","true")?
+        return true
+    }
+    false
+}

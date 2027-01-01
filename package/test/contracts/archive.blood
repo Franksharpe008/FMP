@@ -1,0 +1,240 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Reconstruct each saved comparison from its original observations.
+namespace checks
+
+fn archive(name:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("read",proof_string(name))?
+}
+
+fn archived_case(v:std.json.Value,i:u64) -> std.json.Value fails {std.Malformed} {
+    if i==3 {return field(v,"fresh")?}
+    at_index(field(v,"cases")?,i)?
+}
+
+fn verify_speed(trial:std.json.Value,repeats:u64) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let verdict=invoke("assess",trial)?
+    expect(verdict,"decision","\"speed improved\"")?
+    let n=repeats*3
+    expect(verdict,"evidence","{\"cases\":3,\"repeats\":${repeats},\"pairs\":${n},\"before\":${n},\"after\":${n},\"fixed\":0,\"regressed\":0,\"faster\":${n},\"freshPassed\":true}")?
+}
+
+fn measured(v:std.json.Value) -> f64 fails {std.Malformed} {
+    let ms=v.as_f64() ?? fail std.Malformed {at:71}
+    if !(ms>0.0) || !ms.is_finite() {fail std.Malformed {at:72}}
+    ms
+}
+
+fn middle(items:Vec<f64>) -> f64 fails {std.Malformed} {
+    let n=items.len()
+    if n==0 {fail std.Malformed {at:73}}
+    let sorted=items.clone()
+    sorted.sort_by {a,b=>if a<b {std.Ordering.Less} else if a>b {std.Ordering.Greater} else {std.Ordering.Equal}}
+    (sorted[(n-1)/2]+sorted[n/2])/2.0
+}
+
+fn trial_pair(goal:std.json.Value,a:std.json.Value,b:std.json.Value) -> std.json.Value {
+    let pair=std.json.object()
+    pair.push("before",goal)
+    pair.push("after",goal)
+    pair.push("beforeMs",a)
+    pair.push("afterMs",b)
+    pair.finish()
+}
+
+fn graded_case(row:std.json.Value,key:str,input:std.json.Value,goal:std.json.Value,runs:Vec<std.json.Value>) fails {std.Malformed} {
+    let expected=std.json.object()
+    expected.push("id",proof_string(key))
+    expected.push("input",input)
+    expected.push("expected",goal)
+    expected.push("runs",.List {items:runs.items.clone()})
+    if row!=expected.finish() || !row.is_object() {fail std.Malformed {at:74}}
+}
+
+fn valid_digest(v:std.json.Value) -> bool {
+    let key=v.as_str() ?? return false
+    if key.len!=64 {return false}
+    let bytes:[u8]=key
+    for ch in bytes {if !(ch>=48 && ch<=57 || ch>=97 && ch<=102) {return false}}
+    true
+}
+
+fn verify_orbit() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let graded=archive("orbit")?
+    verify_speed(graded,6)?
+    let pins=std.json.Value.parse("[[\"race\",640,7,\"d1c9da5dd46db859823bd1a6aec4dea36ff6b3077ebed4a1bd9e066e2721ac6e\",\"1a06a6ba7525b8b1365f293584dd9fc92bc0e4b2893762b351e7b57cc5861bdf\"],[\"small\",480,12,\"5ede57be5bc72a2e7e21a6cc3fa3100df6a9d8e989f474a763b35e3b6c90b10e\",\"97e2195f80248b6221814ed70b655694d8d5eab8fec39b31e406995969771631\"],[\"medium\",768,45,\"382caf2ed909a97b13a266ff722ffea6080c2c46269d97af1ed6b45ffbe88774\",\"6d4690ecaf344e6a4ed8e7fe2c1d389ebaf8de7259f5f621a80a582436d2d5ea\"],[\"fresh\",704,72,\"a4ba4fd288cf1b5bce8ffd21c7b39a5e956804ff34766b4c78a0395b72819fba\",\"30e8f34597cc36d26227676e1fb5f9576b9ee436f26890aae162e4d096637727\"]]")?
+    for i in 0..4 {
+        let pin=at_index(pins,i)?
+        let name=qa_text(at_index(pin,0)?)?
+        let key="orbit-${name}"
+        let raw=archive(key)?
+        let width=at_index(pin,1)?
+        let start=at_index(pin,2)?.as_u64() ?? return false
+        let goal=at_index(pin,4)?
+        let end=start+15
+        expect(raw,"units","\"ms\"")?
+        same(raw,"width",width)?
+        expect(raw,"range","[${start},${end}]")?
+        let rows=field(raw,"runs")?
+        if rows.len()!=18 {return false}
+        let values=Vec.new<std.json.Value>()
+        let times=Vec.filled<Vec<f64>>(3,[])
+        let orders=Vec.new<str>()
+        let pairs=Vec.new<std.json.Value>()
+        for j in 0..18 {
+            let row=at_index(rows,j)?
+            expect(row,"matched_frames","16")?
+            expect(row,"identical","true")?
+            same(row,"sha256",goal)?
+            values.push(vector([field(row,"pair")?,field(row,"variant")?,field(row,"ms")?]))
+        }
+        if invoke("digest",vector(values))?!=at_index(pin,3)? {return false}
+        for r in 1..7 {
+            let order=""
+            let before=std.json.Value.Null
+            let after=std.json.Value.Null
+            let mask=0i32
+            for j in 0..18 {
+                let row=at_index(rows,j)?
+                if field(row,"pair")?.as_u64()!=.Some(r) {continue}
+                let label=qa_text(field(row,"variant")?)?
+                let ms=field(row,"ms")?
+                let score=measured(ms)?
+                order="${order}/${label}"
+                match label {
+                    "baseline"=>{times[0].push(score);mask=mask|1},
+                    "orbit"=>{times[1].push(score);before=ms;mask=mask|2},
+                    "direct"=>{times[2].push(score);after=ms;mask=mask|4},
+                    _=>return false,
+                }
+            }
+            if mask!=7 {return false}
+            for prev in orders {if prev==order {return false}}
+            orders.push(order)
+            pairs.push(trial_pair(goal,before,after))
+        }
+        let range=field(raw,"range")?
+        graded_case(archived_case(graded,i)?,key,vector([width,at_index(range,0)?,at_index(range,1)?]),goal,pairs)?
+        let recorded=field(raw,"medians")?
+        if recorded.len()!=3 {return false}
+        let direct=middle(times[2])?
+        let variants:Vec<str>=["baseline","orbit","direct"]
+        for k in 0..3 {
+            let med=middle(times[k])?
+            if measured(field(recorded,variants[k])?)?!=med {return false}
+            if k<2 && measured(field(field(raw,"ratios")?,variants[k])?)?!=med/direct {return false}
+        }
+    }
+    true
+}
+
+fn verify_curves() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let controls=field(archive("blender-raw")?,"data")?
+    for suffix in ["","-repeat"] {
+        let rows=field(archive("blender-raw${suffix}")?,"data")?
+        let review=archive("blender${suffix}")?
+        verify_speed(review,3)?
+        qa_equal(qa_columns(rows,"keys")?,"[240,720,2160,1440]")?
+        for i in 0..4 {
+            let row=at_index(rows,i)?
+            let key=field(row,"keys")?.as_u64() ?? return false
+            if field(row,"samples")?.as_u64()!=.Some((key-1)*4+1) {return false}
+            if !valid_digest(field(row,"digest")?) {return false}
+            same(row,"digest",field(at_index(controls,i)?,"digest")?)?
+            let ms=field(row,"ms")?
+            for method in ["regular","fast","bulk"] {
+                let times=field(ms,method)?
+                if times.len()!=3 {return false}
+                let samples=Vec.new<f64>()
+                for k in 0..3 {samples.push(measured(at_index(times,k)?)?)}
+                if measured(field(field(row,"medians")?,method)?)?!=middle(samples)? {return false}
+            }
+            let runs=Vec.new<std.json.Value>()
+            for k in 0..3 {
+                runs.push(trial_pair(.Bool {value:true},at_index(field(ms,"fast")?,k)?,at_index(field(ms,"bulk")?,k)?))
+            }
+            graded_case(archived_case(review,i)?,"keys-${key}",field(row,"keys")?,.Bool {value:true},runs)?
+        }
+    }
+    true
+}
+
+fn verify_drawing() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let original=archive("forge")?
+    for suffix in ["","-repeat"] {
+        let draw=archive("forge${suffix}")?
+        let exports=archive("export${suffix}")?
+        verify_speed(draw,3)?
+        for i in 0..4 {
+            let case=archived_case(draw,i)?
+            let prev=archived_case(original,i)?
+            same(case,"input",field(prev,"input")?)?
+            same(case,"expected",field(prev,"expected")?)?
+            if !valid_digest(field(case,"expected")?) {return false}
+        }
+        let runs=field(exports,"runs")?
+        if runs.len()!=6 {return false}
+        let base=Vec.new<f64>()
+        let orbit=Vec.new<f64>()
+        for k in 0..6 {
+            let row=at_index(runs,k)?
+            expect(row,"matched_frames","16")?
+            let seconds=measured(field(row,"seconds")?)?
+            match qa_text(field(row,"variant")?)? {
+                "baseline"=>base.push(seconds),
+                "orbit"=>orbit.push(seconds),
+                _=>return false,
+            }
+        }
+        if orbit.len()!=3 || base.len()!=3 || measured(field(exports,"ratio")?)?!=middle(base)?/middle(orbit)? {return false}
+    }
+    true
+}
+
+fn compare_example(actual:std.json.Value,expected:std.json.Value) fails {std.Malformed} {
+    same(actual,"input",at_index(expected,0)?)?
+    same(actual,"expected",at_index(expected,1)?)?
+}
+
+fn verify_profiles() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let pins=std.json.Value.parse("[[\"qwen3:4b\",\"business\",2,2,\"unresolved error\"],[\"qwen3:4b\",\"animation\",0,1,\"unresolved error\"],[\"qwen3:4b\",\"coding\",2,3,\"accuracy improved\"],[\"pluely-liquid:2.6b\",\"business\",2,3,\"accuracy improved\"],[\"pluely-liquid:2.6b\",\"animation\",0,1,\"unresolved error\"],[\"pluely-liquid:2.6b\",\"coding\",3,2,\"regression\"]]")?
+    if pins.len()!=6 {return false}
+    for i in 0..pins.len() {
+        let values=at_index(pins,i)?
+        let profile=qa_text(at_index(values,0)?)?
+        let key=qa_text(at_index(values,1)?)?
+        let prefix=profile.replace(":","-")
+        let raw=archive("${prefix}-${key}")?
+        let result=invoke("assess",raw)?
+        same(raw,"profile",proof_string(profile))?
+        same(raw,"id",proof_string(key))?
+        let examples=invoke("examples",proof_string(key))?
+        if field(raw,"cases")?.len()!=3 {return false}
+        for j in 0..3 {compare_example(archived_case(raw,j)?,at_index(examples,j)?)?}
+        let evidence=field(result,"evidence")?
+        same(evidence,"before",at_index(values,2)?)?
+        same(evidence,"after",at_index(values,3)?)?
+        same(result,"decision",at_index(values,4)?)?
+        let allowed=qa_text(at_index(values,4)?)?=="accuracy improved"
+        same(result,"eligible",.Bool {value:allowed})?
+        let last=field(raw,if allowed {"fresh"} else {"fallback"})?
+        compare_example(last,at_index(examples,3)?)?
+        if allowed {expect(evidence,"freshPassed","true")?}
+        else {expect(last,"used","null")?}
+        let q=patch(review_member("card",result),"id",proof_string(key))?
+        for who in [profile.clone(),"default"] {
+            let selected=invoke("chosen",patch(q,"profile",proof_string(who))?)?
+            if qa_text(selected)?!=if allowed && who==profile {"self"} else {"none"} {return false}
+        }
+    }
+    true
+}
+
+fn saved_records(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    match id {
+        0=>verify_orbit()?,
+        1=>verify_curves()?,
+        2=>verify_drawing()?,
+        3=>verify_profiles()?,
+        _=>false,
+    }
+}

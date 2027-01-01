@@ -1,0 +1,171 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn proof_repeat(unit:str,count:u64) -> str {
+    let output=""
+    let piece=unit.clone()
+    let n=count
+    while n>0 {
+        if n%2==1 {output.push(piece)}
+        n=n/2
+        if n>0 {piece="${piece}${piece}"}
+    }
+    output
+}
+
+fn entry_run(command:str,input:str,exit:u64) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
+    let request=patch(review_member("command",proof_string(command)),"input",proof_string(input))?
+    let reply=invoke("run",request)?
+    same(reply,"status",std.json.Value.from_u64(exit))?
+    if !command.starts_with("start") {expect(reply,"files","[]")?}
+    proof_text(field(reply,"text")?)?
+}
+
+fn entry_catalog() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let rows=invoke("search",proof_string(""))?
+    let catalog=proof_text(invoke("catalog",.Null)?)?
+    let names=Set.new<str>()
+    let count=0u64
+    for n in 0..proof_length(rows)? {
+        let row=at_index(rows,n)?
+        let name=proof_text(field(row,"name")?)?
+        names.insert(name.clone())
+        if name.starts_with("dev ") {count+=1}
+        for key in ["usage","purpose"] {
+            if !catalog.contains(proof_text(field(row,key)?)?) {return false}
+        }
+        if invoke("exists",field(row,"guide")?)?.as_bool()!=.Some(true) {return false}
+        same(at_index(invoke("search",proof_string(name))?,0)?,"name",proof_string(name))?
+    }
+    if names.len()!=103 || count!=32 {return false}
+    for file in ["SKILL.md","references/capabilities.md","references/entry.md","references/portable.md"] {
+        let links=invoke("links",proof_string(file))?
+        for n in 0..proof_length(links)? {if at_index(links,n)?.as_bool()!=.Some(true) {return false}}
+    }
+    true
+}
+
+fn entry_router() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    for (query,choice) in [("review the animation","studio"),("a poster for the brand","inspire"),
+        ("check CSV filenames","files"),("locate the bug","dev focus"),("resume my work","resume"),
+        ("review this skill","find"),("check invoice","scratch-that"),("compare CSV headers","onboard"),
+        ("check for updates","current status")] {
+        same(field(invoke("suggest",proof_string(query))?,"choice")?,"name",proof_string(choice))?
+    }
+    for query in ["do not check invoices","plan a poster and check invoices","hello",""] {
+        expect(invoke("suggest",proof_string(query))?,"choice","null")?
+    }
+    let private="Review this animation private-value-549"
+    let output=entry_run("suggest",private,0)?
+    if output.contains("549") {return false}
+    expect(std.json.Value.parse(output)?,"authorized","false")?
+    if !entry_run("prompt",private,0)?.contains("studio") {return false}
+    entry_run("suggest",proof_repeat("x",8193),1)?.contains("8192")
+}
+
+fn entry_packet(id:u64,method:str,params:std.json.Value) -> str {
+    let q=std.json.object()
+    q.push("jsonrpc",proof_string("2.0"))
+    if id>0 {q.push("id",std.json.Value.from_u64(id))}
+    q.push("method",proof_string(method))
+    q.push("params",params)
+    let line=std.json.encode(q.finish())
+    line.push("\n")
+    line
+}
+
+fn entry_tool(id:u64,name:str,args:str) -> str fails {std.Malformed,std.json.Bad} {
+    let params=changed(review_member("name",proof_string(name)),"arguments",args)?
+    entry_packet(id,"tools/call",params)
+}
+
+fn bridge_answer(rows:Vec<std.json.Value>,i:u64) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    if i>=rows.len() {fail std.Malformed {at:31}}
+    let content=proof_path(rows[i],["result","content"])?
+    std.json.Value.parse(proof_text(field(at_index(content,0)?,"text")?)?)?
+}
+
+fn entry_reply(item:std.json.Value) -> bool {
+    match item {.Object { .. } => true, _ => false}
+}
+
+fn entry_bridge(bad:bool) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let empty=std.json.object().finish()
+    let start=std.json.Value.parse("{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"fixture\",\"version\":\"1\"}}")?
+    let input=""
+    if bad {
+        input.push(entry_packet(1,"tools/list",empty))
+        input.push("{\n")
+        input.push(proof_repeat(" ",1048577))
+        input.push("\n")
+    } else {
+        let config=std.json.Value.parse(entry_run("connect","",0)?)?
+        let args=proof_path(config,["mcpServers","fmp","args"])?
+        if at_index(args,1)?!=proof_string("bridge") {return false}
+    }
+    input.push(entry_packet(1,"initialize",start))
+    input.push(entry_packet(0,"notifications/initialized",empty))
+    if bad {
+        input.push(entry_tool(2,"checkpoint","{}")?)
+        input.push(entry_tool(3,"fmp_check_runs","{\"rows\":[[\"a\"]]}")?)
+        input.push(entry_tool(4,"fmp_suggest","{\"task\":\"hi\",\"path\":\"ignored\"}")?)
+        input.push("{\"id\":1,\"id\":2}\n")
+        input.push(entry_packet(5,"ping",empty))
+    } else {
+        input.push(entry_packet(2,"tools/list",empty))
+        input.push(entry_tool(3,"fmp_find","{\"query\":\"music\"}")?)
+        input.push(entry_tool(4,"fmp_suggest","{\"task\":\"Review animation\"}")?)
+        input.push(entry_tool(5,"fmp_check_runs","{\"rows\":[[\"x\",\"1\",\"x\",\"1\"],[\"x\",\"2\",\"x\",\"1\"]]}")?)
+        input.push(entry_packet(6,"ping",empty))
+    }
+    let rows=Vec.new<std.json.Value>()
+    for line in entry_run("bridge",input,0)?.trim().split("\n") {rows.push(std.json.Value.parse(line)?)}
+    if bad {
+        if rows.len()!=9 {return false}
+        for i in [0u64,1,2,4,7] {if !entry_reply(field(rows[i],"error")?) {return false}}
+        for i in [5u64,6] {expect(field(rows[i],"result")?,"isError","true")?}
+        return entry_reply(field(rows[3],"result")?) && entry_reply(field(rows[8],"result")?)
+    }
+    if rows.len()!=6 {return false}
+    expect(field(rows[0],"result")?,"protocolVersion","\"2025-06-18\"")?
+    let tools=proof_path(rows[1],["result","tools"])?
+    if proof_length(tools)?!=3 {return false}
+    for i in 0..3 {expect(field(at_index(tools,i)?,"annotations")?,"readOnlyHint","true")?}
+    expect(at_index(bridge_answer(rows,2)?,0)?,"name","\"inspire\"")?
+    expect(field(bridge_answer(rows,3)?,"choice")?,"name","\"studio\"")?
+    expect(bridge_answer(rows,4)?,"stale","[false,true]")?
+    same(rows[5],"result",empty)?
+    true
+}
+
+fn entry_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {return entry_catalog()?}
+    if id==1 {
+        let listed=std.json.Value.parse(entry_run("find --json","",0)?)?
+        if listed!=invoke("search",proof_string(""))? {return false}
+        for (word,name) in [("music","inspire"),("invoice","scratch-that"),("handoff","exchange"),("diagnosis","dev focus")] {
+            let matches=invoke("search",proof_string(word))?
+            let found=for i in 0..proof_length(matches)? {
+                if field(at_index(matches,i)?,"name")?==proof_string(name) {break true}
+            } else {false}
+            if !found {return false}
+        }
+        if !std.text.lower(entry_run("help activation","",0)?).contains("permissions") {return false}
+        if !std.text.lower(entry_run("help glossary","",0)?).contains("revision") {return false}
+        if invoke("repair",proof_string(entry_run("help dev repair","",0)?))?.as_bool()!=.Some(true) {return false}
+        return entry_run("find xxyyzzyy","",2)?.contains("shorter")
+    }
+    if id==2 {
+        if invoke("research",proof_string(entry_run("status","",1)?))?.as_bool()!=.Some(true) {return false}
+        return invoke("unknown",proof_string(entry_run("unrecognized-private-data","",2)?))?.as_bool()==.Some(true)
+    }
+    if id==3 {return entry_router()?}
+    if id==4 {
+        let response=std.json.Value.parse(entry_run("start","Check my animation",0)?)?
+        expect(proof_path(response,["recommendation","choice"])?,"name","\"studio\"")?
+        expect(field(response,"recommendation")?,"authorized","false")?
+        return proof_text(field(response,"context")?)?.contains("studio")
+    }
+    if id==5 || id==6 {return entry_bridge(id==6)?}
+    false
+}

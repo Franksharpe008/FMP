@@ -76,6 +76,14 @@ pub fn case_count(suite:i32) -> i32 {
     if suite==16 || suite==17 || suite==18 {return 5}
     if suite==19 {return 4}
     if suite==20 {return 6}
+    if suite==21 {return 13}
+    if suite==22 {return 7}
+    if suite==23 {return 10}
+    if suite==25 {return 4}
+    if suite==31 {return 7}
+    if suite==32 {return 10}
+    if suite==33 {return 13}
+    if suite==34 {return 7}
     0
 }
 
@@ -98,6 +106,14 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
     if suite==16 || suite==17 {return parallel_group(suite,id)?}
     if suite==18 || suite==19 {return parallel_pending(suite,id)?}
     if suite==20 {return parallel_baseline(id)?}
+    if suite==21 {return protocol_cases(id)?}
+    if suite==22 {return continuity_cases(id)?}
+    if suite==23 {return discovery_cases(id)?}
+    if suite==25 {return saved_records(id)?}
+    if suite==31 {return entry_cases(id)?}
+    if suite==32 {return suite_cases(id)?}
+    if suite==33 {return kaizen_cases(id)?}
+    if suite==34 {return focus_cases(id)?}
     false
 }
 

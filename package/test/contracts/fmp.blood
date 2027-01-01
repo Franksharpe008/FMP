@@ -1,0 +1,174 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn qa_omit(doc:std.json.Value,key:str) -> std.json.Value fails {std.Malformed} {
+    let out=std.json.object()
+    match doc {
+        .Object {keys,values} => {
+            for i in 0..keys.len() {
+                if keys.get(i)!=key {out.push(keys.get(i),values.get(i))}
+            }
+            out.finish()
+        },
+        _ => fail std.Malformed {at:210},
+    }
+}
+
+fn protocol_fixture() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    qa_prompt("fixture","coding")?
+}
+
+fn protocol_pick(prompt:str,card:std.json.Value,profile:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let args=vector([.Str {value:prompt.clone()},vector([card.clone()])])
+    invoke("select",if profile.len>0 {qa_append(args,.Str {value:profile.clone()})?} else {args})?
+}
+
+fn protocol_timed(row:std.json.Value,n:u64,fast:bool) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let expected=field(row,"expected")?
+    let score=patch(review_member("before",expected),"after",expected)?
+    let run=changed(changed(score,"beforeMs",if fast {"1"} else {"100"})?,"afterMs",if fast {"0.5"} else {"71"})?
+    patch(row,"runs",vector(Vec.filled<std.json.Value>(n,run)))?
+}
+
+fn protocol_trials(c:std.json.Value,n:u64,fast:bool) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let rows=field(c,"cases")?
+    let next=Vec.new<std.json.Value>()
+    for i in 0..rows.len() {next.push(protocol_timed(at_index(rows,i)?,n,fast)?)}
+    patch(c,"cases",vector(next))?
+}
+
+fn protocol_lab(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==7 {
+        let raw="shipment orders sensitive-fixture-764"
+        let start=vector([std.json.Value.parse("[\"start\"]")?,.Str {value:raw.clone()}])
+        expect(invoke("run",start)?,"match","null")?
+        qa_equal(invoke("exists",.Null)?,"false")?
+        let c=qa_prompt("fixture","business")?
+        let rows=field(c,"cases")?
+        let item=at_index(rows,0)?
+        let input=qa_append(field(item,"input")?,.Str {value:"marker-225"})?
+        let changed_rows=qa_replace(rows,0,patch(item,"input",input)?)?
+        let _saved=invoke("save",patch(c,"cases",changed_rows)?)?
+        let event=review_member("hook_event_name",.Str {value:"UserPromptSubmit"})
+        let payload=patch(patch(event,"cwd",invoke("sub",.Null)?)?,"prompt",.Str {value:raw.clone()})?
+        let hook=invoke("run",vector([std.json.Value.parse("[\"hook\"]")?,.Str {value:std.json.encode(payload)}]))?
+        let context=field(field(hook,"hookSpecificOutput")?,"additionalContext")?
+        if !qa_text(context)?.contains(qa_text(field(c,"lesson")?)?) {fail std.Malformed {at:211}}
+        expect(invoke("run",qa_append(start,std.json.Value.parse("{\"other\":true}")?)?)?,"match","null")?
+        let stored=qa_text(invoke("history",.Null)?)?
+        if stored.contains("fixture-764") || stored.contains("marker-225") {fail std.Malformed {at:212}}
+        qa_command("run","[[\"retire\",\"business\"]]")?
+        expect(invoke("run",start)?,"match","null")?
+        qa_command("run","[[\"revert\",\"business\"]]")?
+        expect(invoke("run",start)?,"match","\"business\"")?
+    } else if id==8 {
+        let c=qa_prompt("fixture","business")?
+        let _write=invoke("write",vector([.Str {value:"review.json"},c]))?
+        let opts=std.json.Value.parse("{\"alias\":\"shared-shift\",\"person\":\"lead\"}")?
+        let review=invoke("run",vector([std.json.Value.parse("[\"review\",\"review.json\"]")?,.Str {value:""},opts.clone()]))?
+        let adopt=qa_append(std.json.Value.parse("[\"adopt\",\"review.json\"]")?,field(review,"approval")?)?
+        let _saved=invoke("run",vector([adopt,.Str {value:""},opts.clone()]))?
+        let start=vector([std.json.Value.parse("[\"start\"]")?,.Str {value:"shipment orders"},changed(opts,"other","true")?])
+        expect(invoke("run",start)?,"match","\"business\"")?
+        for (key,v) in [("person","\"guest\""),("alias","\"shift-b\""),("alias","\"\""),("profile","\"another\"")] {
+            expect(invoke("run",qa_edit(start,"2.${key}",v)?)?,"match","null")?
+        }
+    } else {
+        let file=vector([.Str {value:"x.json"},protocol_fixture()?])
+        let _written=invoke("write",file)?
+        let review=qa_call("run","[[\"review\",\"x.json\"]]")?
+        let _changed=invoke("write",qa_edit(file,"1.lesson","\"A different proposed correction.\"")?)?
+        let args=qa_append(std.json.Value.parse("[\"adopt\",\"x.json\"]")?,field(review,"approval")?)?
+        let _error=invoke("run",vector([args,.Str {value:""},std.json.Value.parse("{\"bad\":true}")?]))?
+        qa_equal(qa_call("run","[[\"list\"]]")?,"[]")?
+    }
+}
+
+fn protocol_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id<3 {
+        let name=qa_text(invoke("name",std.json.Value.from_u64(id.to_u64()))?)?
+        let card=invoke("assess",qa_prompt("fixture",name)?)?
+        let evidence=field(card,"evidence")?
+        expect(evidence,"before","1")?
+        expect(evidence,"after","3")?
+        let domain=qa_prompt("domain",name)?
+        same(protocol_pick(qa_text(field(domain,"ask")?)?,card,"")?,"id",.Str {value:name.clone()})?
+        let fourth=field(domain,"fourth")?
+        let data=vector([.Str {value:name.clone()},at_index(fourth,0)?])
+        let label=at_index(fourth,1)?
+        return invoke("before",data)?!=label && invoke("after",data)?==label
+    }
+    if id==3 {
+        let card=invoke("assess",changed(protocol_fixture()?,"profile","\"model-a\"")?)?
+        for profile in ["","model-b"] {qa_equal(protocol_pick("import CSV files",card,profile)?,"null")?}
+        qa_equal(protocol_pick("import import import",card,"model-a")?,"null")?
+        expect(protocol_pick("IMPORT the files",card,"model-a")?,"id","\"coding\"")?
+        return !qa_text(invoke("brief",.Null)?)?.contains(qa_text(field(card,"lesson")?)?)
+    }
+    if id==4 {
+        let a=protocol_fixture()?
+        let rows=field(a,"cases")?
+        let short=vector([at_index(rows,0)?,at_index(rows,1)?])
+        expect(invoke("assess",patch(a,"cases",short)?)?,"eligible","false")?
+        let b=protocol_fixture()?
+        let repeated=field(at_index(field(b,"cases")?,0)?,"input")?
+        rejected("assess",qa_edit(b,"cases.1.input",std.json.encode(repeated))?)?
+        rejected("assess",qa_edit(protocol_fixture()?,"cases.1.runs","[]")?)?
+        let d=protocol_fixture()?
+        let run=at_index(field(at_index(field(d,"cases")?,0)?,"runs")?,0)?
+        rejected("assess",qa_edit(d,"cases.0.runs.0",std.json.encode(qa_omit(run,"after")?))?)?
+        expect(invoke("assess",qa_edit(protocol_fixture()?,"cases.0.runs.0.after","-1")?)?,"decision","\"unresolved error\"")?
+        rejected("assess",changed(protocol_fixture()?,"tags","[\"import\",\"import\"]")?)?
+        return true
+    }
+    if id==5 {
+        let one=protocol_trials(qa_prompt("fixture","animation")?,1,false)?
+        expect(invoke("assess",one)?,"eligible","false")?
+        let three=protocol_trials(one,3,false)?
+        expect(invoke("assess",three)?,"decision","\"speed improved\"")?
+        let slow=qa_edit(qa_edit(three,"cases.0.runs.0.afterMs","86")?,"cases.1.runs.1.afterMs","99")?
+        expect(invoke("assess",slow)?,"eligible","false")?
+        expect(invoke("assess",qa_edit(slow,"cases.2.runs.2.after","999")?)?,"decision","\"regression\"")?
+        return true
+    }
+    if id==6 {
+        let c=qa_edit(qa_prompt("fixture","animation")?,"cases.0.expected","{\"a\":[1,2],\"b\":1}")?
+        let x=qa_edit(c,"cases.0.runs.0.after","{\"b\":1,\"a\":[1,2]}")?
+        expect(invoke("assess",x)?,"eligible","true")?
+        for wrong in ["[2,1]","[\"1\",2]"] {
+            expect(invoke("assess",qa_edit(x,"cases.0.runs.0.after.a",wrong)?)?,"eligible","false")?
+        }
+        return true
+    }
+    if id>=7 && id<=9 {protocol_lab(id)?;return true}
+    if id==10 {
+        let card=invoke("assess",protocol_fixture()?)?
+        for i in 0..1000 {expect(protocol_pick("files import ${i}",card,"")?,"id","\"coding\"")?}
+        return true
+    }
+    if id==11 {
+        for tags in ["[\"webinar\",\"exports\",\"export\",\"recordings\",\"mp4\"]","[\"webinar\",\"exports\",\"mp4\"]"] {
+            let card=invoke("assess",changed(protocol_fixture()?,"tags",tags)?)?
+            for q in ["Prepare this week’s webinar exports for review.","Export all webinar videos"] {
+                if !protocol_pick(q,card,"")?.is_object() {return false}
+            }
+            qa_equal(protocol_pick("Export exports export",card,"")?,"null")?
+        }
+        return true
+    }
+    if id==12 {
+        let trial=changed(protocol_fixture()?,"fresh","{\"id\":\"reserved\",\"input\":[\"x.csv\"],\"expected\":1,\"runs\":[{\"before\":1,\"after\":0}]}")?
+        expect(invoke("assess",trial)?,"decision","\"fresh check failed\"")?
+        let ok=qa_edit(trial,"fresh.runs.0.after","1")?
+        expect(field(invoke("assess",ok)?,"evidence")?,"cases","3")?
+        expect(field(invoke("assess",ok)?,"evidence")?,"freshPassed","true")?
+        let timed=patch(protocol_trials(ok,3,true)?,"fresh",protocol_timed(field(ok,"fresh")?,3,true)?)?
+        expect(invoke("assess",timed)?,"decision","\"speed improved\"")?
+        let slow=qa_edit(timed,"fresh.runs.1.afterMs","2.1")?
+        expect(invoke("assess",slow)?,"eligible","false")?
+        let input=field(at_index(field(slow,"cases")?,0)?,"input")?
+        rejected("assess",qa_edit(slow,"fresh.input",std.json.encode(input))?)?
+        return true
+    }
+    false
+}

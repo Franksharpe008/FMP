@@ -1,5 +1,6 @@
 // FMP · Frank Sharpe · MIT
 import test from 'node:test'
+import {contracts} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
@@ -16,77 +17,39 @@ function temp(t){
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  return dir
 }
-function run(dir,args,input,status=0,profile='one'){
+function observe(dir,args,input,profile='one'){
  const p=spawnSync(process.execPath,[cli,...args],{cwd:dir,env:{...process.env,FMP_HOME:join(dir,'memory'),FMP_HOST:profile,FMP_PERSON:'test',FMP_PROJECT:'test',FMP_PROFILE:profile},input:JSON.stringify(input),encoding:'utf8',timeout:12000})
+ return {status:p.status,body:p.stdout?JSON.parse(p.stdout):null,stderr:p.stderr}
+}
+
+contracts(32,[
+ "explicit source changes the lookup hint in a language-aware review",
+ "unknown language has no guessed rule and no automatic editing",
+ "source-bound evidence uses Blood and rejects stale or mismatched programs",
+ "a lost correct result on a reserved input vetoes a speed win",
+ "a single timing, absent controls or an unknown input is not proof",
+ "combined cycle checks the work and identifies the next opportunity after success",
+ "saving is explicit, crosses processes, and blocks stale work",
+ "a batch error survives a successful field repair and keeps review open",
+ "creative overlap and an unmeasured source change stay unresolved",
+ "a real sequence is compared to its retained baseline, including a weak round"
+],(t,i)=>{
+ const dir=i>=5&&i<=7?temp(t):null
+ return {
+  adapt,cycle,job:()=>job,example:()=>example,
+  concepts:()=>read('examples/originality.json'),
+  rounds:()=>[1,2,3].map(n=>read('examples/rounds/'+n+'.json')),
+  current:x=>observe(dir,['cycle'],x),save:x=>observe(dir,['cycle','--save'],x),
+  pending:profile=>observe(dir,['pending'],undefined,profile)
+ }
+})
+
+// These companion checks are conditional on a working Python executable.
+function run(dir,args,input,status=0){
+ const p=observe(dir,args,input)
  assert.equal(p.status,status,p.stderr)
- return p.stdout?JSON.parse(p.stdout):null
+ return p.body
 }
-function evidence(){
- const e=adapt(job)
- function c(n){return {id:'case'+n,input:n,expected:n,runs:Array.from({length:3},()=>({before:n,after:n,beforeMs:80,afterMs:5}))}}
- return {...job,evidence:{language:'python',sourceId:e.before.id,candidateId:e.after.id,cases:[1,2,3].map(c),fresh:c(4)}}
-}
-test('explicit source changes the lookup hint in a language-aware review',()=>{
- const r=adapt(job)
- assert.equal(r.before.signal,'possible repeated lookup')
- assert.equal(r.after.signal,'index present')
- assert.equal(r.eligible,false)
- assert.equal(adapt({...job,source:'# for k in keys if k in a'}).before.signal,'no matching pattern')
-})
-test('unknown language has no guessed rule and no automatic editing',()=>{
- const r=adapt({language:'novel',source:'for x in keys if x in a'})
- assert.equal(r.before.signal,'unknown');assert.equal(r.automaticEdits,false)
- assert.throws(()=>adapt({language:'python',source:'x'.repeat(65537)}))
-})
-test('source-bound evidence uses Blood and rejects stale or mismatched programs',()=>{
- const x=evidence()
- assert.equal(adapt(x).eligible,true)
- for(const k of ['source','candidate','language'])assert.throws(()=>adapt({...x,[k]:x[k]+'z'}))
-})
-test('a lost correct result on a reserved input vetoes a speed win',()=>{
- const x=evidence()
- x.evidence.fresh.runs[0].after=0
- assert.equal(adapt(x).eligible,false)
- x.evidence.fresh=x.evidence.cases[0]
- assert.throws(()=>adapt(x))
-})
-test('a single timing, absent controls or an unknown input is not proof',()=>{
- const x=evidence()
- x.evidence.cases[0].runs.pop()
- assert.throws(()=>adapt(x));assert.throws(()=>adapt({...job,command:'never'}))
-})
-test('combined cycle checks the work and identifies the next opportunity after success',t=>{
- const dir=temp(t),r=run(dir,['cycle'],example)
- assert.equal(r.saved,null);assert.equal(r.result.inspiration.directions.length,3)
- assert.deepEqual(r.result.checked.kept,['prices','frames'])
- assert.deepEqual(r.result.checked.repaired,['files','stale'])
- assert.equal(r.result.batch.state,'clean')
- assert.match(r.next,/fresh/)
- assert.equal(run(dir,['pending']),null)
-})
-test('saving is explicit, crosses processes, and blocks stale work',t=>{
- const dir=temp(t),j={...example,previous:null}
- const r=run(dir,['cycle','--save'],j)
- const p=run(dir,['pending'],undefined,0,'two')
- assert.equal(p.pending.next,r.next);assert.equal(p.revision,r.saved.revision)
- run(dir,['cycle','--save'],j,1)
- assert.equal(run(dir,['pending']).revision,p.revision)
-})
-test('a batch error survives a successful field repair and keeps review open',t=>{
- const j=structuredClone(example);j.batch.returned.pop()
- const r=run(temp(t),['cycle'],j,2)
- assert.equal(r.state,'review');assert.match(r.next,/batch/)
-})
-test('creative overlap and an unmeasured source change stay unresolved',()=>{
- const r=cycle({...example,concepts:read('examples/originality.json'),adaptation:job})
- assert.equal(r.state,'review');assert.equal(r.gaps.length,2)
- assert.throws(()=>cycle({goal:'Unspecified'}))
-})
-test('a real sequence is compared to its retained baseline, including a weak round',()=>{
- const r=cycle({goal:'Check Orbit motion.',trials:[1,2,3].map(n=>read('examples/rounds/'+n+'.json'))})
- assert.equal(r.result.iterations.rounds.length,3)
- assert.ok(r.result.iterations.rounds.some(x=>!x.keep))
-})
 const python=spawnSync(process.env.FMP_PYTHON||'python3',['-V']).status===0
 test('Roll Call identifies a missing, duplicate and changed run, then accepts corrected input',{skip:!python},t=>{
  const work=temp(t)

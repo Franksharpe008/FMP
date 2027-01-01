@@ -1,0 +1,114 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+@derive(std.Json)
+struct SuiteEvidence {language:str="python",sourceId:str,candidateId:str,cases:Vec<TrialCase>,fresh:TrialCase}
+
+fn suite_trial(n:u64) -> TrialCase {
+    let measurement=Observation {before:n,after:n,beforeMs:80,afterMs:5}
+    TrialCase {id:"case${n}",input:n,expected:n,runs:Vec.filled<Observation>(3,measurement)}
+}
+
+fn suite_input(job:std.json.Value,evidence:SuiteEvidence) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    changed(job,"evidence",std.json.encode(evidence))?
+}
+
+fn suite_adaptation(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==1 {
+        let unknown=std.json.Value.parse("{\"language\":\"novel\",\"source\":\"for x in keys if x in a\"}")?
+        let result=invoke("adapt",unknown)?
+        expect(field(result,"before")?,"signal","\"unknown\"")?
+        expect(result,"automaticEdits","false")?
+        let large=review_member("language",proof_string("python"))
+        rejected("adapt",patch(large,"source",proof_string(proof_repeat("x",65537)))?)?
+        return
+    }
+    let job=invoke("job",.Null)?
+    let review=invoke("adapt",job)?
+    if id==0 {
+        expect(field(review,"before")?,"signal","\"possible repeated lookup\"")?
+        expect(field(review,"after")?,"signal","\"index present\"")?
+        expect(review,"eligible","false")?
+        let comment=changed(job,"source","\"# for k in keys if k in a\"")?
+        expect(field(invoke("adapt",comment)?,"before")?,"signal","\"no matching pattern\"")?
+        return
+    }
+    let evidence=SuiteEvidence {sourceId:proof_text(proof_path(review,["before","id"])?)?,
+        candidateId:proof_text(proof_path(review,["after","id"])?)?,
+        cases:[suite_trial(1),suite_trial(2),suite_trial(3)],fresh:suite_trial(4)}
+    if id==2 {
+        let valid=suite_input(job,evidence)?
+        expect(invoke("adapt",valid)?,"eligible","true")?
+        for key in ["source","candidate","language"] {
+            let original=proof_text(field(valid,key)?)?
+            rejected("adapt",patch(valid,key,proof_string("${original}z"))?)?
+        }
+    } else if id==3 {
+        evidence.fresh.runs[0].after=0
+        expect(invoke("adapt",suite_input(job,evidence)?)?,"eligible","false")?
+        evidence.fresh=evidence.cases[0].clone()
+        rejected("adapt",suite_input(job,evidence)?)?
+    } else {
+        let _=evidence.cases[0].runs.pop() ?? fail std.Malformed {at:32}
+        rejected("adapt",suite_input(job,evidence)?)?
+        rejected("adapt",changed(job,"command","\"never\"")?)?
+    }
+}
+
+fn suite_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id<5 {suite_adaptation(id)?;return true}
+    if id==9 {
+        let q=review_member("goal",proof_string("Check Orbit motion."))
+        let response=invoke("cycle",patch(q,"trials",invoke("rounds",.Null)?)?)?
+        let rounds=proof_path(response,["result","iterations","rounds"])?
+        if proof_length(rounds)?!=3 {return false}
+        for i in 0..3 {if field(at_index(rounds,i)?,"keep")?.as_bool()==.Some(false) {return true}}
+        return false
+    }
+    let example=invoke("example",.Null)?
+    if id==5 {
+        let response=accepted("current",example)?
+        expect(response,"saved","null")?
+        let result=field(response,"result")?
+        if proof_length(proof_path(result,["inspiration","directions"])?)?!=3 {return false}
+        let checked=field(result,"checked")?
+        expect(checked,"kept","[\"prices\",\"frames\"]")?
+        expect(checked,"repaired","[\"files\",\"stale\"]")?
+        expect(field(result,"batch")?,"state","\"clean\"")?
+        if !proof_text(field(response,"next")?)?.contains("fresh") {return false}
+        return accepted("pending",proof_string("one"))?.is_null()
+    }
+    if id==6 {
+        let job=patch(example,"previous",.Null)?
+        let result=accepted("save",job)?
+        let pending=accepted("pending",proof_string("two"))?
+        same(field(pending,"pending")?,"next",field(result,"next")?)?
+        same(pending,"revision",proof_path(result,["saved","revision"])?)?
+        expect(invoke("save",job)?,"status","1")?
+        same(accepted("pending",proof_string("one"))?,"revision",field(pending,"revision")?)?
+        return true
+    }
+    if id==7 {
+        let batch=field(example,"batch")?
+        let returned=field(batch,"returned")?
+        let n=proof_length(returned)?
+        if n==0 {return false}
+        let retained=Vec.new<std.json.Value>()
+        for i in 0..(n-1) {retained.push(at_index(returned,i)?)}
+        let missing=patch(batch,"returned",vector(move retained))?
+        let response=invoke("current",patch(example,"batch",missing)?)?
+        expect(response,"status","2")?
+        let answer=field(response,"body")?
+        expect(answer,"state","\"review\"")?
+        return proof_text(field(answer,"next")?)?.contains("batch")
+    }
+    if id==8 {
+        let task=patch(example,"concepts",invoke("concepts",.Null)?)?
+        let result=invoke("cycle",patch(task,"adaptation",invoke("job",.Null)?)?)?
+        expect(result,"state","\"review\"")?
+        if proof_length(field(result,"gaps")?)?!=2 {return false}
+        rejected("cycle",review_member("goal",proof_string("Unspecified")))?
+        return true
+    }
+    false
+}

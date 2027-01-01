@@ -1,0 +1,44 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn focus_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let fixture=invoke("fixture",.Null)?
+    let data=field(fixture,"data")?
+    let prior=field(fixture,"prior")?
+    let sources=field(data,"sources")?
+    let first=at_index(sources,0)?
+    let second=at_index(sources,1)?
+    let current=patch(data,"prior",prior)?
+    if id==0 {
+        let candidate=at_index(field(prior,"candidates")?,0)?
+        expect(candidate,"file","\"src/orders.py\"")?
+        expect(at_index(field(candidate,"hits")?,0)?,"line","1")?
+        expect(prior,"permission","false")?
+        let check=invoke("verify",patch(current,"sources",vector([second,first]))?)?
+        if check!=std.json.Value.parse("{\"task\":\"review\",\"matched\":true,\"permission\":false}")? {return false}
+        expect(invoke("focus",changed(data,"issue","\"Unrelated word\"")?)?,"candidates","[]")?
+        return true
+    }
+    if id==6 {
+        for path in ["src/orders.py","/tmp/a.py","../a.py","tests/f.py","p/test_a.py","p/a_test.py"] {
+            let file=patch(review_member("file",proof_string(path)),"source",proof_string(""))?
+            rejected("focus",patch(data,"sources",vector([first.clone(),second.clone(),file]))?)?
+        }
+        rejected("focus",changed(data,"solution","\"x\"")?)?
+        return true
+    }
+    if id==1 || id==2 {
+        let key=if id==1 {"task"} else {"issue"}
+        let priorText=proof_text(field(current,key)?)?
+        current=patch(current,key,proof_string("${priorText}-new"))?
+    }
+    if id==3 {
+        let text=proof_text(field(first,"source")?)?
+        let edited=patch(first,"source",proof_string("${text} "))?
+        current=patch(current,"sources",vector([edited,second]))?
+    }
+    if id==4 {current=patch(current,"prior",changed(prior,"candidates","[]")?)?}
+    if id==5 {current=patch(current,"prior",changed(prior,"permission","true")?)?}
+    refused_for("verify",current,"Changed")?
+    true
+}

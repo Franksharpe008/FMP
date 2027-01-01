@@ -1,0 +1,132 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+@derive(std.Json)
+struct KaizenBatch {
+    scope:std.json.Value,
+    policy:str="context",
+    goal:u64=55,
+    size:u64=20,
+    events:Vec<std.json.Value> = [],
+}
+
+fn kaizen_input(q:KaizenBatch) -> std.json.Value fails {std.json.Bad} {
+    std.json.Value.parse(std.json.encode(q))?
+}
+
+fn kaizen_append(mut q:KaizenBatch,state:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let next=invoke("evolve",kaizen_input(q)?)?
+    let event=std.json.object()
+    event.push("scope",field(next,"scope")?)
+    event.push("policy",field(next,"trial")?)
+    event.push("state",proof_string(state))
+    let i=q.events.len()
+    event.push("case",proof_string("i${i}"))
+    q.events.push(event.finish())
+    kaizen_input(q)?
+}
+
+fn kaizen_history(id:i32,scope:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        for k in [10u64,11,12,20] {
+            let q=KaizenBatch {scope:scope.clone()}
+            for i in 0..20 {
+                let after=kaizen_append(mut q,if i<k {"verified"} else {"ineffective"})?
+                invoke("evolve",after)?
+            }
+            let result=invoke("evolve",kaizen_input(q)?)?
+            same(result,"hit",.Bool {value:k>=11})?
+            same(result,"nextGoal",std.json.Value.from_u64(if k==20 {100} else if k>=11 {k*5+1} else {55}))?
+            if proof_text(field(result,"objective")?)?.starts_with("reduce-time")!=(k==20) {return false}
+            expect(result,"permission","false")?
+        }
+        return true
+    }
+    if id==1 {
+        let q=KaizenBatch {scope:scope.clone()}
+        for (state,policy) in [("ineffective","anchor"),("wrong-behavior","caller"),
+            ("regression","preserve"),("selection","scope")] {
+            let result=invoke("evolve",kaizen_append(mut q,state)?)?
+            same(result,"trial",proof_string(policy))?
+            expect(result,"accepted","\"context\"")?
+        }
+        expect(invoke("evolve",kaizen_append(mut q,"stale")?)?,"action","\"hold\"")?
+        rejected("evolve",kaizen_append(mut q,"verified")?)?
+        return true
+    }
+    for mistake in ["duplicate","scope","edits","policy"] {
+        let q=KaizenBatch {scope:scope.clone()}
+        invoke("evolve",kaizen_append(mut q,"verified")?)?
+        let first=q.events[0].clone()
+        if mistake=="duplicate" {q.events.push(first.clone())}
+        if mistake=="scope" {q.scope=changed(scope,"project","\"different\"")?}
+        if mistake=="edits" {q.events[0]=patch(first,"edits",vector([]))?}
+        if mistake=="policy" {q.events[0]=changed(first,"policy","\"anchor\"")?}
+        rejected("evolve",kaizen_input(q)?)?
+    }
+    true
+}
+
+@derive(std.Json)
+struct KaizenObservation {
+    scope:str,
+    input:str,
+    @std.Json(omit_empty:true) state:Option<str> = .Some("verified"),
+    ms:f64,
+    version:str,
+}
+
+@derive(std.Json)
+struct KaizenPair {id:str,input:str,fresh:std.json.Value,before:KaizenObservation,after:KaizenObservation}
+
+@derive(std.Json)
+struct KaizenComparison {baseline:str="a",candidate:str="b",cases:Vec<KaizenPair> = [],scope:std.json.Value}
+
+fn comparison_input(q:KaizenComparison) -> std.json.Value fails {std.json.Bad} {
+    std.json.Value.parse(std.json.encode(q))?
+}
+
+fn kaizen_keep(q:KaizenComparison,expected:bool) needs {Api} fails {std.Malformed,std.json.Bad} {
+    same(invoke("compareTrial",comparison_input(q)?)?,"keep",.Bool {value:expected})?
+}
+
+fn kaizen_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let scope=std.json.Value.parse("{\"project\":\"sample\",\"model\":\"local\",\"environment\":\"linux\",\"evaluator\":\"g1\",\"version\":\"1\"}")?
+    if id<3 {return kaizen_history(id,scope)?}
+    let trial=invoke("evolve",kaizen_input(KaizenBatch {scope:scope.clone()})?)?
+    let tag=proof_text(field(trial,"scope")?)?
+    let q=KaizenComparison {scope}
+    for i in 0..4 {
+        let key=proof_text(invoke("stamp",vector([std.json.Value.from_u64(i)]))?)?
+        let before=KaizenObservation {scope:tag.clone(),input:key.clone(),ms:11.0,version:"a"}
+        let after=KaizenObservation {scope:tag.clone(),input:key.clone(),ms:10.0,version:"b"}
+        q.cases.push(KaizenPair {id:"C${i}",input:key,fresh:.Bool {value:i>=2},before,after})
+    }
+    if id==3 {
+        expect(invoke("compareTrial",comparison_input(q)?)?,"retained","\"b\"")?
+        q.cases[1].after.ms=11.01
+        expect(invoke("compareTrial",comparison_input(q)?)?,"retained","\"a\"")?
+        for i in 0..4 {q.cases[i].after.ms=11.0}
+        kaizen_keep(q,false)?
+        q.cases[3].before.state=.Some("ineffective")
+        kaizen_keep(q,true)?
+        q.cases[1].after.state=.Some("wrong-behavior")
+        kaizen_keep(q,false)?
+        return true
+    }
+    if id==4 {q.cases[0].after.state=.None}
+    if id==5 {q.cases[0].after.input=proof_text(invoke("stamp",vector([std.json.Value.from_u64(888)]))?)?}
+    if id==6 {q.cases[2]=q.cases[3].clone()}
+    if id==7 {q.scope=changed(q.scope,"model","\"different\"")?}
+    if id==8 {
+        q.cases[0].after.state=.Some("stale")
+        kaizen_keep(q,false)?
+        return true
+    }
+    if id==9 {q.cases[0].after.ms=0.0}
+    if id==10 {q.cases[0].after.version="old"}
+    if id==11 {q.cases[0].fresh=std.json.Value.from_u64(1)}
+    if id==12 {q.cases[2].fresh=.Bool {value:false}}
+    rejected("compareTrial",comparison_input(q)?)?
+    true
+}
