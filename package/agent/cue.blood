@@ -44,6 +44,7 @@ fn inspiration_cue(plan: CreativePlan) -> str {
             }
             if attempt.len==0 { return "" }
             let priority=if b.cue.starts_with("Return one") { "Return one recommendation only. " } else { "" }
+            if b.acceptance.starts_with("Keep the current price.") {priority.push("Keep the current price. ")}
             let optional: Vec<str> = [brief.clone(),analogy_text.clone()]
             for line in optional {
                 if std.text.join(parts," ").utf16_count()+b.cue.utf16_count()<600 { break }

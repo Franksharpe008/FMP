@@ -1,6 +1,11 @@
 // First Motion Protocol · Frank Sharpe · MIT
 namespace agent
 
+fn is_one_of(options:[str],value:str) -> bool {
+    for item in options {if item==value {return true}}
+    false
+}
+
 // Turn punctuation into boundaries without allocating a string per word.
 // Space padding keeps "app" separate from "happen", even at either edge.
 fn words(raw: str) -> str {

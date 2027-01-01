@@ -1,0 +1,150 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Native front end for commands with no host state or side effects. The
+// installed adapter also uses command_plan. Never forward unknown operations
+// to a shell or open a file when the selected command expects a brief.
+namespace agent
+
+struct TerminalReply {
+    output: str = "",
+    error: str = "",
+    code: u8 = 0,
+}
+
+fn terminal_error(message:str) -> TerminalReply {
+    TerminalReply {error:message.clone(),code:1}
+}
+
+fn terminal_help() -> str {
+    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp suggest [--short | --methods] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm | ready\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
+}
+
+fn variation_number(arg:str) -> Option<u64> {
+    let b:[u8]=arg
+    if b.len()==0 {return .None}
+    let n=0u64
+    for digit in b {
+        if digit<48 || digit>57 {return .None}
+        n=n*10+(digit-48).to_u64()
+        if n>9999 {return .None}
+    }
+    .Some(n)
+}
+
+fn local_advice(plan:CommandPlan,args:Vec<str>,text:str) -> TerminalReply {
+    if plan.op=="short" || plan.op=="prompt" || plan.op=="suggest" {
+        if text.trim().len==0 || text.utf16_count()>8192 {
+            return terminal_error("Supply 1 to 8192 characters of plain task text")
+        }
+        let task=std.text.join(text.split_whitespace()," ")
+        let d=guided_route(GuidanceInput {task:task.clone(),normalized:task.clone(),text:std.text.lower(task)})
+        if plan.op=="short" {return TerminalReply {output:brief_route(d,opted_out(words(task)))}}
+        if plan.op=="prompt" {
+            let hint=hint_text(d)
+            let fallback="FMP has no clear match. Check the goal, constraints and verification method."
+            return TerminalReply {output:if hint.len>0 {hint} else {fallback}}
+        }
+        return TerminalReply {output:std.json.encode_pretty(d)}
+    }
+    if plan.op=="inspire" {
+        if text.utf16_count()>32768 || text.trim().len==0 {
+            return terminal_error("Give a short creative brief via stdin")
+        }
+        let variant=if args.len()==1 {0u64} else {
+            variation_number(args[1]) ?? return terminal_error("Variation must be an integer from 0 to 9999")
+        }
+        if args.len()>2 {return terminal_error("Supply just one variation number")}
+        return TerminalReply {output:std.json.encode_pretty(inspire(normal_brief(text),variant))}
+    }
+    if plan.op=="ready" {return json_answer(queue_request(text),false)}
+    if plan.op=="advice" {return json_answer(dispatch(plan.action,text),plan.exit_on=="reply")}
+    terminal_error("Use the installed fmp command for this operation.")
+}
+
+fn json_answer(raw:str,review:bool) -> TerminalReply {
+    if raw=="invalid-dependency" {return terminal_error("Cyclic or unknown dependency")}
+    if raw.len==0 || raw.starts_with("invalid-") {return terminal_error("Check the local task input and size")}
+    try {
+        let code=0u8
+        if review {
+            let result=std.json.decode<DraftCheck>(raw)?
+            if is_one_of(["recheck","review","clarify"],result.state) {code=2}
+        }
+        TerminalReply {output:std.json.format_pretty(raw)?,code:code}
+    } catch {std.json.Bad {..} => terminal_error("The local check returned an unreadable result.")}
+}
+
+fn native_topics(args:Vec<str>,help:bool) -> TerminalReply {
+    let terms=Vec.new<str>()
+    for i in 1..args.len() {terms.push(args[i].clone())}
+    let found=directory_result(DirectoryQuery {args:terms,asHelp:help})
+    TerminalReply {output:found.output,code:if found.missing {2} else {0}}
+}
+
+fn terminal_command(args:Vec<str>) -> TerminalReply
+    needs {std.sys.Stdio,std.sys.Fs,std.sys.Clock} fails {std.sys.IoError,std.Malformed} {
+    let tty=std.sys.Stdio.is_tty(0)
+    let plan=command_plan(CommandLine {args:args.clone(),tty:tty})
+    if plan.op=="reject" {return terminal_error(plan.note)}
+    if plan.op=="usage" {
+        return TerminalReply {output:terminal_help(),error:plan.note.clone(),code:if plan.note.len>0 {2} else {0}}
+    }
+    if plan.op=="version" {return TerminalReply {output:"FMP 0.8.0-rc.51"}}
+    if plan.op=="directory" {return native_topics(args,plan.mode=="help")}
+    if plan.op=="scan" {
+        match visit_projects(args) {
+            .Some(data) => {return json_answer(data,false)},
+            .None => {return terminal_error("Supply a readable project directory.")},
+        }
+    }
+    if !is_one_of(["short","prompt","suggest","inspire","advice","ready"],plan.op) {
+        return terminal_error("Use the installed fmp command for this operation.")
+    }
+    if tty {return terminal_error("Supply task text or JSON on standard input.")}
+    let bytes=std.sys.Stdio.read_all_bytes(2097153)?
+    if bytes.len()>2097152 {return terminal_error("Input exceeds 2 MiB")}
+    let text=std.text.from_utf8_slice(bytes.view_of())?
+    local_advice(plan,args,text)
+}
+
+fn run_terminal(args:Vec<str>)
+    needs {std.sys.Stdio,std.sys.Fs,std.sys.Clock,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let response=terminal_command(args)?
+    if response.output.len>0 {std.sys.Stdio.write_out("${response.output}\n")?}
+    if response.error.len>0 {std.sys.Stdio.write_err_bytes("${response.error}\n")?}
+    if response.code!=0 {std.sys.Process.exit(response.code)}
+}
+
+priv fn local_tool(args:Vec<str>,input:str) -> TerminalReply {
+    let plan=command_plan(CommandLine {args:args.clone()})
+    local_advice(plan,args,input)
+}
+
+test "native variations keep the field and reject out-of-range or malformed input" {
+    let text="brainstorm an animation about a bookstore"
+    let answer=local_tool(["inspire","9999"],text)
+    assert answer.code==0 && answer.output.contains("\"variation\": 9999")
+    assert answer.output.contains("\"domain\": \"motion\"")
+    for n in ["-1","10000","1.2","x","99999999999999999999"] {
+        assert local_tool(["inspire",n.clone()],text).code==1
+    }
+    assert local_tool(["inspire","0"],"  ").code==1
+}
+
+test "a native draft review signals actionable conflicts separately from bad input" {
+    let bad="{\"request\":\"No discounts. Keep the price fixed.\",\"reply\":\"Offer 20% off.\"}"
+    let result=local_tool(["inspire","--check"],bad)
+    assert result.code==2 && result.output.contains("recheck")
+    let invalid=local_tool(["inspire","--check"],"[]")
+    assert invalid.code==1 && invalid.output.len==0
+    assert local_tool(["ready"],"[]").code==1
+    assert native_topics(["find","zzqqzz","--json"],false).code==2
+}
+
+test "the local prompt and diagnostic honor opt-outs, scope and host boundaries" {
+    let text="brainstorm a new short poem"
+    assert local_tool(["prompt"],text).output==automatic(text)
+    assert local_tool(["suggest","--short"],text).output.contains("Host delivery unknown")
+    assert local_tool(["suggest","--short"],"no need for fmp, write a poem").output.contains("skipped")
+    assert local_tool(["suggest"],"").code==1
+    assert local_tool(["attach","codex","--user"],"").code==1
+}

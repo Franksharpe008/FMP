@@ -1,0 +1,179 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host has already verified eligibility, profile, evidence and approval.
+// Match the action as well as the object. A known but incompatible lesson
+// cannot fall through to similarity ranking.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct LessonSummary {
+    tags:str,
+    lesson:str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RecallInput {
+    task:str,
+    lessons:Vec<LessonSummary>,
+    local:bool,
+}
+
+@derive(std.Json)
+struct RecallIndices {
+    matches:Vec<u64>,
+    other:Vec<u64>,
+}
+
+// Input has one space at every word boundary, including the left edge.
+// Match stems only at the beginning of a word.
+fn has_stem(t:str,stems:str) -> bool {
+    for stem in stems.split("|") {
+        if t.contains(" ${stem}") {return true}
+    }
+    false
+}
+
+fn curve_import(t:str) -> bool {
+    if !any_word(t,"blender|animation|fcurve|f curve") ||
+       !any_word(t,"key|keys|keyframe|keyframes|point|points|sample|samples|fcurve|f curve|curve|curves|frame|frames") {return false}
+    if !any_word(t,"add|load|build|bulk|batch|write|push|new|empty|blank|fresh") &&
+       !has_stem(t,"import|creat|insert|populat|fill") {return false}
+    !has_stem(t,"overwrite|preserv") &&
+       !any_word(t,"existing|merge|unsorted|out of order|one at a time|replace|custom handles|repair|kitchen|explain|describe|manual|locked|export|dump|remove|delete|retime|simplify")
+}
+
+fn solid_geometry(t:str) -> bool {
+    if !any_word(t,"sphere|spheres|ball|balls|orb|orbs") {return false}
+    if any_word(t,"transparent|glass|translucent|gpu|reflective|volumetric|physics|lighting|keep the full|retain the full|must visit") ||
+        has_stem(t,"refracti|collision|shade") {return false}
+    if any_word(t,"pixel|pixels") || has_stem(t,"raster") {return true}
+    any_word(t,"cpu|opaque|solid|software") && has_stem(t,"render|scan|draw|paint|project")
+}
+
+// "Without audio" is consistent with a silent delivery. Other edits anywhere
+// in the same task must still veto the shortcut.
+fn orbit_changes(t:str) -> bool {
+    let parts=t.split_whitespace()
+    let kept=Vec.new<str>()
+    let i=0u64
+    while i<parts.len() {
+        if parts[i]=="no" || parts[i]=="without" {
+            let j=i+1
+            if j<parts.len() && (parts[j]=="any" || parts[j]=="a") {j+=1}
+            if j<parts.len() && is_one_of(["soundtrack","audio","sound","music","narration","edit","edits"],parts[j]) {
+                i=j+1
+                continue
+            }
+            if j+1<parts.len() && parts[j]=="voice" && parts[j+1]=="over" {i=j+2;continue}
+        }
+        kept.push(parts[i].clone())
+        i+=1
+    }
+    let changes=words(std.text.join(kept," "))
+    any_word(changes,"audio|narration|sound|voice|score|soundtrack|camera|sales|cut|overlay|logo|replace|add|speed up the clip") ||
+        has_stem(changes,"music|edit|modif|custom|planet|upload|trim|crop|subtitle|resiz|retim")
+}
+
+fn silent_orbit(t:str) -> bool {
+    has(t,"orbit") && any_word(t,"encode|export|mp4|write|save|copy|deliver|render|output|download|package|give me|get|produce") &&
+        any_word(t,"clip|frame|frames|movie|mp4|silent|demo|soundtrack|video|animation|footage") && !orbit_changes(t)
+}
+
+fn filename_filter(t:str) -> bool {
+    if !has(t,"csv") || (!has_stem(t,"suffix") &&
+        !any_word(t,"extension|extensions|ending|end|uppercase|lowercase|case|capitalization|select|how many|tally|pick|filter|identify|which|only")) {return false}
+    if any_word(t,"rename|delimiter|schema|header|headers|literal|case sensitive|lowercase only|uppercase only|content|contents|parse|convert|recover|restore") {return false}
+    let parts=t.split_whitespace()
+    for i in 0..parts.len() {
+        if !is_one_of(["find","select","keep","include","collect","return"],parts[i]) {continue}
+        let j=i+1
+        if j<parts.len() && (parts[j]=="the" || parts[j]=="only") {j+=1}
+        if j>=parts.len() {continue}
+        if parts[j].starts_with("backup") || parts[j].starts_with("archived") ||
+            parts[j].starts_with("temporary") || parts[j].starts_with("compressed") {return false}
+    }
+    true
+}
+
+fn completed_orders(t:str) -> bool {
+    if !any_word(t,"order|orders|purchase|purchases") || !any_word(t,"done|complete|completed|finished") {return false}
+    if !any_word(t,"how many|tally|number of|total|distinct|unique") && !has_stem(t,"count") {return false}
+    if has_stem(t,"strip") ||
+        any_word(t,"without counting|dropping|remove leading|waiting|including duplicates|pending only|every row|all rows|line items|order lines|as numbers|numeric|still pending") {return false}
+    if action_object(t,WordPair {actions:"exclude|ignore|skip|omit|except|not",items:"complete|completed|done|finished",articles:"the"}) {return false}
+    !action_object(t,WordPair {actions:"count|tally|total",items:"pending",articles:"only"})
+}
+
+fn applicable_lesson(card:LessonSummary,t:str,local:bool) -> Option<bool> {
+    if card.tags=="blender curve fcurve keyframe" && card.lesson.contains("blender") {return .Some(curve_import(t))}
+    if card.tags=="forge raster render spheres" && card.lesson.contains("sphere") {return .Some(solid_geometry(t))}
+    if card.tags=="export orbit" && card.lesson.contains("silent") {return .Some(silent_orbit(t))}
+    if !local && card.tags=="extension files import" && card.lesson.contains("csv") {return .Some(filename_filter(t))}
+    if !local && card.tags=="batch orders shipment" && card.lesson.contains("completed orders") {return .Some(completed_orders(t))}
+    .None
+}
+
+fn recall_indices(request:RecallInput) -> RecallIndices {
+    let t=words(request.task)
+    let result=RecallIndices {matches:[],other:[]}
+    for i in 0..request.lessons.len() {
+        match applicable_lesson(request.lessons[i],t,request.local) {
+            .Some(ok) => {if ok {result.matches.push(i)}},
+            .None => {result.other.push(i)},
+        }
+    }
+    result
+}
+
+fn recall_request(raw:str) -> str {
+    try {
+        let input=std.json.decode<RecallInput>(raw)?
+        if input.lessons.len()>512 || input.task.len>2097152 {return "invalid-recall"}
+        std.json.encode(recall_indices(input))
+    } catch {std.json.Bad {..} => "invalid-recall"}
+}
+
+test "only new key data and opaque rendering admit their respective shortcuts" {
+    assert curve_import(words("Batch insert points in a Blender F-curve"))
+    assert !curve_import(words("Batch insert keyframes in Blender preserving existing handles"))
+    assert !curve_import(words("Import the keys from the kitchen blender"))
+    assert solid_geometry(words("Draw solid orbs on a CPU"))
+    assert !solid_geometry(words("Draw glass spheres on a CPU"))
+    assert !solid_geometry(words("Draw a solid ballroom"))
+}
+
+test "a silent delivery with a separate change cannot reuse the export shortcut" {
+    assert silent_orbit(words("Export Orbit footage without any narration or music"))==false
+    assert silent_orbit(words("Export the Orbit clip without a soundtrack and no edits"))
+    assert !silent_orbit(words("Save the silent Orbit clip without sound but add a logo"))
+    assert !silent_orbit(words("Export the orbit sales demo"))
+}
+
+test "selection and order aggregation require the right operation and object" {
+    assert filename_filter(words("Pick CSV files by suffix"))
+    assert !filename_filter(words("Select only backup CSV files by extension"))
+    assert !filename_filter(words("Filter CSV headers by case"))
+    assert completed_orders(words("Count the completed purchases"))
+    assert !completed_orders(words("Count orders but ignore the finished ones"))
+    assert !completed_orders(words("Count pending orders as completed"))
+    assert !completed_orders(words("Count every row of completed orders"))
+}
+
+test "a veto cannot be reconsidered as a generic match and two matches remain distinct" {
+    let orbit=LessonSummary {tags:"export orbit",lesson:"silent delivery"}
+    let plain=LessonSummary {tags:"export orbit",lesson:"other delivery"}
+    let req=RecallInput {task:"Export the Orbit MP4",lessons:[orbit.clone(),plain,orbit],local:true}
+    let result=recall_indices(req)
+    assert result.matches.len()==2 && result.matches[0]==0 && result.matches[1]==2
+    req.task="Export the Orbit movie with narration"
+    let veto=recall_indices(req)
+    assert veto.matches.len()==0 && veto.other.len()==1 && veto.other[0]==1
+    let orders=LessonSummary {tags:"batch orders shipment",lesson:"completed orders"}
+    req.lessons=[orders]
+    req.task="Count completed orders"
+    assert recall_indices(req).other.len()==1
+    req.local=false
+    assert recall_indices(req).matches.len()==1
+    assert recall_request("{}")=="invalid-recall"
+}

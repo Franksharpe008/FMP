@@ -15,6 +15,7 @@ struct CreativePlan {
     verification: str,
     limits: str,
     @std.Json(omit_empty: true) brainstorm: Option<Brainstorm>,
+    @std.Json(omit_empty: true) cue: Option<str> = .None,
 }
 
 @derive(std.Json)
@@ -63,7 +64,7 @@ fn inspire(input: str, variation: u64) -> CreativePlan {
 }
 
 fn enrich_plan(input: str, mut plan: CreativePlan) {
-    if plan.scope=="explore" && any_word(words(input),"brainstorm|brainstorming|ideate") {
+    if plan.scope=="explore" && (any_word(words(input),"brainstorm|brainstorming|ideate") || service_trial(words(input))) {
         let options=brainstorm(input)
         if options.mode=="explore" { plan.brainstorm=.Some(options) }
     }

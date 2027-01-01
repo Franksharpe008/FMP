@@ -3,17 +3,13 @@ import {coordinate} from './team-advice.mjs'
 import {matchSkills} from './specialists.mjs'
 import {suggest} from './entry.mjs'
 import {advise} from './advisor.mjs'
-import {inspire,skipEntry} from './creative.mjs'
+import {skipEntry} from './creative.mjs'
 export const marker='FMP entry · '
 export function recommend(raw){
   if(typeof raw!=='string'||raw.length>32768)return suggest('')
   const task=raw.trim().replace(/\s+/g,' ')
-  const decision=suggest(task)
-  const match=decision.choice??(decision.options.length===1?decision.options[0]:null)
-  if(match?.name!=='inspire')return decision
-  const plan=inspire(task,0,true)
-  const cue=entry(task)
-  return {...decision,inspiration:{...plan,cue},coordination:coordinate(plan)}
+  const normalized=task.normalize('NFKC').trim().replace(/\s+/gu,' ')
+  return advise(40,JSON.stringify({task,normalized,text:normalized.toLowerCase()}),131072)
 }
 export function withSkills(task,skills,team){
   const d=recommend(task)
@@ -24,13 +20,7 @@ export function withSkills(task,skills,team){
 }
 // Local diagnostics do not claim an adapter ran, record a prompt or change the JSON contract.
 export function shortRoute(raw,decision=recommend(raw)){
-  const {choice,options,inspiration}=decision
-  const state=skipEntry(raw.replace(/\s+/g,' '))?'skipped (opt-out or retrospective)':
-    inspiration?'inspire · '+inspiration.domain+' · references/originality.md':
-    choice?choice.name+' · '+choice.guide:
-    options.length>1?'choices · '+options.map(o=>o.name).join(', '):
-    options.length?'held · confirm scope':'no match'
-  return 'FMP local · '+state+'. Guidance only. Host delivery unknown.'
+  return advise(42,JSON.stringify({decision,skip:skipEntry(raw.replace(/\s+/g,' '))}))
 }
 export function entry(raw){
   if(typeof raw!=='string'||raw.length>32768)return ''

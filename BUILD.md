@@ -88,6 +88,19 @@ git ls-tree -rlz HEAD | "$work/fmp-agent" measure
 
 The plain text commands take a short task on standard input. The other commands read structured records. See the tests for [queue selection](package/agent/queue.blood), [team decisions](package/agent/team.blood), [matching](package/agent/partners.blood) and [receiving evidence](package/agent/assessment.blood). The separate fmp-blood executable checks paired runs.
 
+### Run a portable command directly in Blood
+
+After building the native agent above, add `fmp` before the command name. For example, start with a fixed price and then check a draft that breaks the rule.
+
+```sh
+printf '%s' 'How can I test a new service without changing the price?' | "$work/fmp-agent" fmp inspire --brainstorm
+printf '%s' '{"request":"Keep the price fixed. No discounts.","reply":"Offer 20% off."}' | "$work/fmp-agent" fmp inspire --check
+```
+
+The first command should offer three approaches. The second should print a recheck and exit 2. Try replacing the discount with a choice of pickup times, then check the revised answer. A clear check still requires human judgment.
+
+Run `"$work/fmp-agent" fmp --help` for the native subset. It includes help, search, guidance, brainstorming, reply checks, team checks, queue validation and scans. The directory also describes commands that require the installed host, such as connecting an agent or saving a checkpoint. The native path refuses those commands. It reads UTF-8 and accepts decimal variation numbers 0 through 9999. Use the portable host for Unicode compatibility normalization before classification. Older single-word commands keep their existing inputs and output formats.
+
 In a checkout of this branch, try the same brainstorm with `node package/skills/fmp/scripts/fmp.mjs inspire --brainstorm`. Use `suggest --methods` for a short reading list and a check for each method. The [repeatable comparison](BLOOD.md) covers both entry points.
 
 ## Reproduce the scheduling comparison

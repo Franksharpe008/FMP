@@ -23,7 +23,22 @@ fn fixed_scope(text: str) -> bool {
 }
 
 fn scope_lock(text: str, commercial: bool) -> bool {
-    let parts=words(text).split_whitespace()
+    let t=words(text)
+    // Only remove the price restriction for the scope test. Keep the
+    // original brief for planning, prompts and review.
+    if service_trial(t) || starting_point(t)=="business" {
+        let original=t.split_whitespace()
+        let kept=Vec.new<str>()
+        let at=0u64
+        while at<original.len() {
+            let end=price_boundary(original,at)
+            if end>at {at=end;continue}
+            kept.push(original[at].clone())
+            at+=1
+        }
+        t=words(std.text.join(kept," "))
+    }
+    let parts=t.split_whitespace()
     let i=0u64
     while i<parts.len() {
         let verb=parts[i]
@@ -57,7 +72,6 @@ fn scope_lock(text: str, commercial: bool) -> bool {
         }
         i+=1
     }
-    let t=words(text)
     if any_word(t,"typo|proofread|resize|resizing|reencode|re encode|transcode|bugfix|bug fix|debug|install|benchmark|exactly as|no redesign|color only|colour only|without changing|without redesigning") { return true }
     if action_object(t,WordPair {actions:"preserve", items:"design|layout|style|brand", articles:"the"}) { return true }
     if commercial && action_object(t,WordPair {actions:"dont", items:"alter|touch|modify|redesign|change", articles:""}) { return true }

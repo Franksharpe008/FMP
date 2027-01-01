@@ -16,6 +16,8 @@ struct Suggestion {
     choice: Option<Procedure>,
     options: Vec<Procedure>,
     next: str,
+    @std.Json(omit_empty: true) inspiration: Option<CreativePlan> = .None,
+    @std.Json(omit_empty: true) coordination: Option<Assignment> = .None,
 }
 
 fn procedure_name(usage: str) -> str {
@@ -122,6 +124,12 @@ fn recommendation(r: Route) -> Suggestion {
 
 fn text_help(raw: str) -> str {
     let name=std.text.lower(raw.trim())
+    if name=="team check" {
+        return "fmp team check [--reply]\nCheck a two-job brief for dependencies, conflicts and time savings.\nGuide · references/team.md\nSupply a description on stdin. With --reply supply a JSON object containing request and reply. Exit 2 requests another look. No worker starts."
+    }
+    if name=="team swarm" {
+        return "fmp team swarm\nCheck which jobs can run together.\nGuide · references/team.md\nSupply jobs, slots and handoff minutes as JSON on stdin. No worker starts."
+    }
     if name=="activation" { return "Installed means available. Active means the host loaded FMP for this task or you invoked it directly. Only current user authority and host permissions permit an action. See references/activation.md." }
     if name=="glossary" { return "Checkpoint = saved progress. Revision = record version. Receipt = evidence of a check. Scope = approved task boundaries. Profile = model and environment. Gate = required check. See references/entry.md." }
     match lookup(name) {

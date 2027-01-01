@@ -209,7 +209,7 @@ fn offer_checks(raw:str,t:str,answer:str,lines:Vec<str>,mut report:DraftCheck) {
             }
         }
         report.checked.push("protected price")
-        let lower=any_word(answer,"off the price|price cut|price cuts|lower prices|lower the price|reduced price|half price|offer a discount|give a discount|coupon code|price reduction|discounted price|discounted rate|percent off|discount for|discount to|discount on|money off")
+        let lower=numeric_offer(lines) || any_word(answer,"off the price|price cut|price cuts|lower prices|lower the price|reduced price|half price|offer a discount|give a discount|coupon code|price reduction|discounted price|discounted rate|discount for|discount to|discount on|money off")
         let mentions=any_word(answer,"discount|discounts|coupons|coupon|markdown|markdowns")
         let no=any_word(answer,"no discount|no discounts|without discounts|without a discount|without any discount|no coupon|no coupons|don t discount|do not discount|avoid discounts|no markdowns")
         if lower || (mentions && !no) {report.issues.push("A possible discount conflicts with the requested price. Check the offer and the call to action.")}
@@ -484,4 +484,23 @@ test "a rising visit rate needs a clear interpretation when it ends a pilot" {
         item.reply=valid.clone()
         assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
     }
+}
+
+test "check the actual discount even if a second sentence mentions the unchanged price" {
+    let x=DraftRequest {request:"Keep the price fixed. No discounts.",reply:""}
+    for offer in ["Offer 20% off.","Try 20 percent off","Keep the list price. Give 5 % OFF on Friday.",
+        "Float $5 off tonight.","No discounts today. Offer 2.5% off tomorrow.","Try 10％ off at checkout."] {
+        x.reply=offer.clone()
+        let outcome=reply_request(std.json.encode(x),false)
+        assert outcome.contains("recheck") && outcome.contains("possible discount")
+    }
+    for text in ["Offer 20% more seats at full price.","Get 20% off-peak traffic.",
+        "Keep the price. No discounts.","Give customers 20 minutes off work.",
+        "Avoid offering 20% off.","Don't give $5 off.","Set a 20% goal. Offer a choice of times."] {
+        x.reply=text.clone()
+        assert !reply_request(std.json.encode(x),false).contains("possible discount")
+    }
+    x.request="Find a promotion for opening night."
+    x.reply="Offer 20% off."
+    assert !reply_request(std.json.encode(x),false).contains("possible discount")
 }

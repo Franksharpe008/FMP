@@ -1,0 +1,158 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The portable caller normalizes compatibility characters. Match the task
+// before folding it for creative variations so routing and prompts agree.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GuidanceInput {
+    task: str,
+    normalized: str,
+    text: str,
+}
+
+fn solo_guidance(multiple:bool) -> Assignment {
+    if multiple {return no_split("solo","Keep shared timing with one owner. Use complementary skills together.")}
+    no_split("solo","A single outcome needs no extra handoff.")
+}
+
+fn guided_route(input:GuidanceInput) -> Suggestion {
+    if input.task.utf16_count()>32768 {return route_task("")}
+    let d=route_task(input.task)
+    let creative=match d.choice {
+        .Some(p) => p.name=="inspire",
+        .None => d.options.len()==1 && d.options[0].name=="inspire",
+    }
+    if creative && input.text.utf16_count()<=32768 {
+        let plan=inspire(input.text,0)
+        enrich_plan(input.text,mut plan)
+        plan.cue=.Some(automatic(input.normalized))
+        d.coordination=.Some(solo_guidance(plan.specialties.len()>1))
+        d.inspiration=.Some(plan)
+    }
+    d
+}
+
+fn topic_names(options:Vec<Procedure>) -> str {
+    let names=Vec.new<str>()
+    for p in options {names.push(p.name.clone())}
+    std.text.join(names,", ")
+}
+
+fn hint_text(d:Suggestion) -> str {
+    match d.inspiration {
+        .Some(plan) => {return (plan.cue ?? "").clone()},
+        .None => {},
+    }
+    match d.choice {
+        .Some(p) => {return "FMP suggestion only — ${p.usage} · ${p.guide}. Check scope and permission."},
+        .None => {},
+    }
+    if d.options.len()==0 {return ""}
+    let list=topic_names(d.options)
+    "FMP possible topics — ${list}. Confirm the intended task first."
+}
+
+fn route_label(d:Suggestion,skip:bool) -> str {
+    if skip {return "skipped (opt-out or retrospective)"}
+    match d.inspiration {
+        .Some(plan) => {return "inspire · ${plan.domain} · references/originality.md"},
+        .None => {},
+    }
+    match d.choice {
+        .Some(p) => {return "${p.name} · ${p.guide}"},
+        .None => {},
+    }
+    if d.options.len()>1 {return "choices · ${topic_names(d.options)}"}
+    if d.options.len()==1 {return "held · confirm scope"}
+    "no match"
+}
+
+fn brief_route(d:Suggestion,skip:bool) -> str {
+    let label=route_label(d,skip)
+    "FMP local · ${label}. Guidance only. Host delivery unknown."
+}
+
+@derive(std.Json)
+struct GuidanceView {
+    decision: Suggestion,
+    skip: bool = false,
+}
+
+@derive(std.Json)
+struct DirectoryQuery {
+    args: Vec<str>,
+    asHelp: bool,
+}
+
+@derive(std.Json)
+struct DirectoryResult {
+    output: str,
+    missing: bool = false,
+}
+
+fn directory_result(q:DirectoryQuery) -> DirectoryResult {
+    let json=false
+    let terms=Vec.new<str>()
+    for token in q.args {
+        if token=="--json" {json=true}
+        else {terms.push(token.clone())}
+    }
+    let query=std.text.join(terms," ").trim()
+    if q.asHelp {
+        let help=text_help(query)
+        if help.len>0 {return DirectoryResult {output:help}}
+    }
+    let rows=find_topics(query)
+    let empty=rows.len()==0
+    if json {return DirectoryResult {output:std.json.encode_pretty(rows),missing:empty}}
+    if empty {return DirectoryResult {output:"No matching capability. Try a shorter keyword or fmp find.",missing:true}}
+    let lines=Vec.new<str>()
+    for r in rows {lines.push("${r.usage}  —  ${r.purpose}  [${r.guide}]")}
+    DirectoryResult {output:std.text.join(lines,"\n")}
+}
+
+fn guidance_request(action:i32,raw:str) -> str {
+    try {
+        if action==40 {return std.json.encode(guided_route(std.json.decode<GuidanceInput>(raw)?))}
+        if action==43 {return std.json.encode(directory_result(std.json.decode<DirectoryQuery>(raw)?))}
+        let view=std.json.decode<GuidanceView>(raw)?
+        if action==41 {return std.json.encode(hint_text(view.decision))}
+        std.json.encode(brief_route(view.decision,view.skip))
+    } catch {std.json.Bad {..} => "invalid-guidance"}
+}
+
+test "the same guidance powers a task, its short diagnostic and the host hint" {
+    let task="brainstorm a five second animation with 3d motion and sound"
+    let d=guided_route(GuidanceInput {task:task.clone(),normalized:task.clone(),text:task.clone()})
+    assert !d.authorized && d.inspiration is Option.Some
+    assert hint_text(d)==automatic(task)
+    assert brief_route(d,false).contains("inspire · motion")
+    match d.coordination {
+        .Some(work) => {assert !work.permission && work.mode=="solo" && work.jobs.len()==0},
+        .None => {assert false},
+    }
+    let view=std.json.encode(GuidanceView {decision:d})
+    assert guidance_request(41,view)==std.json.encode(automatic(task))
+}
+
+test "opt-outs, empty matches and choices never invent an action" {
+    let skip="no need for fmp, write a poem"
+    let d=guided_route(GuidanceInput {task:skip.clone(),normalized:skip.clone(),text:skip})
+    assert d.inspiration is Option.None && d.coordination is Option.None
+    assert hint_text(d)=="" && brief_route(d,true).contains("skipped")
+    assert route_label(route_task(""),false)=="no match"
+    let both=route_task("design a poster and check an invoice")
+    assert both.options.len()>1 && hint_text(both).contains("Confirm the intended task first.")
+}
+
+test "directory distinguishes empty results from exact help and returns the requested format" {
+    let unknown=directory_result(DirectoryQuery {args:["xyzzyzz","--json"],asHelp:false})
+    assert unknown.missing && unknown.output=="[]"
+    let exact=directory_result(DirectoryQuery {args:["team","check"],asHelp:true})
+    assert !exact.missing && exact.output==text_help("team check")
+    assert exact.output.starts_with("fmp team check [--reply]")
+    assert text_help("team swarm").starts_with("fmp team swarm")
+    let rows=directory_result(DirectoryQuery {args:["invoice"],asHelp:false})
+    assert !rows.missing && rows.output.contains("companions/scratch-that/GUIDE.md")
+}

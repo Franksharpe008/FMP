@@ -28,7 +28,41 @@ fn ticket_sale(t:str) -> bool {
         !any_word(t,"support tickets|support ticket|bug tickets|service tickets")
 }
 
+fn service_trial(t:str) -> bool {
+    any_word(t,"test a new service|test my new service|test our new service|test this service|test a new offer|pilot a new service") &&
+        any_word(t,"price|prices|pricing|customers|bookings|clients|demand|budget|buyers")
+}
+
+// Recognize a single protected price. A joined object, such as "price
+// or layout", may protect the entire deliverable and must stay intact.
+fn price_boundary(parts:Vec<str>,i:u64) -> u64 {
+    let n=parts.len()
+    let at=i+1
+    let v=parts[i]
+    if v=="without" && at<n && parts[at]=="changing" {at+=1}
+    else if v=="do" || v=="don" || v=="dont" {
+        if v=="do" && at<n && parts[at]=="not" {at+=1}
+        else if v=="don" && at<n && parts[at]=="t" {at+=1}
+        else if v!="dont" {return i}
+        if at>=n || parts[at]!="change" {return i}
+        at+=1
+    } else if v!="keep" && v!="leave" {return i}
+    if at<n && is_one_of(["my","the","our","this"],parts[at]) {at+=1}
+    if at<n && is_one_of(["same","current","existing","original"],parts[at]) {at+=1}
+    if at>=n || !is_one_of(["price","prices","pricing"],parts[at]) {return i}
+    if at+1<n && is_one_of(["and","or","nor","list","page","label","tag","column","chart","table"],parts[at+1]) {return i}
+    at+1
+}
+
+fn preserve_price(t:str) -> bool {
+    if !any_word(t,"price|prices|pricing") {return false}
+    let tokens=t.split_whitespace()
+    for i in 0..tokens.len() {if price_boundary(tokens,i)>i {return true}}
+    false
+}
+
 fn price_locked(t:str) -> bool {
+    if preserve_price(t) {return true}
     any_word(t,"price fixed|prices fixed|fixed price|fixed prices|same price|same prices|price unchanged|prices unchanged|no price change|no price changes|no discount|no discounts|no coupons|without a discount|cannot offer coupons|prices stay|prices have to stay|price stays|must stay put|cannot cut prices|can t cut prices|without lowering|prices must stay|price must stay|cannot lower|do not lower|full price")
 }
 

@@ -107,10 +107,20 @@ The [plan reader](package/agent/workplan.blood) checks alternatives, goal, accep
 
 The [competition](package/agent/competition.blood) and [learning](package/agent/learning.blood) routines preserve first-pass results through retries and reject an upgrade that loses a previous success. Across 240 synthetic histories, the old and new decisions agreed on 4,294 checks. All 383 package checks and 12 site checks passed. After clarifying the finish condition, all 69 agent checks passed. The [source counter](package/agent/measure.blood) now reports remaining bytes, keeps the 90% milestone and requires full coverage for completion. A rounded percentage cannot satisfy the check.
 
-Current development tree · **480,205 / 1,924,092 bytes (24.96% Blood)**. The remaining 1,443,887 bytes are included in the total. Functional parity and human review of the implementation are separate requirements.
+Earlier development checkpoint · **480,205 / 1,924,092 bytes (24.96% Blood)**. The remaining 1,443,887 bytes are included in the total. Functional parity and human review of the implementation are separate requirements.
 
 ## Project inspection · January 1, 2027
 
 The native agent now supports `scan` and `scan-many`. From a trusted checkout, build the agent as above. Try `"$work/fmp-agent" scan package/agent` or `"$work/fmp-agent" scan-many package/agent package/engine website package/test benchmark`. Both paths inspect names and entry types without opening source files. The native command takes the real directory path. It rejects a link at the root, skips nested links and marks incomplete coverage as partial. The portable command retains its existing root resolution. A capped scan can visit a different subset when operating systems list entries in a different order. The native filesystem may read a whole directory before enforcing the entry limit.
 
 The [classification rules](package/agent/navigator.blood) and [native walk](package/agent/scan.blood) passed 84 parity cases on readable directories. Five invalid invocations were rejected. The portable host now supplies filesystem events to Blood. Across 30 warmed timings on a small nested fixture the upper middle sample was 0.37 ms before and 0.42 ms after. [Fresh process measurements](BENCHMARKS.md#finding-the-right-first-check-in-a-project) include both that adapter and the native path.
+
+## Blood checkpoint 30 · Command handling and lesson selection
+
+The command port reached **613,863 Blood bytes out of 2,035,613 source bytes (30.16%)**. The project still contains 1,421,750 bytes to migrate. That is 18,562 fewer than the [previous build](https://github.com/Franksharpe008/FMP/tree/391290ff85d01fef7351d78f412f5045ce64b8bb). This measurement is for the command checkpoint, before later edits to the results page. Check the exact tree with the command above.
+
+[One parser](package/agent/command.blood) now selects the operation, input, stream mode and review policy. The [native command](package/agent/terminal.blood) and the portable host use the same [guidance](package/agent/guidance.blood). The [lesson matcher](package/agent/intent.blood) checks whether a saved lesson about a specific operation applies. For example, exporting an unchanged silent clip can use an earlier shortcut. A request for narration or a new logo rules it out. The host still checks profile and eligibility and handles access to local files.
+
+Try the [fixed-price example](BUILD.md#run-a-portable-command-directly-in-blood). Earlier FMP could treat keeping a price as a ban on exploring service ideas. It could also miss a discount written with a percent sign. The revised planner can suggest three approaches at the current price and flag a draft that gives a discount. A narrow editing request still limits what may change.
+
+Checks on one Mac included 99 Blood agent tests, 383 package tests, 31 startup tests, 296 comparisons with the previous command and 2,340 comparisons of lesson selection. Native and portable results agreed for 195 calls. Ten invalid or unsupported native requests were rejected. The comparison page blocked empty input, flagged a repeated idea and accepted a correction at four screen widths. These checks overlap. Each count describes a separate pass.

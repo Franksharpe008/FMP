@@ -70,6 +70,7 @@ fn creative_request(t: str) -> bool {
     if nearby(t,"check|proofread|fix","typo|typos|spelling|grammar",60) && !any_word(t,"poster|logo|animation") { return false }
     if any_word(t,"creative brief|brainstorm|brainstorming|inspiration|creative direction|concept|concepts|ideate|reimagine|design a") { return true }
     let area = domain(t)
+    if area=="business" && service_trial(t) && price_locked(t) {return true}
     if area == "software" || area == "business" {
         return any_word(t,"invent|design|brainstorm|create|reimagine|creative") &&
             !any_word(t,"install|fix|repair|debug|review|bug")

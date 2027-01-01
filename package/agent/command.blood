@@ -1,0 +1,350 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// One parser for native commands and the installed command. Only the host
+// owns files, streams, user configuration and the ability to run a worker.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CommandLine {
+    args: Vec<str>,
+    tty: bool = false,
+}
+
+@derive(std.Json)
+struct CommandPlan {
+    op: str,
+    input: str = "none",
+    exit_on: str = "",
+    note: str = "",
+    mode: str = "",
+    stream: bool = false,
+    action: i32 = 0,
+    capacity: u64 = 16384,
+}
+
+fn cli_problem(message:str) -> CommandPlan {
+    CommandPlan {op:"reject",note:message.clone()}
+}
+
+fn development_plan(args:Vec<str>) -> CommandPlan {
+    let n=args.len()
+    let sub=if n>=2 {args[1].clone()} else {""}
+    let flag=if n>=3 {args[2].clone()} else {""}
+    if sub=="improve" {
+        if n!=3 || !is_one_of(["begin","status","record","recover","close"],flag) {
+            return cli_problem("Choose a campaign operation")
+        }
+        return CommandPlan {op:"campaign",input:"strict",mode:flag}
+    }
+    if sub=="evolve" {
+        if flag=="--adapt-local" {
+            if n!=3 {return cli_problem("Use one recovery operation")}
+            return CommandPlan {op:"local-adapt",input:"strict"}
+        }
+        if flag=="--adapt" || flag=="--advance" {
+            if n!=3 {return cli_problem("Use one improvement operation")}
+            return CommandPlan {op:if flag=="--adapt" {"trial-adapt"} else {"advance"},input:"strict"}
+        }
+        if n!=2 && !(n==3 && flag=="--compare") {
+            return cli_problem("Use dev evolve or dev evolve --compare")
+        }
+        return CommandPlan {op:if n==2 {"evolve"} else {"trial-compare"},input:"strict"}
+    }
+    if sub=="conduct" {
+        if n!=3 || (flag!="--prepare" && flag!="--run") {
+            return cli_problem("Expected a manifest via stdin and explicit --prepare or --run")
+        }
+        return CommandPlan {op:"conduct",mode:flag}
+    }
+    if sub=="repair" {
+        if n!=2 && !(n==3 && is_one_of(["--check","--screen","--lean"],flag)) {
+            return cli_problem("Invalid repair operation")
+        }
+        let check=flag=="--check" || flag=="--screen"
+        let lean=flag=="--lean" || flag=="--screen"
+        return CommandPlan {op:if check {"repair-check"} else {"repair-plan"},input:"strict",mode:if lean {"lean"} else {"full"}}
+    }
+    if sub=="focus" {
+        if n!=2 && !(n==3 && is_one_of(["--verify","--rank","--rank-verify"],flag)) {
+            return cli_problem("Invalid source operation")
+        }
+        let verify=flag=="--verify" || flag=="--rank-verify"
+        return CommandPlan {op:if verify {"verify-focus"} else {"focus"},input:"strict",mode:if flag.starts_with("--rank") {"priority"} else {"original"}}
+    }
+    if sub=="examples" {
+        if n!=2 && !(n==3 && flag=="--verify") {
+            return cli_problem("Use dev examples or dev examples --verify")
+        }
+        return CommandPlan {op:"examples",input:"strict",mode:flag}
+    }
+    if sub=="session" {
+        if n>3 {return cli_problem("Provide only a trusted test command list")}
+        return CommandPlan {op:"session"}
+    }
+    if sub=="checkup" {
+        if flag!="" {return cli_problem("dev checkup takes no arguments")}
+        return CommandPlan {op:"dev-checkup"}
+    }
+    let inspect=sub=="" || is_one_of(["board","branch-packet","handoff","catalog","guide","packet","status","history","diagnose","isolate"],sub)
+    CommandPlan {op:"development",input:if inspect {"empty"} else {"json"},exit_on:if flag=="red" {""} else {"test"}}
+}
+
+fn team_plan(line:CommandLine) -> CommandPlan {
+    let args=line.args
+    let n=args.len()
+    let sub=if n>=2 {args[1].clone()} else {""}
+    let flag=if n>=3 {args[2].clone()} else {""}
+    if sub=="check" {
+        if flag=="--reply" {
+            if n!=3 || line.tty {return cli_problem("Supply a JSON object containing request and reply on stdin.")}
+            return CommandPlan {op:"advice",input:"text",action:26,capacity:65536,exit_on:"reply"}
+        }
+        if n!=2 || line.tty {
+            return cli_problem("Supply a two-job description on stdin. See references/team.md")
+        }
+        return CommandPlan {op:"advice",input:"normalized",action:25}
+    }
+    if sub=="swarm" {
+        if n!=2 || line.tty {
+            return cli_problem("Supply JSON describing jobs, slots and handoff minutes on stdin. See references/team.md")
+        }
+        return CommandPlan {op:"advice",input:"text",action:23,capacity:393216}
+    }
+    if sub=="assess" || sub=="receive" || sub=="route" {
+        if flag!="" && !(flag=="--stream" && n==3) {
+            return cli_problem("Use --stream or a single JSON request")
+        }
+        return CommandPlan {op:"team-batch",input:"strict",mode:sub,stream:flag=="--stream"}
+    }
+    if sub=="gather" {return CommandPlan {op:"gather",input:"json",exit_on:"hold"}}
+    CommandPlan {op:"team"}
+}
+
+fn exchange_plan(args:Vec<str>) -> CommandPlan {
+    let stream=false
+    let mode=""
+    for i in 1..args.len() {
+        let flag=args[i]
+        if flag=="--stream" && !stream {stream=true}
+        else if (flag=="--route" || flag=="--verify") && mode=="" {mode=flag.clone()}
+        else {return cli_problem("Use exchange [--verify|--route] [--stream]")}
+    }
+    CommandPlan {op:"exchange",input:"json",mode:mode,stream:stream,exit_on:"exchange"}
+}
+
+fn suggestion_plan(line:CommandLine) -> CommandPlan {
+    let n=line.args.len()
+    let flag=if n>=2 {line.args[1].clone()} else {""}
+    let suggest=line.args[0]=="suggest"
+    if suggest && flag=="--methods" {
+        if n!=2 || line.tty {return cli_problem("Supply a task on stdin")}
+        return CommandPlan {op:"advice",input:"plain",action:10}
+    }
+    if suggest && flag=="--skills" {
+        if n!=2 || line.tty {return cli_problem("Expected a task and skill labels on stdin")}
+        return CommandPlan {op:"partners",input:"strict"}
+    }
+    let short=suggest && flag=="--short" && n==2
+    if line.tty || (flag!="" && !short) {return cli_problem("Expected a task on standard input")}
+    let op=if short {"short"} else if suggest {"suggest"} else {"prompt"}
+    CommandPlan {op:op,input:"text"}
+}
+
+fn creative_plan(line:CommandLine) -> CommandPlan {
+    let n=line.args.len()
+    let arg=if n>=2 {line.args[1].clone()} else {""}
+    if arg=="--brainstorm" {
+        if line.tty || (n>=3 && line.args[2]!="") {return cli_problem("Supply a creative brief on stdin")}
+        return CommandPlan {op:"advice",input:"plain",action:4}
+    }
+    if arg=="--check" {
+        if n!=2 || line.tty {return cli_problem("Supply a JSON object containing request and reply on stdin.")}
+        return CommandPlan {op:"advice",input:"text",action:27,capacity:65536,exit_on:"reply"}
+    }
+    CommandPlan {op:"inspire",input:"plain"}
+}
+
+fn command_plan(line:CommandLine) -> CommandPlan {
+    let args=line.args
+    let n=args.len()
+    let name=if n>0 {args[0].clone()} else {""}
+    let arg=if n>1 {args[1].clone()} else {""}
+    let second=n>2 && args[2]!=""
+    if name=="--version" && arg=="" {return CommandPlan {op:"version"}}
+    if name=="find" || (name=="help" && arg!="") {
+        return CommandPlan {op:"directory",mode:name}
+    }
+    if name=="connect" || name=="bridge" {
+        if arg!="" {return cli_problem("No arguments expected")}
+        return CommandPlan {op:name}
+    }
+    if name=="suggest" || name=="prompt" {return suggestion_plan(line)}
+    if name=="inspire" {return creative_plan(line)}
+    if name=="team" {return team_plan(line)}
+    if name=="dev" {return development_plan(args)}
+    if name=="exchange" {return exchange_plan(args)}
+    if name=="current" {
+        let read=if arg=="" || arg=="status" || arg=="refresh" {"empty"} else {"json"}
+        return CommandPlan {op:name,input:read,exit_on:if arg=="refresh" {"refresh"} else {"current"}}
+    }
+    if name=="shop" {
+        let options=["","--revise","--review","--verify","--verify-revision","--verify-review"]
+        for i in 0..options.len() {
+            if n<=2 && arg==options[i] && (i!=0 || n==1) {
+                return CommandPlan {op:name,input:"json",action:i.to_i32()}
+            }
+        }
+        return cli_problem("Use one of the documented shop modes")
+    }
+    if name=="shift" {
+        if arg!="" && !(arg=="--verify" && !second) {return cli_problem("Use shift or shift --verify")}
+        return CommandPlan {op:name,mode:arg,input:"json",exit_on:"hold"}
+    }
+    if name=="onboard" {return CommandPlan {op:name,exit_on:"review"}}
+    if name=="roll-call" || name=="scratch-that" {return CommandPlan {op:"companion",mode:name}}
+    if name=="live" {
+        if n!=1 && !(arg=="--learn" && n==2) {return cli_problem("Use live or live --learn")}
+        return CommandPlan {op:name,mode:arg}
+    }
+    if name=="first" || name=="unlearn" {
+        let count=if name=="first" {1u64} else {2u64}
+        if n!=count {return cli_problem("Use first with stdin or unlearn with a field name")}
+        return CommandPlan {op:name,input:if n==1 {"json"} else {"none"},exit_on:"review"}
+    }
+    if name=="gains" {
+        if n!=1 {return cli_problem("Supply only the evidence document on standard input")}
+        return CommandPlan {op:name,input:"json",exit_on:"review"}
+    }
+    if name=="cycle" {
+        if arg=="--learn" {
+            if n!=2 {return cli_problem("Use cycle --learn on its own")}
+        } else if arg=="--batch" {
+            if n!=2 {return cli_problem("Batch work is read-only. Use cycle --batch alone")}
+        } else if (arg!="" && arg!="--save") || second {
+            return cli_problem("Use cycle [--save] with a JSON document on standard input")
+        }
+        return CommandPlan {op:name,input:"json",mode:arg,exit_on:"review"}
+    }
+    if name=="adapt" || name=="resolve" {
+        if name=="adapt" && second {return cli_problem("Supply one JSON file or use standard input")}
+        if name=="resolve" && n>2 {return cli_problem("Supply one JSON file or standard input")}
+        return CommandPlan {op:name,input:if arg!="" {"file"} else {"json"}}
+    }
+    if is_one_of(["apply","challenge","research","discover","verify-pending","ready","files"],name) {
+        return CommandPlan {op:name.clone(),input:if name=="verify-pending" {"none"} else {"loose"}}
+    }
+    if name=="prepare" {return CommandPlan {op:name,input:"plain"}}
+    if name=="checkup" && arg!="" {return cli_problem("checkup takes no arguments")}
+    if name=="reconcile" {
+        if n>3 {return cli_problem("Supply one batch JSON file or two CSV files")}
+        return CommandPlan {op:name,input:if second {"csv"} else if arg!="" {"bounded"} else {"json"},exit_on:"review"}
+    }
+    if is_one_of(["check-runs","headroom","audit"],name) {
+        return CommandPlan {op:name,input:if arg!="" {"file"} else {"loose"}}
+    }
+    if name=="checkpoint" || name=="preferences" || name=="forget" {
+        let subject=if name=="forget" {arg} else if name=="checkpoint" {"work"} else {"person"}
+        return CommandPlan {op:"save",mode:subject}
+    }
+    if name=="restart" {
+        if arg=="" || n!=2 {return cli_problem("Give a studio plan")}
+        return CommandPlan {op:name,input:"file"}
+    }
+    if name=="route" {
+        if arg=="" || !second || n!=3 {return cli_problem("Give a current scope and a record of earlier trials")}
+        return CommandPlan {op:name,input:"file"}
+    }
+    if name=="plan" {
+        if arg=="" || n>3 {return cli_problem("Supply a plan and optional revision")}
+        return CommandPlan {op:name,input:"file"}
+    }
+    if name=="improve" && n>25 {return cli_problem("Use at most 24 trials")}
+    if name=="studio" && arg=="" {return cli_problem("Supply a studio plan and optional observations")}
+    if name=="originality" {
+        if arg=="" {return cli_problem("Give a JSON file of directions and prior work")}
+        if second && n>25 {return cli_problem("Compare at most 24 revisions per session")}
+        return CommandPlan {op:if second {"sequence"} else {"originality"},input:if second {"none"} else {"file"}}
+    }
+    if name=="scan" || name=="scan-many" {
+        if name=="scan-many" && (n==1 || n>257) {return cli_problem("Give 1–256 explicit local directories")}
+        return CommandPlan {op:"scan",mode:name}
+    }
+    if name=="config" || name=="attach" || name=="detach" {
+        if arg!="codex" && arg!="claude" {return cli_problem("Choose codex or claude")}
+        return CommandPlan {op:"setup",mode:name}
+    }
+    if name=="adopt" || name=="review" {
+        if arg=="" {return cli_problem("Provide an evidence file")}
+        return CommandPlan {op:name,input:"file"}
+    }
+    if is_one_of(["status","practice","checkup","resume","pending","recent","principles","improve","studio","demo",
+        "start","hook","library","list","retire","revert"],name) {return CommandPlan {op:name}}
+    let known=name=="" || name=="help" || name=="--help" || name=="-h"
+    CommandPlan {op:"usage",note:if known {""} else {"FMP: Unknown command. Use fmp find or fmp help to choose a command."}}
+}
+
+fn cli_request(text:str) -> str {
+    try {
+        let plan=command_plan(std.json.decode<CommandLine>(text)?)
+        if plan.op=="usage" {plan.mode=command_usage()}
+        std.json.encode(plan)
+    }
+    catch {std.json.Bad {..} => "invalid-command"}
+}
+
+priv fn checked_command(args:Vec<str>) -> CommandPlan {
+    command_plan(CommandLine {args:args.clone()})
+}
+
+test "a project name or an unknown flag cannot select a write" {
+    for arg in ["__proto__","toString","act","constructor","DEV","--run","approve","team gather","./repair"] {
+        let p=checked_command([arg.clone()])
+        assert p.op=="usage" && p.note.len>0
+    }
+    assert checked_command(["--help"]).note==""
+    assert checked_command(["suggest","--skills"]).input=="strict"
+    assert checked_command(["team","check","--reply"]).action==26
+    assert checked_command(["team","swarm"]).action==23
+    assert checked_command(["inspire","--check"]).action==27
+    assert checked_command(["inspire","--brainstorm"]).action==4
+    assert checked_command(["dev","conduct"]).op=="reject"
+    assert checked_command(["dev","conduct","--prepare","--run"]).op=="reject"
+    assert checked_command(["dev","conduct","--prepare"]).mode=="--prepare"
+    assert checked_command(["dev","conduct","--run"]).mode=="--run"
+}
+
+test "streams preserve a single action in either flag order" {
+    for flag in ["--route","--verify"] {
+        let a=checked_command(["exchange",flag.clone(),"--stream"])
+        let b=checked_command(["exchange","--stream",flag.clone()])
+        assert a.stream && b.stream && a.mode==flag && b.mode==flag
+        assert checked_command(["exchange",flag.clone(),flag.clone()]).op=="reject"
+        assert checked_command(["exchange",flag.clone(),"--other"]).op=="reject"
+    }
+    assert checked_command(["exchange","--route","--verify"]).op=="reject"
+    assert checked_command(["exchange","--stream","--stream"]).op=="reject"
+    for mode in ["route","receive","assess"] {
+        let p=checked_command(["team",mode.clone(),"--stream"])
+        assert p.op=="team-batch" && p.input=="strict" && p.mode==mode && p.stream
+    }
+}
+
+test "keep file input, terminal input and explicit learning separate" {
+    let terminal=CommandLine {args:["inspire","--brainstorm"],tty:true}
+    assert command_plan(terminal).op=="reject"
+    assert checked_command(["cycle","--batch","--save"]).op=="reject"
+    assert checked_command(["cycle","--learn","--batch"]).op=="reject"
+    assert checked_command(["cycle","--batch"]).mode=="--batch"
+    assert checked_command(["shift","--verify"]).exit_on=="hold"
+    assert checked_command(["shop","--verify-review"]).action==5
+    assert checked_command(["shop","--verify","--review"]).op=="reject"
+    assert checked_command(["reconcile"]).input=="json"
+    assert checked_command(["reconcile","input"]).input=="bounded"
+    assert checked_command(["reconcile","left","right"]).input=="csv"
+    assert checked_command(["dev","run","red"]).exit_on==""
+    assert checked_command(["dev","run","green"]).exit_on=="test"
+    assert checked_command(["dev","board"]).input=="empty"
+    assert checked_command(["dev","design"]).input=="json"
+    assert checked_command(["dev","focus","--rank-verify"]).op=="verify-focus"
+    assert checked_command(["dev","repair","--screen"]).mode=="lean"
+}

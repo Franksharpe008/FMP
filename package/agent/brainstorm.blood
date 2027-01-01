@@ -220,9 +220,10 @@ fn brainstorm(text: str) -> Brainstorm {
     let question = decision_question(t,area)
     let contract = if single { "Return one recommendation only." } else { "Keep the requested count." }
     let brief = if question.len>0 { "Ask only if the answer changes the choice." } else { "Use the supplied facts." }
-    let cue = "${contract} ${brief} Try ${choice.mechanism}. ${choice.attempt} Check this. ${choice.evidence}"
+    let price=if area=="business" && preserve_price(t) {"Keep the current price. "} else {""}
+    let cue = "${contract} ${price}${brief} Try ${choice.mechanism}. ${choice.attempt} Check this. ${choice.evidence}"
     Brainstorm { domain: area.clone(), mode: "explore", question: question, compare: routes,
-        acceptance: "Preserve fixed constraints. Name a visible result, the test and what would change the decision.",
+        acceptance: "${price}Preserve fixed constraints. Name a visible result, the test and what would change the decision.",
         first: choice.mechanism.clone(), why: why, check: choice.evidence.clone(), cue: cue, authorized: false }
 }
 
@@ -257,4 +258,23 @@ test "use distinct mechanisms without echoing the private brief" {
     assert film.first=="rhythm"
     assert brainstorm("Make my app faster").first=="eliminate work"
     assert brainstorm("Customers love my hot sauce. Will they actually pay?").first=="commitment"
+}
+
+test "a price boundary leaves room to test a service while protected edits stay narrow" {
+    let task="I run a repair shop. How can I test a new service without changing the price?"
+    let trial=brainstorm(task)
+    assert trial.mode=="explore" && trial.domain=="business" && trial.compare.len()==3
+    assert trial.acceptance.contains("current price") && !trial.authorized
+    assert automatic(task).contains("current price")
+    for boundary in ["without changing prices","without changing our price","don't change the price","keep the same price"] {
+        let brief="Brainstorm an experiment for my business. ${boundary}."
+        assert brainstorm(brief).mode=="explore" && price_locked(words(brief))
+        assert fixed_scope("${brief} Change only the heading.")
+        assert fixed_scope("${brief} Do not change the design.")
+    }
+    assert fixed_scope("Proofread my price list without changing the price.")
+    assert fixed_scope("Brainstorm a business idea without changing the price or layout.")
+    assert automatic("No need for FMP. Test a new service without changing the price.")==""
+    let check=DraftRequest {request:task,reply:"Give customers $5 off."}
+    assert reply_request(std.json.encode(check),false).contains("\"state\":\"recheck\"")
 }
