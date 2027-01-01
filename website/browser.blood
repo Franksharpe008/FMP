@@ -80,7 +80,7 @@ fn browser_module() -> str needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys
     let bytes=std.sys.Fs.read_regular_bounded_nofollow("${dir}/browser.wasm",16777216)?
     let header:[u8]="\x00asm\x01\x00\x00\x00"
     if bytes.len()<=8 || !std.bytes.eq(bytes.view_of()[0..8],header) {fail std.Malformed {at:5}}
-    embedded(bytes.view_of())?
+    module_data(bytes.view_of())?
 }
 
 test "browser build preserves dependencies without shipping their host entry points" {

@@ -2,7 +2,7 @@
 (()=>{
 'use strict'
 let core
-function ready(){if(!core){const data=Uint8Array.from(atob('__BLOOD_MODULE__'),c=>c.charCodeAt(0));const w=new WebAssembly.Instance(new WebAssembly.Module(data)).exports;w.__wasm_call_ctors?.();core=w}return core}
+function ready(){return core??=window.fmpMotion.openModule(__BLOOD_MODULE__)}
 /*__FIELDS__*/
 /*__MEMORY__*/
 /*__TERMS__*/

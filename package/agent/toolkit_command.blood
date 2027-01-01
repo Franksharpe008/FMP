@@ -28,6 +28,7 @@ struct ToolkitLine {
 @derive(std.Json)
 struct ToolkitSteps {
     plan:CommandPlan,
+    @std.Json(omit_empty:true) read:Option<CliRead> = .None,
     call:Option<FrontCall> = .None,
     @std.Json(omit_empty:true) settings:Option<HookPlan> = .None,
     @std.Json(omit_empty:true) paths:Vec<str> = [],
@@ -73,7 +74,11 @@ fn toolkit_command(q:ToolkitLine) -> str fails {std.json.Bad} {
         return std.json.encode(LocalConnection {mcpServers:LocalServers {fmp:server}})
     }
     let steps=ToolkitSteps {plan:plan.clone(),call:front_binding(plan,second.len>0)}
-    if op=="setup" {
+    if op=="start" || op=="hook" {
+        steps.plan.op="open"
+        steps.plan.mode=op.clone()
+        steps.plan.input=if op=="hook" {"loose"} else {"plain"}
+    } else if op=="setup" {
         let node=shell_word(q.node)
         let script=shell_word(q.script)
         let launch=FrontPolicy {kind:"setup",action:plan.mode.clone(),host:first.clone(),scope:second.clone(),
@@ -115,6 +120,10 @@ fn toolkit_command(q:ToolkitLine) -> str fails {std.json.Bad} {
     }
     if is_one_of(["live","prepare","demo","setup","adopt","retire","revert"],op) {steps.plan.exit_on="silent"}
     if op=="conduct" {steps.plan.exit_on="status"}
+    if steps.plan.input!="none" {
+        let read=cli_input(steps.plan.input) ?? return reject_board("Unknown input contract")
+        steps.read=.Some(read)
+    }
     std.json.encode(steps)
 }
 

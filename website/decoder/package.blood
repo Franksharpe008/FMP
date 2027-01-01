@@ -1,0 +1,6 @@
+Package {
+    name:"lift"
+    entry:"lift.unpack"
+    ffi:Ffi {symbols:["unpack"]}
+    deps:[Dep {name:"lz4", source:.Blood}]
+}

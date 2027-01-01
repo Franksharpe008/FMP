@@ -1,0 +1,244 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The checklist is driven by verified counts. A model can suggest an order
+// among secondary items. It cannot change the first action or add findings.
+namespace motion
+
+fn append_count(mut out:ExampleRow,value:i32) {
+    let d=10000i32
+    while d>1 && d>value {d/=10}
+    while d>0 {
+        if out.n<512 {out.bytes[out.n]=(48+(value/d)%10).to_u8();out.n+=1}
+        d/=10
+    }
+}
+
+fn issue_label(id:u64) -> str {
+    match id {
+        0=>"protected change",1=>"duplicate",2=>"unexpected ID",
+        3=>"missing return",4=>"stale run",_=>"changed value",
+    }
+}
+
+fn remedy(mut out:ExampleRow,id:u64) {
+    match id {
+        0=>add_field(mut out,"Confirm the original protected value with its owner before any edits."),
+        1=>add_field(mut out,"Identify the authorized return before comparing values."),
+        2=>add_field(mut out,"Check spelling and leading zeros against the expected list."),
+        3=>add_field(mut out,"Request the missing record for the expected run."),
+        4=>add_field(mut out,"Ask for the current run and compare again before deciding whether the value is wrong."),
+        _=>add_field(mut out,"Check the value against the trusted source."),
+    }
+}
+
+fn record_totals(mut out:ExampleRow,n:i32,m:i32) {
+    append_count(mut out,n)
+    add_field(mut out," expected, ")
+    append_count(mut out,m)
+    add_field(mut out," returned. ")
+}
+
+fn count_note(mut out:ExampleRow,counts:[i32],n:i32,m:i32) {
+    let top=6u64
+    for id in 0..6u64 {
+        if counts[id]==0 {continue}
+        if top==6 {
+            add_field(mut out,"What should I fix first?\x1f")
+            top=id
+        } else {add_field(mut out," · ")}
+        append_count(mut out,counts[id])
+        add_field(mut out," ")
+        add_field(mut out,issue_label(id))
+        if counts[id]>1 {add_field(mut out,"s")}
+    }
+    if top==6 {
+        add_field(mut out,"Explain what passed\x1fAll records match · ")
+        record_totals(mut out,n,m)
+        add_field(mut out,"The files agree. Check the source separately.\x1fChoose one field for a spot check. Reply with one word only: id, run or value.\x1fpass")
+    } else {
+        add_field(mut out," · ")
+        remedy(mut out,top)
+        add_field(mut out,"\x1fGive me a short checklist based only on these issues. Start with the priority action. Do not invent IDs or claim you fixed anything.\x1freview\x1f")
+        record_totals(mut out,n,m)
+        add_field(mut out,"Priority action. ")
+        remedy(mut out,top)
+    }
+}
+
+fn spot_check(mut out:ExampleRow,answer:[u8]) {
+    let selected=2u64
+    let first=answer.len()
+    let fields:[str;3]=["id","run","value"]
+    for i in 0..3u64 {
+        let word=fields[i]
+        let from=0u64
+        while from<first {
+            let pos=std.bytes.find(answer,from,answer.len(),word)
+            if pos>=first {break}
+            let end=pos+word.len
+            if (pos==0 || list_boundary(answer[pos-1])) && (end==answer.len() || list_boundary(answer[end])) {
+                selected=i
+                first=pos
+                break
+            }
+            from=pos+1
+        }
+    }
+    add_field(mut out,"The two files agree on the checked fields. They could still share the same mistake. Pick one record and verify its ")
+    if selected==0 {add_field(mut out,"ID, including any leading zeros")}
+    else if selected==1 {add_field(mut out,"run label")}
+    else {add_field(mut out,"value")}
+    add_field(mut out," against the original source.")
+}
+
+fn record_actions(mut out:ExampleRow,counts:[i32],answer:[u8]) {
+    let used:[bool;6]=[false;6]
+    for step in 0..6u64 {
+        let next=6u64
+        let at=answer.len()
+        for id in 0..6u64 {
+            if counts[id]==0 || used[id] {continue}
+            let label=if id==2 {"unexpected id"} else {issue_label(id)}
+            let position=std.bytes.find(answer,0,answer.len(),label)
+            if next==6 || position<at {next=id;at=position}
+            if step==0 {break}
+        }
+        if next==6 {
+            if step==0 {spot_check(mut out,answer)}
+            break
+        }
+        used[next]=true
+        if step>0 {add_field(mut out,"\n")}
+        append_count(mut out,step.to_i32()+1)
+        add_field(mut out,". ")
+        remedy(mut out,next)
+    }
+}
+
+fn return_row(row:ExampleRow,mut dest:[u8]) -> i32 {
+    if row.n>=512 || row.n>dest.len() {return -1}
+    for i in 0..row.n {dest[i]=row.bytes[i]}
+    row.n.to_i32()
+}
+
+// Signals 0..3 indicate which fields have data. 4 is loading, 5 is a
+// format error, 6 a finished check, and 7 its frozen follow-up.
+@export("record_help")
+pub fn record_help(state:i32,n:i32,m:i32,counts:[i32],answer:[u8],mut dest:[u8]) -> i32 {
+    if n<0 || m<0 || n>10000 || m>10000 || counts.len()!=6 {return -1}
+    for c in counts {if c<0 || c>20000 {return -1}}
+    let row=ExampleRow {}
+    match state {
+        value if value>=0 && value<=2=>{
+            add_field(mut row,"Show me the format\x1f")
+            if state==0 {add_field(mut row,"Choose two files or try a practice batch.")}
+            else if state==1 {add_field(mut row,"Add the returned list.")}
+            else {add_field(mut row,"Add the expected list.")}
+            add_field(mut row,"\x1fShow one small pair of matching CSV examples using the exact headers. Explain what keep means.")
+        },
+        3=>add_field(mut row,"Check & explain\x1fBoth lists are ready. The assistant sees issue counts and types only.\x1fWhat should I check first when these lists disagree?"),
+        4=>add_field(mut row,"Reading files…\x1fWait for both files to finish loading.\x1fHow do the two files work?\x1fpending"),
+        5=>add_field(mut row,"Explain this error\x1f\x1fExplain the format error and show a correct example for that file using invented data. Keep the exact column order.\x1freview"),
+        6=>count_note(mut row,counts,n,m),
+        7=>record_actions(mut row,counts,answer),
+        _=>return -1,
+    }
+    return_row(row,mut dest)
+}
+
+test "protect the first finding even if suggested text prioritizes something else" {
+    let dest:[u8;512]=[0;512]
+    let counts:[i32;6]=[1,1,1,0,0,0]
+    let n=record_help(7,3,3,counts,"unexpected id before duplicate",mut dest)
+    assert n>0
+    assert std.bytes.eq(dest[0..n.to_u64()],"1. Confirm the original protected value with its owner before any edits.\n2. Check spelling and leading zeros against the expected list.\n3. Identify the authorized return before comparing values.")
+    let full:[i32;6]=[10000;6]
+    assert record_help(6,10000,10000,full,"",mut dest)>0
+    assert record_help(7,10000,10000,full,"id",mut dest)>0
+    assert record_help(6,0,0,full[0..5],"",mut dest)<0
+    assert record_help(6,0,10001,full,"",mut dest)<0
+}
+
+test "field suggestions use whole words only and never supply a record identifier" {
+    let out=ExampleRow {}
+    spot_check(mut out,"invalid run and id")
+    assert list_contains(out.bytes[0..out.n],"verify its run label")
+    let next=ExampleRow {}
+    spot_check(mut next,"avoid invented names")
+    assert list_contains(next.bytes[0..next.n],"verify its value")
+}
+
+// A practice set has an expected table, an intentionally imperfect return,
+// and a corrected return. Use the same IDs and run for all three tables.
+struct PracticeJob {
+    title:str,unit:str,errors:[u8;6],size:u64=5,
+}
+fn practice_job(scene:i32) -> PracticeJob {
+    match scene {
+        0=>PracticeJob {title:"Concert check-in",unit:"Seat",errors:[2,4,5,0,0,0]},
+        1=>PracticeJob {title:"Bakery orders",unit:"Box",errors:[6,1,4,0,0,0]},
+        2=>PracticeJob {title:"Warehouse deliveries",unit:"Dock",errors:[5,3,6,0,0,0]},
+        3=>PracticeJob {title:"School pickup",unit:"Bus",errors:[3,2,1,0,0,0]},
+        _=>PracticeJob {title:"Film deliveries",unit:"Take",errors:[5,6,1,2,0,0],size:6},
+    }
+}
+
+fn practice_line(mut out:ExampleRow,id:i32,run:i32,unit:str,item:i32) {
+    add_field(mut out,"\n")
+    append_count(mut out,id)
+    add_field(mut out,",R")
+    append_count(mut out,run)
+    add_field(mut out,",")
+    add_field(mut out,unit)
+    add_field(mut out," ")
+    append_count(mut out,item)
+}
+
+@export("record_sample")
+pub fn record_sample(scene:i32,start:i32,run:i32,shuffle:[u8],mut dest:[u8]) -> i32 {
+    if scene<0 || scene>4 || start<100 || start>899 || run<2 || run>8 {return -1}
+    let job=practice_job(scene)
+    if shuffle.len()!=job.size {return -1}
+    let seen:[bool;6]=[false;6]
+    for slot in shuffle {
+        let index=slot.to_u64()
+        if index>=job.size || seen[index] {return -1}
+        seen[index]=true
+    }
+    let row=ExampleRow {}
+    add_field(mut row,job.title)
+    for table in 0..3u64 {
+        add_field(mut row,"\x1fid,run,value")
+        if table==0 {add_field(mut row,",keep")}
+        for i in 0..job.size {
+            let issue=job.errors[shuffle[i].to_u64()]
+            let id=start+i.to_i32()
+            let item=i.to_i32()+1
+            if table==1 {
+                if issue==4 {continue}
+                if issue==3 {practice_line(mut row,start+9,run,job.unit,9)}
+                if issue==2 {practice_line(mut row,id,run,job.unit,item)}
+                if issue==5 {
+                    practice_line(mut row,id,run-1,job.unit,item)
+                    continue
+                }
+                if issue==1 || issue==6 {item=8}
+            }
+            practice_line(mut row,id,run,job.unit,item)
+            if table==0 {add_field(mut row,if issue==1 {",true"} else {",false"})}
+        }
+    }
+    return_row(row,mut dest)
+}
+
+test "practice samples use distinct shuffled slots and preserve the corrected row" {
+    let row:[u8;512]=[0;512]
+    let order:[u8;6]=[0,1,2,3,4,5]
+    let n=record_sample(4,899,8,order,mut row)
+    assert n>0 && list_contains(row[0..n.to_u64()],"899,R7,Take 1")
+    assert list_contains(row[0..n.to_u64()],"901,R8,Take 3,true")
+    assert list_contains(row[0..n.to_u64()],"901,R8,Take 8")
+    assert record_sample(0,100,2,order,mut row)<0
+    order[4]=2
+    assert record_sample(0,100,2,order[0..5],mut row)<0
+    assert record_sample(4,899,8,order,mut row)<0
+}

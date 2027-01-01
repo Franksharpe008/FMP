@@ -3,3 +3,4 @@ Copyright 2026 Frank Sharpe
 Created by Frank Sharpe.
 
 Bundled Roll Call and Scratch That retain their MIT licenses. See the LICENSE in each companion folder.
+The website uses the Blood runtime and LZ4 from Anomaly. See THIRD-PARTY for the MIT license.

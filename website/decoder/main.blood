@@ -1,0 +1,26 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The page only opens compiled modules from its own bundle. The caller
+// supplies the exact decoded length and reserves the output buffer first.
+namespace lift
+@export("unpack")
+pub fn unpack(data:[u8],mut out:[u8]) -> i32 {
+    if data.len()==0 || out.len()<8 || out.len()>16777216 {return 0}
+    try {
+        let n=lz4.decompress_block_slice(data,mut out)?
+        if n==out.len() && n>8 && std.bytes.eq(out[0..8],"\x00asm\x01\x00\x00\x00") {1} else {0}
+    } catch {
+        lz4.Error.OutputTooLarge => -1, lz4.Error.Truncated => -2, lz4.Error.Corrupt => -3,
+        lz4.Error.BadMagic => -4, lz4.Error.UnsupportedVersion => -5, lz4.Error.UnsupportedFeature => -6,
+        lz4.Error.HeaderChecksumMismatch => -7, lz4.Error.ChecksumMismatch => -8,
+    }
+}
+
+test "raw blocks must decode to the declared module length and magic" {
+    let small:[u8;10]=[0;10]
+    let wire=lz4.compress_block("\x00asm\x01\x00\x00\x00\x00\x00")?
+    assert unpack(wire.view_of(),mut small)==1
+    assert unpack("\x30bad",mut small)!=1
+    let invalid=lz4.compress_block("not a wasm")?
+    assert unpack(invalid.view_of(),mut small)!=1
+    assert unpack(wire.view_of()[0..wire.len()-1],mut small)!=1
+}

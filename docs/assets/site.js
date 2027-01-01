@@ -314,21 +314,7 @@ const toolHelp=(()=>{
     return out
   }
   const sampleRules=lessons.samples
-  const sampleBatches=[
-    ['Concert check-in','Seat',['duplicate','missing','stale']],
-    ['Bakery orders','Box',['wrong','protected','missing']],
-    ['Warehouse deliveries','Dock',['stale','unexpected','wrong']],
-    ['School pickup','Bus',['unexpected','duplicate','protected']],
-    ['Film deliveries','Take',['stale','wrong','protected','duplicate']]
-  ]
-  const tasks={
-    protected:['protected change','Confirm the original protected value with its owner before any edits.'],
-    duplicate:['duplicate','Identify the authorized return before comparing values.'],
-    unexpected:['unexpected ID','Check spelling and leading zeros against the expected list.'],
-    missing:['missing return','Request the missing record for the expected run.'],
-    stale:['stale run','Ask for the current run and compare again before deciding whether the value is wrong.'],
-    wrong:['changed value','Check the value against the trusted source.']
-  }
+  const sampleBatches=[0,1,2,3,4]
   let lastRule,lastBatch
   function changeMethod(selected){
     const fields=methodFields()
@@ -352,23 +338,11 @@ const toolHelp=(()=>{
        !confirm('Replace both inputs with practice data? Your original files will stay unchanged.'))return
     const example=lastBatch=pick(sampleBatches,lastBatch)
     const start=Math.floor(100+Math.random()*800),version=2+Math.floor(7*Math.random())
-    const defects=shuffle([...example[2],null,null])
-    const left=['id,run,value,keep'],right=['id,run,value'],clean=right.slice()
-    defects.forEach((issue,i)=>{
-      const id=String(start+i),value=example[1]+' '+(i+1)
-      const row=[id,'R'+version,value]
-      left.push([...row,issue==='protected'].join(','))
-      clean.push(row.join(','))
-      if(issue==='missing')return
-      if(issue==='stale')row[1]='R'+(version-1)
-      if(issue==='wrong'||issue==='protected')row[2]=example[1]+' 8'
-      if(issue==='unexpected')right.push((start+9)+',R'+version+','+example[1]+' 9')
-      if(issue==='duplicate')right.push(row.join(','))
-      right.push(row.join(','))
-    })
-    setExample(true,[left,right,clean].map(lines=>lines.join('\n')))
+    const order=Uint8Array.from(shuffle(example===4?[0,1,2,3,4,5]:[0,1,2,3,4]))
+    const [label,...tables]=recordFields(order,(core,p,dest)=>core.record_sample(example,start,version,p,order.length,dest,512))
+    setExample(true,tables)
     checkBatch(false)
-    return example[0]
+    return label
   }
   function outcome(label,summary,question,kind='ready',extra=''){
     return {label,summary,question,kind,detail:[summary,extra].filter(Boolean).join(' ')}
@@ -391,27 +365,40 @@ const toolHelp=(()=>{
     return outcome('Help me get started','Fill both columns for all five rows. Use | between items.',
       'Give me a very simple example of removing repeated labels, showing one input list and expected list separated with | characters.')
   }
-  function batch(){
-    if(pending.size)return outcome('Reading files…','Wait for both files to finish loading.','How do the two files work?','pending')
-    if(report){
-      const counts={}
-      for(const [type] of report.findings)counts[type]=(counts[type]||0)+1
-      const head=report.expected+' expected, '+report.returned+' returned. '
-      const types=Object.keys(tasks).filter(k=>counts[k])
-      if(!types.length)return outcome('Explain what passed','All records match · '+head+'The files agree. Check the source separately.',
-        'Choose one field for a spot check. Reply with one word only: id, run or value.','pass')
-      const summary=types.map(k=>counts[k]+' '+tasks[k][0]+(counts[k]>1?'s':'')).join(' · ')
-      return outcome('What should I fix first?',summary+' · '+tasks[types[0]][1],
-        'Give me a short checklist based only on these issues. Start with the priority action. Do not invent IDs or claim you fixed anything.',
-        'review',head+'Priority action. '+tasks[types[0]][1])
+  const priorities=['protected','duplicate','unexpected','missing','stale','wrong']
+  function guidance(state,result,answer=''){
+    // Pass only aggregate counts and a reply, never visitor rows or identifiers.
+    const counts=new Int32Array(priorities.length)
+    for(const [type] of result?.findings||[]){
+      const i=priorities.indexOf(type)
+      if(i<0)throw Error('Unknown issue. Recheck the original files.')
+      counts[i]++
     }
+    const src=new TextEncoder().encode(answer.toLowerCase())
+    const input=new Uint8Array(counts.byteLength+src.length)
+    input.set(new Uint8Array(counts.buffer))
+    input.set(src,counts.byteLength)
+    return recordFields(input,(core,p,dest)=>core.record_help(state,result?.expected??0,result?.returned??0,p,counts.length,p+counts.byteLength,src.length,dest,512))
+  }
+  function recordFields(input,run){
+    const core=window.fmpMotion.core
+    const len=input.length+512,p=core.blood_alloc(len,16)>>>0
+    if(!p)throw Error('Cannot prepare record guidance.')
+    try{
+      const dest=p+input.length
+      new Uint8Array(core.memory.buffer,p,input.length).set(input)
+      const n=run(core,p,dest)
+      if(n<=0||n>512)throw Error('Check the record counts.')
+      return new TextDecoder().decode(new Uint8Array(core.memory.buffer,dest,n)).split('\x1f')
+    }finally{core.blood_free(p,len)}
+  }
+  function batch(){
+    if(!window.fmpMotion?.core)return outcome('Show me the format','Use a browser with WebAssembly for record checks.','How do the two files work?')
     const msg=byId('csv-msg')
-    if(msg.textContent&&msg.classList.contains('error'))return outcome('Explain this error',msg.textContent,
-      'Explain the format error and show a correct example for that file using invented data. Keep the exact column order.','review')
-    if(ref.value&&got.value)return outcome('Check & explain','Both lists are ready. The assistant sees issue counts and types only.',
-      'What should I check first when these lists disagree?')
-    return outcome('Show me the format',!ref.value&&!got.value?'Choose two files or try a practice batch.':!ref.value?'Add the expected list.':'Add the returned list.',
-      'Show one small pair of matching CSV examples using the exact headers. Explain what keep means.')
+    const state=pending.size?4:report?6:msg.textContent&&msg.classList.contains('error')?5:(+!!ref.value+2*!!got.value)
+    const fields=guidance(state,report)
+    if(state===5)fields[1]=msg.textContent
+    return outcome(...fields)
   }
   // For a rejected rule the model may suggest a practice word, never a diagnosis.
   function explainMethod(){
@@ -435,23 +422,8 @@ const toolHelp=(()=>{
     return text=>reason+' '+listPractice(9,issues,text.trim().replace(/[.!]$/,''))[0]
   }
   function explainMatch(){
-    if(!report)return
-    if(report.findings.length){
-      const remaining=new Set(report.findings.map(([type])=>type))
-      const order=Object.keys(tasks).filter(k=>remaining.has(k))
-      return text=>{
-        const mentions=k=>text.toLowerCase().indexOf(tasks[k][0])
-        const priority=k=>mentions(k)<0?Infinity:mentions(k)
-        const rest=order.slice(1).sort((a,b)=>priority(a)-priority(b))
-        const note=[order[0],...rest].map((type,i)=>(i+1)+'. '+tasks[type][1])
-        return note.join('\n')
-      }
-    }
-    return text=>{
-      const name=text.toLowerCase().match(/\b(id|run|value)\b/)?.[0]||'value'
-      const what={id:'ID, including any leading zeros',run:'run label',value:'value'}[name]
-      return 'The two files agree on the checked fields. They could still share the same mistake. Pick one record and verify its '+what+' against the original source.'
-    }
+    const checked=report
+    if(checked)return text=>guidance(7,checked,text)[0]
   }
   function receiveMethod(raw){
     const text=raw.trim()

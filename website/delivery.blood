@@ -1,0 +1,59 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compress the two compiled WebAssembly binaries only. The public page
+// opens even when file: fetches are blocked. No script source is encoded.
+namespace motion
+
+fn check_module(module:[u8]) -> bool {
+    module.len()>8 && module.len()<=16777216 && std.bytes.eq(module[0..8],"\x00asm\x01\x00\x00\x00")
+}
+
+fn module_data(bytes:[u8]) -> str fails {std.Malformed} {
+    if !check_module(bytes) {fail std.Malformed {at:0}}
+    let packed=try {lz4.compress_block(bytes)?} catch {_=>fail std.Malformed {at:1}}
+    let decoded=Vec.zeroed_u8(bytes.len())
+    let actual=try {lz4.decompress_block_slice(packed.view_of(),mut decoded.view_of_mut())?}
+        catch {_=>fail std.Malformed {at:2}}
+    if actual!=bytes.len() || !std.bytes.eq(bytes,decoded.view_of()) {fail std.Malformed {at:3}}
+    let payload=embedded(packed.view_of())?
+    let size=bytes.len()
+    "'${payload}',${size}"
+}
+
+fn open_page(host:str,wasm:[u8],decoder:[u8]) -> str fails {std.Malformed} {
+    if !check_module(decoder) {fail std.Malformed {at:4}}
+    let template=fill_once(host,"__BLOOD_DECODER__",embedded(decoder)?)?
+    fill_once(template,"__BLOOD_MODULE__",module_data(wasm)?)?
+}
+
+test "reject nonmodules or incomplete script slots before replacing a page" {
+    let header:[u8]="\x00asm\x01\x00\x00\x00\x00\x00"
+    for bad in ["bad","\x00asm\x01\x00\x00\x00","\x00asm\x00\x00\x00\x00\x00\x00"] {
+        let rejected=try {let _wire=module_data(bad)?;false} catch {std.Malformed {..}=>true}
+        assert rejected
+    }
+    let incomplete=try {let _s=open_page("__BLOOD_MODULE__",header,header)?;false}
+        catch {std.Malformed {..}=>true}
+    assert incomplete
+    assert open_page("__BLOOD_MODULE__ __BLOOD_DECODER__",header,header)?.contains("',10 ")
+}
+
+fn decoder_bytes() -> std.bytes.Bytes needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Stdio}
+    fails {std.sys.IoError,std.sys.Nonzero} {
+    let stage=std.test.TempDir.with_prefix("fmp-loader")?
+    defer stage.close_quiet()
+    let dest="${stage.path()}/loader.wasm"
+    let compiler=std.sys.Env.var_non_empty("BLOOD") ?? "blood"
+    let cmd=std.sys.argv_command([compiler,"build","lift.unpack","--frozen","--dev",
+        "--target","wasm32-unknown-unknown","--emit","cdylib","--opt","z","--lto","off","-o",dest.clone()])
+    std.sys.in_dir(mut cmd,"decoder")
+    cmd.stdout=std.sys.Stream.Capture
+    let result=std.sys.Process.run_status(cmd)?
+    match result.status {
+        .Code {code} if code==0 => {},
+        _ => {
+            std.sys.Stdio.write_err_bytes(result.stderr)?
+            fail std.sys.Nonzero {output:result}
+        },
+    }
+    std.sys.Fs.read_regular_bounded_nofollow(dest,1048576)?
+}

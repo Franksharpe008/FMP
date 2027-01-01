@@ -1,0 +1,50 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A detach requires two observations. Never request contents before
+// checking the host's link observations, and never unlink after inspection alone.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SettingsProbe {
+    remove:bool,
+    exists:bool,
+    linked:bool,
+    exact:Option<bool> = .None,
+}
+
+fn settings_step(q:SettingsProbe) -> str {
+    if q.remove {
+        if !q.exists || q.linked {return reject_board("No local FMP file")}
+        let exact=q.exact ?? return std.json.encode("inspect")
+        if !exact {return reject_board("Settings differ. Remove only the FMP hook manually.")}
+        return std.json.encode("detach")
+    }
+    if q.linked {return reject_board("Refusing symlinked settings")}
+    if q.exists {return reject_board("Settings exist. Use config to inspect the snippet and merge manually.")}
+    std.json.encode("create")
+}
+
+fn settings_request(text:str) -> str {
+    try {settings_step(std.json.decode<SettingsProbe>(text)?)}
+    catch {std.json.Bad {..} => "invalid-settings"}
+}
+
+test "settings reject symlinks, overwrites, missing files and partial approval" {
+    let q=SettingsProbe {remove:false,exists:false,linked:true}
+    assert settings_step(q).contains("Refusing symlinked")
+    q.linked=false
+    assert settings_step(q)==std.json.encode("create")
+    q.exists=true
+    assert settings_step(q).contains("Settings exist")
+    q.remove=true
+    assert settings_step(q)==std.json.encode("inspect")
+    q.exact=.Some(false)
+    assert settings_step(q).contains("Settings differ")
+    q.exact=.Some(true)
+    assert settings_step(q)==std.json.encode("detach")
+    q.linked=true
+    assert settings_step(q).contains("No local")
+    q.linked=false
+    q.exists=false
+    assert settings_step(q).contains("No local")
+}

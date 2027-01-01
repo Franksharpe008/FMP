@@ -19,10 +19,7 @@ function front(action,data,capacity=16384){
   if(reply?.error)throw Error(reply.error)
   return reply
 }
-function readJSON(p) {
-  need(fs.statSync(p).size<=2097152,'File exceeds 2 MiB')
-  return JSON.parse(fs.readFileSync(p,'utf8'))
-}
+const readJSON=file=>JSON.parse(readInput(file,2097152,false))
 function projectRoot(dir) {
   let d=fs.realpathSync(dir)
   const initial=d
@@ -66,37 +63,38 @@ function update(action,card){
 function setup({user,folder,filename,desired,activation,undo},remove){
   const dir=user?process.env.CODEX_HOME||path.join(os.homedir(),folder):path.join(process.cwd(),folder)
   const file=path.join(dir,filename)
-  if (remove) {
-    need(fs.existsSync(file) && !fs.lstatSync(dir).isSymbolicLink() && !fs.lstatSync(file).isSymbolicLink(),'No local FMP file')
-    const cfg=readJSON(file)
-    need(JSON.stringify(cfg)===JSON.stringify(desired),'Settings differ. Remove only the FMP hook manually.')
+  const link=p=>fs.lstatSync(p).isSymbolicLink()
+  const step=(facts,op)=>need(front(180,{remove,...facts})===op,'Invalid settings operation')
+  if(remove){
+    const exists=fs.existsSync(file),probe={exists,linked:exists&&(link(dir)||link(file))}
+    step(probe,'inspect')
+    step({...probe,exact:JSON.stringify(readJSON(file))===JSON.stringify(desired)},'detach')
     fs.unlinkSync(file);return print({removed:file})
   }
   if(!fs.existsSync(dir))fs.mkdirSync(dir,{mode:0o700})
-  need(!fs.lstatSync(dir).isSymbolicLink(),'Refusing symlinked settings')
-  need(!fs.existsSync(file),'Settings exist. Use config to inspect the snippet and merge manually.')
+  const linked=link(dir)
+  step({linked,exists:!linked&&fs.existsSync(file)},'create')
   fs.writeFileSync(file,JSON.stringify(desired,null,2)+'\n',{flag:'wx',mode:0o600})
   print({file,activation,undo})
 }
-async function stdin(strict=false){
+async function stdin(strict=false,cap=2097152){
   const chunks=[]
   let n=0
   for await (const b of process.stdin) {
-    n+=b.length;need(n<=2097152,'Input exceeds 2 MiB')
+    n+=b.length;need(n<=cap,'Input exceeds 2 MiB')
     chunks.push(b)
   }
   return strict?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)):Buffer.concat(chunks).toString('utf8')
 }
-async function start(){
-  const hook=command==='hook'
-  const ev=hook ? JSON.parse(await stdin()) : {prompt:await stdin()}
+async function start(hook,value){
+  const ev=hook?value:{prompt:value}
   const {pre,memory:source}=front(93,{kind:'read',tag:ev.hook_event_name,hook,prompt:typeof ev.prompt==='string',attach:process.env.FMP_ATTACH_HANDOFF})
   const model=profile(process.env.FMP_PROFILE||'default')
   const cards=history(location(ev.cwd||process.cwd())).selected
   const library=loadLibrary()
   const text=pre?toolText(ev):ev.prompt
   const card=select(text,cards,model)??recall(text,library.cards,model)
-  if(pre)return print(front(149,{hook,facts:{kind:'tool',name:String(ev.tool_name),lesson:card?JSON.stringify(card.lesson):''}}))
+  if(pre)return front(149,{hook,facts:{kind:'tool',name:String(ev.tool_name),lesson:card?JSON.stringify(card.lesson):''}})
   const root=projectRoot(ev.cwd||process.cwd()),map=inspect(root)
   let memory='',pending=''
   if(source==='pending'){
@@ -128,33 +126,30 @@ async function start(){
     facts:{kind:'context',lesson:JSON.stringify(card?.lesson),decision:recommendation,unavailable,
       text:text.length<=32768?text.normalize('NFKC').toWellFormed():'',memory,pending}},524288)
   if(!hook)result.evidence=card?.evidence??null
-  print(result)
+  return result
 }
 
 // Blood chooses the input contract before the host opens a file or reads stdin.
-async function input(kind,wire){
-  switch(kind){
-    case 'none':return
-    case 'empty':return {}
-    case 'file':return readJSON(arg)
-    case 'plain':return stdin()
-    case 'text':return stdin(true)
-    case 'normalized':return (await stdin(true)).normalize('NFKC')
-    case 'strict':return (await import('./strict-record.mjs')).strictRecord(wire??await stdin(true))
-    case 'json':return JSON.parse(wire??await stdin(true))
-    case 'loose':return JSON.parse(await stdin())
-    case 'record':
-      try{return JSON.parse(await stdin())}catch{throw Error('Expected a short JSON record on standard input')}
-    case 'bounded':return JSON.parse(readInput(arg,2097152))
-    case 'csv':{
-      const {parseCSV}=await import('./reconcile.mjs')
-      return {expected:parseCSV(readInput(arg,1048576),'expected'),returned:parseCSV(readInput(arg2,1048576),'returned')}
-    }
-    default:throw Error('Unknown input contract')
+async function input(read,wire){
+  if(!read)return
+  const {source,parser,limit,fatal,columns,failure}=read
+  if(source==='empty')return {}
+  if(columns){
+    const {parseCSV}=await import('./reconcile.mjs')
+    return Object.fromEntries(columns.map((name,i)=>[name,parseCSV(readInput(flags[i],limit,fatal),name)]))
   }
+  try{
+    const decode=parser==='strict'?(await import('./strict-record.mjs')).strictRecord:
+      parser==='json'?JSON.parse:text=>parser?text.normalize(parser):text
+    return decode(source==='file'?readInput(arg,limit,fatal):wire??await stdin(fatal,limit))
+  }catch(e){if(failure)throw Error(failure);throw e}
 }
-function readInput(file,cap){
+function readInput(file,cap,fatal){
   const stat=fs.statSync(file)
+  if(!fatal){
+    need(stat.size<=cap,'File exceeds 2 MiB')
+    return fs.readFileSync(file,'utf8')
+  }
   need(stat.isFile()&&stat.size<=cap,'Supply a regular file within the size limit')
   const bytes=fs.readFileSync(file)
   need(bytes.length<=cap,'File changed during read')
@@ -189,6 +184,7 @@ async function execute(route,x){
     return host[method](...fields.map(key=>sources[key]()))
   }
   switch(p.op){
+    case 'open':return start(p.mode==='hook',x)
     case 'advice':return advise(p.action,x,p.capacity)
     case 'guide':{
       const partners=p.mode==='partners',raw=partners?x?.task:x
@@ -290,7 +286,6 @@ function emit(policy,value){
 }
 
 async function run(){
-  if(command==='start'||command==='hook')return start()
   const ids=command==='practice'?Array.from({length:4},()=>randomUUID()):command==='restart'?[randomUUID()]:[]
   const route=front(145,{args:process.argv.slice(2),tty:!!process.stdin.isTTY,ids,
     node:process.execPath,script:here,windows:process.platform==='win32'},262144)
@@ -302,7 +297,7 @@ async function run(){
   }
   const p=route.plan
   if(!p)return print(route)
-  const invoke=async wire=>execute(route,await input(p.input,wire))
+  const invoke=async wire=>execute(route,await input(route.read,wire))
   if(p.stream){
     const {streamJSON}=await import('./live.mjs')
     return streamJSON(async wire=>JSON.stringify(await invoke(wire)))

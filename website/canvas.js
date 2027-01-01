@@ -2,16 +2,31 @@
 (()=>{
  'use strict'
  if(!window.WebAssembly)return
- const bytes=Uint8Array.from(atob('__BLOOD_MODULE__'),c=>c.charCodeAt(0))
- const core=new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
- core.__wasm_call_ctors?.()
+ const binary=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+ const instance=data=>new WebAssembly.Instance(new WebAssembly.Module(data)).exports
+ // The same Blood decoder serves the intro and the comparison tools on disk.
+ function openModule(block,length){
+   const packed=binary(block)
+   if(!Number.isSafeInteger(length)||length<=8||length>16777216)throw Error('Invalid module size')
+   const reader=instance(binary('__BLOOD_DECODER__'))
+   reader.__wasm_call_ctors?.()
+   const start=reader.blood_alloc(packed.length+length,16)>>>0
+   if(!start)throw Error('Module buffer unavailable')
+   const target=start+packed.length
+   new Uint8Array(reader.memory.buffer,start,packed.length).set(packed)
+   if(reader.unpack(start,packed.length,target,length)!==1)throw Error('Invalid module')
+   const result=instance(new Uint8Array(reader.memory.buffer,target,length))
+   result.__wasm_call_ctors?.()
+   return result
+ }
+ const core=openModule(__BLOOD_MODULE__)
  function buffer(size){
    const p=core.blood_alloc(size*8,16)>>>0
    if(!p)throw Error('Animation buffer unavailable')
    return {p,size,view:()=>new Float64Array(core.memory.buffer,p,size)}
  }
  const frames=buffer(core.frame_size())
- Object.defineProperty(window,'fmpMotion',{value:Object.freeze({core,buffer})})
+ Object.defineProperty(window,'fmpMotion',{value:Object.freeze({core,buffer,openModule})})
  const dialog=document.getElementById('first-light'),canvas=dialog.querySelector('canvas')
  const ctx=canvas.getContext('2d'),motion=matchMedia('(prefers-reduced-motion: reduce)')
  if(!ctx||!dialog.showModal)return

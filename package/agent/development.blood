@@ -1,0 +1,214 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Project lifecycle, given a journal revision already authorized by the host.
+// New projects receive a fresh record. Other steps patch the existing object.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ProjectStep {
+    action:str,
+    revision:u64,
+    phase:str="",
+    prior:bool=false,
+    missing:bool=false,
+    current:bool=false,
+    input:std.json.Value= .Null,
+    previous:Option<std.json.Value> = .None,
+}
+
+@derive(std.Json)
+struct ProjectEdit {
+    project:std.json.Value,
+    fields:std.json.Value,
+    team:bool=false,
+    permission:bool=false,
+}
+
+fn project_step(q:ProjectStep) -> str {
+    let action=q.action
+    let project=std.json.object()
+    let fields=std.json.object()
+    let team=false
+    if action=="design" {
+        if q.prior && q.phase!="closed" {return reject_board("A design is already open. Finish or park it first.")}
+        if q.input.get_view("team") is Option.Some(option) {
+            team=option.as_bool() ?? return reject_board("Use a boolean team option")
+        }
+        let raw=work_proposal(std.json.encode(q.input),true)
+        let design=try {std.json.Value.parse(raw)?} catch {std.json.Bad { .. } => {return raw}}
+        if design.get_view("error") is Option.Some {return raw}
+        project.push("schema",std.json.Value.from_u64(1))
+        project.push("revision",std.json.Value.from_u64(q.revision))
+        project.push("phase",.Str {value:"design"})
+        project.push("design",design)
+        let empty=Vec.new<std.json.Value>()
+        project.push("tasks",.List {items:empty.items})
+        if q.previous is Option.Some(previous) {fields.push("previous",previous)}
+    } else {
+        if !is_one_of(["plan","approve","finish"],action) {return reject_board("Unknown development action")}
+        let gate=Checkpoint {action:action.clone(),phase:q.phase.clone(),current:q.current}
+        if action=="finish" && !q.missing {
+            gate.disposition=q.input.as_str() ?? return "invalid-disposition"
+        }
+        let decision=next_checkpoint(gate)
+        let step=try {std.json.decode<CheckStep>(decision)?} catch {std.json.Bad { .. } => {return decision}}
+        project.push("phase",.Str {value:step.next.clone()})
+        if action=="plan" {
+            if q.missing {return reject_board("Give a shorter task")}
+            let raw=work_proposal(std.json.encode(q.input),false)
+            let tasks=try {std.json.Value.parse(raw)?} catch {std.json.Bad { .. } => {return raw}}
+            if tasks.get_view("error") is Option.Some {return raw}
+            project.push("tasks",tasks)
+        } else if action=="approve" {
+            let by=q.input.as_str() ?? ""
+            if !short_id(by) {return reject_board("Expected a short ID")}
+            project.push("approver",.Str {value:by.clone()})
+            fields.push("by",.Str {value:by.clone()})
+        } else {
+            project.push("decision",q.input.clone())
+            fields.push("decision",q.input.clone())
+        }
+    }
+    std.json.encode(ProjectEdit {project:project.finish(),fields:fields.finish(),team})
+}
+
+fn development_request(action:i32,text:str) -> str {
+    try {
+        if action==175 {return project_step(std.json.decode<ProjectStep>(text)?)}
+        if action==176 {return record_trials(std.json.decode<CompletedTrials>(text)?)}
+        "invalid-development"
+    } catch {std.json.Bad { .. } => "invalid-development"}
+}
+
+// A batch is one observation of independent jobs on the same board. The
+// host supplies the digests and the signal match, never command output.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialObservation {
+    id:str="",
+    proof:std.json.Value,
+    head:str="",
+    matched:bool=false,
+    files:str="",
+    tests:str="",
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CompletedTrials {
+    phase:str,
+    revision:u64,
+    board:BoardRequest,
+    model:str,
+    at:str="",
+    expected:Option<i32> = .None,
+    items:Vec<TrialObservation>,
+}
+
+@derive(std.Json)
+struct RecordedCheck {id:str,proof:std.json.Value}
+
+@derive(std.Json)
+struct TrialDecision {
+    changes:Vec<WorkUpdate> = [],
+    events:Vec<std.json.Value> = [],
+    checks:Vec<RecordedCheck> = [],
+    failed:bool=false,
+    reuse:bool=false,
+    permission:bool=false,
+}
+
+fn observed_proof(phase:str,row:TrialObservation) -> std.json.Value {
+    // The history keeps the original check receipt. Only the durable
+    // job evidence acquires an additional test or file digest.
+    let red=phase=="red"
+    if !red && !(proof_exit(row.proof)==0 && (phase=="green" || phase=="refactor")) {
+        return row.proof.clone()
+    }
+    let proof=std.json.object()
+    match row.proof {
+        .Object {keys,values} => {for i in 0..keys.len() {proof.push(keys[i].clone(),values[i].clone())}},
+        _ => {return .Null},
+    }
+    if red {proof.push("tests",.Str {value:row.tests.clone()})}
+    else {proof.push("files",.Str {value:row.files.clone()})}
+    proof.finish()
+}
+
+fn record_trials(q:CompletedTrials) -> str {
+    let phase=q.phase
+    let group=q.expected is Option.Some
+    let n=q.items.len()
+    if group {
+        if !q.board.team || n<2 || n>32 || !is_one_of(["red","green","confirm"],phase) {return "invalid-group"}
+    } else if n!=1 {return "invalid-check"}
+    let decision=TrialDecision {}
+    // For concurrent checks, a failure may revoke dependent evidence.
+    // work_result calculates each revocation from the same dependency
+    // graph and prior failing marks. Only a red success adds such a mark,
+    // and a rejected red observation aborts the entire transaction.
+    for row in q.items {
+        let evidence=observed_proof(phase,row)
+        let outcome=WorkResult {action:phase.clone(),board:q.board.clone(),revision:q.revision,key:row.id.clone(),
+            matched:row.matched,head:row.head.clone(),proof:.Some(evidence)}
+        let raw=work_result(outcome)
+        let change=try {std.json.decode<WorkUpdate>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+        decision.changes.push(change)
+        let event=std.json.object()
+        let task=std.json.Value.Str {value:row.id.clone()}
+        event.push("action",.Str {value:phase.clone()})
+        if group {event.push("task",task.clone())}
+        event.push("model",.Str {value:q.model.clone()})
+        event.push("at",if group {proof_field(row.proof,"at")} else {std.json.Value.Str {value:q.at.clone()}})
+        if !group && row.id.len>0 {event.push("task",task.clone())}
+        event.push("exit",proof_field(row.proof,"exit"))
+        event.push("ms",proof_field(row.proof,"elapsedMs"))
+        event.push("proof",row.proof.clone())
+        if q.expected is Option.Some(expected) {
+            event.push("group",std.json.Value.from_u64(q.revision+1))
+            decision.checks.push(RecordedCheck {id:row.id.clone(),proof:row.proof.clone()})
+            if proof_exit(row.proof)!=expected.to_i64() {decision.failed=true}
+        }
+        decision.events.push(event.finish())
+    }
+    decision.reuse=group && phase=="green" && !decision.failed
+    std.json.encode(decision)
+}
+
+test "approval requires an owner and finish needs the same verified worktree" {
+    let step=ProjectStep {action:"approve",phase:"approval",revision:3,prior:true}
+    assert project_step(step).contains("Expected a short ID")
+    step.input=.Str {value:"owner"}
+    let approval=std.json.decode<ProjectEdit>(project_step(step))?
+    assert !approval.permission && proof_string(approval.project,"phase")=="baseline"
+    assert proof_string(approval.fields,"by")=="owner" && proof_string(approval.project,"approver")=="owner"
+    step.action="finish"
+    step.phase="finish"
+    step.input=.Str {value:"keep"}
+    assert project_step(step).contains("Missing or stale")
+    step.current=true
+    let finish=std.json.decode<ProjectEdit>(project_step(step))?
+    assert proof_string(finish.project,"phase")=="closed" && proof_string(finish.fields,"decision")=="keep"
+}
+
+test "a group failure preserves the raw check and prevents tree reuse" {
+    let ok=std.json.Value.parse("{\"exit\":0,\"command\":\"test\",\"snapshot\":\"tree\",\"output\":\"ok\",\"at\":\"now\",\"elapsedMs\":8}")?
+    let fail=std.json.Value.parse("{\"exit\":1,\"command\":\"test\",\"snapshot\":\"tree\",\"output\":\"bad\",\"at\":\"now\",\"elapsedMs\":7}")?
+    let board=BoardRequest {phase:"build",team:true,assignments:.None,tasks:[
+        BoardItem {id:"a",state:"red",worker:"one",failedFirst:true},
+        BoardItem {id:"b",state:"red",worker:"two",failedFirst:true}]}
+    let batch=CompletedTrials {board,phase:"green",model:"profile",revision:8,expected:.Some(0),items:[
+        TrialObservation {id:"a",proof:ok.clone(),files:"a-files"},
+        TrialObservation {id:"b",proof:fail.clone(),files:"b-files"}]}
+    let records=std.json.decode<TrialDecision>(record_trials(batch))?
+    assert !records.permission && records.failed && !records.reuse
+    assert records.checks[0].proof.get_view("files") is Option.None
+    assert proof_string(proof_field(records.changes[0].tasks[0].fields,"green"),"files")=="a-files"
+    assert proof_field(records.events[1],"group").as_u64()==.Some(9)
+    batch.items[1].proof=ok.clone()
+    assert std.json.decode<TrialDecision>(record_trials(batch))?.reuse
+    batch.phase="red"
+    batch.items[0].proof=fail.clone()
+    batch.items[0].tests="tests"
+    assert record_trials(batch).contains("Expected failure signal")
+}

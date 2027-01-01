@@ -77,10 +77,16 @@ After rebuilding the engine or changing the originality check, run `node tools/b
 
 Start in the repository root with the same compiler and linker. Edit the shared controls, linked panels and public release version in `website/page.blood`. The `website/page_*.blood` files build each section with the element helpers in `website/html.blood`. The site sends visitors to the GitHub repository for installation. Keep the Git and ZIP choices in the README. The build generates `docs/index.html`. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
 
+The [offline loader](website/decoder/main.blood) uses Anomaly’s Blood LZ4 package. The initial build fetches the pinned dependency for the page and decoder. Both lockfiles identify the same source. For offline rebuilds, run these fetches once while connected, then set `BLOOD_OFFLINE=1`. Open the page with its own matching assets. The comparison script uses the loader initialized by the opening animation, even if the visitor skips the animation.
+
+The bundler checks each compressed WebAssembly module against the original bytes before writing the page. Visitors receive those two modules in the existing scripts. The browser checks the decoded size and header before instantiating each one.
+
 ```sh
 export BLOOD="$(command -v blood)"
 export BLOOD_WASM_LD="$PWD/package/engine/link-wasm.sh"
 cd website
+"$BLOOD" pkg fetch --frozen
+(cd decoder && "$BLOOD" pkg fetch --frozen && "$BLOOD" check && "$BLOOD" test)
 "$BLOOD" check
 "$BLOOD" test
 "$BLOOD" build motion.first_light --emit cdylib --target wasm32-unknown-unknown --dev --opt z --lto off -o motion.wasm

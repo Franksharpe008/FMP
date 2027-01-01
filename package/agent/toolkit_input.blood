@@ -1,0 +1,62 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Resolve source, encoding, parser and error treatment before any I/O.
+namespace agent
+
+@derive(std.Json)
+struct CliRead {
+    source:str="stdin",
+    parser:str="",
+    fatal:bool=true,
+    limit:u64=2097152,
+    @std.Json(omit_empty:true) columns:Vec<str> = [],
+    @std.Json(omit_empty:true) failure:str="",
+}
+
+fn cli_input(kind:str) -> Option<CliRead> {
+    let read=match kind {
+        "empty" => CliRead {source:"empty"},
+        "file" => CliRead {source:"file",parser:"json",fatal:false},
+        "plain" => CliRead {fatal:false},
+        "text" => CliRead {},
+        "normalized" => CliRead {parser:"NFKC"},
+        "strict" | "json" => CliRead {parser:kind.clone()},
+        "loose" => CliRead {parser:"json",fatal:false},
+        "record" => CliRead {parser:"json",fatal:false,failure:"Expected a short JSON record on standard input"},
+        "bounded" => CliRead {source:"file",parser:"json"},
+        "csv" => CliRead {source:"file",limit:1048576,columns:["expected","returned"]},
+        _ => return .None,
+    }
+    .Some(read)
+}
+
+test "input policy distinguishes ordinary files, bounded batches and ordered CSV pairs" {
+    let q=ToolkitLine {args:["review","item"],tty:false,node:"node",script:"fmp",windows:false}
+    let regular=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?.read ?? CliRead {}
+    assert regular.source=="file" && !regular.fatal && regular.parser=="json" && regular.limit==2097152
+    q.args=["reconcile","list"]
+    let bounded=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?.read ?? CliRead {}
+    assert bounded.source=="file" && bounded.fatal && bounded.parser=="json" && bounded.limit==2097152
+    q.args=["reconcile","a","b"]
+    let csv=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?.read ?? CliRead {}
+    assert csv.source=="file" && csv.fatal && csv.limit==1048576
+    assert csv.columns==["expected","returned"]
+    assert cli_input("constructor") is Option.None
+}
+
+test "hook, start and record inputs keep their error contracts separate from strict streams" {
+    let q=ToolkitLine {args:["hook"],tty:false,node:"node",script:"fmp",windows:false}
+    let hook=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?
+    let event=hook.read ?? CliRead {}
+    assert hook.plan.op=="open" && event.parser=="json" && !event.fatal && event.failure==""
+    q.args=["start"]
+    let start=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?
+    let text=start.read ?? CliRead {}
+    assert start.plan.op=="open" && text.parser=="" && !text.fatal
+    q.args=["checkpoint"]
+    let saved=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?.read ?? CliRead {}
+    assert saved.parser=="json" && !saved.fatal && saved.failure=="Expected a short JSON record on standard input"
+    q.args=["team","route","--stream"]
+    let stream=std.json.decode<ToolkitSteps>(toolkit_command(q)?)?
+    let row=stream.read ?? CliRead {}
+    assert stream.plan.stream && row.parser=="strict" && row.fatal
+}

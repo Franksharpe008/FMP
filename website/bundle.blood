@@ -19,9 +19,9 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sys.Nonz
             return
         }
         let wasm = std.sys.Fs.read("motion.wasm")?
-        let b64 = embedded(wasm)?
+        let reader = decoder_bytes()?
         let host = std.sys.Fs.read_text("canvas.js")?
-        let result = host.replace("__BLOOD_MODULE__",b64)
+        let result = open_page(host,wasm.view_of(),reader.view_of())?
         let csv = std.sys.Fs.read_text("../docs/downloads/coordination.csv")?
         let recent = std.sys.Fs.read_text("../docs/downloads/coordination-2027-01.csv")?
         let current=std.sys.Fs.read_text("../docs/downloads/coordination-board.csv")?
