@@ -10,7 +10,7 @@ const take=(s,start,end)=>{
   if(a<0||b<0)throw Error('Check the browser comparison against the current CLI source')
   return s.slice(a,b).replaceAll('export ','')
 }
-const fields=take(source,'const need=',"import {classify")
+const fields=take(source,'const need=',"// The host provides")
 const compare=take(source,'const words=s=>','export const originality=')
 const memory=take(engine,'const view =','function key(').replace('core.blood_alloc','ready().blood_alloc')
 const review=take(engine,'export function creativeReview','export function studioGate')

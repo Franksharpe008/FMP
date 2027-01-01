@@ -1,0 +1,114 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+@derive(std.Json)
+struct CreativePlan {
+    domain: str,
+    specialties: Vec<str>,
+    complements: Vec<Complement>,
+    @std.Json(default: true, omit_empty: true) crossChecks: Vec<str>,
+    scope: str,
+    variation: u64,
+    question: str,
+    practices: Vec<Practice>,
+    directions: Vec<Direction>,
+    verification: str,
+    limits: str,
+    @std.Json(omit_empty: true) brainstorm: Option<Brainstorm>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Brief {
+    text: str,
+    variation: u64 = 0,
+    field: str = "",
+    audible: bool = false,
+}
+
+fn directions(input: str, question: str, variation: u64) -> Vec<Direction> {
+    let bytes:[u8]=input
+    let seed:[u8;32]=std.crypto.sha256(bytes)
+    // The eight analogies and four reversals use different bytes of the seed.
+    let parallel=analogy(seed[3].to_u64()+variation)
+    parallel.challenge.push(" Translate the principle into the work without copying the look.")
+    [
+        Direction { basis:"Subject", challenge:"Build the first direction from a real detail the brief supplies. ${question}" },
+        parallel,
+        Direction { basis:"Inversion",challenge:reversal(seed[2].to_u64()+variation) },
+    ]
+}
+
+fn normal_brief(s: str) -> str {
+    std.text.join(std.text.lower(s).split_whitespace()," ")
+}
+
+fn inspire(input: str, variation: u64) -> CreativePlan {
+    let t=words(input)
+    let field=domain(t)
+    let criteria=craft(field)
+    let preserve=fixed_scope(input)
+    let checks=if preserve {Vec.new<str>()} else {extra_checks(t,field)}
+    let list=if preserve {Vec.new<str>()} else {specialists(field,t,audible_motion(t))}
+    CreativePlan {
+        domain:field.clone(),specialties:list.clone(),complements:explanations(list),
+        crossChecks:checks, scope:if preserve {"preserve"} else {"explore"}, variation:variation,
+        question:criteria.question.clone(),
+        practices:if preserve {[]} else {selected_practices(input,field,variation,true)},
+        directions:if preserve {[]} else {directions(input,criteria.question,variation)},
+        verification:criteria.verification.clone(),
+        limits:"These are starting questions. Compare the actual work with relevant examples before selecting.",
+        brainstorm:.None,
+    }
+}
+
+fn enrich_plan(input: str, mut plan: CreativePlan) {
+    if plan.scope=="explore" && any_word(words(input),"brainstorm|brainstorming|ideate") {
+        let options=brainstorm(input)
+        if options.mode=="explore" { plan.brainstorm=.Some(options) }
+    }
+}
+
+fn creative_request_json(action: i32, text: str) -> str {
+    try {
+        let request=std.json.decode<Brief>(text)?
+        let input=request.text
+        if input.utf16_count()>32768 || request.variation>9999 { return "invalid-brief" }
+        if action==15 { return std.json.encode(selected_practices(input,request.field,request.variation,false)) }
+        if action==16 { return std.json.encode(specialists(request.field,words(input),request.audible)) }
+        if input.trim().len==0 { return "invalid-brief" }
+        let plan=inspire(input,request.variation)
+        if action==17 { enrich_plan(input,mut plan) }
+        std.json.encode(plan)
+    } catch { std.json.Bad { .. } => "invalid-brief" }
+}
+
+test "a maintenance request has no exploration actions" {
+    let plan=inspire("change only the headline on the landing page",0)
+    assert plan.scope=="preserve" && plan.directions.len()==0
+    assert plan.specialties.len()==0 && plan.complements.len()==0
+    assert plan.practices.len()==0 && plan.crossChecks.len()==0
+    assert !std.json.encode(plan).contains("crossChecks")
+    assert !std.json.encode(plan).contains("brainstorm")
+}
+
+test "variation preserves field, constraints and subject while changing the analogy" {
+    let input=normal_brief("  A   NEW   animated clip    with 3D  effects and sound. ")
+    let a=inspire(input,0)
+    let b=inspire(input,1)
+    assert a.question==b.question && a.domain=="motion" && a.directions.len()==3
+    assert a.directions[1].basis!=b.directions[1].basis
+    assert a.directions[2].challenge!=b.directions[2].challenge
+    assert a.directions[0].challenge==b.directions[0].challenge
+    assert a.crossChecks.len()==2 && a.complements.len()==2
+    assert a.specialties[0]=="3D motion" && a.specialties[1]=="sound design"
+}
+
+test "the native creative entry rejects bad requests and carries no private words" {
+    assert creative_request_json(14,"{}")=="invalid-brief"
+    assert creative_request_json(14,"{\"text\":\"     \"}")=="invalid-brief"
+    assert creative_request_json(14,"{\"text\":\"film\",\"variation\":10000}")=="invalid-brief"
+    assert creative_request_json(14,"{\"text\":\"film\",\"variant\":2}")=="invalid-brief"
+    let result=creative_request_json(17,"{\"text\":\"brainstorm a privatecode poster\"}")
+    assert result.contains("\"brainstorm\"") && !result.contains("privatecode")
+}

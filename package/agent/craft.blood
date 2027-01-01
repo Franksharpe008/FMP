@@ -1,0 +1,97 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Keep the observation and the final check together for each field.
+@derive(std.Json)
+struct Direction {
+    basis: str,
+    challenge: str,
+}
+
+@derive(std.Json)
+struct Craft {
+    domain: str,
+    question: str,
+    verification: str,
+    test_line: str,
+}
+
+fn craft(field: str) -> Craft {
+    if field=="motion" { return Craft {
+        domain:"motion", question:"What can a viewer understand from one movement with the sound off?",
+        verification:"Change the point of view, timing and reveal. Inspect the opening, transition and last frame.",
+        test_line:"Can you follow the reveal with the sound off?"
+    } }
+    if field=="writing" { return Craft {
+        domain:"writing", question:"Which observation could only come from the speaker or setting?",
+        verification:"Change who speaks, what the reader learns first and the turn at the end. Read it aloud.",
+        test_line:"What detail makes the last line feel earned?"
+    } }
+    if field=="sound" { return Craft {
+        domain:"sound", question:"What should the listener notice when one sound disappears?",
+        verification:"Explore distinct textures, density and silence. Audition original material against the brief.",
+        test_line:"Is the change audible at low volume?"
+    } }
+    if field=="visual" { return Craft {
+        domain:"visual", question:"Which detail from the subject could carry the whole idea without a caption?",
+        verification:"Change silhouette, focal point and composition. Check at thumbnail size and without color.",
+        test_line:"Does the idea survive as a small silhouette?"
+    } }
+    if field=="interface" { return Craft {
+        domain:"interface", question:"Which decision should the person be able to make on their first visit?",
+        verification:"Change the first action, information order and feedback. Test the result on phone and desktop.",
+        test_line:"Can a first-time visitor find the next action?"
+    } }
+    if field=="software" { return Craft {
+        domain:"software", question:"Which repeated human step can the implementation remove without hiding control?",
+        verification:"Compare different mechanisms and failure behavior against the same input, controls and timing.",
+        test_line:""
+    } }
+    if field=="business" { return Craft {
+        domain:"business", question:"What costly moment can the customer actually observe?",
+        verification:"Vary the promise, delivery and proof. Check feasibility and avoid invented results.",
+        test_line:""
+    } }
+    Craft {
+        domain:"general", question:"Which concrete detail makes this brief different from the last one?",
+        verification:"Vary the central idea, arrangement and how the audience takes part. Check the actual result.",
+        test_line:""
+    }
+}
+
+fn why_specialist(s: str) -> str {
+    if s=="3D motion" { return "Check depth and silhouette through the reveal." }
+    if s=="animation" { return "Check anticipation, movement and the final pose." }
+    if s=="sound design" { return "Line up the sound with the visible change." }
+    if s=="music" { return "Check phrasing and dynamics against the intended mood." }
+    if s=="writing" { return "Test the opening against the promise of the brief." }
+    if s=="visual design" { return "Check the focal point at thumbnail size." }
+    if s=="interface design" { return "Test the first action on a narrow screen." }
+    if s=="software" { return "Check the changed behavior and protect existing paths." }
+    if s=="business" { return "Connect the claim to a verifiable customer outcome." }
+    ""
+}
+
+fn analogy(index: u64) -> Direction {
+    let angles: Vec<Direction> = [
+        Direction {basis:"A repair bench",challenge:"Show the evidence of a fault before explaining how it happened."},
+        Direction {basis:"A field notebook",challenge:"Organize the work around one precise observation and its exception."},
+        Direction {basis:"A relay exchange",challenge:"Make the transfer of responsibility visible at the instant it changes hands."},
+        Direction {basis:"A museum conservation lab",challenge:"Use a small surviving detail to reveal how a larger whole was put together."},
+        Direction {basis:"A kitchen during service",challenge:"Let simultaneous preparations converge on one decisive moment."},
+        Direction {basis:"A transit interchange",challenge:"Make a choice visible by showing where two routes diverge and meet again."},
+        Direction {basis:"A rehearsal",challenge:"Show how one small adjustment changes the behavior of the whole group."},
+        Direction {basis:"A tide chart",challenge:"Let a repeating pattern reveal the one event that breaks it."},
+    ]
+    angles[index%angles.len()].clone()
+}
+
+fn reversal(index: u64) -> str {
+    let possibilities: Vec<str> = [
+        "Remove the most predictable element. Replace its function with a detail from the brief.",
+        "Start with the consequence. Let the audience discover the cause through an action.",
+        "Change who has control. Let the person usually watching make the decisive choice.",
+        "Show the exception first. Make the usual case clear by comparison.",
+    ]
+    possibilities[index%possibilities.len()].clone()
+}

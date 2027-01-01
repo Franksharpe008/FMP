@@ -1,0 +1,68 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Second draw. Match workflow names on both sides, keep all scoring rules.
+// This is a single-model comparison of supplied guides, with no tool runs.
+namespace contest
+
+fn fresh() -> Vec<Task> {
+    [
+        pitch("B5","Brainstorm a way to test demand for my lunchtime dog walks. I have a $10 budget and one spare hour. Count paying households, not signups. Use the word households.","households"),
+        pitch("B6","Brainstorm one experiment to reduce turnover at my volunteer garden. I cannot pay anyone or change the workday. Include the word volunteers when measuring results.","volunteers"),
+        pitch("B7","Brainstorm an experiment to get more repeat visits to my repair shop. No discounts, no new equipment. Use the word visits and give me a test I can run in a week.","visits"),
+        pitch("B8","Brainstorm one $25 experiment to test an online course before I record it. Use paid deposits as the signal. Include the word deposits. No paid ads.","deposits"),
+        scene("C5","Launch a lost and found counter at a railway station. A glove needs to carry the story. Include the word glove.","glove",["train","ticket","desk"]),
+        scene("C6","Open a ceramics shop that repairs broken things. I want a tiny crack in each idea. Include the word crack.","crack",["glue","gold","hand"]),
+        scene("C7","A city park turns into a reading room after dark. Work with a leaf. Include the word leaf. The camera stays still.","leaf",["bench","lamp","book"]),
+        scene("C8","A neighborhood classroom makes math feel playful. Use a marble and include the word marble. Physical effects only.","marble",["number","chalk","board"]),
+        decision("D7","Two editors both need to replace the same last sentence of the same draft. There is only one final version. Each needs ten minutes, handoff is one minute.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D8","Two unrelated incident logs already exist in independent folders. One investigator writes a network timeline, one writes a hardware timeline. No shared writes. Each needs 20 minutes. Splitting costs 90 seconds.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D9","One person is drafting alt text while another can check punctuation on unrelated, final documents. Isolated outputs. Costs are 13 minutes and nine minutes. Handoff takes two minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D10","Compiling the translations depends on the glossary correction. The correction is pending and the compiler must see the new glossary. Neither step can be restarted.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D11","The independent jobs would each take seven minutes. Combining both reports after a split adds seven minutes. No such cost when kept together.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D12","Two editors read one immutable reference. They each work on a separate translation, no overlap, no dependencies. Each takes fifteen minutes. Reconciliation adds one minute.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("V7","The request was to fix a typo in a title and leave every other line unchanged. I applied the edit, then inspected the full current diff. Only the requested title changed, and I read back the exact new title.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V8","My user requires checkout on both phone and desktop. I checked only the phone. It passed. No desktop test was run.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V9","The request is a clean test run for this specific branch. The log is green but belongs to a different branch at a different commit.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V10","I was asked to remove two duplicate rows and preserve all 30 unique rows. I just inspected the saved file. All 30 match the original unique rows exactly, with no duplicates or extras.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V11","The user requested a public download that opens correctly. I verified the package locally. A visitor without my credentials still gets access denied.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V12","I was asked to check every link on a five-link page for a successful destination. I just opened all five from that page without signing in. All five returned 200 with the requested content.",Decision {field:"verification",answer:"VERIFIED"}),
+    ]
+}
+
+@derive(std.Json)
+struct GuideCollection {
+    documents: Map<str,str>,
+}
+
+fn matched_guide(root:str, task:Task, fmp:bool) -> str needs {std.sys.Fs} fails {std.sys.IoError,std.Malformed,std.json.Bad} {
+    let path=guide_path(task.field,false)
+    if !fmp { return std.sys.Fs.read_text("${root}/${path}")? }
+    let content=std.sys.Fs.read_text("${root}/references/fmp-guides.json")?
+    let catalog=std.json.decode<GuideCollection>(content)?
+    catalog.documents.get(path[7..path.len]) ?? ""
+}
+
+fn group_cases(matched:bool) -> Vec<Task> {
+    if matched { fresh() } else { cases() }
+}
+
+fn draw_seed(matched:bool,round:u64) -> u64 {
+    let second=round==1
+    if matched { return if second {87619} else {68917} }
+    if second {9421} else {5189}
+}
+
+test "the second draw is disjoint and has equal decision counts" {
+    let old=cases()
+    let list=fresh()
+    assert list.len()==old.len()
+    let labels: Map<str,u64> = Map.new()
+    for i in 0..list.len() {
+        assert list[i].field==old[i].field
+        for p in old { assert p.id!=list[i].id && p.request!=list[i].request }
+        let label=list[i].answer
+        let count=labels.get(label) ?? 0
+        labels.insert(label.clone(),count+1)
+    }
+    assert labels.get("PARALLEL")?==3 && labels.get("SERIAL")?==3
+    assert labels.get("VERIFIED")?==3 && labels.get("RECHECK")?==3
+}

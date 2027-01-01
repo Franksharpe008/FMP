@@ -118,18 +118,24 @@ fn trace_pairs(runs: Vec<FieldRun>) -> str {
     canvas
 }
 
-fn results(csv: str, github: str) -> str {
+struct Series { csv:str, prior:str, guide:str }
+fn results(data:Series, github:str) -> str {
+    let prior=data.prior
+    let csv=data.csv
+    let guide=data.guide
+    let before=count_pairs(parse_runs(prior))
+    if before.count!=46 || before.values!=53673 || before.wins!=46 || before.factor!="1.53" || guide.len==0 {return ""}
     let runs = parse_runs(csv)
     let report = count_pairs(runs)
     // Fail the build if the measured sample no longer supports this copy.
-    if report.count!=46 || report.values!=53673 || report.wins!=46 ||
-        report.large!=14 || report.triple!=0 || report.factor!="1.53" ||
-        report.heavy_fmp!="1.98" || report.heavy_sp!="3.19" { return "" }
+    if report.count!=46 || report.values!=55247 || report.wins!=46 ||
+        report.large!=14 || report.triple!=0 || report.factor!="1.50" ||
+        report.heavy_fmp!="1.92" || report.heavy_sp!="3.08" { return "" }
     let page = "<section class=\"wrap field-test\" id=\"results\" aria-labelledby=\"results-title\">"
-    page.push("<div><div class=\"eyebrow\"><b></b>Field tests · Dec 2026</div>")
+    page.push("<div><div class=\"eyebrow\"><b></b>Field tests · Jan 2027</div>")
     page.push("<h2 id=\"results-title\">How fast can a team hand off the work?</h2>")
     page.push("<p>Give six workers the same set of changes. Time how long it takes to bring everything together and verify the result.</p>")
-    page.push("<p>FMP finished first in all ${report.count} paired runs on one Mac. Both sides returned the same 53,673 checked values, including repeats.</p>")
+    page.push("<p>The FMP development build finished first in all ${report.count} paired runs on one Mac. Both sides returned the same 55,247 checked values, including repeats.</p>")
     page.push("<a class=\"compare-link\" href=\"${esc(github)}/blob/main/BENCHMARKS.md\">Read the test notes <svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a></div>")
     page.push("<div class=\"duel\"><div class=\"duel-top\"><strong>${report.factor}×</strong><span>Median speed ratio <br>FMP vs. Superpowers helpers</span></div>")
     page.push("<figure>${trace_pairs(runs)}<figcaption><span>FMP</span><span>Superpowers</span><span>Shorter is faster</span></figcaption></figure>")
@@ -137,11 +143,14 @@ fn results(csv: str, github: str) -> str {
     page.push("<p>Each pair of bars shows elapsed time for one job, ordered by task count. The test supplied the edits. It measured coordination and checking, with up to six workers on each side.</p>")
     page.push("<p>On the ten heavy runs, the median times were ${report.heavy_fmp} seconds for FMP and ${report.heavy_sp} for Superpowers. Our next target is 3–5× on matched parallel work. No pair reached 3×.</p>")
     page.push("<p>In a separate blind repair test, Superpowers solved four of ten issues on the first attempt. FMP solved two.</p>")
-    page.push("<a href=\"downloads/coordination.csv\" download>Download the 46 pairs (CSV)</a></details>")
+    page.push("<a href=\"downloads/coordination-2027-01.csv\" download>Download the 46 pairs (CSV)</a></details>")
+    page.push("<details><summary>How did the December runs compare?</summary>")
+    page.push("<p>In the earlier round, FMP finished first in all 46 pairs at a median ratio of 1.53×. Both sides returned 53,673 matching values. The ten heavy jobs took a median 1.98 seconds for FMP and 3.19 for Superpowers.</p>")
+    page.push("<a href=\"downloads/coordination.csv\" download>Download the December pairs (CSV)</a></details>")
     page.push("<details><summary>Where did Blood save time?</summary>")
     page.push("<p>Against an earlier FMP build, the standalone Blood run check took 3.81 ms instead of 49.64 ms, including startup. It loads just the checker. That’s a 13.02× ratio for four rows.</p>")
     page.push("<p>Checking several schedule constraints together gave a 12.12× ratio on six reference schedules and 2.11× on a mixed set. These compare FMP versions on one machine.</p>")
-    page.push("</details></div></section>")
+    page.push("</details></div>${guide}</section>")
     page
 }
 
@@ -152,7 +161,7 @@ test "a failed pair cannot silently drop out of the timings" {
     assert parse_runs("${header}${row}${row}").len()==0
     assert parse_runs("${header}1,mixed,8,FMP,0,1000000,1024").len()==0
     assert parse_runs("${header}1,mixed,8,FMP,1e6,1000000,1024").len()==0
-    assert results("${header}${row}","")==""
+    assert results(Series {csv:"${header}${row}",prior:"",guide:""},"")==""
 }
 
 test "paired timing keeps a loss and a tie in the denominator" {

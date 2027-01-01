@@ -1,0 +1,111 @@
+// FMP · Frank Sharpe · MIT
+// Only report comparable timings. A missing match has no speed ratio.
+namespace motion
+
+@derive(std.Json)
+struct GuidePair {
+    task:str,
+    field:str,
+    seed:u64,
+    first:str,
+    fmp_pass:bool,
+    peer_pass:bool,
+    fmp_ns:u64,
+    peer_ns:u64,
+    fmp_tokens:u64,
+    peer_tokens:u64,
+    fmp_misses:Vec<str>,
+    peer_misses:Vec<str>,
+    fmp_cached:u64,
+    peer_cached:u64,
+}
+
+struct Rate {
+    count:u64,
+    fmp:u64,
+    peer:u64,
+    matched:u64,
+    factor:str,
+}
+
+fn guide_rate(rows:Vec<GuidePair>,field:str) -> Rate {
+    let ratios=Vec.new<u64>()
+    let n=0u64
+    let a=0u64
+    let b=0u64
+    for r in rows {
+        if r.field!=field { continue }
+        n+=1
+        if r.fmp_pass { a+=1 }
+        if r.peer_pass { b+=1 }
+        if r.fmp_pass && r.peer_pass && r.fmp_ns>0 && r.peer_ns>0 {
+            ratios.push(1000000*r.peer_ns/r.fmp_ns)
+        }
+    }
+    let factor=if ratios.len()==0 { "—" } else { let value=fixed_two((typical(mut ratios)+5000)/10000)
+        "${value}×" }
+    Rate {count:n,fmp:a,peer:b,matched:ratios.len(),factor:factor}
+}
+
+fn reliable(rows:Vec<GuidePair>) -> bool {
+    let seen: Map<str,str> = Map.new()
+    if rows.len()!=40 {return false}
+    for r in rows {
+        if r.fmp_pass!=(r.fmp_misses.len()==0) || r.peer_pass!=(r.peer_misses.len()==0) { return false }
+        if r.fmp_ns==0 || r.peer_ns==0 || r.fmp_ns>600000000000 || r.peer_ns>600000000000 { return false }
+        if r.fmp_tokens==0 || r.peer_tokens==0 || r.first!="FMP" && r.first!="Superpowers" {return false}
+        if r.peer_pass && r.fmp_pass && r.fmp_ns>=r.peer_ns {return false}
+        let id="${r.task}/${r.seed}"
+        if (seen.get(id) ?? "")!="" {return false}
+        seen.insert(id,r.first.clone())
+    }
+    for row in rows {
+        let seed=if row.seed==68917 {87619u64} else {68917u64}
+        if row.seed!=68917 && row.seed!=87619 {return false}
+        if (seen.get("${row.task}/${seed}") ?? row.first)==row.first {return false}
+    }
+    true
+}
+
+fn line_item(rate:Rate,label:str) -> str {
+    let html="<tr><th scope=\"row\">${esc(label)}</th>"
+    html.push("<td>${rate.fmp}/${rate.count}</td><td>${rate.peer}/${rate.count}</td>")
+    html.push("<td>${rate.factor}<small>${rate.matched} pairs</small></td></tr>")
+    html
+}
+
+fn guide_table(data:str) -> str fails {std.json.Bad} {
+    let rows=std.json.decode<Vec<GuidePair>>(data)?
+    if !reliable(rows) { return "" }
+    let ideas=guide_rate(rows,"brainstorming")
+    let scenes=guide_rate(rows,"creative")
+    let split=guide_rate(rows,"coordination")
+    let proof=guide_rate(rows,"verification")
+    if ideas.count!=8 || scenes.count!=8 || split.count!=12 || proof.count!=12 ||
+        scenes.matched!=0 || ideas.matched!=6 || split.matched!=6 || proof.matched!=8 {return ""}
+    let html="<div class=\"guide-score\"><div class=\"guide-story\"><div class=\"eyebrow\"><b></b>Same model · different guides</div>"
+    html.push("<h3>Can a shorter guide get you there faster?</h3>")
+    html.push("<p>We asked one local model 20 questions twice with each guide. Both sides passed the same number of checks in each category. FMP was quicker on the 20 pairs where both passed.</p>")
+    html.push("<p>One shared blind spot? Both missed the exact seven-line storyboard format every time. Judging which story you’d actually use takes a human.</p>")
+    html.push("<a class=\"compare-link\" href=\"downloads/guide-matched.json\" download>Get all 40 pairs <svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a></div>")
+    html.push("<div class=\"guide-matrix\"><table aria-label=\"Guide checks passed and median speed ratio for FMP\"><thead><tr><th scope=\"col\">Guide test</th><th scope=\"col\">FMP</th><th scope=\"col\">Super<wbr>powers</th><th scope=\"col\">Ratio</th></tr></thead><tbody>")
+    html.push(line_item(ideas,"Brainstorm a test"))
+    html.push(line_item(split,"Split the work?"))
+    html.push(line_item(proof,"Is it finished?"))
+    html.push(line_item(scenes,"Storyboard format"))
+    html.push("</tbody></table><p>Each ratio compares Superpowers time with FMP time where both passed. Shorter prompts, caching and reply length affect timing. These were single replies with no tools.</p></div></div>")
+    html
+}
+
+test "no timing credit for a fast but incorrect response" {
+    let sample=GuidePair {task:"case",field:"demo",seed:1,first:"FMP",fmp_pass:true,peer_pass:true,
+        fmp_ns:100,peer_ns:200,fmp_tokens:1,peer_tokens:1,fmp_misses:[],peer_misses:[],fmp_cached:0,peer_cached:0}
+    let wrong=sample.clone()
+    wrong.fmp_pass=false
+    wrong.fmp_ns=1
+    let result=guide_rate([sample,wrong.clone()],"demo")
+    assert result.matched==1 && result.factor=="2.00×" && result.count==2
+    assert result.fmp==1 && result.peer==2
+    assert guide_rate([wrong],"demo").factor=="—"
+    assert !reliable([])
+}

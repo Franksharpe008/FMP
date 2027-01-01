@@ -1,0 +1,12 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Tie-breaking for creative choices. The full digest keeps equal scores stable.
+namespace agent
+fn fingerprint(s:str) -> str {
+    let bytes:[u8]=s
+    let data:[u8;32]=std.crypto.sha256(bytes)
+    std.enc.hex_str(data)
+}
+
+test "practice tie order is independent of host architecture" {
+    assert fingerprint("abc")=="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}

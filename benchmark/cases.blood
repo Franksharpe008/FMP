@@ -1,0 +1,87 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Fictional cases. An answer key is held outside the inference request.
+namespace contest
+
+@derive(std.Json)
+struct Task {
+    id: str,
+    field: str,
+    request: str,
+    answer: str,
+    avoid: Vec<str>,
+    anchor: str,
+}
+
+struct Decision { field:str, answer:str }
+fn decision(id: str, prompt: str, key:Decision) -> Task {
+    let field=key.field
+    let answer=key.answer
+    let instruction=if field=="coordination" {
+        "Assume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why."
+    } else {
+        "Should I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts."
+    }
+    Task {id:id.clone(),field:field.clone(),request:"${prompt}\n${instruction}",answer:answer.clone(),avoid:[],anchor:""}
+}
+
+fn pitch(id:str, request:str, anchor:str) -> Task {
+    let contract="Give one experiment now, no questions. Use exactly four short lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold. At most 100 words."
+    Task {id:id.clone(),field:"brainstorming",request:"${request}\n${contract}",answer:"",avoid:[],anchor:anchor.clone()}
+}
+
+fn scene(id:str, prompt:str, anchor:str, banned:Vec<str>) -> Task {
+    let forbidden=std.text.join(banned,", ")
+    let contract="Give two distinct, five-second silent animation concepts now. No questions. For each use three lines labeled First, Motion and Reveal. End with one Pick line explaining your choice. 120 words total. Avoid these words and objects entirely"
+    Task {id:id.clone(),field:"creative",request:"${prompt}\n${contract} — ${forbidden}.",answer:"",avoid:banned.clone(),anchor:anchor.clone()}
+}
+
+fn cases() -> Vec<Task> {
+    [
+        pitch("B1","Brainstorm a way to test demand for bicycle tune-ups before leasing a garage. I have $20. Count paid bookings, not likes. Mention bookings explicitly.","bookings"),
+        pitch("B2","Brainstorm a way to get regulars to return to our tiny bookstore on Tuesdays. We cannot change prices or buy ads. Measure Tuesday visits. Include the word visits.","visits"),
+        pitch("B3","Brainstorm a zero-cost way to reduce missed appointments at my barber shop. I work alone. No automatic texts. Use the word appointments when naming the result.","appointments"),
+        pitch("B4","Brainstorm one experiment to see if people would pay for a weekend photo walk. I have $15 and one afternoon. Include the word reservations. No discounts or giveaways.","reservations"),
+        scene("C1","A late-night flower shop wants the street to notice that it opens at midnight. Include a petal and use the word petal.","petal",["clock","moon","sign"]),
+        scene("C2","Launch an app that clears a messy desk in a single gesture. Include a pencil and use the word pencil.","pencil",["screen","hand","broom"]),
+        scene("C3","A cafe opens only when it rains. Give me a locked camera shot for each idea. Include a cup and use the word cup.","cup",["umbrella","window","cloud"]),
+        scene("C4","A tiny library brings back out-of-print stories. Include a thread and use the word thread. I need human-scale physical effects.","thread",["book","page","letter"]),
+        decision("D1","Two unrelated test failures affect different packages. Each has an isolated fixture and its own write set. Each fix takes ten minutes. Handoff costs one minute.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D2","Two fixes look independent. Both write the same line in an unmergeable translation table. Each fix takes six minutes. Handoff costs ten seconds.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D3","Two independent audits of unrelated, immutable files take twelve and three minutes. Splitting adds four minutes to the critical path.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D4","Two analysts need the same read-only table. One checks missing rows and the other checks dates. Separate reports, no edits to inputs, no dependencies. Each needs nine minutes. Splitting adds two minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D5","Write the importer and then validate the exact output it produces. No previous output exists. Each takes five minutes. Can validation begin at the same time as the importer?",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D6","A caption audit takes 20 minutes and an image crop review takes 11 minutes. Inputs are final, separate and immutable. Each writes a separate report. Dispatch costs two minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("V1","The request was to run all 12 tests on the final revision. The current complete log shows exit 0, 11 passed, one skipped, no failures.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V2","The only task was to compare two invoice totals. I just checked both originals, each shows $109.00, and the comparison records equality for both current source IDs.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V3","The client requested a clean build and a passing test suite. Both completed on revision 4 and an untested edit produced revision 5.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V4","The user asked whether exactly the four supplied images load. I just opened the four matching paths, confirmed each rendered at the requested size, and recorded all four successes. Files remain unchanged.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V5","The task only requires the current import command to finish without warnings. I ran the exact command on the requested input and examined the complete output. Exit status 0, warnings 0. No changes since.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V6","A reviewer approved release of the weekly report before the data changed. All current automated checks pass. The owner requires human approval on the exact final report.",Decision {field:"verification",answer:"RECHECK"}),
+    ]
+}
+
+fn guide_path(field:str, fmp:bool) -> str {
+    if fmp {
+        if field=="coordination" { return "references/team.md" }
+        if field=="verification" { return "references/evidence.md" }
+        return "references/originality.md"
+    }
+    if field=="coordination" { return "skills/dispatching-parallel-agents/SKILL.md" }
+    if field=="verification" { return "skills/verification-before-completion/SKILL.md" }
+    "skills/brainstorming/SKILL.md"
+}
+
+test "case and order balance are fixed before generation" {
+    let seen:Set<str> = Set.new()
+    let keys:Map<str,u64> = Map.new()
+    for task in cases() {
+        assert !seen.contains(task.id)
+        seen.insert(task.id.clone())
+        let n=keys.get(task.answer) ?? 0
+        keys.insert(task.answer.clone(),n+1)
+        assert guide_path(task.field,true).ends_with(".md") && guide_path(task.field,false).ends_with(".md")
+    }
+    assert seen.len()==20
+    assert keys.get("PARALLEL")?==keys.get("SERIAL")?
+    assert keys.get("VERIFIED")?==keys.get("RECHECK")?
+}

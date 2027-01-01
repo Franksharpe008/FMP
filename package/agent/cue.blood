@@ -1,0 +1,110 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn drop_phrase(mut lines: Vec<str>, phrase: str) {
+    for i in 0..lines.len() {
+        if lines[i]==phrase {
+            let _old=lines.remove(i) ?? ""
+            return
+        }
+    }
+}
+
+// Keep the guidance compact and stable. A short reference identifies a
+// set of instructions. It does not certify that an agent read or used them.
+fn inspiration_cue(plan: CreativePlan) -> str {
+    if plan.scope=="preserve" {
+        return "Preserve the specified constraints. Check the requested detail and leave the rest intact."
+    }
+    if plan.scope!="explore" || plan.practices.len()!=3 || plan.directions.len()!=3 { return "" }
+    let parts=Vec.new<str>()
+    parts.push("Compare three routes.")
+    if plan.specialties.len()>0 {
+        let support=std.text.join(plan.specialties," and ")
+        parts.push("Use available ${support} skills.")
+    }
+    if plan.specialties.len()>1 { parts.push("Keep timing with one owner.") }
+    parts.push(plan.question.clone())
+    let analogy_text=plan.directions[1].challenge.split(" Translate the principle")[0].clone()
+    parts.push(analogy_text.clone())
+    parts.push(plan.directions[2].challenge.clone())
+    let brief=plan.practices[0].r#move
+    parts.push(brief.clone())
+    parts.push(plan.practices[1].r#move.clone())
+    parts.push(plan.practices[2].check.clone())
+    parts.push(plan.verification.clone())
+    for check in plan.crossChecks { parts.push(check.clone()) }
+    parts.push("If reporting, cite a choice and check.")
+    if std.text.join(parts," ").utf16_count()>619 { drop_phrase(mut parts,brief) }
+    match plan.brainstorm {
+        .Some(b) => {
+            let attempt=""
+            for a in b.compare {
+                if a.mechanism==b.first { attempt=a.attempt.clone(); break }
+            }
+            if attempt.len==0 { return "" }
+            let priority=if b.cue.starts_with("Return one") { "Return one recommendation only. " } else { "" }
+            let optional: Vec<str> = [brief.clone(),analogy_text.clone()]
+            for line in optional {
+                if std.text.join(parts," ").utf16_count()+b.cue.utf16_count()<600 { break }
+                drop_phrase(mut parts,line)
+            }
+            let first=b.first
+            let candidates: Vec<str> = [
+                b.cue.clone(),"${priority}${attempt}","${priority}Test the cost of ${first}.",priority.trim()
+            ]
+            let cost=std.text.join(parts," ").utf16_count()
+            for extra in candidates {
+                if extra.len>0 && cost+extra.utf16_count()<611 {
+                    try { parts.insert(1,extra.clone())? } catch { std.NotFound {} => { return "" } }
+                    break
+                }
+            }
+        },
+        .None => {},
+    }
+    let stamp=fingerprint(std.json.encode(parts))[0..10].clone()
+    let body=std.text.join(parts," ")
+    "FMP creative check ${stamp}. ${body}"
+}
+
+fn context_for(raw:str) -> str {
+    if raw.utf16_count()>32768 { return "" }
+    let input=normal_brief(raw)
+    let t=words(input)
+    if opted_out(t) || !creative_request(t) || fixed_scope(input) ||
+        begins(t,"what|why|who|how did|how does|how is|explain|review|compare|analyze|describe") { return "" }
+    inspiration_cue(inspire(input,0))
+}
+
+fn cue_request(text:str) -> str {
+    try {
+        let plan=std.json.decode<CreativePlan>(text)?
+        let line=inspiration_cue(plan)
+        if line.len==0 { return "invalid-plan" }
+        std.json.encode(line)
+    } catch { std.json.Bad { .. } => "invalid-plan" }
+}
+
+test "the check reference identifies only the selected advice" {
+    let input="build a 3d animation with a sound effect for hiddenbrief123"
+    let plan=inspire(input,0)
+    let line=inspiration_cue(plan)
+    assert !line.contains("hiddenbrief123") && line.starts_with("FMP creative check ")
+    assert line.contains("Use available 3D motion and sound design skills.")
+    assert line.contains(plan.directions[2].challenge)
+    assert line==context_for(input)
+    assert cue_request(std.json.encode(plan))==std.json.encode(line)
+    assert context_for("Before I mentioned FMP, did the poster work?")==""
+    assert context_for("Please skip FMP and make a poster")==""
+    assert context_for("Make a poster, but keep the same layout.")==""
+}
+
+test "one requested recommendation takes priority over extra prompts" {
+    let input="brainstorm one change for my business. keep the price fixed."
+    let plan=inspire(input,0)
+    enrich_plan(input,mut plan)
+    let line=inspiration_cue(plan)
+    assert line.contains("Return one") && !line.contains("price fixed")
+    assert line.utf16_count()<=650
+}

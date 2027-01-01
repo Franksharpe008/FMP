@@ -1,0 +1,124 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+@derive(std.Json)
+struct Practice {
+    role: str,
+    repo: str,
+    r#move: str,
+    check: str,
+    source: str,
+    @std.Json(omit_empty: true) sourceCheck: Option<str>,
+    @std.Json(omit_empty: true) checkAuthor: Option<str>,
+}
+
+@derive(Copy)
+struct CandidatePractice {
+    index: u64,
+    score: u64,
+}
+
+// Rank only within a role. A matching subject signals applicability,
+// and an explicit observation outweighs a generic subject match.
+fn grade(p: Principle, field: str, terms: Set<str>) -> u64 {
+    let points = if p.domains.contains(field) { 3u64 } else { 0u64 }
+    for signal in p.signals {
+        if terms.contains(signal) { points+=5 }
+    }
+    points
+}
+
+fn featured(catalog: Vec<Principle>, input: str, field: str, terms: Set<str>, role: str, variation: u64) -> u64 {
+    let pool=Vec.new<CandidatePractice>()
+    let useful=0u64
+    for i in 0..catalog.len() {
+        let p=catalog[i]
+        if p.role==role {
+            let points=grade(p,field,terms)
+            if points>0 { useful+=1 }
+            let at=pool.len()
+            pool.push(CandidatePractice {index:i,score:points})
+            while at>0 && pool[at-1].score<points {
+                pool.swap(at-1,at)
+                at-=1
+            }
+        }
+    }
+    let count=if useful==0 { pool.len() } else { useful }
+    let position=variation%count
+    let points=pool[position].score
+    let start=position
+    while start>0 && pool[start-1].score==points { start-=1 }
+    let end=position+1
+    while end<count && pool[end].score==points { end+=1 }
+    if end-start==1 { return pool[start].index }
+    // Only generate stable, local tie breaks for the band containing the
+    // requested variation. No repository position or popularity weighting.
+    let keys=Vec.new<str>()
+    for i in start..end {
+        let repo=catalog[pool[i].index].repo
+        keys.push(fingerprint("${input} ${repo}"))
+        let at=i-start
+        while at>0 && keys[at-1]>keys[at] {
+            keys.swap(at-1,at)
+            pool.swap(start+at-1,start+at)
+            at-=1
+        }
+    }
+    pool[position].index
+}
+
+fn selected_practices(input: str, field: str, variation: u64, applied: bool) -> Vec<Practice> {
+    let terms:Set<str> =Set.new()
+    for token in words(input).split_whitespace() { terms.insert(token.clone()) }
+    let catalog=principles()
+    let selected=Vec.new<Practice>()
+    let local=if applied { craft(field).test_line } else { "" }
+    for role in "brief method check".split_whitespace() {
+        let entry=catalog[featured(catalog,input,field,terms,role,variation)]
+        let custom=role=="check" && local.len>0
+        selected.push(Practice { role:role.clone(),repo:entry.repo.clone(),
+            r#move:entry.r#move.clone(),source:entry.source.clone(),
+            check:if custom {local.clone()} else {entry.check.clone()},
+            sourceCheck:if custom {.Some(entry.check.clone())} else {.None},
+            checkAuthor:if custom {.Some("FMP")} else {.None},
+        })
+    }
+    selected
+}
+
+test "the practice catalog can serve every role with independent provenance" {
+    let seen:Set<str> =Set.new()
+    for item in principles() {
+        assert item.source.starts_with("https://")
+        assert item.r#move.len>0 && item.check.len>0 && !seen.contains(item.repo)
+        seen.insert(item.repo.clone())
+    }
+    assert seen.len()==20
+    for field in "motion writing visual interface software sound business general".split_whitespace() {
+        let result=selected_practices("make a new concept",field,0,true)
+        assert result.len()==3 && result[0].role=="brief" && result[1].role=="method" && result[2].role=="check"
+        assert result[0].sourceCheck is Option.None && result[1].checkAuthor is Option.None
+        if craft(field).test_line.len>0 {
+            assert result[2].check==craft(field).test_line && result[2].checkAuthor is Option.Some
+        } else { assert result[2].sourceCheck is Option.None }
+    }
+}
+
+test "variation selects from relevant practices before unrelated ones" {
+    let sample="rollback restore previous undo"
+    let top=selected_practices(sample,"software",0,false)
+    assert top[2].repo=="anomalyco/opencode"
+    assert top[2].sourceCheck is Option.None
+    let seen:Set<str> =Set.new()
+    for i in 0..100 {
+        let matches=selected_practices(sample,"software",i,false)
+        seen.insert(matches[2].repo.clone())
+    }
+    assert seen.len()>1
+    for p in principles() {
+        if p.role=="check" && !p.domains.contains("software") && p.repo!="anomalyco/opencode" {
+            assert !seen.contains(p.repo)
+        }
+    }
+}

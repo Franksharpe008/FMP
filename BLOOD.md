@@ -57,3 +57,9 @@ The same 13,789 earlier comparisons passed again. The repeated reference factori
 ## Check what a visitor sees
 
 Serve `docs` locally. Open each of the five tools on phone and desktop layouts. In Compare ideas, submit two descriptions with the same sequence and cause, change the second cause, and run it again. Pass the preferred result into the draft editor. In Check two CSVs, change one run label and one value, confirm two issues, then correct both and recheck. Test skip, replay, animation pause and resume, and reduced motion.
+
+## Creative planner and field tests · January 1, 2027
+
+The [Blood planner](package/agent/inspiration.blood) selects a field, constraints and creative checks. The agent and the hosted website use identical compiled planner bytes. Direct file previews retain the offline fallback. The test run compared 2,080 earlier plans, 255 practice selections and 144 browser results. All matched. A failed browser fetch and retry were also tested, alongside the 383 existing package checks.
+
+The two whole-tree counters agree on **240,899 Blood bytes out of 1,694,892 (14.21%)** including tests, utilities, page templates, generated scripts and vendor source. The earlier checkpoint was 173,296 of 1,634,911 (10.60%). The new total includes the comparison runner, reporting and site checks. These are repository counts, not a runtime percentage or a performance measure. For repeated comparisons see [the full results and limitations](BENCHMARKS.md) and [the guide runner](benchmark).

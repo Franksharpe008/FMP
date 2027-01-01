@@ -1,0 +1,153 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Fail closed on partial runs, swapped cases, changed grades or missing responses.
+namespace contest
+
+@derive(std.Json)
+struct PairResult {
+    task:str,
+    field:str,
+    seed:u64,
+    first:str,
+    fmp_pass:bool,
+    peer_pass:bool,
+    fmp_misses:Vec<str>,
+    peer_misses:Vec<str>,
+    fmp_ns:u64,
+    peer_ns:u64,
+    fmp_tokens:u64,
+    peer_tokens:u64,
+    fmp_cached:u64,
+    peer_cached:u64,
+}
+
+@derive(std.Json)
+struct Summary {
+    field:str,
+    pairs:u64,
+    fmp:u64,
+    peer:u64,
+    both:u64,
+    neither:u64,
+    fmp_earlier_when_both:u64,
+    peer_earlier_when_both:u64,
+    matched_median_ratio:Option<f64>,
+}
+
+fn median(values: Vec<f64>) -> Option<f64> {
+    if values.len()==0 { return .None }
+    let v=values.clone()
+    for i in 1..v.len() {
+        let k=i
+        while k>0 && v[k]<v[k-1] {
+            v.swap(k,k-1)
+            k-=1
+        }
+    }
+    .Some((v[(v.len()-1)/2]+v[v.len()/2])/2.0)
+}
+
+fn verified(row:Record, task:Task, idx:u64, order:u64, matched:bool) -> bool {
+    let q=idx%cases().len()
+    let second=idx>=cases().len()
+    let seed=draw_seed(matched,idx/cases().len())
+    let first=(q%2==0)!=second
+    let arm=if first==(order==0) {"FMP"} else {"Superpowers"}
+    if row.task!=task.id || row.field!=task.field || row.seed!=seed ||
+        row.order!=order || row.arm!=arm || row.guide_id.len!=64 { return false }
+    let a=row.answer
+    if a.message.role!="assistant" || a.model!="pluely-liquid:2.6b" || a.total_duration==0 ||
+        a.prompt_eval_count==0 || a.prompt_eval_count+a.eval_count>12288 { return false }
+    let expected=grade(task,a.message.content,a.done && a.done_reason=="stop")
+    std.json.encode(expected)==std.json.encode(row.grade)
+}
+
+fn pair(a:Record, b:Record) -> PairResult {
+    let left=if a.arm=="FMP" {a.clone()} else {b.clone()}
+    let right=if a.arm=="Superpowers" {a.clone()} else {b.clone()}
+    let f=left.answer
+    let p=right.answer
+    PairResult {task:a.task.clone(),field:a.field.clone(),seed:a.seed,first:a.arm.clone(),
+        fmp_pass:left.grade.pass,peer_pass:right.grade.pass,
+        fmp_misses:left.grade.misses.clone(),peer_misses:right.grade.misses.clone(),
+        fmp_ns:f.total_duration, peer_ns:p.total_duration, fmp_tokens:f.prompt_eval_count, peer_tokens:p.prompt_eval_count,
+        fmp_cached:f.prompt_eval_cached_count,peer_cached:p.prompt_eval_cached_count}
+}
+
+fn results(data:str,matched:bool) -> Option<Vec<PairResult>> {
+    let tasks=group_cases(matched)
+    let lines=data.trim().split("\n")
+    if lines.len()!=tasks.len()*4 { return .None }
+    let ids: Map<str,str> = Map.new()
+    let pairs=Vec.new<PairResult>()
+    try {
+        for i in 0..lines.len()/2 {
+            let task=tasks[i%tasks.len()]
+            let a=std.json.decode<Record>(lines[i*2])?
+            let b=std.json.decode<Record>(lines[i*2+1])?
+            if !verified(a,task,i,0,matched) || !verified(b,task,i,1,matched) || a.guide_id==b.guide_id {return .None}
+            let rows: Vec<Record> = [a.clone(),b.clone()]
+            for entry in rows {
+                let path=guide_path(entry.field,entry.arm=="FMP")
+                let expected=ids.get(path) ?? ""
+                if expected.len>0 && expected!=entry.guide_id { return .None }
+                if expected.len==0 {ids.insert(path,entry.guide_id.clone())}
+            }
+            pairs.push(pair(a,b))
+        }
+        .Some(pairs)
+    } catch { std.json.Bad { .. } => .None }
+}
+
+fn summary(records:Vec<PairResult>,field:str) -> Summary {
+    let out=Summary {field:field.clone(),pairs:0,fmp:0,peer:0,both:0,neither:0,
+        fmp_earlier_when_both:0,peer_earlier_when_both:0,matched_median_ratio:.None}
+    let ratios=Vec.new<f64>()
+    for item in records {
+        if item.field!=field { continue }
+        out.pairs+=1
+        if item.fmp_pass { out.fmp+=1 }
+        if item.peer_pass { out.peer+=1 }
+        if !item.fmp_pass && !item.peer_pass { out.neither+=1 }
+        if item.fmp_pass && item.peer_pass {
+            out.both+=1
+            if item.fmp_ns<item.peer_ns { out.fmp_earlier_when_both+=1 }
+            if item.peer_ns<item.fmp_ns { out.peer_earlier_when_both+=1 }
+            ratios.push(item.peer_ns.to_f64()/item.fmp_ns.to_f64())
+        }
+    }
+    out.matched_median_ratio=median(ratios)
+    out
+}
+
+fn report(matched:bool) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let bytes=std.sys.Stdio.read_all_bytes(4194304)?
+    let raw=std.text.from_utf8_slice(bytes.view_of())?
+    match results(raw,matched) {
+        .None => {
+            std.sys.Stdio.write_err_bytes("Incomplete or inconsistent trial. Suppressing the score.\n")?
+            std.sys.Process.exit(1)
+        },
+        .Some(table) => {
+            for field in "brainstorming creative coordination verification".split_whitespace() {
+                std.sys.Stdio.write_err_bytes("${std.json.encode(summary(table,field))}\n")?
+            }
+            std.sys.Stdio.write_out("${std.json.encode(table)}\n")?
+        },
+    }
+}
+
+test "unmatched work gets no timing credit and empty categories have no ratio" {
+    assert median([]) is Option.None
+    assert median([1.0,3.0,2.0,8.0])==.Some(2.5)
+    assert median([1.0,3.0,2.0])==.Some(2.0)
+    assert results("{\"task\":\"C1\"}",false) is Option.None
+    let row=PairResult {task:"C1",field:"creative",seed:9,first:"FMP",
+        fmp_pass:false,peer_pass:true,fmp_misses:["empty"],peer_misses:[],
+        fmp_ns:1,peer_ns:6000,fmp_tokens:3,peer_tokens:3,fmp_cached:0,peer_cached:0}
+    let a=summary([row.clone()],"creative")
+    assert a.peer==1 && a.fmp==0 && a.matched_median_ratio is Option.None
+    row.fmp_pass=true
+    row.fmp_ns=3000
+    let b=summary([row],"creative")
+    assert b.fmp_earlier_when_both==1 && b.both==1 && b.matched_median_ratio==.Some(2.0)
+}

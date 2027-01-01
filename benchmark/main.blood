@@ -1,0 +1,120 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Deliberately stateless. Only synthetic tasks and the selected public guide
+// enter each request. The answer key and scoring functions stay local.
+namespace contest
+@derive(std.Json)
+struct Message {role:str,content:str}
+
+@derive(Copy,std.Json)
+struct Options {seed:u64, temperature:f64, num_ctx:u64, num_predict:u64}
+
+@derive(std.Json)
+struct Chat {
+    model:str,
+    messages:Vec<Message>,
+    options:Options,
+    stream:bool,
+    think:bool,
+}
+
+@derive(std.Json)
+struct Reply {
+    model:str,
+    message:Message,
+    done:bool,
+    done_reason:str,
+    total_duration:u64,
+    load_duration:u64,
+    prompt_eval_count:u64,
+    eval_count:u64,
+    eval_duration:u64=0,
+    prompt_eval_cached_count:u64=0,
+    prompt_eval_duration:u64,
+}
+
+@derive(std.Json)
+struct Record {
+    task:str,
+    field:str,
+    arm:str,
+    seed:u64,
+    order:u64,
+    guide_id:str,
+    answer:Reply,
+    grade:Grade,
+}
+
+fn prompt(task: Task, guide: str, seed:u64) -> Chat {
+    let lead="Use the supplied workflow to answer this person's request. This is a single independent turn. Give the requested response directly in the specified format. Do not explain your instructions. No workspace, tools or external actions are available.\n\n"
+    Chat { model:"pluely-liquid:2.6b",stream:false,think:false,
+        messages:[Message {role:"system",content:"${lead}${guide}"},Message {role:"user",content:task.request.clone()}],
+        options:Options {seed:seed,temperature:0.3,num_ctx:12288,num_predict:384},
+    }
+}
+
+fn digest(input:str) -> str {
+    let bytes:[u8]=input
+    std.enc.hex_str(std.crypto.sha256(bytes))
+}
+
+fn run(input:Chat) -> Reply needs {std.sys.Process} fails {std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
+    let cmd=std.sys.argv_command(["curl","-q","--noproxy","*","--max-time","180","-fsS",
+        "-H","Content-Type: application/json","--data-binary",std.json.encode(input),"http://127.0.0.1:11434/api/chat"])
+    cmd.stdout=std.sys.Stream.Capture
+    let raw=std.sys.Process.run(cmd)?
+    std.json.decode<Reply>(raw.stdout)?
+}
+
+pub fn main() fails {std.Malformed,std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
+    provide {std.sys.Host} {
+        let args=std.os.args()
+        if args.len()==1 && (args[0]=="report" || args[0]=="report-matched") {
+            report(args[0]=="report-matched")?
+            return
+        }
+        let matched=args.len()>0 && args[0]=="matched"
+        let offset=if matched {1u64} else {0u64}
+        let tasks=group_cases(matched)
+        if args.len()==offset {
+            std.sys.Stdio.write_out("${std.json.encode(tasks)}\n")?
+            return
+        }
+        if args.len()!=2+offset {
+            std.sys.Stdio.write_err_bytes("Supply the FMP skill directory and Superpowers checkout. Use no arguments to list the fixed cases.\n")?
+            std.sys.Process.exit(2)
+            return
+        }
+        let warmup=prompt(tasks[0],"",7)
+        warmup.messages[1].content="Answer only READY."
+        let ready=run(warmup)?
+        if ready.message.content.trim()!="READY" {
+            std.sys.Stdio.write_err_bytes("Unexpected response from the local model. No trials started.\n")?
+            std.sys.Process.exit(3)
+            return
+        }
+        for round in 0..2 {
+            let seed=draw_seed(matched,round)
+            for i in 0..tasks.len() {
+                let test_case=tasks[i]
+                for order in 0..2 {
+                    let fmp=(i+order+round)%2==0
+                    let base=args[offset+(if fmp {0} else {1})]
+                    let path=guide_path(test_case.field,fmp)
+                    let guide=if matched {matched_guide(base,test_case,fmp)?} else {std.sys.Fs.read_text("${base}/${path}")?}
+                    if guide.trim().len==0 {
+                        std.sys.Stdio.write_err_bytes("Missing guide. Run invalid.\n")?
+                        std.sys.Process.exit(4)
+                        return
+                    }
+                    let request=prompt(test_case,guide,seed)
+                    let answer=run(request)?
+                    let score=grade(test_case,answer.message.content,answer.done && answer.done_reason=="stop")
+                    let row=Record {task:test_case.id.clone(),field:test_case.field.clone(),
+                        arm:if fmp {"FMP"} else {"Superpowers"},seed:seed,order:order,
+                        guide_id:digest(guide),answer:answer,grade:score}
+                    std.sys.Stdio.write_out("${std.json.encode(row)}\n")?
+                }
+            }
+        }
+    }
+}

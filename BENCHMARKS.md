@@ -1,5 +1,36 @@
 # Field tests · First Motion Protocol
 
+## January 1, 2027 · FMP development build vs. Superpowers 7.1.0
+
+**Six workers, 46 paired runs, 46 faster finishes for FMP.** Across 980 tasks on each side, the median ratio was **1.50×**, or **33.45% less elapsed time**. Both sides produced matching final commits and 55,247 matching values, including repeats. The ten heavy jobs took a median 1.92 s with FMP and 3.08 s with Superpowers. FMP saved at least a second on all 14 of the largest jobs. No pair reached 3×.
+
+[See the results](https://franksharpe008.github.io/FMP/#results) · [Get the January pairs](docs/downloads/coordination-2027-01.csv) · [Superpowers revision](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195)
+
+This is for people coordinating several independent changes. Workers got the same edits and repairs on one Mac. The clock covers bringing that work together and checking it. FMP used its optional native repository helper. The comparison used the published Superpowers helpers. The driver supplied the edits, so nobody spent these seconds brainstorming or writing a solution. This trial measured the development branch. The public download retains its original build.
+
+Each row records who went first. Divide the two times in each row, then take the median. FMP ran first in some pairs and second in others. Those two groups gave 1.52× and 1.49× respectively. The range across individual pairs was 1.26–1.67×. The task manifest was locked before scoring and rechecked afterwards. Its SHA-256 is `07934d02663104aaecf537fd1099e853c0a3ed0ebb803477ff3c1f1ed2f2c828`.
+
+### Brainstorming, creative direction and when to split the work
+
+We also gave **the same local model** each product’s corresponding guide and the same request. Twenty requests, two seeds and two guides produced 80 single replies. The order reversed between seeds. No tools ran. The first two columns give checks passed. The last two cover only the pairs where both replies passed, using the median of Superpowers time divided by FMP time.
+
+| What we checked | FMP | Superpowers | Both passed | Time ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm one experiment with a numeric decision rule | 7/8 | 7/8 | 6 | **1.91×** |
+| Decide whether to split work between two people | 6/12 | 6/12 | 6 | **1.84×** |
+| Decide if the available evidence supports completion | 8/12 | 8/12 | 8 | **2.19×** |
+| Follow an exact seven-line storyboard brief | 0/8 | 0/8 | 0 | No comparison |
+
+FMP took less time in all 20 pairs that passed on both sides. The shorter input is one plausible reason. For brainstorming, median prompt lengths including the request were 202 tokens with FMP and 4,465 with Superpowers. Prompt caching, answer length and local load also affect timing. The clock used the model server's total duration. Repeat seeds do not turn four different creative briefs into eight independent briefs.
+
+**Where it broke down.** Both guides let the model split edits to the very same sentence. Both missed the required storyboard labels and line breaks. Several replies combined all three beats on one line or added headings. Even perfectly labeled scenes can tell the same story twice. For a human review, hide the workflow names and ask which idea you could direct, revise or try this weekend. There is no measured creativity winner here.
+
+[Download the matched guide scores](docs/downloads/guide-matched.json) · [Read the questions, grading rules and reproduction steps](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
+
+**Earlier diagnostic.** With different requests, FMP and Superpowers scored 6–7 on brainstorming, 6–5 on team decisions, 2–8 on verification and 0–0 on storyboard format. We mistakenly paired FMP’s lesson-evaluation guide with a completion check. The second round used corresponding guide names and fresh tasks. Comparing rounds cannot isolate a change in capability. [Keep the original diagnostic results](docs/downloads/guide-diagnostic.json).
+
+## December 2026 · Previous coordination run
+
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
 
 [See the chart](https://franksharpe008.github.io/FMP/#results) · [Download the timing pairs](docs/downloads/coordination.csv) · [Inspect the comparator](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195)

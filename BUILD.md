@@ -57,7 +57,7 @@ cd ..
 
 Serve the repository’s docs folder from localhost, for example with `python3 -m http.server 8080 --bind 127.0.0.1 --directory docs`. Open the local URL and choose AI studio. The website needs HTTPS or localhost to start a worker, check hashes and store model files. No API key is needed.
 
-Run `node tools/build-inspire-web.mjs` after editing the creative classifier, inspiration plan or principles. The adapter uses browser SHA-256 for deterministic selection. Run `node tools/build-blood-web.mjs` for the comparison, then check a locked revision, an empty input, a failed download and a retry. Check the exported draft against the edited text.
+Run `node tools/build-inspire-web.mjs` after editing the creative classifier, inspiration plan or principles. The website uses the same compiled Blood planner as the agent. Run the engine build before refreshing the web files. Direct file previews fall back to the offline planner when browser restrictions block loading a local module. Run `node tools/build-blood-web.mjs` for the comparison, then check a locked revision, an empty input, a failed download and a retry. Check the exported draft against the edited text.
 
 The optional studio loads Liquid AI LFM2.5-350M or LFM2.5-1.2B-Instruct Q4_K_M GGUF directly from Hugging Face. See [model terms](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/blob/main/LICENSE). The browser adapter in docs/assets/wllama-4.1.0.js is the ESM index.min.js file from @wllama/wllama 4.1.0 (MIT). The model worker pins and verifies the model and matching runtime (regular or compatibility build) before loading. The model has no shell, external tools or remote inference endpoint.
 

@@ -45,35 +45,6 @@ fn starting_point(t: str) -> str {
     domain(t)
 }
 
-fn narrow_edit(t: str) -> bool {
-    if any_word(t,"typo|proofread|resize|resizing|reencode|re encode|transcode|bug fix|bugfix|debug|install|benchmark|exactly as|no redesign|color only|colour only|without changing|without redesigning") { return true }
-    if action_object(t,WordPair { actions:"keep", items:"same|existing|original", articles:"the" }) || action_object(t,WordPair { actions:"preserve", items:"design|layout|style|brand", articles:"the" }) { return true }
-    if action_object(t,WordPair { actions:"do not|don t|dont", items:"alter|touch|modify|redesign|change", articles:"" }) { return true }
-    if any_word(t,"only change|only edit|only update|only replace|only adjust|only correct|change only|edit only|update only|replace only|adjust only|correct only") { return true }
-    let tokens = t.trim().split(" ")
-    for i in 0..tokens.len() {
-        let word = tokens[i]
-        let fixed = word=="leave" || word=="keep"
-        let edit = word=="change" || word=="edit" || word=="update" || word=="replace" || word=="adjust" || word=="correct"
-        if !fixed && !edit { continue }
-        let j = i+2
-        while j < tokens.len() && j <= i+6 {
-            let end = tokens[j]
-            if edit && end=="only" && j <= i+5 { return true }
-            if fixed && (end=="untouched" || end=="unchanged" || end=="intact" ||
-                (end=="as" && j+1<tokens.len() && tokens[j+1]=="is")) {
-                // Keeping other projects untouched is a workspace restriction.
-                if j>=2 && (tokens[j-1]=="projects" || tokens[j-1]=="project") &&
-                    (tokens[j-2]=="existing" || tokens[j-2]=="other" || tokens[j-2]=="unrelated") { break }
-                if tokens[j-1]=="prices" || tokens[j-1]=="price" || tokens[j-1]=="budget" { break }
-                return true
-            }
-            j += 1
-        }
-    }
-    false
-}
-
 fn business_routes(t: str) -> Vec<Approach> {
     let routes = Vec.new<Approach>()
     let time = any_word(t,"all day|waiting|pickup|pick up|time slot|drop off|can t wait|without their car")
@@ -219,7 +190,7 @@ fn decision_question(t: str, area: str) -> str {
 fn brainstorm(text: str) -> Brainstorm {
     let t = words(text)
     if opted_out(t) { return silent_plan("skip","") }
-    if narrow_edit(t) || any_word(t,"no brainstorming|no brainstorm|don t brainstorm|do not brainstorm") {
+    if scope_lock(t,true) || any_word(t,"no brainstorming|no brainstorm|don t brainstorm|do not brainstorm") {
         return silent_plan("preserve","Check the requested detail and keep everything outside that scope unchanged.")
     }
     let area = starting_point(t)

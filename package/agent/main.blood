@@ -1,6 +1,18 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==21 { return cue_request(text) }
+    if action==22 { return std.json.encode(context_for(text)) }
+    if action>=14 && action<=17 { return creative_request_json(action,text) }
+    if action==18 { return std.json.encode(craft(domain(words(text)))) }
+    if action==19 {
+        try { return std.json.encode(explanations(std.json.decode<Vec<str>>(text)?)) }
+        catch {std.json.Bad { .. } => { return "invalid-labels" }}
+    }
+    if action==20 {
+        if text.utf16_count()>32768 || text.trim().len==0 { return "invalid-brief" }
+        return std.json.encode(inspire(normal_brief(text),0))
+    }
     if action == 11 { return std.json.encode(find_topics(text)) }
     if action == 12 { return std.json.encode(text_help(text)) }
     if action == 13 { return std.json.encode(after_error(text)) }
@@ -60,7 +72,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len()==1 && (args[0]=="--help" || args[0]=="help") {
-            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
             return
         }
         if args.len()==1 && args[0]=="measure" {
@@ -81,7 +93,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             return
         }
         let action: i32 = if args[0] == "domain" { 1 } else if args[0]=="suggest" { 2 } else if args[0]=="brainstorm" { 4 }
-            else if args[0]=="ready" { 5 } else if args[0]=="coordinate" { 6 }
+            else if args[0]=="inspire" { 20 } else if args[0]=="ready" { 5 } else if args[0]=="coordinate" { 6 }
             else if args[0]=="assess" { 7 } else if args[0]=="route" { 8 }
             else if args[0]=="match" { 9 } else if args[0]=="methods" { 10 }
             else if args[0]=="find" { 11 } else { -1 }

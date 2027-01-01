@@ -1,0 +1,138 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn editing_verb(word: str) -> bool {
+    word=="change" || word=="edit" || word=="update" || word=="replace" || word=="adjust" || word=="correct"
+}
+
+// A workspace rule such as "leave my other projects untouched" still protects
+// the workspace. It should not prohibit exploration in the actual deliverable.
+fn project_boundary(parts: Vec<str>, start: u64) -> u64 {
+    let i=start+1
+    while i<parts.len() && (parts[i]=="my" || parts[i]=="our" || parts[i]=="the" || parts[i]=="all" || parts[i]=="your") { i+=1 }
+    if i+2>=parts.len() { return start }
+    if parts[i]!="existing" && parts[i]!="other" && parts[i]!="unrelated" { return start }
+    if parts[i+1]!="project" && parts[i+1]!="projects" { return start }
+    if parts[i+2]=="intact" || parts[i+2]=="untouched" || parts[i+2]=="unchanged" { return i+3 }
+    if parts[i+2]=="as" && i+3<parts.len() && parts[i+3]=="is" { return i+4 }
+    start
+}
+
+fn fixed_scope(text: str) -> bool {
+    scope_lock(text,false)
+}
+
+fn scope_lock(text: str, commercial: bool) -> bool {
+    let parts=words(text).split_whitespace()
+    let i=0u64
+    while i<parts.len() {
+        let verb=parts[i]
+        if verb=="keep" || verb=="leave" {
+            let end=project_boundary(parts,i)
+            if end>i {
+                i=end
+                continue
+            }
+            let at=i+1
+            if at<parts.len() && parts[at]=="the" { at+=1 }
+            if verb=="keep" && at<parts.len() && (parts[at]=="existing" || parts[at]=="same" || parts[at]=="original") { return true }
+            let j=i+2
+            while j<parts.len() && j<=i+6 {
+                if commercial && (parts[j-1]=="prices" || parts[j-1]=="price" || parts[j-1]=="budget") { break }
+                if parts[j]=="untouched" || parts[j]=="unchanged" || parts[j]=="intact" ||
+                    (parts[j]=="as" && j+1<parts.len() && parts[j+1]=="is") { return true }
+                j+=1
+            }
+        }
+        if verb=="only" && i+1<parts.len() && editing_verb(parts[i+1]) { return true }
+        if editing_verb(verb) && i+1<parts.len() {
+            if parts[i+1]=="only" && (commercial || i+2<parts.len()) { return true }
+            let start=i+1
+            if parts[start]=="the" || parts[start]=="this" || parts[start]=="that" { start+=1 }
+            let j=start
+            while j<parts.len() && (j<=start+3 || (commercial && j<=i+5)) {
+                if j>i+1 && parts[j]=="only" { return true }
+                j+=1
+            }
+        }
+        i+=1
+    }
+    let t=words(text)
+    if any_word(t,"typo|proofread|resize|resizing|reencode|re encode|transcode|bugfix|bug fix|debug|install|benchmark|exactly as|no redesign|color only|colour only|without changing|without redesigning") { return true }
+    if action_object(t,WordPair {actions:"preserve", items:"design|layout|style|brand", articles:"the"}) { return true }
+    if commercial && action_object(t,WordPair {actions:"dont", items:"alter|touch|modify|redesign|change", articles:""}) { return true }
+    action_object(t,WordPair {actions:"do not|don t",items:"design|change|alter|touch|modify|redesign",articles:""})
+}
+
+fn audible_motion(t: str) -> bool {
+    if !any_word(t,"sound|sounds|audio|music|sonic") { return false }
+    if any_word(t,"silent|no sound|sound off|without audio|without sound") { return false }
+    !has(t.replace(" no audio before "," "),"no audio")
+}
+
+fn extra_checks(t: str, field: str) -> Vec<str> {
+    let checks=Vec.new<str>()
+    if field!="motion" { return checks }
+    if any_word(t,"visual|3d|three js|illustration|character|silhouette") {
+        checks.push("Find the detail that reads without a caption. Test its silhouette.")
+    }
+    if audible_motion(t) { checks.push("Tie a sound to the turning point. Check timing and muted playback.") }
+    checks
+}
+
+fn specialists(field: str, t: str, audible: bool) -> Vec<str> {
+    if field=="motion" {
+        let ids=Vec.new<str>()
+        ids.push(if spatial(t) { "3D motion" } else { "animation" })
+        if audible { ids.push("sound design") }
+        return ids
+    }
+    if field=="sound" { return if any_word(t,"music|song|songs|compose|melody") { ["music"] } else { ["sound design"] } }
+    if field=="visual" { return if spatial(t) { ["3D motion"] } else { ["visual design"] } }
+    if field=="interface" { return ["interface design"] }
+    if field=="general" { return [] }
+    [field.clone()]
+}
+
+@derive(std.Json)
+struct Complement {
+    specialty: str,
+    why: str,
+}
+
+fn explanations(list: Vec<str>) -> Vec<Complement> {
+    let reasons=Vec.new<Complement>()
+    for field in list {
+        reasons.push(Complement {specialty:field.clone(),why:why_specialist(field)})
+    }
+    reasons
+}
+
+test "a project boundary keeps adjacent new work open to exploration" {
+    assert !fixed_scope("make a poster. leave existing projects untouched.")
+    assert !fixed_scope("leave my other project as is and animate a boat.")
+    assert !fixed_scope("leave all the unrelated projects unchanged. create a new logo.")
+    assert fixed_scope("keep the layout as is and make a poster. leave other projects intact.")
+    assert fixed_scope("leave my existing projects intact but change the headline only.")
+}
+
+test "narrow edits remain narrow across different word orders" {
+    for task in "update only the frame|only change the caption|edit this one line only|debug my app|preserve the layout|leave her blue dress untouched|don’t redesign this|show it without changing the design|correct the image size only".split("|") {
+        assert fixed_scope(task)
+    }
+    assert !fixed_scope("change how the two menus open")
+    assert !fixed_scope("brainstorm only one idea")
+}
+
+test "request sound help only when a track is wanted" {
+    let quiet=words("create a silent 3d animation with sound off")
+    assert specialists("motion",quiet,audible_motion(quiet)).len()==1
+    assert extra_checks(quiet,"motion").len()==1
+    let start=words("a three.js animation with no audio before the click")
+    let list=specialists("motion",start,audible_motion(start))
+    assert list.len()==2 && list[0]=="3D motion" && list[1]=="sound design"
+    assert extra_checks(start,"motion").len()==2
+    assert !audible_motion(words("an animation without sound"))
+    assert specialists("sound",words("a song"),true)[0]=="music"
+    assert specialists("sound",words("an ambient soundscape"),true)[0]=="sound design"
+}

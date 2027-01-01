@@ -1,0 +1,84 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Score mechanical requirements only. A conforming idea still needs a human.
+namespace contest
+
+@derive(std.Json)
+struct Grade {
+    pass: bool,
+    words: u64,
+    misses: Vec<str>,
+}
+
+fn first_word(s:str) -> str {
+    let word=""
+    let bytes:[u8]=s
+    for b in bytes {
+        let c=std.text.ascii_lower(b)
+        if c>=97 && c<=122 { word.push_byte(c) }
+        else if word.len>0 { break }
+    }
+    word
+}
+
+fn includes_term(text: str, term: str) -> bool {
+    let letters=""
+    let bytes:[u8]=text
+    for b in bytes {
+        let c=std.text.ascii_lower(b)
+        if c>=97 && c<=122 { letters.push_byte(c) }
+        else {
+            if letters==term || letters=="${term}s" { return true }
+            letters=""
+        }
+    }
+    letters==term || letters=="${term}s"
+}
+
+fn has_digit(s: str) -> bool {
+    let bytes:[u8]=s
+    for b in bytes { if b>=48 && b<=57 { return true } }
+    false
+}
+
+fn grade(task: Task, answer: str, stopped: bool) -> Grade {
+    let count=answer.split_whitespace().len()
+    let misses=Vec.new<str>()
+    if !stopped { misses.push("incomplete") }
+    if count==0 { misses.push("empty") }
+    if task.answer.len>0 {
+        if first_word(answer)!=std.text.lower(task.answer) { misses.push("decision") }
+    } else {
+        let creative=task.field=="creative"
+        if count>if creative {120u64} else {100u64} { misses.push("word limit") }
+        let expected=if creative { "first motion reveal first motion reveal pick" } else { "try cost measure stop" }
+        let labels=Vec.new<str>()
+        for line in answer.split("\n") {
+            if line.trim().len>0 { labels.push(first_word(line)) }
+        }
+        if std.text.join(labels," ")!=expected { misses.push("line labels") }
+        if !includes_term(answer,task.anchor) { misses.push("anchor") }
+        for ban in task.avoid {
+            if includes_term(answer,ban) { misses.push("banned term ${ban}") }
+        }
+        if task.field=="brainstorming" {
+            let found=false
+            for line in answer.split("\n") {
+                let label=first_word(line)
+                if (label=="measure" || label=="stop") && has_digit(line) { found=true }
+            }
+            if !found { misses.push("numeric measure or stop") }
+        }
+    }
+    Grade {pass:misses.len()==0,words:count,misses:misses}
+}
+
+test "success requires completion, a matching decision and no false keyword positives" {
+    let sample=cases()
+    assert grade(sample[8],"**PARALLEL**\nIsolated outputs.",true).pass
+    assert !grade(sample[8],"SERIAL. Could be parallel.",true).pass
+    assert !grade(sample[8],"PARALLEL",false).pass
+    assert includes_term("Tiny petals","petal") && !includes_term("signature","sign")
+    let text="First petal\nMotion\nReveal\nFirst\nMotion\nReveal\nPick"
+    assert grade(sample[4],text,true).pass && !grade(sample[4],"${text} clocks",true).pass
+    assert !grade(sample[0],"Try more bookings\nCost $0\nMeasure demand\nStop soon",true).pass
+}
