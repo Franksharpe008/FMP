@@ -1,0 +1,553 @@
+[
+  {
+    "label": "D7",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job0",
+          "minutes": 10,
+          "reads": [],
+          "writes": [
+            "last"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job1",
+          "minutes": 10,
+          "reads": [],
+          "writes": [
+            "last"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "Shared work requires one owner.",
+      "selected": [
+        "job0"
+      ],
+      "deferred": [
+        {
+          "id": "job1",
+          "reason": "conflict",
+          "related": [
+            "job0"
+          ]
+        }
+      ],
+      "sequentialMinutes": 10,
+      "elapsedMinutes": 10,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D8",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job2",
+          "minutes": 20,
+          "reads": [
+            "net"
+          ],
+          "writes": [
+            "network"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job3",
+          "minutes": 20,
+          "reads": [
+            "hardware"
+          ],
+          "writes": [
+            "timeline"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1.5
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job2",
+        "job3"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 40,
+      "elapsedMinutes": 21.5,
+      "savedMinutes": 18.5,
+      "permission": false
+    }
+  },
+  {
+    "label": "D9",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job4",
+          "minutes": 13,
+          "reads": [],
+          "writes": [
+            "alt"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job5",
+          "minutes": 9,
+          "reads": [],
+          "writes": [
+            "punctuation"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 2
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job4",
+        "job5"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 22,
+      "elapsedMinutes": 15,
+      "savedMinutes": 7,
+      "permission": false
+    }
+  },
+  {
+    "label": "D10",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job6",
+          "reads": [],
+          "writes": [
+            "glossary"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job7",
+          "reads": [
+            "glossary"
+          ],
+          "writes": [
+            "translation"
+          ],
+          "requires": [
+            "job6"
+          ]
+        }
+      ],
+      "slots": 2
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "Only one job is ready.",
+      "selected": [
+        "job6"
+      ],
+      "deferred": [
+        {
+          "id": "job7",
+          "reason": "dependency",
+          "related": [
+            "job6"
+          ]
+        }
+      ],
+      "sequentialMinutes": 0,
+      "elapsedMinutes": 0,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D11",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job8",
+          "minutes": 7,
+          "reads": [],
+          "writes": [
+            "left"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job9",
+          "minutes": 7,
+          "reads": [],
+          "writes": [
+            "right"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 7
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "The handoff consumes the entire saving.",
+      "selected": [
+        "job8"
+      ],
+      "deferred": [
+        {
+          "id": "job9",
+          "reason": "wait",
+          "related": []
+        }
+      ],
+      "sequentialMinutes": 7,
+      "elapsedMinutes": 7,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D12",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job10",
+          "minutes": 15,
+          "reads": [
+            "pdf"
+          ],
+          "writes": [
+            "text-a"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job11",
+          "minutes": 15,
+          "reads": [
+            "pdf"
+          ],
+          "writes": [
+            "text-b"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job10",
+        "job11"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 30,
+      "elapsedMinutes": 16,
+      "savedMinutes": 14,
+      "permission": false
+    }
+  },
+  {
+    "label": "D13",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job12",
+          "minutes": 12,
+          "reads": [
+            "survey-one"
+          ],
+          "writes": [
+            "report-one"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job13",
+          "minutes": 9,
+          "reads": [
+            "survey-two"
+          ],
+          "writes": [
+            "report-two"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job12",
+        "job13"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 21,
+      "elapsedMinutes": 13,
+      "savedMinutes": 8,
+      "permission": false
+    }
+  },
+  {
+    "label": "D14",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job14",
+          "minutes": 6,
+          "reads": [],
+          "writes": [
+            "title"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job15",
+          "minutes": 6,
+          "reads": [],
+          "writes": [
+            "title"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "Shared work requires one owner.",
+      "selected": [
+        "job14"
+      ],
+      "deferred": [
+        {
+          "id": "job15",
+          "reason": "conflict",
+          "related": [
+            "job14"
+          ]
+        }
+      ],
+      "sequentialMinutes": 6,
+      "elapsedMinutes": 6,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D15",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job16",
+          "minutes": 18,
+          "reads": [],
+          "writes": [
+            "pages"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job17",
+          "minutes": 15,
+          "reads": [
+            "pages"
+          ],
+          "writes": [
+            "layout"
+          ],
+          "requires": [
+            "job16"
+          ]
+        }
+      ],
+      "slots": 2,
+      "handoff": 2
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "Only one job is ready.",
+      "selected": [
+        "job16"
+      ],
+      "deferred": [
+        {
+          "id": "job17",
+          "reason": "dependency",
+          "related": [
+            "job16"
+          ]
+        }
+      ],
+      "sequentialMinutes": 18,
+      "elapsedMinutes": 18,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D16",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job18",
+          "minutes": 16,
+          "reads": [
+            "pdf"
+          ],
+          "writes": [
+            "access"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job19",
+          "minutes": 11,
+          "reads": [
+            "pdf"
+          ],
+          "writes": [
+            "brand"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 4
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job18",
+        "job19"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 27,
+      "elapsedMinutes": 20,
+      "savedMinutes": 7,
+      "permission": false
+    }
+  },
+  {
+    "label": "D17",
+    "expected": "solo",
+    "group": {
+      "jobs": [
+        {
+          "id": "job20",
+          "minutes": 4,
+          "reads": [],
+          "writes": [
+            "doc1"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job21",
+          "minutes": 10,
+          "reads": [],
+          "writes": [
+            "doc2"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 5
+    },
+    "result": {
+      "mode": "solo",
+      "reason": "The handoff consumes the entire saving.",
+      "selected": [
+        "job20"
+      ],
+      "deferred": [
+        {
+          "id": "job21",
+          "reason": "wait",
+          "related": []
+        }
+      ],
+      "sequentialMinutes": 4,
+      "elapsedMinutes": 4,
+      "savedMinutes": 0,
+      "permission": false
+    }
+  },
+  {
+    "label": "D18",
+    "expected": "consider-parallel",
+    "group": {
+      "jobs": [
+        {
+          "id": "job22",
+          "minutes": 14,
+          "reads": [],
+          "writes": [
+            "first"
+          ],
+          "requires": []
+        },
+        {
+          "id": "job23",
+          "minutes": 14,
+          "reads": [],
+          "writes": [
+            "second"
+          ],
+          "requires": []
+        }
+      ],
+      "slots": 2,
+      "handoff": 1
+    },
+    "result": {
+      "mode": "consider-parallel",
+      "reason": "Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.",
+      "selected": [
+        "job22",
+        "job23"
+      ],
+      "deferred": [],
+      "sequentialMinutes": 28,
+      "elapsedMinutes": 15,
+      "savedMinutes": 13,
+      "permission": false
+    }
+  }
+]
