@@ -1,0 +1,67 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A source ticket is a description, never permission to edit. Only names
+// and content fingerprints cross this boundary. Blank inputs still require
+// valid paths, but cannot occupy a selectable slot.
+namespace agent
+
+fn ticket_name(name:str) -> bool {
+    if name.len<4 || !name.ends_with(".py") {return false}
+    let b:[u8]=name
+    for i in 0..b.len() {
+        let c=b[i]
+        if edit_word(c) {continue}
+        if i==0 || (c!=45 && c!=46 && c!=47) {return false}
+    }
+    !name.contains("//") && !name.contains("/./") && !name.contains("/../")
+}
+
+@derive(std.Json)
+struct SourceTicket {snapshot:str,slots:Vec<u64>,permission:bool=false}
+
+fn ticket_part(rows:Vec<Vec<str>>,page:bool) -> str {
+    if rows.len()==0 || rows.len()>5000 {return reject_board("empty or excessive source set")}
+    let entries=Vec.new<Vec<str>>()
+    let slots=Vec.new<u64>()
+    for i in 0..rows.len() {
+        let pair=rows[i]
+        if pair.len()!=2 || !ticket_name(pair[0]) || (i>0 && pair[0]<=rows[i-1][0]) {
+            return reject_board("invalid source")
+        }
+        if pair[1]=="" {continue}
+        if !lesson_digest(pair[1]) {return reject_board("invalid source")}
+        slots.push(i)
+        entries.push(pair.clone())
+    }
+    if page {return std.json.encode(slots)}
+    if slots.len()==0 {return reject_board("no files")}
+    std.json.encode(SourceTicket {snapshot:fingerprint(std.json.encode(entries)),slots})
+}
+
+fn source_ticket_request(action:i32,text:str) -> str {
+    try {ticket_part(std.json.decode<Vec<Vec<str>>>(text)?,action==951)}
+    catch {std.json.Bad {..}=>reject_board("invalid source")}
+}
+
+test "source ticket binds the sorted, nonblank files in the assignment" {
+    let a=fingerprint("return 1")
+    let b=fingerprint("other")
+    let rows:Vec<Vec<str>> = [["A/a.py",a.clone()],["a.py",""],["b/one-two.py",b.clone()]]
+    let t=std.json.decode<SourceTicket>(ticket_part(rows,false))?
+    let selected:Vec<Vec<str>> = [rows[0].clone(),rows[2].clone()]
+    assert !t.permission && t.slots==[0,2] && t.snapshot==fingerprint(std.json.encode(selected))
+    assert ticket_part(rows,true)=="[0,2]"
+    rows[0][1]=b.clone()
+    assert std.json.decode<SourceTicket>(ticket_part(rows,false))?.snapshot!=t.snapshot
+    rows[2][0]="A/a.py"
+    assert ticket_part(rows,false).contains("invalid source")
+    assert ticket_part([["a.py",""]],false).contains("no files")
+    assert ticket_part([["a.py","not a digest"]],false).contains("invalid source")
+    assert source_ticket_request(950,"[[\"a.py\"]]").contains("invalid source")
+}
+
+test "ticket paths reject traversal and ambivalent spellings without banning internal dots" {
+    for good in ["a.py","_9.py","p/.hidden.py","a/b...py","a-b/0.py","1.py"] {assert ticket_name(good)}
+    for bad in ["",".py","/a.py","../x.py","a/../b.py","a/./b.py","a//b.py","a.py/","a.PY","a\\b.py","a:b.py","π.py","a.py\n"] {
+        assert !ticket_name(bad)
+    }
+}

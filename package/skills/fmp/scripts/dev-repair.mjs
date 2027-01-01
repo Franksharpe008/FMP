@@ -1,4 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT. Only the host reads files and computes receipt tags.
+import {admit} from './memory-port.mjs'
 import {need,stamp,exact} from './dev-workspace.mjs'
 import {focus} from './dev-focus.mjs'
 import {campaign} from './dev-cycle.mjs'
@@ -24,7 +25,7 @@ function selection(issue,sources,selected,traceOnly){
 }
 export function traceSelection(issue,sources){return selection(issue,sources,undefined,true).files}
 export function prepare(request,lean=false){
- need(exact(request,'issue sources task')||exact(request,'issue selected sources task'),'Expected an issue, task, approved sources and optional selection')
+ admit('prepare',request)
  const {issue,sources,task,selected}=request
  const {snapshot,candidates}=focus({issue,sources,task},false,lean===true && Array.isArray(selected) && selected.length?'snapshot':'original')
  const {mode,files}=selection(issue,sources,selected,false)
@@ -33,13 +34,14 @@ export function prepare(request,lean=false){
 }
 
 export function check(request,lean=false){
- need(exact(request,'context prior proposal'),'Expected a current context, prior and proposal')
+ admit('check',request)
  const {context,prior,proposal:p}=request
  const now=prepare(context,lean)
  need(isDeepStrictEqual(now,prior),'Stale scope or assignment. Prepare again.')
  need(now.files.length,'Select approved source files before proposing a change')
  const base={task:now.task,scope:stamp(now),permission:false}
- need(exact(p,'decision edits expected missing_context preserve') && Array.isArray(p.edits)&&
+ admit('proposal',p)
+ need(Array.isArray(p.edits)&&
   [p.expected,p.preserve,p.missing_context].every(string),'Malformed repair proposal')
  const edits=p.edits.slice(0,20).map(e=>exact(e,'after before file')&&typeof e.file==='string'&&string(e.before)&&string(e.after)
   ?{file:e.file,before:units(e.before),after:units(e.after)}:{file:'',before:'',after:''})

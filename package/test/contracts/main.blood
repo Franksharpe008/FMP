@@ -9,7 +9,7 @@ extern service Api {
 
 fn invoke(op:str,q:std.json.Value) -> std.json.Value needs { Api } fails {std.json.Bad,std.Malformed} {
     let output=Vec.filled<u8>(65536,0)
-    let length=Api.run(op,std.json.encode(q),mut output)
+    let length=Api.run(op,fixtures27_request(op,q),mut output)
     if length<=0 || length>65536 {fail std.Malformed {at:1}}
     std.json.decode_value_bytes(output[0..length.to_u64()],64)?
 }

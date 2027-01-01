@@ -91,10 +91,16 @@ def conduct(job,log,scratch,cli):
         if not read:x['revision']=rev
         data=json.loads(run(cli+['dev',*v],x,(0,2)))
         if not read:rev=data['revision']
-        if 'check' in data:log['checks'].append(dict(stage=v[1],**data['check']))
         return data
+    def trial(phase,command):
+        step=plan['tests'][phase]
+        log['stage']=step['stage']
+        row=dev('run',phase,*step['args'],'--',*command,**step['body'])['check']
+        log['checks'].append(dict(stage=phase,**row))
+        need(not step['error'] or row['exit']==step['exit'],step['error'])
+        return row
     def fresh():
-        need(src.ticket(inventory(job))==menu,'Assignment sources changed')
+        need(src.ticket(inventory(job),cli[0])==menu,'Assignment sources changed')
     def request(role,payload,schema):
         fresh()
         need(role not in log['calls'],'Role budget exhausted')
@@ -108,7 +114,7 @@ def conduct(job,log,scratch,cli):
         fresh()
         return result['answer']
     log['stage']='selection'
-    corpus=inventory(job);menu=src.ticket(corpus)
+    corpus=inventory(job);menu=src.ticket(corpus,cli[0])
     need(menu['snapshot']==job['snapshot'],'Unapproved source snapshot')
     origin=None
     if 'traceOrigin' in job:
@@ -160,7 +166,7 @@ def conduct(job,log,scratch,cli):
     original={f:corpus[f] for f in files}
     need(api('focus',dict(mapping,prior=tip),'--verify')['matched'],'Stale map')
     names,locations=anchors(nav,original)
-    plan=policy('plan',dict(facts=nav,goal=goal,owner=owner,files=files,testPath=name,context=True,trace=origin))
+    plan=policy('tests',dict(signal=modes['signal'],brief=dict(facts=nav,goal=goal,owner=owner,files=files,testPath=name,trace=origin)))
     evidence=plan['evidence']
     log.update(diagnosis=evidence,locations=locations,files=files,stage='baseline')
     for f,v in original.items():
@@ -169,12 +175,11 @@ def conduct(job,log,scratch,cli):
     before=commit('Starting revision')
     for action in ('design','plan','approve'):dev(action,**plan[action])
     base=job['baseline'];target=job['target']
-    need(dev('run','baseline','--',*base)['check']['exit']==0,'Baseline failed')
+    trial('baseline',base)
     brief=dev('dispatch',**plan['dispatch'])['packets'][0]
     (root/name).write_text(job['evidence'])
-    log['stage']='red'
-    red=dev('run','red','repair','--',*target,signal=modes['signal'])['check']
-    need(red['exit']==1 and all((root/f).read_text()==v for f,v in original.items()),'Failure not reproduced on original')
+    red=trial('red',target)
+    need(all((root/f).read_text()==v for f,v in original.items()),plan['tests']['red']['error'])
     log['diagnosisProof']=freeze([menu['snapshot'],locations,evidence,red['output']])
     # The editor receives no grading assets or hidden test details.
     ctx=dict(task='repair',issue=issue,sources=[dict(file=k,source=v)for k,v in original.items()],selected=files)
@@ -218,8 +223,8 @@ def conduct(job,log,scratch,cli):
     head=commit('Proposed change')
     need(sorted(git('diff','--name-only',before,head).splitlines())==sorted([name,*changes]),'Scope breach')
     patch=git('diff','--no-ext-diff',before,head,'--',*changes)
-    log.update(stage='target',changes=changes,patch=patch,commit=head)
-    green=dev('run','green','repair','--',*target)['check']
+    log.update(changes=changes,patch=patch,commit=head)
+    green=trial('green',target)
     passed=green['exit']==0
     if passed:log['stage']='regression'
     control=sp.run(base,cwd=root,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=90).returncode==0
@@ -265,8 +270,7 @@ def conduct(job,log,scratch,cli):
         need(vote['note'],'Invalid evidence')
         dev('review',token=ticket,**vote)
         need(vote['pass'],'Review requested changes')
-    log['stage']='regression'
-    need(dev('run','verify','--',*base)['check']['exit']==0,'Regression detected')
+    trial('verify',base)
     log['stage']='branch'
     packet=dev('branch-packet',read=True)
     ok=(packet['head']==head and packet['base']==before and all(k in packet['patch'] for k in changes)
@@ -278,19 +282,19 @@ def conduct(job,log,scratch,cli):
     dev('branch-review',token=packet['token'],**judged['audit'],**{'pass':ok})
     dev('finish',decision='keep')
     receipt=dev('handoff',read=True)
-    def receive():
-        a=dev('verify-handoff',read=True,**receipt)
-        need(a['matched'] and a['decision']=='accept_check' and a['permission'] is False,'Invalid Blood verdict')
-    receive()
+    def receive():return dev('verify-handoff',read=True,**receipt)
+    report=dict(receipt=receipt,checks=log['checks'],initial=receive())
+    policy('delivery',report)
     source=root/next(iter(changes));content=source.read_bytes()
-    source.write_bytes(content+b'\n# invalidated\n')
-    try:receive()
-    except ValueError as exc:
-        need('stale' in str(exc).lower() or 'changed' in str(exc).lower(),'Unexpected receiver failure')
-    else:raise ValueError('Accepted stale work')
-    source.write_bytes(content)
-    receive();fresh()
-    log.update(stage='verified',staleRejected=True,receipt=receipt,verified=True)
+    try:
+        source.write_bytes(content+b'\n# invalidated\n')
+        try:receive()
+        except ValueError as exc:report['rejection']=str(exc)
+        else:raise ValueError('Accepted stale work')
+    finally:source.write_bytes(content)
+    mark=policy('delivery',dict(report,restored=receive()))
+    fresh()
+    log.update(mark,receipt=receipt)
 if __name__=='__main__':
     start=time.monotonic()
     log=dict(stage='manifest',verified=False,permission=False,calls=[],checks=[],usage=[],proposals=[])
@@ -298,7 +302,7 @@ if __name__=='__main__':
         job=json.load(sys.stdin)
         if sys.argv[3]=='--prepare':
             need('contract' not in job and 'snapshot' not in job,'Start with an unsealed manifest')
-            job['snapshot']=src.ticket(inventory(job))['snapshot']
+            job['snapshot']=src.ticket(inventory(job),sys.argv[1])['snapshot']
             job['contract']=freeze(job)
             print(pack(job))
             sys.exit(0)

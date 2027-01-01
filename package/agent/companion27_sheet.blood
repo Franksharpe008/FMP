@@ -1,0 +1,115 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Compile argument boundaries and operand types. A computed argument uses
+// the active Decimal context. A literal argument is consumed without reading
+// any cell, so invalid ranges and precision fail before evaluating that input.
+fn sheet_functions() -> Map<str,Vec<Vec<str>>> {
+    let calls=Map.new<str,Vec<Vec<str>>>()
+    calls.insert("(",[["expression",")"]])
+    for (name,separator) in [("SUM",":"),("ROUND",",")] {
+        let args=Vec.new<Vec<str>>()
+        for position in 0..2 {
+            let kind=if name=="ROUND" && position==0 {"expression"} else {"literal"}
+            let close=if position==0 {separator.clone()} else {")"}
+            args.push([kind,close])
+        }
+        calls.insert(name.clone(),args)
+    }
+    calls
+}
+
+// Both companions support the same delimited tables. Resolve delimiters
+// through the correction guide and record readers together. Unrecognized or
+// conflicting bindings are never treated as text.
+fn sheet_delimiters() -> Map<str,str> {
+    let formats=table_guide()
+    let files=reader_plan()
+    let delimiters=Map.new<str,str>()
+    for ext in [".csv",".tsv"] {
+        let which=files.suffix.get(ext) ?? continue
+        let reader=formats.readers.get(ext) ?? continue
+        if files.forms[which].lookup!="where" {continue}
+        if reader=="csv" {delimiters.insert(ext.clone(),",")}
+        if reader=="tsv" {delimiters.insert(ext.clone(),"\t")}
+    }
+    delimiters
+}
+
+@derive(std.Json)
+struct SheetSelectors {delimiters:Map<str,str>,labels:Vec<str>}
+
+fn sheet_selectors() -> SheetSelectors {
+    // NFC and whitespace folding are local. After folding, an exact label
+    // may touch the delimiter or be separated from it by a single space.
+    let rules=SheetSelectors {delimiters:sheet_delimiters(),labels:[]}
+    for gap in [""," "] {
+        for mark in [":","="] {rules.labels.push("${gap}${mark}")}
+    }
+    rules
+}
+
+// A record export can be opened directly in a spreadsheet. Guard both
+// ordinary and full-width leading operators. Formula labels remain literal
+// in the JSON evidence, where the spreadsheet guards do not apply.
+@derive(std.Json)
+struct SheetRecordPlan {
+    readers:Map<str,str>,cells:Map<str,Vec<str>>,columns:Vec<str>,prefixes:str,
+    options:Map<str,str>,
+}
+
+fn sheet_record_plan() -> SheetRecordPlan {
+    let operators=["=＝","+＋","-－","@＠"]
+    let prefixes=""
+    for position in [0u64,1] {
+        for pair in operators {prefixes.push(if position==0 {pair[0..1]} else {pair[1..pair.len]})}
+    }
+    let records=table_guide()
+    let tables=sheet_delimiters()
+    // A single character selects the corresponding CSV dialect.
+    for ext in [".csv",".tsv"] {
+        let separator=tables.get(ext) ?? continue
+        records.readers.insert(ext.clone(),separator.clone())
+    }
+    // Both inputs accept the same ordered identity, worksheet and revision
+    // selectors. Status is specific to actual results and still needs --done.
+    let options=Map.new<str,str>()
+    for role in records.columns {
+        if role=="key" {
+            options.insert(role.clone(),"exact ID column name (default id)")
+            if (records.readers.get(".xlsx") ?? "")=="sheet" {
+                options.insert("sheet","XLSX worksheet name")
+            }
+        } else if role=="revision" {
+            options.insert(role.clone(),"version column in table (folders use file hashes)")
+        }
+    }
+    SheetRecordPlan {readers:records.readers,cells:records.cells,columns:records.columns,prefixes,options}
+}
+
+fn companion27(action:i32) -> str {
+    if action==810 {return std.json.encode(sheet_functions())}
+    if action==811 {return std.json.encode(sheet_selectors())}
+    if action==812 {return std.json.encode(sheet_record_plan())}
+    "invalid-sheet"
+}
+
+test "companion27 distinguish literal range endpoints and rounded expressions" {
+    let calls=sheet_functions()
+    let sum=calls.get("SUM")?
+    let round=calls.get("ROUND")?
+    assert sum[0]==["literal",":"] && round[0]==["expression",","]
+    assert sum[1]==["literal",")"] && sum[1]==round[1]
+    assert (calls.get("INDIRECT") ?? []).len()==0
+}
+
+test "companion27 selectors use exact folded separators and guarded tables" {
+    let rules=sheet_selectors()
+    assert rules.delimiters.get(".csv")?=="," && rules.delimiters.get(".tsv")?=="\t"
+    assert (rules.delimiters.get(".xlsx") ?? "")==""
+    let plan=sheet_record_plan()
+    assert plan.readers.get(".tsv")?=="\t" && plan.readers.get(".xlsx")?=="sheet"
+    assert plan.options.len()==3 && (plan.options.get("status") ?? "")==""
+    assert plan.prefixes=="=+-@＝＋－＠"
+    assert rules.labels==[":","="," :"," ="]
+}

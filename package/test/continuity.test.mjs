@@ -1,5 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {isolated,cli} from './contracts.mjs'
+import {fixtureInput,isolated,cli} from './contracts.mjs'
 import {mkdirSync,chmodSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -24,21 +24,21 @@ isolated(73,({call,cwd,env,home},id,t)=>{
   }
  }
  const saved=process.env,hooks={},location={directory:cwd}
- const event={sessionID:'test',system:[{text:'Base'}],model:{id:'test',providerID:'ollama'}}
+ const {event,other,allow,prompt}=fixtureInput(73,'handoff')
  t.after(()=>{process.env=saved})
  return {...io,
   async setup(){
    const plugin=(await import('../skills/fmp/scripts/opencode.mjs')).default
-   process.env={...env,FMP_NODE:process.execPath,FMP_CLI:cli,FMP_WORKSPACE:cwd,FMP_ALLOW_MODEL:'ollama/test',FMP_ATTACH_HANDOFF:'pending'}
+   process.env={...env,FMP_NODE:process.execPath,FMP_CLI:cli,FMP_WORKSPACE:cwd,FMP_ALLOW_MODEL:allow,FMP_ATTACH_HANDOFF:'pending'}
    await plugin.setup({location,session:{hook:(k,v)=>{hooks[k]=v}}})
    return true
   },
   async context([model,root]){
    location.directory=root?cwd:tmpdir()
-   await hooks.context(model?event:{...event,model:{...event.model,id:'else'}})
+   await hooks.context(model?event:{...event,model:other})
    return event.system[0].text
   },
-  async prompt(){await hooks.prompt({sessionID:'test',prompt:{parts:[{type:'text',text:'Resume'}]}});return true}
+  async prompt(){await hooks.prompt(prompt);return true}
  }
 })
 

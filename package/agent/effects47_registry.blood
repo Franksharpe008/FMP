@@ -1,0 +1,46 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Resolve the conditional header against the same version that will be
+// checked after polling. The host still bounds and filters response data.
+namespace agent
+
+@derive(std.Json)
+struct EffectPoll {
+    index:u64,url:Option<str>,kind:str,options:PollOptions,
+    before:VersionCheck,
+}
+
+@derive(std.Json)
+struct EffectPolling {jobs:Vec<EffectPoll>,timeout:u64,maximum:u64}
+
+fn effects_poll(q:WatchQuery,rows:RegistryRows) -> str {
+    let raw=plan_refresh(q,rows)
+    let plan=try {std.json.decode<RefreshList>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let jobs=Vec.new<EffectPoll>()
+    for item in plan.jobs {
+        let row=rows.tasks[item.index]
+        let options=plan.options.clone()
+        let cached=method_flag(row,"etag")
+        if cached {
+            let headers=std.json.object()
+            match options.headers {
+                .Object {keys,values}=>{
+                    for i in 0..keys.len() {headers.push(keys[i].clone(),values[i].clone())}
+                },
+                _=>{return "invalid-registry-headers"},
+            }
+            headers.push("If-None-Match",proof_field(row,"etag"))
+            options.headers=headers.finish()
+        }
+        let before=VersionCheck {now:q.now,seen:q.tasks[item.index].seen.clone(),etag:cached,metadata:.None}
+        jobs.push(EffectPoll {index:item.index,url:item.url.clone(),kind:proof_string(row,"kind"),options,before})
+    }
+    std.json.encode(EffectPolling {jobs,timeout:plan.timeout,maximum:plan.maximum})
+}
+
+test "one watch cannot donate its cache header to a different registry job" {
+    let data="{\"tasks\":[{\"id\":\"one\",\"kind\":\"npm\",\"name\":\"a\",\"baseline\":\"1\",\"hours\":24,\"seen\":\"2\",\"etag\":\"cache\"},{\"id\":\"two\",\"kind\":\"npm\",\"name\":\"b\",\"baseline\":\"1\",\"hours\":24}],\"now\":123}"
+    let plan=std.json.decode<EffectPolling>(effects47(732,data))?
+    assert plan.jobs[0].before.seen=="2" && plan.jobs[0].before.etag
+    assert proof_string(plan.jobs[0].options.headers,"If-None-Match")=="cache"
+    assert !plan.jobs[1].before.etag && !std.json.encode(plan.jobs[1]).contains("If-None-Match")
+}

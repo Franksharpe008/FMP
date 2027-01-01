@@ -2,9 +2,10 @@
 // No imports from a project, generated tests, model calls or approval state.
 import fs from 'node:fs'
 import path from 'node:path'
+import {admit} from './memory-port.mjs'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {keys,need,worktree,verifiedSources,stamp} from './dev-workspace.mjs'
+import {need,worktree,verifiedSources,stamp} from './dev-workspace.mjs'
 import {digest} from './engine.mjs'
 const parser=fileURLToPath(new URL('./extract-examples.py',import.meta.url))
 const read=(root,file)=>{
@@ -28,7 +29,7 @@ const read=(root,file)=>{
 }
 export function examples(request,verify=false){
  const root=fs.realpathSync.native(process.cwd())
- need(keys(request)===(verify?'allow prior task':'allow task'),'Provide a task and an explicit allowlist of public examples')
+ admit(verify?'confirm':'select',request)
  const {allow,task}=request
  const {names}=worktree(115,{task,allow},32768)
  const files=new Map()

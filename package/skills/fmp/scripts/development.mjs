@@ -16,7 +16,7 @@ const text=x=>typeof x==='string'?x:''
 function staleBranch(root,s){
  try{branchPacket(root,s);return false}catch{return true}
 }
-function report(s,root,op='status'){
+function report(s,root,op='status',history=[]){
  const activeOnly=op==='active'
  const stale=!!s?.final&&(s.team?staleBranch(root,s):
   !activeOnly&&['closed','finish'].includes(s.phase)&&stamp(snapshot(root))!==s.final.snapshot)
@@ -24,7 +24,7 @@ function report(s,root,op='status'){
   verifiedRun:!!s?.final,stale,history:op==='diagnose'?s?.history||[]:undefined}
  const {active,report,diagnosis}=worktree(117,{op,status,updated:s?.updated,branch:s?.team?.branch,design:s?.design},262144)
  if(activeOnly)return active
- if(s&&op==='history')Object.assign(report,{tasks:s.tasks,history:s.history,baseline:s.baseline,final:s.final,decision:s.decision,approver:s.approver})
+ if(s)for(const key of history)report[key]=s[key]
  return Object.assign(report,diagnosis)
 }
 export function activeDevelopment(root){
@@ -48,13 +48,13 @@ function applyChange(s,{edits,capture},rows){
   else targets[i][name]=value
  }
 }
-function prepare(s,root,phase,rows,jobs,args,pool){
+function prepare(s,root,phase,rows,jobs,args,pool,parallel){
  const marks=s.tasks.flatMap(t=>[...t.files,...t.tests].map(name=>[s.original?.[name],rows[name]]))
  const changed=s.original&&Object.keys({...s.original,...rows}).filter(f=>s.original[f]!==rows[f]).length
  const command=i=>args?.[i]==='--'&&args[i+1]?stamp(args.slice(i+1)):''
  const commands=jobs.map(x=>({key:text(args?args[2]:x.id),suite:command(2),task:args?command(3):x.argv[0]?stamp(x.argv):'',
   signal:phase==='red'&&x.signal!==undefined?x.signal:''}))
- const {items,pipeline,suite}=worktree(551,{action:text(phase),board:boardFacts(s),tasks:s.tasks,commands,marks,changed,
+ const {items,pipeline,lanes}=worktree(551,{parallel,action:text(phase),board:boardFacts(s),tasks:s.tasks,commands,marks,changed,
   tree:commands[0].suite?stamp(rows):undefined,approved:s.approvedSnapshot,baseline:s.baseline?.command,
   pool:!!pool,...readerFlags()},32768)
  const tasks=jobs.map((x,i)=>{
@@ -62,7 +62,7 @@ function prepare(s,root,phase,rows,jobs,args,pool){
   if(base)need(head===s.team.base,'Baseline commit changed')
   return {phase,evidence,rows,head,argv:args?args.slice(offset):[...x.argv],x}
  })
- return {tasks,pipeline,suite}
+ return {tasks,pipeline,lanes}
 }
 function runCheck(s,root,prepared){
  const {head,rows,argv}=prepared
@@ -89,21 +89,21 @@ function preliminary(root,s){
  return s.team&&fastGroups()?sessionOperation(()=>snapshot(root),true):snapshot(root)
 }
 export function development(args,x={},cwd=process.cwd(),parallelReport=false,slot=null,session=null){
- const op=args[0]||'status',{kind,write,field}=worktree(210,text(op))
+ const op=args[0]||'status',{kind,write,field,branch,fresh,mutation,edit,capacity,history}=worktree(830,text(op))
  if(kind==='guide')return guides(args)
  const root=workspace(cwd)
  if(kind==='isolate')return isolate(root,args[1])
  const file=journal(root,write)
  let s=load(file)
- if(s?.team&&!(op==='design'&&s.phase==='closed')&&op!=='park')assertBranch(root,s)
+ if(branch&&s?.team&&!(fresh&&s.phase==='closed'))assertBranch(root,s)
  if(op==='board'){
   const r=board(s)
   if(s.final&&staleBranch(root,s))r.phase=r.branchReview='stale'
   return r
  }
  if(op==='branch-packet')return branchPacket(root,s)
- if(kind==='report')return report(s,root,op)
- need(s||op==='design','Start a development design first')
+ if(kind==='report')return report(s,root,op,history)
+ need(s||fresh,'Start a development design first')
  if(kind==='handoff'){
   const {packet}=worktree(311,{phase:s.phase,revision:s.revision,scope:stamp(file),plan:stamp([s.design,s.tasks]),
    baseline:s.baseline?.snapshot,tree:s.final?.snapshot,proof:s.final&&stamp(s.final),observed:s.final&&stamp(preliminary(root,s))})
@@ -119,7 +119,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  const rev=x.revision,model=profile(process.env.FMP_PROFILE||'default')
  const event={action:op,model,at:new Date().toISOString()}
  let prepared,assigned
- if(kind==='edit'||kind==='project'){
+ if(mutation){
   let token,files
   if(op==='branch-review'){
    need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
@@ -129,11 +129,10 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
    files=subset(reviewSnapshot(s,t,root,session?.lastGroup),[...t.files,...t.tests])
    if(s.team)token=ticket(s,t)
   }
-  const edit=kind==='edit'
   const facts=edit?{board:boardFacts(s),token,files,key:text(x.id),submitted:text(x.token),marks:s.tasks.map(t=>text(t.green?.files))}:
    {phase:s?.phase,goal:s?.design?.goal,decision:s?.decision,verified:s?.final?.snapshot,
     observed:op==='finish'&&s.phase==='finish'?stamp(preliminary(root,s)):undefined}
-  const plan=worktree(edit?690:366,{action:op,revision:rev,input:field?{[field]:x[field]}:x,...facts},edit?65536:4194560)
+  const plan=worktree(mutation,{action:op,revision:rev,input:field?{[field]:x[field]}:x,...facts},capacity)
   const {project}=plan.change??{}
   if(edit)applyChange(s,plan)
   else if(plan.fresh){
@@ -213,35 +212,34 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
  const tree=stamp(rows)
  // All jobs have the same immutable starting snapshot. This includes checks
  // of every completed task, all unclaimed sources and every unplanned file.
- const {tasks,pipeline,suite}=prepare(s,root,phase,rows,jobs,null,pool)
+ const {tasks,pipeline,lanes}=prepare(s,root,phase,rows,jobs,null,pool,policy.parallel)
  const verify=()=>{
   need(unchangedRecord(file,x.revision,s),'Newer assignment or stop request')
   probe(()=>need(matchesTree(root,rows,tree),'Changed working files'))
  }
  const results=new Array(tasks.length)
  if(pipeline)await pool.align(tasks.map(t=>t.argv))
- let next=0,problem,observations=0
+ let problem,observations=0
  notify(0)
- async function worker(){
-  while(!problem&&next<tasks.length){
-   const i=next++,argv=tasks[i].argv
-   try{
+ async function worker(i){
+  try{
+   while(!problem&&i!=null){
+    const {argv}=tasks[i]
     verify()
     const slot=pool?.take(argv)
     const result=await (slot?slot.run(root,argv):startCheck(root,argv).observe())
     verify()
     results[i]=receipt(argv,tree,result,true)
-    notify(++observations)
-    // Only after all jobs have been assigned can a child slot be used to
-    // warm a different phase. No code from that phase can run yet.
-    if(pipeline&&!problem&&next===tasks.length){
-     if(suite)pool.prepareSuite()
-     else pool.fill(tasks.length-observations)
-    }
-   }catch(error){problem=error}
-  }
+    const turn=lanes.turns[observations++]
+    notify(observations)
+    if(problem)return
+    if(turn.suite)pool.prepareSuite()
+    if(turn.fill!=null)pool.fill(turn.fill)
+    i=turn.next
+   }
+  }catch(error){problem=error}
  }
- await Promise.all(Array.from({length:Math.min(policy.parallel,jobs.length)},worker))
+ await Promise.all(lanes.start.map(worker))
  if(problem)throw problem
  await groupBoundary(root,()=>need(probe(verifyTree)===head&&sessionOperation(()=>stamp(snapshot(root)))===tree,'Evidence changed during group'))
  const {checks,failed,reuse}=recordChecks(s,tasks,results,{model:profile(process.env.FMP_PROFILE||'default')},expected)

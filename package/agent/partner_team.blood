@@ -1,0 +1,48 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Evidence takes priority over the worker flag. A held job never needs to
+// serialize or inspect a queue that could contain unrelated project data.
+namespace agent
+
+@derive(std.Json)
+struct PartnerGate {states:Vec<str>,worker:Option<bool>}
+
+fn partner_gate(q:PartnerGate) -> str {
+    let hold=team_intake(TeamIntake {solo:.None,states:q.states.clone()})
+    if hold!="false" {return hold}
+    let worker=q.worker ?? return reject_board("Invalid coordination facts")
+    if worker {return team_request("{\"worker\":true}")}
+    "null"
+}
+
+@derive(std.Json)
+struct PartnerQueue {plan:PartnerResult, facts:Option<TeamFacts>}
+
+fn finish_queue(q:PartnerQueue) -> str fails {std.json.Bad} {
+    let plan=q.plan.clone()
+    if plan.supplied && plan.hold is Option.None {
+        let facts=q.facts ?? return "invalid-team"
+        if facts.worker || facts.evidenceState!="none" {return "invalid-team"}
+        let raw=std.json.encode(facts)
+        let advice=if plan.decision.teamCheck is Option.Some(pace) {
+            if pace.mode!="assess" {return publish_partners(plan)?}
+            paced_team(raw)
+        } else {team_request(raw)}
+        if advice.len==0 || advice.starts_with("invalid-") {return "invalid-team"}
+        plan.hold=.Some(std.json.decode<Assignment>(advice)?)
+    }
+    publish_partners(plan)?
+}
+
+fn partner_team(action:i32,text:str) -> str {
+    try {
+        if action==850 {return partner_gate(std.json.decode<PartnerGate>(text)?)}
+        finish_queue(std.json.decode<PartnerQueue>(text)?)?
+    } catch {std.json.Bad {..} => "invalid-team"}
+}
+
+test "a stale receipt holds a worker even when its delegation flag is unreadable" {
+    assert partner_gate(PartnerGate {states:["recheck"],worker:.None}).contains("\"hold\"")
+    assert partner_gate(PartnerGate {states:["review"],worker:.Some(true)}).contains("\"review\"")
+    assert partner_gate(PartnerGate {states:[],worker:.Some(true)}).contains("\"solo\"")
+    assert partner_gate(PartnerGate {states:[],worker:.Some(false)})=="null"
+}

@@ -6,6 +6,7 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
+| `0.8.0-rc.52.dev.28` | [Follow-up assignments](package/agent/next_assignment.blood), [worktree limits](package/engine/workspace_limits.blood) and [creative comparisons](package/engine/projections28_directions.blood). | Check each follow-up against its own proof. Compare command responses and creative revisions with earlier builds. |
 | `0.8.0-rc.52.dev.27` | [Team observation](package/agent/observe_assignments.blood), [assignment ownership](package/agent/pace.blood) and [repository reads](package/engine/native/reader/reader.blood). | Check a local retry, an unresolved failure and a passing batch against both command paths. Compare the optional reader with its previous build. |
 | `0.8.0-rc.52.dev.26` | [Startup](package/agent/startup.blood), [repair](package/agent/repair_navigation.blood) and [correction decisions](package/agent/corrections.blood). | Compare commands, edit refusals and document reports with earlier builds. |
 | [`0.8.0-rc.52.dev.25`](https://github.com/Franksharpe008/FMP/tree/8c8862bda1d60e648087952ea09c5cdfaa810f4c) | [Test registration](package/test/contracts/registry.blood). | Check names and positions against build 24. |
@@ -401,3 +402,13 @@ Build 27 measures **2,094,676 of 3,047,042 bytes (68.74%)**. The fixed count inc
 The [team planner](package/skills/fmp/references/team.md) gives the coordinator a job, keeps a routine failure with its owner and checks unresolved requests against the current evidence. A blocked owner can request help without stopping independent work. The host still owns assignments, permissions and execution. The combined check follows independent verification.
 
 All 384 package cases passed with their original names and order, including the 31 startup cases. The build passed 318 agent and 59 engine checks. Both command paths agreed on 47 planner checks. The 296 command comparisons and 64 stream cases matched after accounting for the version change. Upgrade, rollback and reinstall passed in a temporary account. These checks establish functional behavior. No new timing or Superpowers result is claimed here.
+
+## Development build 28
+
+The whole project measures **2,208,933 of 3,154,521 source bytes (70.02%)**. The count includes the website, bundled libraries, host bindings and tests. Compared with build 27, Blood grew by 114,257 bytes and other source fell by 6,778 bytes to 945,588. New features and tests contributed most of the increase. The percentage describes source composition. It does not measure a speed gain.
+
+An owner can request another assignment after the host records a successful check. The [team workflow](package/skills/fmp/references/team.md) holds a follow-up if the prerequisite expires or another job's evidence is reused. A replacement needs a measured reduction within its original scope. The host still claims work under a lock and checks the combined result separately.
+
+All 384 package tests passed in their original order. The compiler reported 349 passing agent checks and 67 engine checks, including cached results. The original 23 public entry points still expose the same 102 functions and values. All 296 command comparisons and 64 stream comparisons matched after the version update. Both command paths agreed on 69 planner checks covering follow-up evidence. A temporary account passed upgrade, rollback and reinstall.
+
+The optional Mac reader passed 30 package cases. Linux execution remains unverified. The three compiled modules together grew by 362,877 bytes compared with build 27. Those binaries are measured separately from source.

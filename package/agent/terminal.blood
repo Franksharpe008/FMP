@@ -15,7 +15,7 @@ fn terminal_error(message:str) -> TerminalReply {
 }
 
 fn terminal_help() -> str {
-    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp suggest [--short | --methods] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm [--jobs | --status] | ready\n  fmp-agent fmp team assess | receive | route [--stream]\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
+    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp bridge\n  fmp-agent fmp suggest [--short | --methods | --skills] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm [--jobs | --status] | ready\n  fmp-agent fmp team assess | receive | route [--stream]\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
 }
 
 fn variation_number(arg:str) -> Option<u64> {
@@ -31,6 +31,7 @@ fn variation_number(arg:str) -> Option<u64> {
 }
 
 fn local_advice(plan:CommandPlan,args:Vec<str>,text:str) -> TerminalReply {
+    if plan.op=="partners" {return skill_response(text)}
     if plan.op=="short" || plan.op=="prompt" || plan.op=="suggest" {
         if text.trim().len==0 || text.utf16_count()>8192 {
             return terminal_error("Supply 1 to 8192 characters of plain task text")
@@ -89,6 +90,7 @@ fn terminal_command(args:Vec<str>) -> TerminalReply
     if plan.op=="usage" {
         return TerminalReply {output:terminal_help(),error:plan.note.clone(),code:if plan.note.len>0 {2} else {0}}
     }
+    if plan.op=="bridge" {return serve_bridge()?}
     if plan.op=="version" {return TerminalReply {output:"FMP ${plan.note}"}}
     if plan.op=="directory" {return native_topics(args,plan.mode=="help")}
     if plan.op=="scan" {
@@ -97,7 +99,7 @@ fn terminal_command(args:Vec<str>) -> TerminalReply
             .None => {return terminal_error("Supply a readable project directory.")},
         }
     }
-    if !is_one_of(["short","prompt","suggest","inspire","advice","ready","team-batch"],plan.op) {
+    if !is_one_of(["short","prompt","suggest","partners","inspire","advice","ready","team-batch"],plan.op) {
         return terminal_error("Use the installed fmp command for this operation.")
     }
     if tty {return terminal_error("Supply task text or JSON on standard input.")}

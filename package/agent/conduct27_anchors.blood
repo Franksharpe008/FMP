@@ -1,0 +1,43 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Convert an AST owner's line range into the same UTF-8 byte interval as
+// Python splitlines(keepends=True). The final line can lack a newline.
+namespace agent
+
+fn conduct27_span(source:str,lines:OwnerSpan) -> OwnerSpan {
+    let bytes:[u8]=source
+    let begin=0u64
+    let end=0u64
+    let line=0u64
+    while end<bytes.len() && line<lines.stop {
+        let b=bytes[end]
+        end+=1
+        if b==13 {
+            if end<bytes.len() && bytes[end]==10 {end+=1}
+        } else if b==194 && end<bytes.len() && bytes[end]==133 {end+=1}
+        else if b==226 && end+1<bytes.len() && bytes[end]==128 && (bytes[end+1]==168 || bytes[end+1]==169) {end+=2}
+        else if !(b>=10 && b<=12 || b>=28 && b<=30) {continue}
+        line+=1
+        if line==lines.start {begin=end}
+    }
+    OwnerSpan {start:begin,stop:end}
+}
+
+fn conduct27_anchor(text:str) -> str {
+    let input=try {std.json.decode<AnchorSearch>(text)?} catch {std.json.Bad {..}=>{return reject_board("Invalid anchor")}}
+    if input.named && input.owners.len()==1 {input.owners[0]=conduct27_span(input.source,input.owners[0])}
+    qualify_anchor(input)
+}
+
+fn conduct27(action:i32,text:str) -> str {
+    if action==790 {return conduct27_anchor(text)}
+    if action==791 {return conduct27_plan(text)}
+    "invalid-conduct"
+}
+
+test "owner bytes honor mixed Python separators and a final unterminated line" {
+    let source="α\r\na\u{85}b\u{2028}c\u{2029}d\x1ce\x1df\x1eg\x0bh\x0cα"
+    let span=conduct27_span(source,OwnerSpan {start:9,stop:10})
+    assert span.stop==source.len && span.start+2==source.len
+    let first=conduct27_span(source,OwnerSpan {start:0,stop:1})
+    assert first.start==0 && first.stop==4
+}

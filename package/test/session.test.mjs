@@ -11,8 +11,7 @@ contracts(13,t=>{
  const denied=[process.execPath,'-e',"require('node:fs').writeFileSync('forbidden','bad')"]
  return {
   commands:()=>({allowed,denied}),
-  session:records=>{
-   const input=records.map(r=>typeof r==='string'?r:JSON.stringify(r)).join('\n')+'\n'
+  session:input=>{
    const {status,stdout}=runCLI(['dev','session',JSON.stringify([allowed])],input,opts)
    return {status,rows:stdout.trim().split('\n').map(s=>JSON.parse(s)),wrote:existsSync(join(cwd,'forbidden'))}
   }

@@ -6,11 +6,12 @@ from decimal import ROUND_HALF_UP, Decimal
 
 CELL = re.compile(r"[A-Z]{1,3}[1-9][0-9]{0,6}")
 TOKEN = re.compile(
-    r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}|[0-9]+(?:\.[0-9]+)?|ROUND|SUM|[(),:+*/-]"
+    r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}|[0-9]+(?:\.[0-9]+)?|ROUND|SUM|[(),:+*/-]|(\S)"
 )
 
-# Blood companion-formula supplies the infix binding powers.
+# Blood companion-formula and sheet-functions define precedence and arguments.
 BINDING = {"+":1,"-":1,"*":2,"/":2}
+CALLS = {"(":[["expression",")"]],"SUM":[["literal",":"],["literal",")"]],"ROUND":[["expression",","],["literal",")"]]}
 BINARY = {"+": add, "-": sub, "*": mul, "/": truediv}
 
 
@@ -34,12 +35,10 @@ class Formula:
         source = formula[1:].upper().strip()
         if not source or len(source) > 512:
             raise Unknown("empty or oversized formula")
-        while source:
-            m = TOKEN.match(source)
-            if not m:
+        for m in TOKEN.finditer(source):
+            if m[1]:
                 raise Unknown("unsupported Excel expression")
-            self.tokens.append(m.group().replace("$", ""))
-            source = source[m.end() :].lstrip()
+            self.tokens.append(m[0].replace("$", ""))
         self.i = 0
 
     def peek(self):
@@ -56,18 +55,23 @@ class Formula:
         item = self.take()
         if item in ("+", "-"):
             return self.atom() * (-1 if item == "-" else 1)
-        if item == "(":
-            result = self.expr()
-            self.take(")")
-            return result
-        if item == "SUM":
-            from openpyxl.utils import rows_from_range, range_boundaries
-
-            self.take("(")
-            start = self.take()
-            self.take(":")
-            stop = self.take()
-            self.take(")")
+        if item in CALLS:
+            if item == "SUM":
+                from openpyxl.utils import rows_from_range, range_boundaries
+            if item != "(":
+                self.take("(")
+            args = []
+            for kind, delimiter in CALLS[item]:
+                args.append(self.expr() if kind == "expression" else self.take())
+                self.take(delimiter)
+            if item == "(":
+                return args[0]
+            if item == "ROUND":
+                n, places = args
+                if not places.isdigit() or int(places) > 10:
+                    raise Unknown("unsupported rounding precision")
+                return n.quantize(Decimal(1).scaleb(-int(places)), rounding=ROUND_HALF_UP)
+            start, stop = args
             if not (CELL.fullmatch(start) and CELL.fullmatch(stop)):
                 raise Unknown("SUM needs a rectangular range")
             span = start + ":" + stop
@@ -75,15 +79,6 @@ class Formula:
             if x > x2 or y > y2 or (x2 - x + 1) * (y2 - y + 1) > 1000:
                 raise Unknown("unsupported SUM range")
             return sum(self.read(key) for row in rows_from_range(span) for key in row)
-        if item == "ROUND":
-            self.take("(")
-            n = self.expr()
-            self.take(",")
-            places = self.take()
-            self.take(")")
-            if not places.isdigit() or int(places) > 10:
-                raise Unknown("unsupported rounding precision")
-            return n.quantize(Decimal(1).scaleb(-int(places)), rounding=ROUND_HALF_UP)
         if CELL.fullmatch(item):
             return self.read(item)
         if item[0].isdigit():

@@ -1,0 +1,102 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host parses the grammar first. Check the original key tokens before
+// accepting the parsed tree, which has already discarded duplicate members.
+// Compare exact UTF-16 units, including unpaired surrogate escapes.
+namespace firstmove
+
+priv fn key_digit(c:u16) -> Option<u64> {
+    if c>=48 && c<=57 {return .Some(c.to_u64()-48)}
+    if c>=65 && c<=70 {return .Some(c.to_u64()-55)}
+    if c>=97 && c<=102 {return .Some(c.to_u64()-87)}
+    .None
+}
+
+priv fn key_units(text:[u16]) -> Option<str> {
+    let bytes=Vec.new<u8>()
+    let i=0u64
+    while i<text.len() {
+        let c=text[i].to_u64()
+        i+=1
+        if c==92 {
+            if i==text.len() {return .None}
+            let escape=text[i]
+            i+=1
+            if escape==117 {
+                if text.len()-i<4 {return .None}
+                c=0
+                for j in i..i+4 {c=c*16+key_digit(text[j])?}
+                i+=4
+            } else {
+                c=match escape {
+                    34|47|92=>escape.to_u64(),
+                    98=>8,102=>12,110=>10,114=>13,116=>9,
+                    _=>return .None,
+                }
+            }
+        }
+        bytes.push((c%256).to_u8())
+        bytes.push((c/256).to_u8())
+    }
+    .Some(std.enc.hex_str(bytes))
+}
+
+priv fn key_space(c:u16) -> bool {c==32 || c==9 || c==10 || c==13}
+
+// Arrays do not introduce a member namespace. Retain only open objects
+// and their key sets. Values can be arbitrarily nested without recursion.
+@export("unique_fields")
+pub fn unique_fields(text:[u16]) -> i32 {
+    let scopes=Vec.new<Set<str>>()
+    let i=0u64
+    while i<text.len() {
+        let c=text[i]
+        i+=1
+        if c==123 {scopes.push(Set.new<str>());continue}
+        if c==125 {
+            let _end=scopes.pop() ?? return -1
+            continue
+        }
+        if c!=34 {continue}
+        let begin=i
+        while i<text.len() && text[i]!=34 {
+            if text[i]==92 {i+=1}
+            i+=1
+        }
+        if i>=text.len() {return -1}
+        let end=i
+        i+=1
+        while i<text.len() && key_space(text[i]) {i+=1}
+        if i==text.len() || text[i]!=58 {continue}
+        if scopes.len()==0 {return -1}
+        let key=key_units(text[begin..end]) ?? return -1
+        let current=scopes.len()-1
+        if scopes[current].contains(key) {return 0}
+        scopes[current].insert(key)
+        i+=1
+    }
+    if scopes.len()==0 {1} else {-1}
+}
+
+test "JSON names compare decoded units in one object only" {
+    let peers:[u16;17]=[91,123,34,97,34,58,49,125,44,123,34,97,34,58,50,125,93]
+    assert unique_fields(peers)==1
+    let nested:[u16;13]=[123,34,97,34,58,123,34,97,34,58,49,125,125]
+    assert unique_fields(nested)==1
+    let repeated:[u16;18]=[123,34,97,34,58,48,44,34,92,117,48,48,54,49,34,58,49,125]
+    assert unique_fields(repeated)==0
+    let surrogate:[u16;6]=[92,117,68,56,48,48]
+    let raw:[u16;1]=[55296]
+    let replacement:[u16;1]=[65533]
+    assert key_units(surrogate)==key_units(raw)
+    assert key_units(surrogate)!=key_units(replacement)
+}
+
+test "short and Unicode escapes compare equally and short input fails safely" {
+    let shorts:[u16;16]=[92,34,92,47,92,92,92,98,92,102,92,110,92,114,92,116]
+    let plain:[u16;13]=[34,47,92,117,48,48,53,99,8,12,10,13,9]
+    assert key_units(shorts)==key_units(plain)
+    let tail:[u16;3]=[92,117,48]
+    assert key_units(tail) is Option.None
+    let broken:[u16;3]=[123,34,92]
+    assert unique_fields(broken)== -1
+}

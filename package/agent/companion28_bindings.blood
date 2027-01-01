@@ -1,0 +1,91 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compile the detached readers from the same selector and coverage policies
+// as the integrated checks. No document, workbook or plan is needed here.
+namespace agent
+
+@derive(std.Json)
+struct Companion28Form {text:Vec<str>,lookup:str,widths:Vec<i32>,error:str}
+@derive(std.Json)
+struct Companion28Guide {
+    roles:Map<str,Vec<str>>,suffix:Map<str,u64>,forms:Vec<Companion28Form>,
+    checked:Vec<str>,levels:Vec<str>,decisions:Vec<u64>,reasons:Vec<str>,notes:Vec<Vec<u64>>,
+}
+
+// Once every required string is present, exact width proves there are no
+// extra fields. Missing and present lookup columns have separate widths.
+// A negative width forbids that variant, including a blank lookup key.
+fn companion28_guide() -> Companion28Guide {
+    let plan=reader_plan()
+    // A derived value uses the same Decimal operator as a spreadsheet
+    // expression. Only named aggregations are eligible for reduction.
+    let roles=plan.roles.clone()
+    let binding=formula_binding()
+    for (name,operator) in [("sum","+"),("product","*")] {
+        let slot=roles.get(name) ?? continue
+        if slot[1]=="derived" && (binding.get(operator) ?? 0)>0 {
+            roles.insert(name.clone(),[operator.clone(),slot[1].clone(),slot[2].clone()])
+        }
+    }
+    let forms=Vec.new<Companion28Form>()
+    for form in plan.forms {
+        let widths:Vec<i32>=[-1,-1]
+        for shape in form.keys {
+            let slot=if shape.contains(form.lookup) {1u64} else {0u64}
+            widths[slot]=shape.len().to_i32()
+        }
+        forms.push(Companion28Form {text:form.text.clone(),lookup:form.lookup.clone(),widths,error:form.error.clone()})
+    }
+    Companion28Guide {roles,suffix:plan.suffix,forms,checked:plan.checked,
+        levels:plan.levels,decisions:plan.decisions,reasons:plan.reasons,notes:plan.notes}
+}
+
+@derive(std.Json)
+struct Companion28Inputs {
+    readers:Map<str,str>,cells:Map<str,Vec<str>>,columns:Vec<str>,prefixes:str,options:Map<str,str>,
+    sources:Vec<Vec<str>>,validation:Vec<u64>,
+}
+
+// Bind each column role to its source exactly once. The expected collection
+// never uses a completion status. Sheet selection follows all column roles.
+fn companion28_inputs() -> Companion28Inputs {
+    let plan=sheet_record_plan()
+    let sources=Vec.new<Vec<str>>()
+    for side in ["expected","actual"] {
+        let fields:Vec<str>=[side.clone()]
+        for role in plan.columns {
+            if role=="status" {fields.push(if side=="actual" {"status_key"} else {""})}
+            else {fields.push("${side}_${role}")}
+        }
+        fields.push("${side}_sheet")
+        sources.push(fields)
+    }
+    // Preserve command-line diagnostic order across both sources.
+    let validation=Vec.new<u64>()
+    for name in ["key","sheet","revision","status"] {
+        if name=="sheet" {validation.push(plan.columns.len()+1);continue}
+        for i in 0..plan.columns.len() {
+            if plan.columns[i]==name {validation.push(i+1)}
+        }
+    }
+    Companion28Inputs {readers:plan.readers,cells:plan.cells,columns:plan.columns,
+        prefixes:plan.prefixes,options:plan.options,sources,validation}
+}
+
+fn companion28(action:i32) -> str {
+    if action==960 {return std.json.encode(companion28_guide())}
+    if action==961 {return std.json.encode(companion28_inputs())}
+    "invalid-companion"
+}
+
+test "companion28 guard optional, row required, label alone" {
+    let plan=companion28_guide()
+    assert plan.roles.get("sum")?[0]=="+" && plan.roles.get("product")?[0]=="*"
+    assert plan.forms[0].widths==[2,3] && plan.forms[1].widths==[-1,2] && plan.forms[2].widths==[1,-1]
+}
+
+test "companion28 only actual inputs have completion status" {
+    let plan=companion28_inputs()
+    assert plan.validation==[1,4,2,3]
+    assert plan.sources[0]==["expected","expected_key","expected_revision","","expected_sheet"]
+    assert plan.sources[1]==["actual","actual_key","actual_revision","status_key","actual_sheet"]
+}

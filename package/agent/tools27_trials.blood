@@ -1,0 +1,79 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Prepare the trials before the clock starts. Expected answers stay with
+// the independent example fixtures. Only the host may attach callbacks.
+@derive(std.Json)
+struct Trial27Scope {project:str,profile:str,environment:str="ollama",evaluator:str}
+@derive(std.Json)
+struct Trial27Method {name:str,tool:str="local",readOnly:bool=true}
+@derive(std.Json)
+struct Trial27Plan {
+    family:str,version:str="1",scope:Trial27Scope,budgetMs:u64,strategies:Vec<Trial27Method>,
+}
+@derive(std.Json)
+struct Trial27Queue {model:str,assistedFirst:bool}
+@derive(std.Json)
+struct Trial27Pair {config:Trial27Plan,order:Vec<str>}
+
+fn tools27_queue(q:Trial27Queue) -> Trial27Pair {
+    let scope=Trial27Scope {project:"next-batch",profile:q.model.clone(),evaluator:"ready-v1"}
+    let strategies:Vec<Trial27Method>=[Trial27Method {name:"model",tool:"ollama"},Trial27Method {name:"planner"}]
+    let config=Trial27Plan {family:"ready-queue",scope,budgetMs:30000,strategies}
+    Trial27Pair {config,order:if q.assistedFirst {["assisted","plain"]} else {["plain","assisted"]}}
+}
+
+@derive(std.Json)
+struct Trial27Review {model:str,project:str,views:Vec<str>}
+
+fn tools27_review(q:Trial27Review) -> Trial27Plan {
+    let scope=Trial27Scope {project:q.project.clone(),profile:q.model.clone(),evaluator:"pending-v1"}
+    let strategies=Vec.new<Trial27Method>()
+    for view in q.views {strategies.push(Trial27Method {name:view.clone()})}
+    Trial27Plan {family:"frame-review",scope,budgetMs:60000,strategies}
+}
+
+@derive(std.Json)
+struct Trial27Labels {input:Vec<str>,expected:Vec<str>}
+@derive(std.Json)
+struct Trial27Blind {row:Trial27Labels,plainFirst:bool}
+@derive(std.Json)
+struct Trial27Series {
+    family:str,version:str,source:str,target:str,original:Vec<str>,transfer:Vec<str>,blind:Vec<Trial27Blind>,
+}
+@derive(std.Json)
+struct Trial27Task {family:str,version:str,input:Vec<str>,expected:Vec<str>}
+@derive(std.Json)
+struct Trial27Question {kind:str="labels",model:str,input:str,program:Option<Vec<str>> = .None}
+@derive(std.Json)
+struct Trial27Step {key:str,question:Trial27Question}
+@derive(std.Json)
+struct Trial27Application {model:str,i:u64,task:Trial27Task,steps:Vec<Trial27Step>}
+
+fn tools27_labels(q:Trial27Series) -> Vec<Trial27Application> {
+    let tasks=Vec.new<Trial27Application>()
+    for model in [q.source.clone(),q.target.clone()] {
+        let program=if model==q.source {q.original} else {q.transfer}
+        for i in 0..q.blind.len() {
+            let sample=q.blind[i]
+            let task=Trial27Task {family:q.family.clone(),version:q.version.clone(),
+                input:sample.row.input.clone(),expected:sample.row.expected.clone()}
+            let question=Trial27Question {model:model.clone(),input:std.json.encode(task.input)}
+            let plain=Trial27Step {key:"plain",question:question.clone()}
+            question.program=.Some(program.clone())
+            let guided=Trial27Step {key:"guided",question}
+            let steps:Vec<Trial27Step>=if sample.plainFirst {[plain,guided]} else {[guided,plain]}
+            tasks.push(Trial27Application {model:model.clone(),i,task,steps})
+        }
+    }
+    tasks
+}
+
+fn tools27_trials(action:i32,text:str) -> str {
+    try {
+        if action==860 {return std.json.encode(tools27_queue(std.json.decode<Trial27Queue>(text)?))}
+        if action==861 {return std.json.encode(tools27_review(std.json.decode<Trial27Review>(text)?))}
+        if action==862 {return std.json.encode(tools27_labels(std.json.decode<Trial27Series>(text)?))}
+        "invalid-example"
+    } catch {std.json.Bad {..}=>"invalid-example"}
+}

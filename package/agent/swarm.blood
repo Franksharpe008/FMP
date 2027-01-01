@@ -18,6 +18,7 @@ struct WorkUnit {
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 struct WorkGroup {
+    @std.Json(omit_empty:true) followups:Option<Vec<Followups>> = .None,
     jobs:Vec<WorkUnit>,
     slots:Option<u64>,
     handoff:Option<f64>,
@@ -303,7 +304,7 @@ fn swarm_view(text:str,orders:bool) -> str {
         let group=std.json.decode<WorkGroup>(text)?
         match plan_group(group) {
             .None => "invalid-swarm",
-            .Some(wave) => if orders {plan_orders(group,wave)} else {std.json.encode(wave)},
+            .Some(wave) => if !checked_followups(group,wave) {"invalid-swarm"} else if orders {plan_orders(group,wave)} else {std.json.encode(wave)},
         }
     } catch {std.json.Bad { .. } => "invalid-swarm"}
 }

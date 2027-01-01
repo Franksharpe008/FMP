@@ -8,6 +8,11 @@ struct WorkerRule { action:i32, capacity:u64 }
 
 fn worker_rule(name:str) -> WorkerRule {
     let action:i32=match name {
+        "review-selectors"=>960, "coverage-inputs"=>961,
+        "repair-delivery"=>952,
+        "repair-ticket"=>950, "repair-page"=>951,
+        "repair-owner-lines"=>790, "repair-tests"=>791,
+        "sheet-functions"=>810, "sheet-selectors"=>811, "sheet-records"=>812,
         "repair-transport"=>610, "repair-opening"=>611, "repair-structure"=>612, "repair-lengths"=>613, "repair-shapes"=>614,
         "companion-plan"=>560, "companion-formula"=>561, "companion-input"=>562,
         "feedback"=>181, "role"=>182, "rank"=>183, "validate"=>184,

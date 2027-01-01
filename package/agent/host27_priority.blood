@@ -1,0 +1,50 @@
+// Frank Sharpe · MIT
+// Derive the original big-endian sort keys without round-tripping a second
+// copy of every path through the host when a single name is non-ASCII.
+namespace agent
+
+fn host27_unit(mut key:str,c:u32) {
+    let digits:[u8]=b"0123456789abcdef"
+    for shift in [12u32,8u32,4u32,0u32] {
+        key.push_char(std.text.Char(digits[((c>>shift)&15).to_u64()].to_u32()))
+    }
+}
+
+fn host27_key(file:str) -> str {
+    let key=""
+    for c:u32 in file.chars() {
+        if c<65536 {host27_unit(mut key,c)}
+        else {
+            host27_unit(mut key,55296+(c-65536)/1024)
+            host27_unit(mut key,56320+(c-65536)%1024)
+        }
+    }
+    key
+}
+
+fn host27_priority(text:str) -> str fails {std.json.Bad} {
+    let q=std.json.decode<IntakeIssue>(text)?
+    let wide=for path in q.paths {
+        if path.file.utf16_count()!=path.file.len {break true}
+    } else {false}
+    if wide {
+        // An unpaired surrogate decodes as U+FFFD. Only those names
+        // carry an exact key from the host.
+        for i in 0..q.paths.len() {
+            if q.paths[i].key=="" {q.paths[i].key=host27_key(q.paths[i].file)}
+        }
+    }
+    q.attribute=std.text.lower(q.attribute)
+    q.leading=std.text.lower(q.leading)
+    intake_issue(q)
+}
+
+fn host27(action:i32,text:str) -> str {
+    if action==910 {return std.json.encode(host27_evidence(text))}
+    try {host27_priority(text)?}
+    catch {std.json.Bad {..}=>"invalid-issue"}
+}
+
+test "priority paths use UTF-16 ordering across the BMP boundary" {
+    assert host27_key("x😀é")=="0078d83dde0000e9"
+}

@@ -1,0 +1,100 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host interns each distinct canonical JSON value once. Neither the raw
+// examples nor the model replies need to cross the engine boundary.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GradingCase {
+    id:str,
+    input:i32,
+    target:i32=0,
+    runs:Vec<i32> = [],
+    error:str="",
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GradingRequest {
+    cases:Vec<GradingCase>,
+    repeats:u64,
+    fresh:Option<GradingCase> = .None,
+}
+
+@derive(std.Json)
+struct GradingKey {id:str,input:i32,error:str=""}
+
+@derive(std.Json)
+struct GradedTrial {
+    cases:Vec<GradingKey> = [],
+    repeats:u64,
+    decision:i32= -4,
+    counts:Vec<i32> = [],
+    @std.Json(omit_empty:true) fresh:Option<GradingKey> = .None,
+    reserved:Vec<i32> = [],
+}
+
+fn grade_case(c:GradingCase,n:u64,held:bool,mut pairs:Vec<i32>) -> GradingKey {
+    let key=GradingKey {id:c.id.clone(),input:c.input,error:c.error.clone()}
+    if key.error.len>0 {return key}
+    if c.runs.len()!=4*n {
+        if !held {key.error="Unpaired runs"}
+        return key
+    }
+    if c.target<=0 || c.input<=0 {key.error="Expected a JSON result";return key}
+    for i in 0..n {
+        let a=4*i
+        if c.runs[a]<=0 || c.runs[a+1]<=0 {key.error="Expected a JSON result";return key}
+        if c.runs[a+2]<0 || c.runs[a+3]<0 {key.error="Invalid time";return key}
+        pairs.push(c.target)
+        for j in 0..4 {pairs.push(c.runs[a+j])}
+    }
+    key
+}
+
+fn grade_trial(q:GradingRequest) -> Option<GradedTrial> {
+    let n=q.cases.len()
+    if n==0 || n>256 || q.repeats==0 || q.repeats>32 {return .None}
+    let rows=Vec.new<i32>()
+    let totals:[i32;5]=[0,0,0,0,0]
+    let result=GradedTrial {repeats:q.repeats}
+    for item in q.cases {
+        result.cases.push(grade_case(item,q.repeats,false,mut rows))
+    }
+    result.decision=evaluate(rows,n.to_i32(),q.repeats.to_i32(),mut totals)
+    for i in 0..5 {result.counts.push(totals[i])}
+    // Only the agent can decide whether the reserve invalidates the result.
+    if q.fresh is Option.Some(held) {
+        let reserved=Vec.new<i32>()
+        result.fresh=.Some(grade_case(held,q.repeats,true,mut reserved))
+        result.reserved=reserved
+    }
+    .Some(result)
+}
+
+fn grade_text(text:str) -> Option<str> {
+    try {
+        let trial=std.json.decode<GradingRequest>(text)?
+        .Some(std.json.encode(grade_trial(trial)?))
+    } catch {std.json.Bad {..} => .None}
+}
+
+test "a withheld regression never inflates or dilutes the base totals" {
+    let rows=Vec.new<GradingCase>()
+    for i in 1..4 {rows.push(GradingCase {id:"c${i}",input:i.to_i32(),target:9,runs:[1,9,100,85]})}
+    let other=GradingCase {id:"new",input:5,target:9,runs:[9,8,100,100]}
+    let q=GradingRequest {cases:rows,repeats:1,fresh:.Some(other)}
+    let v=grade_trial(q) ?? {assert false;return}
+    assert v.decision==1 && v.counts[2]==3 && v.counts[3]==0 && v.counts[4]==3
+    assert v.reserved.len()==5 && v.reserved[0]==9 && v.reserved[2]==8
+}
+
+test "unpaired training and reserve observations have separate errors" {
+    let c=GradingCase {id:"c",input:1}
+    let rows=Vec.new<i32>()
+    assert grade_case(c,1,false,mut rows).error=="Unpaired runs"
+    assert grade_case(c,1,true,mut rows).error==""
+    c.error="Invalid time"
+    assert grade_case(c,1,true,mut rows).error=="Invalid time"
+    assert rows.len()==0
+}

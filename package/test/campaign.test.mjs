@@ -1,10 +1,10 @@
-import {isolated,cli} from './contracts.mjs'
+import {fixtureInput,isolated,cli} from './contracts.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {execFileSync,spawn} from 'node:child_process'
 import {stamp} from '../skills/fmp/scripts/dev-workspace.mjs'
 import {improve} from '../skills/fmp/scripts/dev-improve.mjs'
-const scope={model:'a',version:'v1',environment:'qa',project:'x',evaluator:'e'}
+const scope=fixtureInput(36,'scope')
 function fixture({cwd:dir}){
  const project=path.join(dir,'project')
  fs.mkdirSync(project)

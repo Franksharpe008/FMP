@@ -7,7 +7,7 @@ import {isDeepStrictEqual} from 'node:util'
 import {memoryPolicy as check,need} from './memory-port.mjs'
 
 const names=o=>o&&typeof o==='object'&&!Array.isArray(o)?Object.keys(o).map(k=>k.toWellFormed()):[]
-const normalize=s=>s.length>128||/[\p{Cc}\p{Cf}]/u.test(s)?'':s.trim().toLowerCase().replace(/[-_ ]+/g,' ')
+const heading=s=>s.length>128||/[\p{Cc}\p{Cf}]/u.test(s)?[]:[s,s.trim().toLowerCase()]
 const read=file=>readInput(file,checks.maxBytes,true,'Expected a regular file up to 1 MiB','Input changed during review')
 export function onboard(args){
  const flag=args[2]
@@ -19,14 +19,13 @@ export function onboard(args){
  for(const [n,side] of sides.entries()){
   batch[side]=checks.decodeCSV(read(args[n]),side,(headers,keys)=>{
    const m=source?.[side]
-   const {indices,missing,ignored:other}=check(108,{side,names:headers.map(normalize),approved,
+   const column=check(932,{columns:headers.map(heading),keys,review:{side,approved,
     layout:names(m),same:isDeepStrictEqual(headers,m?.headers),fields:names(m?.fields),
-    positions:keys.map(k=>headers.indexOf(m?.fields?.[k]))})
-   const fields=Object.fromEntries(keys.map((k,i)=>[k,headers[indices[i]]??null]))
-   map[side]={headers,fields}
-   ignored[side]=other.map(i=>headers[i])
-   unresolved.push(...missing)
-   if(approved)return indices
+    positions:keys.map(k=>headers.indexOf(m?.fields?.[k]))}},131072)
+   map[side]=column.map
+   ignored[side]=column.ignored
+   unresolved.push(...column.missing)
+   if(approved)return column.indices
   })
  }
  if(template)fs.writeFileSync(args[3],JSON.stringify(map,null,2)+'\n',{flag:'wx',mode:0o600})

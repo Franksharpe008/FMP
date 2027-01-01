@@ -1,0 +1,74 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compile the accepted shapes without seeing any caller-supplied property,
+// task, proposal, receipt or destination. Development commands compare sorted
+// field names. Data APIs use own properties, including non-enumerable ones.
+namespace agent
+
+@derive(std.Json)
+struct TransitForm {
+    fields:Vec<str> = [],failure:str="Unexpected or missing fields.",
+    subset:bool=false,sorted:Vec<str> = [],raw:bool=false,
+}
+
+fn transit_forms() -> Map<str,TransitForm> {
+    let forms=Map.new<str,TransitForm>()
+    forms.insert("exchange",TransitForm {fields:["protocol","id","revision","task"],failure:"Supply protocol, id, revision and task"})
+    let receipt:Vec<str> = ["request","receipt"]
+    forms.insert("verify",TransitForm {fields:receipt.clone(),failure:"Supply the current request and received receipt"})
+    receipt.push("destinations")
+    forms.insert("route",TransitForm {fields:receipt,failure:"Supply the current request, receipt and host destinations"})
+    forms.insert("live",TransitForm {fields:["revision","jobs","audit","patch"],subset:true,failure:"Unexpected fields"})
+    forms.insert("adapt",TransitForm {fields:["language","source","candidate","evidence"],subset:true,failure:"Unexpected task fields."})
+    forms.insert("request",TransitForm {fields:["input"]})
+    forms.insert("candidate",TransitForm {fields:["input","candidate"]})
+    let rules=Vec.new<str>()
+    for rule in builtin_rules() {
+        let fields:Vec<str> =match rule.id {
+            "files"=>["names","extension"],
+            "stale"=>["rows","run","version"],
+            "prices"=>["rows","old","new","region","protected"],
+            "frames"=>["first","last","step"],
+            _=>{continue},
+        }
+        forms.insert(rule.id.clone(),TransitForm {fields})
+        rules.push(rule.id.clone())
+    }
+    forms.insert("input",TransitForm {fields:rules,subset:true,failure:"Unsupported input. Use files, stale, prices or frames."})
+    for method in ["open","patch"] {
+        forms.insert(method.clone(),TransitForm {fields:["revision",method.clone(),"final"],failure:"Unexpected price review fields"})
+    }
+    let examples="Provide a task and an explicit allowlist of public examples"
+    let development=[
+        ["recover","history recoveries","Expected a scoped history and ordered recovery outcomes"],
+        ["advance","history comparison","A complete history and a paired comparison are required"],
+        ["prepare","issue task sources","Expected an issue, task, approved sources and optional selection"],
+        ["check","context prior proposal","Expected a current context, prior and proposal"],
+        ["proposal","decision expected preserve missing_context edits","Malformed repair proposal"],
+        ["select","task allow",examples.clone()],
+        ["confirm","task allow prior",examples],
+    ]
+    for entry in development {
+        let fields=entry[1].split_whitespace()
+        fields.sort()
+        let sorted:Vec<str> = [std.text.join(fields," ")]
+        if entry[0]=="prepare" {
+            fields.push("selected")
+            fields.sort()
+            sorted.push(std.text.join(fields," "))
+        }
+        let raw=entry[0]=="select" || entry[0]=="confirm"
+        forms.insert(entry[0].clone(),TransitForm {sorted,raw,failure:entry[2].clone()})
+    }
+    forms
+}
+
+test "transit27 limits explicit selections to preparation and destination labels to routing" {
+    let forms=transit_forms()
+    assert forms.get("prepare")?.sorted==["issue sources task","issue selected sources task"]
+    assert forms.get("verify")?.fields==["request","receipt"]
+    assert forms.get("route")?.fields==["request","receipt","destinations"]
+    assert forms.get("input")?.fields==["files","stale","prices","frames"]
+    assert forms.get("patch")?.fields==["revision","patch","final"]
+    assert forms.get("confirm")?.sorted==["allow prior task"]
+    assert forms.get("live")?.subset && !forms.get("check")?.subset
+}

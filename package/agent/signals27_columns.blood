@@ -1,0 +1,51 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// The host supplies bounded header spellings and their Unicode lowercase
+// forms. No CSV records, approved document or path enter the mapping port.
+@derive(std.Json)
+struct Review27Columns {keys:Vec<str>,columns:Vec<Vec<str>>,review:HeaderReview}
+@derive(std.Json)
+struct Review27Map {headers:Vec<str>,fields:std.json.Value}
+@derive(std.Json)
+struct Review27Mapping {indices:Vec<i32>,missing:Vec<str>,map:Review27Map,ignored:Vec<str>}
+
+// Collapse ASCII separators only, without removing leading or trailing dashes.
+fn signals27_alias(text:str) -> str {
+    let label=""
+    let space=false
+    for c:u32 in text.chars() {
+        if c==45 || c==95 || c==32 {
+            if !space {label.push(" ")}
+            space=true
+        } else {
+            label.push_char(std.text.Char(c))
+            space=false
+        }
+    }
+    label
+}
+
+fn signals27_columns(q:Review27Columns) -> str fails {std.json.Bad} {
+    if q.keys.len()<3 || q.keys.len()>4 || q.columns.len()>128 {return "invalid-columns"}
+    let review=q.review.clone()
+    review.names=[]
+    let headers=Vec.new<str>()
+    for col in q.columns {
+        if col.len()!=2 {headers.push("");review.names.push("");continue}
+        headers.push(col[0].clone())
+        review.names.push(signals27_alias(col[1]))
+    }
+    let result=checked_headers(review)
+    let choice=std.json.decode<HeaderChoice>(result)?
+    if choice.indices.len()!=q.keys.len() {return result}
+    let fields=std.json.object()
+    for i in 0..q.keys.len() {
+        let index=choice.indices[i]
+        fields.push(q.keys[i],if index<0 {.Null} else {probe_text(headers[index.to_u64()])})
+    }
+    let ignored=Vec.new<str>()
+    for i in choice.ignored {ignored.push(headers[i].clone())}
+    let map=Review27Map {headers,fields:fields.finish()}
+    std.json.encode(Review27Mapping {indices:choice.indices,missing:choice.missing,map,ignored})
+}

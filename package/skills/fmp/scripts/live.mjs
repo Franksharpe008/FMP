@@ -2,13 +2,13 @@
 import {randomUUID} from 'node:crypto'
 import {readLines,sendLine} from './strict-record.mjs'
 import {cycle,batchOrder} from './cycle.mjs'
-import {memoryPolicy,need,dict} from './memory-port.mjs'
+import {admit,memoryPolicy,need} from './memory-port.mjs'
 import {liveAction} from './engine.mjs'
 const max=2*1024*1024
 function parse(wire){
  need(typeof wire==='string'&&Buffer.byteLength(wire)<=max,'Invalid request size')
  const data=JSON.parse(wire)
- need(dict(data)&&Object.keys(data).every(k=>['revision','jobs','audit','patch'].includes(k)),'Unexpected fields')
+ admit('live',data)
  return data
 }
 // One closure per person, project, model and environment. No shared result cache.

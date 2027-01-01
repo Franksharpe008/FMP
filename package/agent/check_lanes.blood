@@ -1,0 +1,64 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Give each available slot one task. When any slot returns evidence, that
+// same slot can take the next unclaimed task without a round trip to a manager.
+// Only offsets go to the runner. Commands stay in the host's approved list.
+namespace agent
+
+@derive(Copy,std.Json)
+struct CheckTurn {
+    next:Option<u64> = .None,
+    fill:Option<u64> = .None,
+    suite:bool=false,
+}
+
+@derive(std.Json)
+struct CheckLanes {start:Vec<u64>,turns:Vec<CheckTurn>}
+
+fn check_lanes(count:u64,width:u64,pipeline:bool,suite:bool) -> Option<CheckLanes> {
+    if count<2 || count>32 || width<1 || width>8 {return .None}
+    let start=Vec.new<u64>()
+    let turns=Vec.new<CheckTurn>()
+    for i in 0..count {
+        if i<width {start.push(i)}
+        let next=i+width
+        if next<count {turns.push(CheckTurn {next:.Some(next)})}
+        else if !pipeline {turns.push(CheckTurn {})}
+        else if suite {turns.push(CheckTurn {suite:true})}
+        else {turns.push(CheckTurn {fill:.Some(count-i-1)})}
+    }
+    .Some(CheckLanes {start,turns})
+}
+
+test "every grouped check is allocated once regardless of the slot that finishes first" {
+    for size in 2..33 {
+        for width in 1..9 {
+            let queue=check_lanes(size,width,true,false) ?? CheckLanes {start:[],turns:[]}
+            let running=queue.start.clone()
+            let seen=Set.new<u64>()
+            assert running.len()<=width && running.len()<=size
+            for turn in queue.turns {
+                let finished=running.pop() ?? size
+                assert finished<size && !seen.contains(finished)
+                seen.insert(finished)
+                if turn.next is Option.Some(index) {
+                    assert index<size && !seen.contains(index) && turn.fill is Option.None
+                    running.push(index)
+                } else {assert turn.fill==.Some(running.len())}
+                assert !turn.suite
+            }
+            assert seen.len()==size && running.len()==0
+        }
+    }
+}
+
+test "a controller may warm the suite only after all current checks are assigned" {
+    let batch=check_lanes(3,2,true,true) ?? CheckLanes {start:[],turns:[]}
+    assert batch.start==[0,1] && batch.turns[0].next==.Some(2)
+    assert !batch.turns[0].suite && batch.turns[1].suite && batch.turns[2].suite
+    let cold=check_lanes(2,8,false,true) ?? CheckLanes {start:[],turns:[]}
+    assert cold.start==[0,1]
+    for turn in cold.turns {assert !turn.suite && turn.fill is Option.None && turn.next is Option.None}
+    assert check_lanes(33,1,true,false) is Option.None
+    assert check_lanes(2,9,false,false) is Option.None
+    assert check_lanes(2,0,false,false) is Option.None
+}

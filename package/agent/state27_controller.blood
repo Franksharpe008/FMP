@@ -1,0 +1,47 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Decide access and which journal controller may handle a request before
+// opening the workspace. Never send the submitted command or journal here.
+namespace agent
+
+@derive(std.Json)
+struct State27Route {
+    kind:str,write:bool,field:str,branch:bool,fresh:bool,edit:bool,
+    mutation:i32=0,capacity:u64=0,history:Vec<str> = [],permission:bool=false,
+}
+
+fn state27_route(name:str) -> State27Route {
+    let route=development_route(name)
+    let edit=route.kind=="edit"
+    let plan=State27Route {kind:route.kind.clone(),write:route.write,field:route.field.clone(),
+        branch:name!="park",fresh:name=="design",edit}
+    if edit {
+        plan.mutation=690
+        plan.capacity=65536
+    } else if route.kind=="project" {
+        plan.mutation=366
+        plan.capacity=4194560
+    } else if name=="history" {
+        // These references stay on the journal side of the boundary.
+        plan.history=["tasks","history","baseline","final","decision","approver"]
+    }
+    plan
+}
+
+fn state27(action:i32,text:str) -> str {
+    try {
+        if action==830 {return std.json.encode(state27_route(std.json.decode<str>(text)?))}
+        "invalid-state"
+    } catch {std.json.Bad {..}=>"invalid-state"}
+}
+
+test "state controller confines mutations to project or edit actions" {
+    let edit=state27_route("park")
+    let project=state27_route("design")
+    assert !edit.branch && edit.write && edit.mutation==690 && edit.capacity==65536
+    assert project.branch && project.fresh && project.mutation==366 && project.capacity==4194560
+    assert state27_route("history").history==["tasks","history","baseline","final","decision","approver"]
+    for name in ["status","diagnose","board","dispatch","handoff","prototype","run"] {
+        let route=state27_route(name)
+        assert route.history.len()==0 && route.branch && route.mutation==0 && !route.edit && !route.permission
+    }
+}

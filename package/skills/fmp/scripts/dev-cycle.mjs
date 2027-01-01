@@ -1,5 +1,6 @@
 // First Motion Protocol · Frank Sharpe · MIT. Bind the local scope before Blood reviews the evidence.
-import {need,stamp,exact} from './dev-workspace.mjs'
+import {admit} from './memory-port.mjs'
+import {need,stamp} from './dev-workspace.mjs'
 import {bindTrial,revisionOf,evaluateTrial} from './dev-evolve.mjs'
 export const campaign=(action,data,capacity=16384)=>evaluateTrial(action,data,capacity)
 function progress(q,lean,action){
@@ -9,11 +10,11 @@ function progress(q,lean,action){
 }
 export const phase=(q,lean=false)=>progress(q,lean,86)
 export function adapt(q,lean=false){
- need(exact(q,'history recoveries'),'Expected a scoped history and ordered recovery outcomes')
+ admit('recover',q)
  return progress(q,lean,496)
 }
 export function advance(q){
- need(exact(q,'comparison history'),'A complete history and a paired comparison are required')
+ admit('advance',q)
  const history=bindTrial(q.history),comparison=bindTrial(q.comparison)
  const row=evaluateTrial(35,{history,comparison})
  return {scope:row.scope,permission:false,record:stamp([stamp(q.comparison),revisionOf(history)]),...row}

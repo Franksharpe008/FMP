@@ -1,4 +1,4 @@
-import {contracts,isolated,runCLI,fixtureInput} from './contracts.mjs'
+import {contracts,isolated,runCLI} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
@@ -25,12 +25,11 @@ function python(local=false){
 }
 // The real child verifies the live request before returning its fixture data.
 // Encode the data as a JSON string literal so it cannot supply Python code.
-function worker(suite,mode){
- const replies=fixtureInput(suite,mode)
+function worker(suite,plan){
  return `import sys,json
 suite=${suite}
-assert sys.argv[1]==${JSON.stringify(mode)}
-answers=json.loads(${JSON.stringify(JSON.stringify(replies))})
+plan=json.loads(${JSON.stringify(JSON.stringify(plan))})
+assert sys.argv[1]==plan['mode']
 p=json.load(sys.stdin)
 role=p['role']
 if role=='edit':
@@ -44,8 +43,8 @@ elif role=='review':
  if suite==49: assert sys.argv[2]=='review' and 'patch' in p['payload'] and 'diagnosis' not in p['payload']
  elif suite==50: assert sys.argv[-1]=='review' and 'n * 2' in p['payload']['patch']
  else: assert p['payload']['patch'].endswith(' \\n')
-token='bad' if suite==49 and sys.argv[1]=='stale' else p['token']
-print(json.dumps(dict(role=role,answer=answers[role],token=token)))`
+token='bad' if plan['stale'] else p['token']
+print(json.dumps(dict(role=role,answer=plan['answers'][role],token=token)))`
 }
 export function roleCases(suite,fixture,api={}){
  const py=suite===63?null:python()
@@ -57,7 +56,7 @@ export function roleCases(suite,fixture,api={}){
    return {status:p.status,body:JSON.parse(p.stdout)}
   }
   return {...api,
-   prepare:({mode,issue,by,goal,evidence,signal})=>{
+   prepare:({challenge,request,wrongRed})=>{
     assert(cwd&&!packet)
     const exe=py??python(true)
     const {files,script,baseline,target}=fixture
@@ -66,17 +65,14 @@ export function roleCases(suite,fixture,api={}){
     file=join(cwd,name);source=files[name]
     for(const path of paths)writeFileSync(join(cwd,path),files[path])
     const role=join(cwd,script)
-    writeFileSync(role,worker(suite,mode))
-    const args=py?[exe,role,mode]:[exe,'-B',role,mode]
-    const traceOrigin=suite===50?{file:name,method:'cost',line:2,sha256:digest(source)}:undefined
-    if(traceOrigin&&mode==='stale')traceOrigin.sha256='0'.repeat(64)
+    writeFileSync(role,worker(suite,challenge))
+    const args=py?[exe,role,challenge.mode]:[exe,'-B',role,challenge.mode]
     const test=code=>[exe,'-B','-c',code]
-    const runs={allow:'isolated-repair',limit:1,worker:args,reviewer:[...args,'review'],
-      baseline:test(baseline),target:test(mode==='wrong-red'?'raise ValueError("other")':target)}
-    const proof={testPath:'proof.txt',evidence}
-    const request=suite===63?{paths,root:cwd,issue,goal,by,...runs,signal,...proof}:
-     {root:cwd,paths,traceOrigin,issue,by,goal,...runs,...proof,signal}
-    const {status,body}=call('--prepare',request)
+    const trace=request.traceOrigin
+    if(trace){trace.file=name;trace.sha256||=digest(source)}
+    const {status,body}=call('--prepare',{...request,root:cwd,paths,
+      worker:args,reviewer:[...args,'review'],baseline:test(baseline),
+      target:test(wrongRed?'raise ValueError("other")':target)})
     packet=body
     return {status,contract:!!packet?.contract}
    },

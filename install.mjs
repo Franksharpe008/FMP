@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // FMP · Frank Sharpe · MIT · Local account only. No downloads or agent calls.
-import {advise} from './package/skills/fmp/scripts/advisor.mjs'
-import {strictRecord} from './package/skills/fmp/scripts/strict-record.mjs'
 import fs from 'node:fs'
 import {resolve,join,dirname,delimiter,relative,isAbsolute,sep} from 'node:path'
 import {homedir} from 'node:os'
@@ -33,32 +31,48 @@ function stamp(p){
   return 'tree:'+hash(JSON.stringify(tree(p)))
 }
 const backupRoot=join(base,'backups')
-const locations=['.codex/skills/fmp','.agents/skills/fmp','.claude/skills/fmp','.gemini/config/skills/fmp','.config/opencode/skills/fmp','.qwen/skills/fmp','.hermes/skills/fmp','.lmstudio/skills/fmp']
 const hosts=[
-  ['Codex','.codex','codex',0,'.codex/AGENTS.md'],
-  ['Claude Code','.claude','claude',2,'.claude/CLAUDE.md'],
-  ['Antigravity','.gemini','agy',3,'.gemini/AGENTS.md'],
-  ['OpenCode','.config/opencode','opencode',4,'.config/opencode/AGENTS.md'],
-  ['Qwen','.qwen','qwen',5,'.qwen/QWEN.md'],
-  ['Hermes','.hermes','hermes',6],
-  ['LM Studio','.lmstudio','lms',7],
-  ['Pi','.pi','pi',1,'.pi/agent/AGENTS.md'],
-  ['Copilot','.copilot','copilot',1,'.copilot/copilot-instructions.md'],
-  ['Kimi','.kimi','kimi',1]
-]
+  ['.codex','codex','AGENTS.md'],
+  ['.claude','claude','CLAUDE.md'],
+  ['.gemini','agy','AGENTS.md','.gemini/config'],
+  ['.config/opencode','opencode','AGENTS.md'],
+  ['.qwen','qwen','QWEN.md'],
+  ['.hermes','hermes'],
+  ['.lmstudio','lms'],
+  ['.pi','pi','agent/AGENTS.md','.agents'],
+  ['.copilot','copilot','copilot-instructions.md','.agents'],
+  ['.kimi','kimi',null,'.agents']
+].map(([folder,cmd,file,root=folder],slot)=>({slot,folder:hp(folder),cmd,
+  note:file&&hp(folder+'/'+file),skill:hp(root+'/skills/fmp')}))
 const mcp=hp('.lmstudio/mcp.json'),shared=join(base,'skill')
 const agy=hp('.gemini/config/hooks.json'),oc=hp('.config/opencode/plugins/fmp-entry')
 const submitTargets=[hp('.codex/hooks.json'),hp('.claude/settings.json')]
-const safePaths=new Set([...submitTargets,agy,oc,mcp,current,bin,manifest,shared,...locations.map(hp),...hosts.filter(x=>x[4]).map(x=>hp(x[4]))])
+const safePaths=new Set([...submitTargets,agy,oc,mcp,current,bin,manifest,shared,...hosts.flatMap(h=>h.note?[h.skill,h.note]:[h.skill])])
 function safe(p){
   need(safePaths.has(p)||dirname(p)===join(base,'releases')&&/^\d+\.\d+\.\d+[-a-z.0-9]*$/.test(p.slice(dirname(p).length+1)),'Unrecognized FMP location')
   for(let q=dirname(p);q!==home;q=dirname(q)){
     need(q!==dirname(q)&&!stat(q)?.isSymbolicLink(),'Check linked parent '+q+' before installing')
   }
 }
-function move(a,b){
-  dir(dirname(b))
-  fs.renameSync(a,b)
+function transaction(backup,entries,stage,verify){
+  const restore=mode==='--rollback',undo=[]
+  const move=(a,b)=>{dir(dirname(b));fs.renameSync(a,b)}
+  const save=(a,b)=>{move(a,b);undo.push([b,a])}
+  try{
+    for(let n=0;n<entries.length;n++){
+      const i=restore?entries.length-1-n:n,{path,before}=entries[i]
+      const target=join(stage,String(i)),prior=join(backup,'previous',String(i))
+      if(restore){
+        save(path,target)
+        if(before!==null)save(prior,path)
+      }else{
+        need(stamp(path)===before,'Changed during installation. Retry after checking '+path)
+        if(before!==null)save(path,prior)
+        save(target,path)
+      }
+    }
+    verify?.()
+  }catch(error){for(const [a,b] of undo.reverse())move(a,b);throw error}
 }
 function rollback(backup,entries){
   for(const [i,e] of entries.entries()){
@@ -66,23 +80,14 @@ function rollback(backup,entries){
     need(stamp(e.path)===e.after,'Changed since install. Keeping '+e.path)
     need(stamp(join(backup,'previous',String(i)))===e.before,'Previous files changed at '+e.path)
   }
-  const done=[]
-  const retired=join(backup,'retired-'+randomUUID())
-  try{
-    for(const [i,e] of [...entries.entries()].reverse()){
-      const orig=join(backup,'previous',String(i)),dest=join(retired,String(i))
-      move(e.path,dest)
-      done.unshift([dest,e.path])
-      if(e.before!==null){move(orig,e.path);done.unshift([e.path,orig])}
-    }
-  }catch(error){for(const [a,b] of done)move(a,b);throw error}
+  transaction(backup,entries,join(backup,'retired-'+randomUUID()))
   console.log('FMP changes rolled back. Previous files restored. Refresh open clients.')
 }
 function available(cmd){
   return (process.env.PATH||'').split(delimiter).filter(isAbsolute).some(d=>
     (win?['.exe','.cmd','.bat','']:['']).some(ext=>fs.existsSync(join(d,cmd+ext))))
 }
-function install(){
+async function install(){
   need(Number(process.versions.node.split('.')[0])>=20,'Node.js 20 or newer is required.')
   need(['install','--plan','--rollback'].includes(mode)&&process.argv.length<=3,'Usage: node install.mjs [--plan or --rollback]')
   const ver=json(join(src,'package/package.json')).version
@@ -101,8 +106,8 @@ function install(){
       fs.realpathSync(current)===fs.realpathSync(join(base,'releases',old.version)),'Check the existing FMP runtime first.')
     need(equal(tree(fs.realpathSync(current)),old.release),'The installed runtime has local changes. It was left alone.')
   }else need(!stat(current),'Another FMP runtime exists. It was left alone.')
-  const detected=hosts.filter(([,folder,cmd])=>fs.existsSync(hp(folder))||available(cmd))
-  const targets=new Set([hp(locations[1]),...detected.map(x=>hp(locations[x[3]])),...(old?.locations||[])])
+  const detected=hosts.filter(h=>fs.existsSync(h.folder)||available(h.cmd))
+  const targets=new Set([hp('.agents/skills/fmp'),...detected.map(h=>h.skill),...(old?.locations||[])])
   const aliases=[]
   for(const p of targets){
     safe(p)
@@ -168,12 +173,14 @@ function install(){
     // No installer policy runs until the staged package has passed all
     // independent launch checks. Only trusted runtime paths enter this plan.
     const scripts=join(current,'package/skills/fmp/scripts')
+    const load=name=>import(pathToFileURL(join(runtime,'package/skills/fmp/scripts',name+'.mjs')))
+    const {advise}=await load('advisor'),{strictRecord}=await load('strict-record')
     const decide=(action,data)=>advise(action,JSON.stringify(data),1048576)
     const paths={node,launcher,windows:win,prompt:join(scripts,'prompt-entry.mjs'),
-      invocation:join(scripts,'antigravity-entry.mjs'),codex:hp(locations[0]+'/scripts/fmp.mjs'),
-      claude:hp(locations[2]+'/scripts/fmp.mjs')}
+      invocation:join(scripts,'antigravity-entry.mjs'),codex:join(hosts[0].skill,'scripts/fmp.mjs'),
+      claude:join(hosts[1].skill,'scripts/fmp.mjs')}
     const custom=[process.env.CODEX_HOME,process.env.CLAUDE_CONFIG_DIR].map((p,i)=>!!p&&resolve(p)!==dirname(submitTargets[i]))
-    const {cmd,proxyCode,guide,clients}=decide(320,{selection:{paths,custom,detected:detected.map(h=>h[0])},
+    const {cmd,proxyCode,markers,clients}=decide(750,{paths,custom,slots:detected.map(h=>h.slot),
       launcherURL:pathToFileURL(launcher).href,pluginURL:pathToFileURL(join(scripts,'opencode-entry.mjs')).href})
     fs.writeFileSync(proxy,proxyCode)
     fs.chmodSync(proxy,0o700)
@@ -186,17 +193,15 @@ function install(){
     }
     // Decode only the managed guidance after verifying the staged runtime.
     // Unrelated instructions, hooks, and settings never enter the decision payload.
-    const {begin,end,current:header,previous}=guide,events=[]
-    for(const [name,,,,note] of detected){
-      if(!note)continue
-      const p=hp(note),found=stat(p),regular=!found||found.isFile()
+    const events=[]
+    for(const {slot,note:p} of detected){
+      if(!p)continue
+      const found=stat(p),regular=!found||found.isFile()
       const text=found&&regular?read(p):''
-      const count=marker=>Math.min(2,text.split(marker,3).length-1)
-      const old=previous.find(block=>text.includes(block))
-      const {event,fragment}=decide(221,{name,regular,empty:!text,starts:count(begin),stops:count(end),current:text.includes(header),
-        known:!!old,branded:/First (?:Move|Motion) Protocol/.test(text),binary:/[\uFFFD\0]/.test(text)})
+      const hits=markers.map(marker=>Math.min(2,text.split(marker,3).length-1))
+      const {event,fragment,replace}=decide(751,{slot,regular,empty:!text,hits})
       events.push(event)
-      if(fragment)file(p,old?text.replace(old,fragment):text+fragment)
+      if(fragment)file(p,replace===null?text+fragment:text.replace(markers[replace],fragment))
     }
     // Fixed destinations and live file checks stay here. Only the shape
     // of a managed setting and an exact match flag go to the installer.
@@ -241,14 +246,7 @@ function install(){
     if(!entries.length||mode==='--plan'){console.log(pretty(info));return}
     dir(backup)
     fs.writeFileSync(join(backup,'changes.json'),pretty(entries))
-    const undo=[]
-    try{
-      for(const [i,e] of entries.entries()){
-        const t=join(stage,String(i)),prev=join(backup,'previous',String(i))
-        need(stamp(e.path)===e.before,'Changed during installation. Retry after checking '+e.path)
-        if(e.before!==null){move(e.path,prev);undo.unshift([prev,e.path])}
-        move(t,e.path);undo.unshift([e.path,t])
-      }
+    transaction(backup,entries,stage,()=>{
       const sample=JSON.parse(call(launcher,['suggest'],'Create a new animation with sound in a separate folder. Leave existing projects untouched.'))
       need(sample.inspiration?.directions?.length===3&&sample.inspiration?.practices?.length===3&&sample.authorized===false,'Creative entry check failed')
       verify(launcher)
@@ -257,8 +255,8 @@ function install(){
         need(call(script,['--version'])==='FMP '+ver,'Registration failed at '+p)
         need(equal(tree(fs.realpathSync(p)),tree(copy)),'Skill copy differs at '+p)
       }
-    }catch(e){for(const [a,b] of undo)move(a,b);throw e}
+    })
     console.log(pretty(info))
   }finally{fs.rmSync(stage,{recursive:true,force:true})}
 }
-try{install()}catch(e){console.error('FMP setup stopped. '+e.message);process.exitCode=1}
+try{await install()}catch(e){console.error('FMP setup stopped. '+e.message);process.exitCode=1}

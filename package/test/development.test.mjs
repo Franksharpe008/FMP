@@ -1,4 +1,4 @@
-import {isolated,runCLI} from './contracts.mjs'
+import {fixtureInput,isolated,runCLI} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {join} from 'node:path'
@@ -8,7 +8,7 @@ function project({settings,timeout},i,t){
  Object.assign(env,settings)
  write('sum.cjs','module.exports=(a,b)=>a-b');write('legacy.cjs',"require('node:assert').equal(require('./sum.cjs')(1,0),1)")
  save('base')
- const roles={peer:{FMP_PROFILE:'peer'},receiver:{FMP_PROFILE:'next-agent'},person:{FMP_PERSON:'different'},project:{FMP_PROJECT:'another'}}
+ const roles=fixtureInput(15,'roles')
  function call({args,input,role,check}){
   if(args[0]==='run'){
    const file={suite:'legacy.cjs',addition:'addition.cjs'}[check]

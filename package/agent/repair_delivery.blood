@@ -1,0 +1,120 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Bind the proof of a repair to both the failing example and the independent
+// control. No patch, test source, command line or reviewer text is needed.
+namespace agent
+
+@derive(std.Json)
+struct RepairObservation {
+    stage:str,command:str,snapshot:str,output:str,exit:i64,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairReceipt {
+    protocol:str,revision:u64,scope:str,plan:str,baseline:str,
+    tree:str,proof:str,branchEvidence:str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairAcceptance {
+    revision:u64,tree:str,matched:bool,decision:str,permission:bool,action:str,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DeliveryAttempt {
+    receipt:RepairReceipt,checks:Vec<RepairObservation>,initial:RepairAcceptance,
+    rejection:Option<str> = .None,restored:Option<RepairAcceptance> = .None,
+}
+
+@derive(std.Json)
+struct DeliveryMark {
+    stage:str="verified",staleRejected:bool=true,verified:bool=true,permission:bool=false,
+}
+
+fn observed_repair(r:RepairReceipt,trials:Vec<RepairObservation>) -> bool {
+    if r.protocol!="fmp/dev/1" || r.revision==0 || trials.len()!=4 {return false}
+    for value in [r.plan.clone(),r.scope.clone(),r.baseline.clone(),r.tree.clone(),r.proof.clone(),r.branchEvidence.clone()] {
+        if !lesson_digest(value) {return false}
+    }
+    let order:Vec<str>=["baseline","red","green","verify"]
+    for i in 0..order.len() {
+        let e=trials[i]
+        if e.stage!=order[i] || e.exit!=(if i==1 {1} else {0}) ||
+            !lesson_digest(e.command) || !lesson_digest(e.snapshot) || !lesson_digest(e.output) {return false}
+    }
+    // The green run must repeat the failing target. The final verification
+    // must repeat the baseline on the same tree that passed the target.
+    trials[0].command==trials[3].command && trials[1].command==trials[2].command &&
+    trials[0].command!=trials[1].command && trials[0].snapshot==r.baseline &&
+    trials[2].snapshot==r.tree && trials[3].snapshot==r.tree
+}
+
+fn received_repair(r:RepairReceipt,a:RepairAcceptance) -> bool {
+    a.matched && !a.permission && a.action=="review-delivery" && a.decision=="accept_check" &&
+    a.revision==r.revision && a.tree==r.tree
+}
+
+fn repair_delivery(q:DeliveryAttempt) -> str {
+    let invalid="Invalid Blood verdict"
+    if !observed_repair(q.receipt,q.checks) || !received_repair(q.receipt,q.initial) {return reject_board(invalid)}
+    if q.rejection is Option.None {
+        if q.restored is Option.Some {return reject_board("Accepted stale work")}
+        return std.json.encode(DeliveryMark {stage:"branch",staleRejected:false,verified:false})
+    }
+    let error=std.text.lower(q.rejection ?? "")
+    if !error.contains("stale") && !error.contains("changed") {return reject_board("Unexpected receiver failure")}
+    let final=q.restored ?? return reject_board(invalid)
+    if !received_repair(q.receipt,final) {return reject_board(invalid)}
+    std.json.encode(DeliveryMark {})
+}
+
+fn delivery_attempt(text:str) -> str {
+    try {repair_delivery(std.json.decode<DeliveryAttempt>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid Blood verdict")}
+}
+
+test "a repair needs the same target and control on the final tree with a rejected stale probe" {
+    let control=fingerprint("regression")
+    let target=fingerprint("reproduction")
+    let receipt=RepairReceipt {revision:12,protocol:"fmp/dev/1",scope:fingerprint("state"),plan:fingerprint("spec"),
+        baseline:fingerprint("start"),tree:fingerprint("tested"),proof:fingerprint("final"),branchEvidence:fingerprint("branch")}
+    let a=RepairAcceptance {matched:true,decision:"accept_check",permission:false,action:"review-delivery",
+        tree:receipt.tree.clone(),revision:12}
+    let checks=Vec.new<RepairObservation>()
+    for stage in ["baseline","red","green","verify"] {
+        let before=stage=="baseline"
+        let red=stage=="red"
+        checks.push(RepairObservation {stage:stage.clone(),command:if before || stage=="verify" {control.clone()} else {target.clone()},
+            snapshot:if before {receipt.baseline.clone()} else if red {fingerprint("unfixed")} else {receipt.tree.clone()},
+            output:fingerprint(stage),exit:if red {1} else {0}})
+    }
+    let q=DeliveryAttempt {receipt,checks,initial:a.clone()}
+    let first=std.json.decode<DeliveryMark>(repair_delivery(q))?
+    assert !first.verified && !first.staleRejected && !first.permission
+    q.restored=.Some(a.clone())
+    assert repair_delivery(q).contains("Accepted stale")
+    q.rejection=.Some("timeout")
+    assert repair_delivery(q).contains("Unexpected receiver")
+    q.rejection=.Some("Changed delivery")
+    let complete=std.json.decode<DeliveryMark>(delivery_attempt(std.json.encode(q)))?
+    assert complete.verified && complete.staleRejected && !complete.permission
+    q.initial.revision+=1
+    assert repair_delivery(q).contains("Invalid Blood")
+    q.initial=a.clone()
+    for i in 0..4 {
+        let bad=q.clone()
+        bad.checks[i].exit=2
+        assert repair_delivery(bad).contains("Invalid Blood")
+        bad.checks[i].exit=q.checks[i].exit
+        bad.checks[i].command=fingerprint("another command")
+        assert repair_delivery(bad).contains("Invalid Blood")
+    }
+    q.checks[2].snapshot=fingerprint("unverified")
+    assert repair_delivery(q).contains("Invalid Blood")
+    q.checks[2].snapshot=q.receipt.tree.clone()
+    q.initial.permission=true
+    assert repair_delivery(q).contains("Invalid Blood")
+    assert delivery_attempt("{}").contains("Invalid Blood")
+}

@@ -2,12 +2,16 @@
 
 import csv
 import io
-import re
 import unicodedata
 from pathlib import Path
 from zipfile import ZipFile
 
 from formulas import CELL, Unknown, calculate
+
+
+# Blood sheet-selectors governs tables and normalized field boundaries.
+SHEET = {"delimiters":{".csv":",",".tsv":"\t"},"labels":[":","="," :"," ="]}
+TABLES = SHEET["delimiters"]
 
 
 def normalize(s):
@@ -71,14 +75,10 @@ def load(path):
                 for j, line in enumerate(text.splitlines(), 1)
             )
         return lines
-    if ext in (".txt", ".md", ".csv", ".tsv"):
+    if ext in (".txt", ".md") or ext in TABLES:
         s = data.decode("utf-8-sig")
-        if ext in (".csv", ".tsv"):
-            rows = csv.reader(
-                io.StringIO(s, newline=""),
-                delimiter="," if ext == ".csv" else "\t",
-                strict=True,
-            )
+        if ext in TABLES:
+            rows = csv.reader(io.StringIO(s, newline=""), delimiter=TABLES[ext], strict=True)
             fields = next(rows, [])
             if not fields or len(set(fields)) != len(fields) or not all(fields):
                 raise Unknown("missing or duplicate table headers")
@@ -95,9 +95,12 @@ def load(path):
 
 
 def one(matches):
-    if len(matches) != 1:
-        raise Unknown(f"selector matched {len(matches)} fields, expected one")
-    return matches[0]
+    count = 0
+    for count, match in enumerate(matches, 1):
+        pass
+    if count != 1:
+        raise Unknown(f"selector matched {count} fields, expected one")
+    return match
 
 
 def read(doc, spec, text):
@@ -109,10 +112,10 @@ def read(doc, spec, text):
         if not CELL.fullmatch(addr) or tab not in book.sheetnames:
             raise Unknown("sheet or cell not found")
         sheet = book[tab]
-        if "guard" in spec:
-            for k, v in spec["guard"].items():
-                if not CELL.fullmatch(k.upper()) or sheet[k.upper()].value != v:
-                    raise Unknown("row or header guard changed at " + k)
+        for k, v in spec.get("guard", {}).items():
+            key = k.upper()
+            if not CELL.fullmatch(key) or sheet[key].value != v:
+                raise Unknown("row or header guard changed at " + k)
         location = f"{tab}!{addr}"
         if text:
             cell = sheet[addr]
@@ -122,14 +125,9 @@ def read(doc, spec, text):
         n, conflicts = calculate(sheet, cache[tab], addr)
         source = sheet[addr]
         return n, location, conflicts, source.value if source.data_type == "f" else None
-    if ext in (".csv", ".tsv"):
-        row, record = one(
-            [
-                (i, r)
-                for i, r in doc
-                if all(r.get(k) == v for k, v in spec["where"].items())
-            ]
-        )
+    if ext in TABLES:
+        row, record = one((i, r) for i, r in doc
+                          if all(r.get(k) == v for k, v in spec["where"].items()))
         if spec["column"] not in record:
             raise Unknown("missing column")
         value = record[spec["column"]]
@@ -137,12 +135,11 @@ def read(doc, spec, text):
             raise Unknown("formula in a delimited file")
         return value, f"row {row}, {spec['column']}", [], None
     label = normalize(spec["label"])
-    pattern = re.compile(re.escape(label) + r"\s*[:=]\s*(.*)")
-    matches = []
-    for location, line in doc:
-        if m := pattern.fullmatch(normalize(line)):
-            matches.append((m[1], location))
-    value, location = one(matches)
+    starts = tuple(label + sep for sep in SHEET["labels"])
+    value, location = one(
+        (line[len(label):].lstrip()[1:].lstrip(), loc)
+        for loc, raw in doc if (line := normalize(raw)).startswith(starts)
+    )
     if not value:
         raise Unknown("empty labeled field")
     return value, location, [], None

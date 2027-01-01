@@ -1,0 +1,57 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace firstmove
+
+// Node exposes byte counts as doubles. Check the original value before
+// narrowing so a large sparse file cannot wrap into the allowed range.
+// A nonnegative result is the execute-bit suffix used by the tree stamp.
+@export("snapshot_mode")
+pub fn snapshot_mode(mode:i32,size:f64,used:f64) -> i32 {
+    if (mode&0xf000)!=0x8000 || !byte_count(size,33554432.0) {return -1}
+    if !byte_count(used,268435456.0-size) {return -2}
+    mode&0x49
+}
+
+fn byte_count(value:f64,limit:f64) -> bool {
+    value>=0.0 && value<=limit && std.f64.floor(value)==value
+}
+
+// A direct trial takes an explicit argument list. Only a reusable session
+// imposes its additional argument-count and NUL restrictions. Measure each
+// argument in UTF-16 code units, matching the host's original string lengths.
+@export("check_argv")
+pub fn check_argv(session:i32,count:f64) -> i32 {
+    if session!=0 && session!=1 {return 0}
+    if count>=1.0 && byte_count(count,if session==1 {128.0} else {4294967295.0}) {1} else {0}
+}
+
+@export("check_argument")
+pub fn check_argument(session:i32,length:i32,nul:i32) -> i32 {
+    if length<0 || length>2048 {return 0}
+    if session==0 || (session==1 && nul==0) {1} else {0}
+}
+
+test "snapshot accepts exact file and tree limits and binds executable bits" {
+    assert snapshot_mode(0x81ed,33554432.0,234881024.0)==73
+    assert snapshot_mode(0x81a4,0.0,268435456.0)==0
+    assert snapshot_mode(0x81c0,1.0,268435456.0)== -2
+    assert snapshot_mode(0x81c0,33554433.0,0.0)== -1
+    assert snapshot_mode(0x81c0,4294967296.0,0.0)== -1
+    assert snapshot_mode(0x81c0,1.0,0.0)==64
+}
+
+test "tree entries reject links, directories and malformed accounting" {
+    assert snapshot_mode(0xa1ff,1.0,0.0)== -1
+    assert snapshot_mode(0x41ed,1.0,0.0)== -1
+    assert snapshot_mode(0x81a4,-1.0,0.0)== -1
+    assert snapshot_mode(0x81a4,0.5,0.0)== -1
+    assert snapshot_mode(0x81a4,0.0,-1.0)== -2
+}
+
+test "direct trials and session commands keep their separate argument contracts" {
+    assert check_argv(1,0.0)==0 && check_argv(0,0.0)==0
+    assert check_argv(1,128.0)==1 && check_argv(1,129.0)==0
+    assert check_argv(0,129.0)==1 && check_argv(1,4294967297.0)==0
+    assert check_argument(1,2048,0)==1 && check_argument(0,2049,0)==0
+    assert check_argument(1,0,0)==1 && check_argument(0,-1,0)==0
+    assert check_argument(0,1,1)==1 && check_argument(1,1,1)==0
+}

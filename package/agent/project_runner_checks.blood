@@ -8,12 +8,13 @@ struct RunnerChecks {
     action:str,board:BoardRequest,tasks:Vec<PlannedTaskFiles>,commands:Vec<WorkspaceCommand>,
     marks:Vec<Vec<std.json.Value>>,changed:Option<u64> = .None,
     tree:str="",approved:str="",baseline:str="",
-    fast:bool=false,overlap:bool=false,pool:bool=false,
+    fast:bool=false,overlap:bool=false,pool:bool=false,parallel:Option<u64> = .None,
 }
 
 @derive(std.Json)
 struct RunnerLaunch {
     items:Vec<LaunchEvidence>,pipeline:bool,suite:bool,permission:bool=false,
+    @std.Json(omit_empty:true) lanes:Option<CheckLanes> = .None,
 }
 
 fn runner_checks(q:RunnerChecks) -> str fails {std.json.Bad} {
@@ -44,7 +45,12 @@ fn runner_checks(q:RunnerChecks) -> str fails {std.json.Bad} {
         tree:q.tree.clone(),approved:q.approved.clone(),baseline:q.baseline.clone()})
     let launches=try {std.json.decode<WorkspaceLaunches>(raw)?} catch {std.json.Bad {..}=>{return raw}}
     if launches.items.len()==0 {return raw}
-    std.json.encode(RunnerLaunch {items:launches.items,pipeline:mode.pipeline,suite:mode.suite})
+    let launch=RunnerLaunch {items:launches.items,pipeline:mode.pipeline,suite:mode.suite}
+    if q.parallel is Option.Some(width) {
+        launch.lanes=check_lanes(launch.items.len(),width,mode.pipeline,mode.suite)
+        if launch.lanes is Option.None {return reject_board("Review group parallelism")}
+    }
+    std.json.encode(launch)
 }
 
 test "project runner rejects an incomplete file projection before planning a check" {

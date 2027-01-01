@@ -3,8 +3,7 @@
 import fs from 'node:fs'
 import {isatty} from 'node:tty'
 import {advise,need} from './advisor.mjs'
-import core from './core.cjs'
-import {readInput,stdin,strictRecord} from './strict-record.mjs'
+import {commandTarget,readInput,stdin,strictRecord} from './strict-record.mjs'
 import {memoryPolicy as front} from './memory-port.mjs'
 import {facts,query} from './intent.mjs'
 import {randomUUID} from 'node:crypto'
@@ -15,10 +14,6 @@ import os from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {assess,digest,profile} from './engine.mjs'
 const installed=new URL(import.meta.url).search==='?installed'
-if(installed&&process.argv[2]==='dev'&&process.argv.length<=5){
-  const mode=front(581,process.argv.slice(2))
-  if(mode)process.argv[4]=mode
-}
 const [command,arg,arg2]=process.argv.slice(2)
 const print=x=>process.stdout.write(JSON.stringify(x,null,2)+'\n')
 const here=fileURLToPath(import.meta.url)
@@ -140,23 +135,11 @@ async function input(read,wire){
 }
 const root=()=>projectRoot(process.cwd())
 const flags=process.argv.slice(3)
-// The execution engine checks a complete signature before import or file I/O.
-// Only plain identifiers may cross the boundary, so delimiters are unambiguous.
-function allowed(service,method,fields){
-  if(!Array.isArray(fields)||![service,method,...fields].every(k=>typeof k==='string'&&/^[a-z][A-Za-z-]*$/.test(k)))return false
-  const name=Buffer.from(service+'.'+method+'('+fields.join(',')+')')
-  const p=core.blood_alloc(name.length,16)>>>0
-  if(!p)return false
-  try{
-    new Uint8Array(core.memory.buffer,p,name.length).set(name)
-    return core.command_target(p,name.length)===1
-  }finally{core.blood_free(p,name.length)}
-}
 async function execute(route,x){
   const {plan:p,call}=route
   if(call){
     const {service,method,fields,option}=call
-    need(allowed(service,method,fields),'No local executor for this command')
+    need(commandTarget(service,method,fields),'No local executor for this command')
     const host=await import('./'+service+'.mjs')
     const sources={input:()=>x,root,flags:()=>flags,mode:()=>p.mode,option:()=>option,argument:()=>arg,second:()=>arg2,note:()=>p.note,
       revision:()=>readJSON(arg2),files:()=>flags.map(readJSON),variation:()=>arg===undefined?0:Number(arg)}
@@ -268,7 +251,7 @@ function emit(policy,value){
 
 async function run(){
   const ids=command==='practice'?Array.from({length:4},()=>randomUUID()):command==='restart'?[randomUUID()]:[]
-  const route=front(145,{args:process.argv.slice(2),tty:isatty(0),ids,
+  const route=front(installed?1060:145,{args:process.argv.slice(2),tty:isatty(0),ids,
     node:process.execPath,script:here,windows:process.platform==='win32'},262144)
   if(route.line!==undefined){
     console.log(route.line)

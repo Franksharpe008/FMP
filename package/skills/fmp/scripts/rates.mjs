@@ -4,7 +4,7 @@
 import {journalFor} from './lessons.mjs'
 import {randomUUID} from 'node:crypto'
 import {advise} from './advisor.mjs'
-import {memoryPolicy,need,validAmount as amount} from './memory-port.mjs'
+import {admit,memoryPolicy,need,validAmount as amount} from './memory-port.mjs'
 import {liveAction} from './engine.mjs'
 import {word,shape as requireShape} from './resolve.mjs'
 const shape=(x,keys)=>requireShape(x,keys,'Unexpected price review fields')
@@ -46,7 +46,7 @@ export function createRates({learn=false,cwd=process.cwd()}={}){
  return function review(msg){
   need(!closed,'Review closed')
   const initial=revision===null
-  shape(msg,['revision',initial?'open':'patch','final'])
+  admit(initial?'open':'patch',msg)
   const changes=initial?msg.open:msg.patch
   const {full,nextAge,fields,terms}=memoryPolicy(592,{first:initial,age,finalValid:typeof msg.final==='boolean',
    status:liveAction(true,msg.final===true,msg.revision===revision,age),count:Array.isArray(changes)?changes.length:null})

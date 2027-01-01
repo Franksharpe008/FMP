@@ -5,6 +5,7 @@ import {adapt} from '../../skills/fmp/scripts/adaptive.mjs'
 import {resume,pending,saveCheckpoint} from '../../skills/fmp/scripts/continuity.mjs'
 import {stableJSON} from '../../skills/fmp/scripts/engine.mjs'
 import {packet} from '../local.mjs'
+import {advise} from '../../skills/fmp/scripts/advisor.mjs'
 import {sample,plan} from '../field/cases.mjs'
 const [model]=plan.models
 if(!process.argv[2]){
@@ -24,15 +25,16 @@ if(!process.argv[2]){
   const {data,expected,views}=sample(5,{done,total,locked})
   saveCheckpoint(cwd,'work',{previous,data})
   const input={full:resume(cwd).work.data,focused:pending(cwd).pending}
-  const strategies=views.map(name=>({name,readOnly:true,tool:'local',async run(task,req){
+  const config=advise(861,JSON.stringify({model,project:prior.project,views}))
+  for(const step of config.strategies)step.run=async(task,req)=>{
+    const {name}=step
     const view=name==='focused'?{next:task.focused.next,constraints:task.focused.constraints}:task.full
     const request=sample(7,{kind:'frames',model,input:JSON.stringify(view)})
     const reply=await packet(request,29000)
     const obj=JSON.parse(reply.message.content)
     console.error(name,Number(obj.first),Number(obj.last),obj.protected===locked,obj.captionFirst===false)
     return {answer:obj,event:{...req,status:'completed'}}
-  }}))
-  const result=await adapt({input,scope:{project:prior.project,environment:'ollama',profile:model,evaluator:'pending-v1'},family:'frame-review',version:'1',strategies,
-    budgetMs:60000,verify:(_,out)=>stableJSON(out)===stableJSON(expected)})
+  }
+  const result=await adapt({...config,input,verify:(_,out)=>stableJSON(out)===stableJSON(expected)})
   console.log(JSON.stringify({model,state:result.state,attempts:result.trace.map(r=>[r.name,r.reason]),answer:result.answer,...result.adaptation}))
 }

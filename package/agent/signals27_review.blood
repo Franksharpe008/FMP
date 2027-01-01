@@ -1,0 +1,42 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Neither batch contents nor model replies enter this interface. The host
+// binds both trusted callbacks and checks every proposed finding independently.
+namespace agent
+
+@derive(std.Json)
+struct Review27Method {name:str,tool:str,readOnly:bool=true}
+
+@derive(std.Json)
+struct Review27Scope {evaluator:str="merge-blood-1"}
+
+@derive(std.Json)
+struct Review27Plan {family:str="batch-review",version:str="1",scope:Review27Scope,strategies:Vec<Review27Method>}
+
+@derive(std.Json)
+struct Review27Attempt {name:str,reason:str}
+
+@derive(std.Json)
+struct Review27Outcome {state:str,count:Option<u64>,trace:Vec<Review27Attempt>}
+
+@derive(std.Json)
+struct Review27Report {state:str,attempts:Vec<Review27Attempt>}
+
+fn signals27_review(q:Review27Outcome) -> str {
+    if q.state!="verified" {return reject_board("No verified result. ${q.state}")}
+    let count=q.count ?? return "invalid-findings"
+    let state=if count>0 {"review"} else {"clean"}
+    std.json.encode(Review27Report {state,attempts:q.trace.clone()})
+}
+
+fn signals27_dispatch(action:i32,text:str) -> str {
+    try {
+        if action==930 {
+            let reader=Review27Method {name:"agent",tool:"review"}
+            let local=Review27Method {name:"index",tool:"local"}
+            return std.json.encode(Review27Plan {scope:Review27Scope {},strategies:[reader,local]})
+        }
+        if action==931 {return signals27_review(std.json.decode<Review27Outcome>(text)?)}
+        if action==932 {return signals27_columns(std.json.decode<Review27Columns>(text)?)?}
+        "invalid-signals"
+    } catch {std.json.Bad {..}=>"invalid-signals"}
+}

@@ -1,0 +1,89 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+struct BridgeSession {phase:u8=0}
+
+fn incoming_tool(mut session:BridgeSession,text:str) -> str {
+    try {
+        let message=std.json.Value.parse(text)?
+        if skill_fields(message,0)!=.Some(command_members(500,text).fields) {return bridge_line_failure("malformed")}
+        let turn=run_bridge_turn(BridgeInvocation {request:FrontRpc {phase:session.phase,version:build_version(),message:message.clone()}})?
+        session.phase=turn.phase
+        let reply=(turn.reply ?? return "").clone()
+        if turn.echo {reply.id=proof_field(message,"id")}
+        // The UTF-8 decoder substitutes U+FFFD for an isolated UTF-16 escape.
+        // Echo only the parser-validated original ID token in this case.
+        if reply.id.is_str() && proof_string(message,"id").contains("�") {
+            let cursor=std.json.Cursor.new(text).field("id")?
+            let token=cursor.raw()?
+            let raw=try {std.text.from_utf8_slice(token)?}
+                catch {std.Malformed {..}=>return bridge_line_failure("invalid")}
+            let writer=std.json.Writer.new()
+            writer.begin_object()
+            writer.field_str("jsonrpc","2.0")
+            writer.field_raw("id",raw)?
+            writer.field_opt("error",reply.error)
+            writer.field_opt("result",reply.result)
+            writer.end_object()
+            return writer.finish()
+        }
+        std.json.encode(reply)
+    } catch {std.json.Bad {..}=>bridge_line_failure("malformed")}
+}
+
+priv fn emit_tool(mut session:BridgeSession,row:std.bytes.Bytes) needs {std.sys.Stdio} fails {std.sys.IoError} {
+    if row.len()==0 {return}
+    let answer=try {
+        let raw=std.text.from_utf8_slice(row.view_of())?
+        incoming_tool(mut session,raw)
+    } catch {std.Malformed {..}=>bridge_line_failure("malformed")}
+    if answer.len>0 {std.sys.Stdio.write_out("${answer}\n")?}
+}
+
+// A single oversized line must not close the connection. Drain just that
+// line and bound retained memory even on a pipe with no line terminator.
+fn serve_bridge() -> TerminalReply needs {std.sys.Stdio} fails {std.sys.IoError} {
+    let session=BridgeSession {}
+    let chunk=std.bytes.Bytes.new()
+    let row=std.bytes.Bytes.new()
+    let overflow=false
+    loop {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)?==0 {break}
+        for byte in chunk.view_of() {
+            if byte==10 {
+                if overflow {
+                    let rejected=bridge_line_failure("oversize")
+                    std.sys.Stdio.write_out("${rejected}\n")?
+                } else {emit_tool(mut session,row)?}
+                row.clear()
+                overflow=false
+            } else if !overflow {
+                if row.len()>=1048576 {overflow=true;row.clear()}
+                else {row.push_byte(byte)}
+            }
+        }
+    }
+    if !overflow {emit_tool(mut session,row)?}
+    TerminalReply {}
+}
+
+test "a duplicate key cannot consume an initialization or reset a live connection" {
+    let session=BridgeSession {}
+    let duplicate="{\"jsonrpc\":\"2.0\",\"id\":2,\"id\":3,\"method\":\"initialize\"}"
+    assert incoming_tool(mut session,duplicate).contains("-32700")
+    assert session.phase==0
+    let hello="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}"
+    assert incoming_tool(mut session,hello).contains(build_version())
+    assert session.phase==1
+    assert incoming_tool(mut session,"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")==""
+    assert incoming_tool(mut session,duplicate).contains("-32700") && session.phase==2
+    assert incoming_tool(mut session,"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}").contains("\"id\":5")
+}
+
+test "echo an opaque escaped identifier from the top level, never a nested ID" {
+    let client=BridgeSession {}
+    let ping="{\"jsonrpc\":\"2.0\",\"params\":{\"id\":\"unrelated\"},\"i\\u0064\":\"\\ud800\",\"method\":\"ping\"}"
+    let reply=incoming_tool(mut client,ping)
+    assert reply.contains("\"id\":\"\\ud800\"") && !reply.contains("unrelated")
+}

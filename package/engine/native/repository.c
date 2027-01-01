@@ -37,37 +37,22 @@ static int argument(napi_env env,napi_value value,char *str,size_t capacity){
 // the existing, ordinary snapshot path to take over.
 typedef struct { char name[512],hex[72]; int valid; } member;
 typedef struct { member *items; size_t n,lanes; int dir; _Atomic size_t bytes; } batch;
+uint64_t fmp_io_charge(const uint8_t *lane,uint64_t size){
+ batch *b=*(batch *const *)lane;
+ return atomic_fetch_add_explicit(&b->bytes,size,memory_order_relaxed);
+}
+int32_t fmp_io_sha(const uint8_t *data,size_t n,uint8_t *hash,size_t capacity){
+ if(capacity!=CC_SHA256_DIGEST_LENGTH||n>UINT32_MAX)return 0;
+ return CC_SHA256(data,(CC_LONG)n,hash)!=NULL;
+}
 static void scan(void *arg,size_t lane){
  batch *b=arg;
- const int dir=b->dir;
- char data[65536];
- unsigned char hash[CC_SHA256_DIGEST_LENGTH];
- int fd=-1;
- struct stat before,after;
+ uint8_t data[65536];
  for(size_t i=lane;i<b->n;i+=b->lanes){
-  char *name=b->items[i].name,*hex=b->items[i].hex;
-  if(fstatat(dir,name,&before,AT_SYMLINK_NOFOLLOW)||!S_ISREG(before.st_mode)||before.st_size<0||
-    (size_t)before.st_size>sizeof(data))goto reject;
-  if(atomic_fetch_add_explicit(&b->bytes,(size_t)before.st_size,memory_order_relaxed)+(size_t)before.st_size>8388608)goto reject;
-  fd=openat(dir,name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
-  if(fd<0)goto reject;
-  size_t used=0;
-  while(used<(size_t)before.st_size){
-    ssize_t got=read(fd,data+used,before.st_size-used);
-    if(got<=0)goto reject;
-    used+=got;
-  }
-  if(fstat(fd,&after)||before.st_dev!=after.st_dev||before.st_ino!=after.st_ino||
-     before.st_size!=after.st_size||before.st_mode!=after.st_mode||
-     before.st_ctimespec.tv_sec!=after.st_ctimespec.tv_sec||
-     before.st_ctimespec.tv_nsec!=after.st_ctimespec.tv_nsec)goto reject;
-  close(fd);fd=-1;
-  if(!CC_SHA256(data,(CC_LONG)used,hash))goto reject;
-  b->items[i].valid=fmp_digest(hash,sizeof(hash),after.st_mode,(uint8_t*)hex,sizeof(b->items[i].hex));
+  member *m=&b->items[i];
+  m->valid=fmp_io_snapshot((const uint8_t*)&b,b->dir,m->name,data,sizeof(data),(uint8_t*)m->hex,sizeof(m->hex));
+  if(!m->valid)return;
  }
- return;
-reject:
- if(fd>=0)close(fd);
 }
 static napi_value flat(napi_env env,const char *root,napi_value paths,int concurrent){
  uint32_t n;

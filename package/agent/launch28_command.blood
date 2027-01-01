@@ -1,0 +1,38 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Resolve the installed defaults and the callable operation in one pass.
+// Leave the original process arguments intact for host diagnostics.
+namespace agent
+
+fn launch28_command(text:str) -> str {
+    try {
+        let line=std.json.decode<ToolkitLine>(text)?
+        let flag=launch_route(line.args)
+        if flag.len>0 {
+            if line.args.len()==2 {line.args.push(flag)}
+            else {line.args[2]=flag}
+        }
+        toolkit_command(line)?
+    } catch {std.json.Bad {..}=>"invalid-toolkit"}
+}
+
+test "launch28 limits the installed defaults to exact development argument vectors" {
+    let line=ToolkitLine {args:["dev","focus"],tty:false,node:"node",script:"fmp",windows:false}
+    for pair in [["focus","--rank"],["repair","--lean"]] {
+        line.args=["dev",pair[0].clone()]
+        let installed=launch28_command(std.json.encode(line))
+        assert installed!=toolkit_command(line)?
+        line.args.push(pair[1].clone())
+        assert installed==toolkit_command(line)?
+    }
+    for triple in [["focus","--verify","--rank-verify"],["repair","--check","--screen"],["evolve","--adapt","--adapt-local"]] {
+        line.args=["dev",triple[0].clone(),triple[1].clone()]
+        let installed=launch28_command(std.json.encode(line))
+        line.args[2]=triple[2].clone()
+        assert installed==toolkit_command(line)?
+    }
+    let examples:Vec<Vec<str>> = [["dev","session","[]"],["dev","focus","--verify","extra"],["focus","--verify"]]
+    for args in examples {
+        line.args=args.clone()
+        assert launch28_command(std.json.encode(line))==toolkit_command(line)?
+    }
+}

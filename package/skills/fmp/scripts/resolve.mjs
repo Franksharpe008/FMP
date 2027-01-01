@@ -1,5 +1,5 @@
 // Frank Sharpe • MIT. Independent validation for small, explicit data contracts.
-import {memoryPolicy,need,exact,dict,validAmount} from './memory-port.mjs'
+import {admit,form,memoryPolicy,need,exact,dict,validAmount} from './memory-port.mjs'
 import {restartFlags} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 const has=(x,k)=>Object.hasOwn(x,k)
@@ -9,11 +9,13 @@ export function shape(x,keys,message='Unexpected or missing fields.'){
 export const word=x=>typeof x==='string'&&x.trim().length>0&&x.length<=512&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x)
 const amount=x=>validAmount(x)?x:1e12+1
 const list=x=>Array.isArray(x)&&x.length<=10000&&Object.keys(x).length===x.length
-const fields={files:['names','extension'],stale:['rows','run','version'],prices:['rows','old','new','region','protected'],frames:['first','last','step']}
-const width=Object.keys(fields).length+1
-export const ruleNames=x=>dict(x)?Object.keys(x).slice(0,width).map(k=>has(fields,k)?k:''):null
+export const ruleNames=x=>{
+ if(!dict(x))return null
+ const {fields}=form('input')
+ return Object.keys(x).slice(0,fields.length+1).map(k=>fields.includes(k)?k:'')
+}
 function compute(kind,d){
- shape(d,fields[kind])
+ admit(kind,d)
  const read=data=>memoryPolicy(101,{kind,...data},65536)
  if(kind==='frames')return read({values:[d.first,d.last,d.step].map(amount)})
  if(kind==='files'){
@@ -43,9 +45,9 @@ function compute(kind,d){
 export const guidance='Check each field once. Match the last suffix. A result is current only when both run and version match. Protect exceptions before replacing. Count the first sample.'
 export function resolveWork(request){
  const supplied=dict(request)&&has(request,'candidate')
- shape(request,supplied?['input','candidate']:['input'])
+ admit(supplied?'candidate':'request',request)
  const {input,candidate}=request
- need(dict(input)&&Object.keys(input).length&&Object.keys(input).every(k=>has(fields,k)),'Unsupported input. Use files, stale, prices or frames.')
+ admit('input',dict(input)&&Object.keys(input).length?input:null)
  const answer={},matches=[]
  for(const [key,value] of Object.entries(input)){
   const computed=compute(key,value)

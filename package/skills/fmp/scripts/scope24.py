@@ -1,5 +1,4 @@
 """FMP scope, exact replacements and source context. No source execution."""
-from pathlib import Path
 import ast, json, re, hashlib
 from feedback import policy
 FUNCTIONS=(ast.FunctionDef,ast.AsyncFunctionDef)
@@ -12,14 +11,20 @@ def start(node):
 def sha(data):return hashlib.sha256(data).hexdigest()
 def pack(v):return json.dumps(v,ensure_ascii=False,separators=(',',':'))
 def digest(v):return sha(pack(v).encode())
-def ticket(files):
+def ticket(files,node=None):
  if not files or len(files)>5000:raise ValueError('empty or excessive source set')
- entries=[]
- for name,text in sorted(files.items()):
-  if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.py',name)or '..'in Path(name).parts or '//'in name or '/./'in name or not isinstance(text,str):raise ValueError('invalid source')
-  if text.strip():entries.append((name,sha(text.encode())))
- if not entries:raise ValueError('no files')
- return dict(snapshot=digest(entries),files=[p for p,h in entries],permission=False)
+ if not all(isinstance(t,str) and isinstance(p,str) and p.isascii() for p,t in files.items()):raise ValueError('invalid source')
+ rows=[(p,sha(t.encode()) if t.strip() else '') for p,t in sorted(files.items())]
+ if sum(len(p) for p,_ in rows)>2400000:
+  # Some filesystems allow a full inventory larger than a single worker message.
+  entries=[]
+  for i in range(0,len(rows),64):
+   page=rows[i:i+64]
+   entries.extend(page[j] for j in policy('repair-page',page,node))
+  if not entries:raise ValueError('no files')
+  return dict(snapshot=digest(entries),files=[p for p,_ in entries],permission=False)
+ t=policy('repair-ticket',rows,node)
+ return dict(snapshot=t['snapshot'],files=[rows[i][0] for i in t['slots']],permission=t['permission'])
 def select(files,prior,ids):
  if prior!=ticket(files)or prior.get('permission')is not False:raise ValueError('Stale file list or changed source')
  paths=prior['files']
@@ -35,13 +40,8 @@ def definitions(source):
 def qualify(src,old,new,owner):
  ranges=[]
  if owner and old and old in src and '\0' not in old+new:
-  offsets=[0]
-  for line in src.splitlines(keepends=True):offsets.append(offsets[-1]+len(line.encode()))
-  for name,v in definitions(src):
-   if name==owner:
-    first=start(v)
-    ranges.append(dict(start=offsets[first],stop=offsets[v.end_lineno]))
- return tuple(policy('anchor',dict(source=src,before=old,after=new,named=bool(owner),owners=ranges)))
+  ranges=[dict(start=start(v),stop=v.end_lineno) for name,v in definitions(src) if name==owner]
+ return tuple(policy('repair-owner-lines',dict(source=src,before=old,after=new,named=bool(owner),owners=ranges)))
 def replacements(proposal,original,owners=None):
  files=original.copy();edits=[]
  for i,op in enumerate(proposal['edits']):

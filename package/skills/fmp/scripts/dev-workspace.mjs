@@ -1,5 +1,6 @@
 // Frank Sharpe · FMP · MIT. Read-only except for explicit worktree creation and private journals.
 import fs from 'node:fs'
+import core from './core.cjs'
 import path from 'node:path'
 import os from 'node:os'
 import {randomUUID} from 'node:crypto'
@@ -251,17 +252,19 @@ export function snapshot(root){
    }
    st=fs.lstatSync(p)
   }catch(e){if(e.code==='ENOENT')continue;throw e}
-  need(st.isFile()&&!st.isSymbolicLink()&&st.size<=32*1024*1024,'Use regular files under 32 MiB. Symlinks and submodules require manual review.')
-  bytes+=st.size;need(bytes<=256*1024*1024,'Large working set. Scope to a smaller worktree.')
-  rows[file]=digest(fs.readFileSync(p))+':'+(st.mode&0o111)
+  const mode=core.snapshot_mode(st.mode,st.size,bytes)
+  need(mode!==-1,'Use regular files under 32 MiB. Symlinks and submodules require manual review.')
+  need(mode>=0,'Large working set. Scope to a smaller worktree.')
+  bytes+=st.size
+  rows[file]=digest(fs.readFileSync(p))+':'+mode
  }
  for(const dir of directories)need(fs.realpathSync.native(dir)===dir,'Worktree path changed')
  return rows
 }
 export const stamp=rows=>digest(JSON.stringify(rows))
 export const subset=(rows,files)=>stamp(files.map(file=>[file,rows[file]??null]))
-export const validCommand=(v,session=true)=>Array.isArray(v)&&v.length>0&&(!session||v.length<=128)&&
- v.every(s=>typeof s==='string'&&s.length<=2048&&(!session||!s.includes('\0')))
+export const validCommand=(v,session=true)=>Array.isArray(v)&&!!core.check_argv(+session,v.length)&&
+ v.every(s=>typeof s==='string'&&core.check_argument(+session,s.length,+s.includes('\0')))
 export const testOptions=cwd=>({cwd,...worktree(492,{}).options})
 export function observation(start,{stdout,stderr,error,signal,status},child=false,reserved=false){
  const elapsedMs=Math.round(performance.now()-start)

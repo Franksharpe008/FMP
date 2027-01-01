@@ -2,15 +2,12 @@
 // Rank approved source text, never execute it. A map cannot authorize an edit.
 import {worktree,verifiedSources,stamp,keys} from './dev-workspace.mjs'
 import {advise} from './advisor.mjs'
-// Preserve JS case folding and whitespace for non-ASCII characters. Original
-// case still matters for declaration and import prefixes in the Blood scan.
-const lexical=s=>s.replace(/[^\x09-\x0d\x20-\x7e]+/g,v=>v.toLowerCase().replace(/\s/gu,'\r').replace(/[^a-z\r]/g,'?'))
+// Preserve UTF-16 positions while withholding non-lexical characters.
+const view=s=>s.replace(/[^\x09-\x0d\x20-\x7e\sİK]/g,'?')
 function shortlist(issue,sources){
- const paths=issue.replaceAll('\\','/').toLowerCase()
- const files=sources.map(({file,source})=>({text:lexical(source),mentioned:paths.includes(file.toLowerCase())}))
- const parts=[issue.split('\n',1)[0],issue.slice(0,10000),issue.slice(-3000)].map(lexical)
+ const files=sources.map(({file,source})=>({file,text:view(source)}))
  const frequency=Array.from({length:files.length+1},(_,i)=>1+Math.log((files.length+1)/(i+1)))
- return advise(95,JSON.stringify({issue:parts,files,frequency})).map(({index,hits})=>{
+ return advise(731,JSON.stringify({issue:view(issue),files,frequency})).map(({index,hits})=>{
   const {file,source}=sources[index],lines=source.split('\n')
   return {file,hits:hits.map(({line})=>({line,text:lines[line-1].trim().slice(0,155)}))}
  })

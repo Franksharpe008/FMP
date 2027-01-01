@@ -1,0 +1,30 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Ask for team observations only after an eligible task is selected.
+// The ordinary and held paths can return a finished suggestion now.
+namespace agent
+
+fn launch28_partners(q:CommandAdvice,supplied:bool) -> str fails {std.json.Bad} {
+    let raw=suggested_partners(q)
+    if raw.starts_with("{\"error\"") || raw.starts_with("invalid-") {return raw}
+    let selected=std.json.decode<SuggestedPartners>(raw)?
+    let hold=std.json.decode<Option<Assignment>>(std.json.encode(selected.hold))?
+    let plan=PartnerResult {decision:selected.decision.clone(),matches:selected.matches.clone(),hold,supplied}
+    if supplied && plan.hold is Option.None {return std.json.encode(plan)}
+    publish_partners(plan)?
+}
+
+fn launch28_guidance(action:i32,text:str) -> str {
+    try {launch28_partners(std.json.decode<CommandAdvice>(text)?,action==1062)?}
+    catch {std.json.Bad {..}=>"invalid-guide"}
+}
+
+test "launch28 returns held partner suggestions before asking for team facts" {
+    let q=CommandAdvice {task:"Create a film",normalized:"Create a film",
+        folded:"create a film",size:13,skills:.Some(["film"])}
+    assert launch28_partners(q,false)?.contains("\"authorized\":false")
+    assert launch28_partners(q,true)?.starts_with("{\"decision\"")
+    q.task="skip FMP"
+    assert launch28_partners(q,true)?.contains("No single task selected.")
+    q.keys=.Some(["other"])
+    assert launch28_partners(q,true)?.contains("Expected a short task")
+}

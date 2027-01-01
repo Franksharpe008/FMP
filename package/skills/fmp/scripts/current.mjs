@@ -29,16 +29,14 @@ export function freshness(root){
  const db=load(fileFor(root))
  return db?policy(45,{tasks:db.tasks,now:Date.now()}).notice:''
 }
-async function poll(s,env,url,{options,timeout,maximum}){
- const headers={...options.headers}
- if(s.etag)headers['If-None-Match']=s.etag
- const res=await env.fetch(url,{...options,headers,signal:AbortSignal.timeout(timeout)})
+async function poll({kind,url,options},env,{timeout,maximum}){
+ const res=await env.fetch(url,{...options,signal:AbortSignal.timeout(timeout)})
  if(res.status===304)return {cached:true}
  need(res.status===200&&res.body,'Version lookup unavailable')
  const parts=[];let total=0
  for await(const b of res.body){total+=b.length;need(total<=maximum,'Metadata exceeds limit');parts.push(b)}
  const data=JSON.parse(Buffer.concat(parts).toString('utf8'))
- return {metadata:{kind:s.kind,head:text(data[0]?.sha),release:text(data.tag_name),
+ return {metadata:{kind,head:text(data[0]?.sha),release:text(data.tag_name),
   package:text(data.version),python:text(data.info?.version),etag:text(res.headers.get('etag'))}}
 }
 function update(source,{patch,clear}){
@@ -82,10 +80,10 @@ export async function current(args,x={},root=process.cwd(),env={fetch:globalThis
  if(op==='status')return view(db,now)
  let s=db.tasks.find(row=>row.id===key),report
  if(op==='refresh'){
-  const plan=policy(590,{tasks:db.tasks,now,key,force:args.includes('--force'),entry:!!env.entry})
-  for(const {index,url} of plan.jobs){
-   const row=db.tasks[index],reply=url&&await poll(row,env,url,plan).catch(()=>null)
-   update(row,policy(471,{now,seen:row.seen,etag:!!row.etag,...reply}))
+  const plan=policy(732,{tasks:db.tasks,now,key,force:args.includes('--force'),entry:!!env.entry},4194304)
+  for(const job of plan.jobs){
+   const reply=job.url&&await poll(job,env,plan).catch(()=>null)
+   update(db.tasks[job.index],policy(471,{...job.before,...reply}))
   }
   if(plan.jobs.length)commit(file,rev,db)
   return {...view(db,now),requests:plan.jobs.length}

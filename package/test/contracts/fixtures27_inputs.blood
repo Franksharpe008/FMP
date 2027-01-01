@@ -1,0 +1,112 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// These inputs use the read-only inventory port. The host owns the commands,
+// paths, hook calls and Response constructors exercised by each test.
+fn fixture_profile(options:std.json.Value) -> std.json.Value {
+    let env=std.json.object()
+    for (arg,name) in [("profile","FMP_PROFILE"),("person","FMP_PERSON"),("alias","FMP_PROJECT")] {
+        if options.get_view(arg) is .Some(item) {
+            let value=item.to_owned()
+            if !value.is_null() {env.push(name,value)}
+        }
+    }
+    env.finish()
+}
+
+fn fixture_roles() -> std.json.Value {
+    let roles=std.json.object()
+    for (role,field,value) in [("peer","profile","peer"),("receiver","profile","next-agent"),
+            ("person","person","different"),("project","alias","another")] {
+        roles.push(role,fixture_profile(review_member(field,proof_string(value))))
+    }
+    roles.finish()
+}
+
+fn fixture_domain_titles(domains:Vec<str>) -> Vec<str> {
+    let expected=Vec.new<str>()
+    for domain in domains {expected.push("${domain} paired score and fourth input")}
+    expected
+}
+
+// Stream commands need an exact newline-delimited transcript. Session tests
+// deliberately include malformed raw lines. Repository snapshots also use
+// "session" with null and the readiness test already sends its complete wire.
+fn fixtures27_request(op:str,q:std.json.Value) -> str {
+    if (op=="session" || op=="stream" || op=="streamRoute") && q is .List {items} {
+        let lines=Vec.new<str>()
+        for i in 0..items.len() {
+            let row=items.get(i)
+            if op=="session" {if row.as_str() is .Some(text) {lines.push(text);continue}}
+            lines.push(std.json.encode(row))
+        }
+        let body=std.text.join(lines,"\n")
+        return std.json.encode("${body}\n")
+    }
+    std.json.encode(q)
+}
+
+@derive(std.Json)
+struct FixtureLookup {version:str,cached:bool}
+
+@derive(std.Json)
+struct FixtureRelease {tag_name:str,body:str="untrusted release body"}
+
+fn fixture_response(req:FixtureLookup) -> std.json.Value {
+    if req.version=="fail" {return review_member("error",proof_string("private"))}
+    let cached=req.cached && req.version=="cache"
+    let options=std.json.object()
+    options.push("status",std.json.Value.from_u64(if cached {304} else {200}))
+    options.push("headers",review_member("etag",proof_string("\"v2\"")))
+    let response=std.json.object()
+    response.push("body",if cached {.Null} else {proof_string(std.json.encode(FixtureRelease {tag_name:req.version.clone()}))})
+    response.push("options",options.finish())
+    response.finish()
+}
+
+@derive(std.Json)
+struct FixtureCampaign {model:str,version:str,environment:str,project:str,evaluator:str}
+
+@derive(std.Json)
+struct FixtureModel {id:str,providerID:str}
+
+@derive(std.Json)
+struct FixtureEvent {sessionID:str,system:Vec<std.json.Value>,model:FixtureModel}
+
+@derive(std.Json)
+struct FixturePrompt {sessionID:str,prompt:std.json.Value}
+
+@derive(std.Json)
+struct FixtureHook {event:FixtureEvent,other:FixtureModel,allow:str,prompt:FixturePrompt}
+
+fn fixture_hook() -> FixtureHook {
+    let session="test"
+    let provider="ollama"
+    let model=FixtureModel {id:"test",providerID:provider.clone()}
+    let system:Vec<std.json.Value>=[review_member("text",proof_string("Base"))]
+    let part=std.json.object()
+    part.push("type",proof_string("text"))
+    part.push("text",proof_string("Resume"))
+    let prompt=review_member("parts",vector([part.finish()]))
+    FixtureHook {
+        event:FixtureEvent {sessionID:session.clone(),system,model},
+        other:FixtureModel {id:"else",providerID:provider},allow:"ollama/test",
+        prompt:FixturePrompt {sessionID:session,prompt},
+    }
+}
+
+fn fixtures27_input(suite:i32,key:str) -> str fails {std.Malformed} {
+    try {
+        if suite==7 {return std.json.encode(fixture_response(std.json.decode<FixtureLookup>(key)?))}
+        if suite==15 && key=="roles" {return std.json.encode(fixture_roles())}
+        if suite==21 && key.starts_with("[") {
+            return std.json.encode(fixture_domain_titles(std.json.decode<Vec<str>>(key)?))
+        }
+        if suite==21 || suite==53 {return std.json.encode(fixture_profile(std.json.Value.parse(key)?))}
+        if suite==36 && key=="scope" {
+            return std.json.encode(FixtureCampaign {model:"a",version:"v1",environment:"qa",project:"x",evaluator:"e"})
+        }
+        if suite==73 && key=="handoff" {return std.json.encode(fixture_hook())}
+        fail std.Malformed {at:27}
+    } catch {std.json.Bad {..}=>fail std.Malformed {at:27},_=>?}
+}

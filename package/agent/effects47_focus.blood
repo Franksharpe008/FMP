@@ -1,0 +1,53 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The scanner sees one cell per original UTF-16 unit. Preserve case for
+// declaration prefixes and the two non-ASCII lowerings with ASCII letters.
+namespace agent
+
+@derive(std.Json)
+struct EffectSource {file:str,text:str}
+
+@derive(std.Json)
+struct EffectFocus {issue:str,files:Vec<EffectSource>,frequency:Vec<f64>}
+
+fn effects_lexical(text:str) -> str {
+    let out=""
+    for c:u32 in text.chars() {
+        if c>=9 && c<=13 || c>=32 && c<=126 {out.push_char(std.text.Char(c))}
+        else if edge_space(c) {out.push_byte(13)}
+        else if c==0x212A {out.push_char('k')}
+        else {
+            // The dotted capital I expands to i followed by a combining mark.
+            if c==0x130 {out.push_char('i')}
+            out.push_char('?')
+        }
+    }
+    out
+}
+
+// The host has already replaced each unsupported UTF-16 unit with a
+// single placeholder. Cut before a case mapping can expand an identifier.
+fn effects_focus(q:EffectFocus) -> str {
+    let title=q.issue.find_sub_in(0,q.issue.len,"\n") ?? q.issue.len
+    let first=""
+    let last=""
+    let start=if q.issue.utf16_count()>3000 {q.issue.utf16_count()-3000} else {0u64}
+    let i=0u64
+    for c:u32 in q.issue.chars() {
+        if i<10000 {first.push_char(std.text.Char(c))}
+        if i>=start {last.push_char(std.text.Char(c))}
+        i+=1
+    }
+    let issue:Vec<str> = [effects_lexical(q.issue[0..title]),effects_lexical(first),effects_lexical(last)]
+    let paths=std.text.lower(effects_lexical(q.issue)).replace("\\","/")
+    let files=Vec.new<CheckFile>()
+    for row in q.files {
+        files.push(CheckFile {text:effects_lexical(row.text),mentioned:paths.contains(std.text.lower(row.file))})
+    }
+    original_focus(CheckFocus {issue,files,frequency:q.frequency.clone()})
+}
+
+test "focus normalizes spacing, dotted I and Kelvin case after taking issue windows" {
+    assert effects_lexical("AİK\u{2028}\t?")=="Ai?k\r\t?"
+    let input=EffectFocus {issue:"SRC\\K.PY",files:[EffectSource {file:"src/k.py",text:"pass"}],frequency:[1.1,1.0]}
+    assert std.json.decode<Vec<RetroChoice>>(effects_focus(input))?.len()==1
+}

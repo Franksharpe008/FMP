@@ -3,12 +3,13 @@ import {readFileSync} from 'node:fs'
 import {session,child} from '../session.mjs'
 import assert from 'node:assert/strict'
 import {packet,answerList} from '../local.mjs'
+import {advise} from '../../skills/fmp/scripts/advisor.mjs'
 import {sample,plan} from '../field/cases.mjs'
 const cli=new URL('../../skills/fmp/scripts/fmp.mjs',import.meta.url)
 const [source,target]=plan.models
 const spec=JSON.parse(readFileSync(new URL('labels.json',import.meta.url)))
-async function ask(model,input,program){
- const request=sample(7,{kind:'labels',model,input:JSON.stringify(input),program})
+async function ask(question){
+ const request=sample(7,question)
  const t=performance.now()
  try{
   const labels=answerList(await packet(request,18000),'labels')
@@ -36,17 +37,15 @@ await session('fmp-learning-',async dir=>{
  const update=run(source,'discover',extension)
  assert.ok(update.stored)
  console.log(JSON.stringify({first,transfer,update}))
- for(const model of [source,target]){
-  const program=model===source?first.program:transfer.program
-  for(const [i,{row,plainFirst}] of blind.entries()){
-   const a=await ask(model,row.input,plainFirst?null:program)
-   const b=await ask(model,row.input,plainFirst?program:null)
-   const [plain,guided]=plainFirst?[a,b]:[b,a]
-   const t=performance.now()
-   const actual=run(model,'apply',{family:spec.family,version:spec.version,...row})
-   const match=result=>JSON.stringify(result.labels)===JSON.stringify(row.expected)
-   const score=result=>({correct:match(result),error:!!result.error,ms:result.ms})
-   console.log(JSON.stringify({model,i,plain:score(plain),guided:score(guided),local:{verified:actual.verified&&match({labels:actual.answer}),ms:performance.now()-t}}))
-  }
+ const trials=advise(862,JSON.stringify({family:spec.family,version:spec.version,source,target,
+  original:first.program,transfer:transfer.program,blind}))
+ for(const {model,i,task,steps} of trials){
+  const pair={}
+  for(const {key,question} of steps)pair[key]=await ask(question)
+  const t=performance.now()
+  const actual=run(model,'apply',task)
+  const match=result=>JSON.stringify(result.labels)===JSON.stringify(task.expected)
+  const score=result=>({correct:match(result),error:!!result.error,ms:result.ms})
+  console.log(JSON.stringify({model,i,plain:score(pair.plain),guided:score(pair.guided),local:{verified:actual.verified&&match({labels:actual.answer}),ms:performance.now()-t}}))
  }
 })

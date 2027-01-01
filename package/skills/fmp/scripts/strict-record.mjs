@@ -1,29 +1,32 @@
 import fs from 'node:fs'
 import core from './core.cjs'
 import {once} from 'node:events'
-import {advise} from './advisor.mjs'
-// The grammar check keeps only the last duplicate. Compare all wire fields
-// with the surviving object keys. A slice may split Unicode, never ASCII
-// punctuation. Four million UTF-16 units always fit the existing byte cap.
+// The engine accepts byte counts for signatures and UTF-16 units for JSON.
+function accepted(check,bytes,units=bytes.length){
+ const p=core.blood_alloc(bytes.length,16)>>>0
+ if(!p)return null
+ try{
+  new Uint8Array(core.memory.buffer,p,bytes.length).set(bytes)
+  return check(p,units)===1
+ }finally{core.blood_free(p,bytes.length)}
+}
+
+// Check the entire call signature before importing a service or opening files.
+// Only plain identifiers are allowed so delimiters cannot be forged.
+export function commandTarget(service,method,fields){
+ if(!Array.isArray(fields)||![service,method,...fields].every(k=>typeof k==='string'&&/^[a-z][A-Za-z-]*$/.test(k)))return false
+ return accepted(core.command_target,Buffer.from(service+'.'+method+'('+fields.join(',')+')'))
+}
+
 export function strictRecord(raw){
- const result=JSON.parse(raw),stack=[result],size=4194304
- let state=500,count=0
- for(let i=0;i<raw.length;i+=size){
-  const {next,fields}=advise(state,raw.slice(i,i+size))
-  state=next
-  count+=fields
- }
- while(stack.length){
-  const row=stack.pop()
-  if(!row||typeof row!=='object')continue
-  const values=Array.isArray(row)?row:Object.values(row)
-  if(values!==row)count-=values.length
-  for(const value of values)if(value&&typeof value==='object')stack.push(value)
- }
- if(count)throw Error('Duplicate JSON field')
+ const result=JSON.parse(raw),bytes=Buffer.from(raw,'utf16le')
+ const unique=accepted(core.unique_fields,bytes,bytes.length/2)
+ if(unique===null)throw Error('No local input buffer')
+ if(!unique)throw Error('Duplicate JSON field')
  return result
 }
 
+const decode=bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes)
 export function readInput(file,cap,fatal,invalid='Supply a regular file within the size limit',changed='File changed during read'){
   const stat=fs.statSync(file)
   if(!fatal){
@@ -33,7 +36,7 @@ export function readInput(file,cap,fatal,invalid='Supply a regular file within t
   if(!stat.isFile()||stat.size>cap)throw Error(invalid)
   const bytes=fs.readFileSync(file)
   if(bytes.length>cap)throw Error(changed)
-  return new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+  return decode(bytes)
 }
 
 export async function stdin(strict=false,cap=2097152){
@@ -44,7 +47,8 @@ export async function stdin(strict=false,cap=2097152){
     if(n>cap)throw Error('Input exceeds 2 MiB')
     chunks.push(b)
   }
-  return strict?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)):Buffer.concat(chunks).toString('utf8')
+  const bytes=Buffer.concat(chunks)
+  return strict?decode(bytes):bytes.toString('utf8')
 }
 
 // Prompt-only hooks ignore malformed input and never open a workspace.

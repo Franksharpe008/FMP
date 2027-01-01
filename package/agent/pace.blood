@@ -98,16 +98,21 @@ fn assign_lead(mut orders:Vec<JobOrder>) {
     if orders.len()>0 {orders[lead].ownerRole="coordinator"}
 }
 
+fn assignment_test(job:WorkUnit) -> str {
+    let verify=job_test(job.id,job.writes)
+    if job.replaceBytes is Option.Some(_) {
+        verify="Identify the behavior once. Implement it directly in Blood. Use the prior version as a reference. ${verify} Remove the superseded path once the replacement passes. Keep required host access and safety checks."
+    }
+    verify
+}
+
 fn work_orders(group:WorkGroup,wave:Wave) -> Vec<JobOrder> {
     let result=Vec.new<JobOrder>()
     if group.worker || wave.mode!="consider-parallel" || wave.permission || wave.savedMinutes<=0.0 {return result}
     for id in wave.selected {
         for job in group.jobs {
             if job.id!=id {continue}
-            let verify=job_test(id,job.writes)
-            if job.replaceBytes is Option.Some(_) {
-                verify="Identify the behavior once. Implement it directly in Blood. Use the prior version as a reference. ${verify} Remove the superseded path once the replacement passes. Keep required host access and safety checks."
-            }
+            let verify=assignment_test(job)
             result.push(JobOrder {id:id.clone(),ownerSlot:result.len()+1,reads:job.reads.clone(),
                 writes:job.writes.clone(),r#requires:job.r#requires.clone(),verify,replaceBytes:job.replaceBytes})
         }

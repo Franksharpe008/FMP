@@ -1,10 +1,6 @@
 // Frank Sharpe · MIT. By-construction labels, independent of the audit implementation.
-export const plan=Object.freeze({
-  presets:['shipping','sound','publishing'],
-  stages:{calibration:[0,1,2,3,4,5],validation:[6,7,8,9,10,11],reserved:[12,13,14,15,16,17,18,19,20,21,22,23]},
-  models:['qwen3:4b','pluely-liquid:2.6b'],
-  seed:642173
-})
+import {advise} from '../../skills/fmp/scripts/advisor.mjs'
+export const plan=Object.freeze(advise(770,'null'))
 import {readFileSync} from 'node:fs'
 const binary=readFileSync(new URL('./fixtures.wasm',import.meta.url))
 const core=new WebAssembly.Instance(new WebAssembly.Module(binary)).exports

@@ -23,7 +23,7 @@ fn isolated_receipt(suite:i32,mode:str) -> std.json.Value needs {Api} fails {std
             goal:"Fix viewer",evidence:"4 maps to 8",signal:"mismatch"},
         _=>fail std.Malformed {at:744},
     }
-    let prepared=invoke("prepare",std.json.Value.parse(std.json.encode(scenario))?)?
+    let prepared=invoke("prepare",std.json.Value.parse(std.json.encode(proof28_setup(suite,scenario)?))?)?
     check_role_status(suite,prepared)?
     if suite==49 {expect(prepared,"contract","true")?}
     let change=if mode=="scope" || mode=="replace" || mode=="tamper" {proof_string(mode)} else {std.json.Value.Null}

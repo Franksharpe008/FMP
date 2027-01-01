@@ -1,0 +1,201 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// An owner may continue only along an ordered list included in the plan.
+// Assignment and resource IDs come from the host, which retains the lock.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Followups {owner:str,jobs:Vec<str>}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Availability {id:str,state:str}
+
+fn checked_followups(group:WorkGroup,wave:Wave) -> bool {
+    let lanes=group.followups ?? return true
+    if lanes.len()==0 || lanes.len()>wave.selected.len() {return false}
+    let deps=graph(group) ?? return false
+    let members=Set.new<str>()
+    let owned=Set.new<str>()
+    for lane in lanes {
+        if !wave.selected.contains(lane.owner) || owned.contains(lane.owner) || lane.jobs.len()==0 {return false}
+        owned.insert(lane.owner.clone())
+        for id in lane.jobs {
+            if members.contains(id) {return false}
+            let index=deps.index.get(id) ?? return false
+            let task=group.jobs[index]
+            // An integration job waiting for the whole team cannot be pulled
+            // forward by a single owner. No implicit or transitive releases.
+            if task.state!="open" || task.r#requires.len()!=1 || task.r#requires[0]!=lane.owner {return false}
+            for other in group.jobs {
+                if other.id!=id && (members.contains(other.id) || wave.selected.contains(other.id) ||
+                    other.state=="running") && interfering(task,other) {return false}
+            }
+            members.insert(id.clone())
+        }
+    }
+    true
+}
+
+// Derive a continuation from the original plan, never from a worker-supplied
+// destination. Keep the original binding stable across successive reports.
+fn followup_order(task:WorkUnit,role:str,slot:u64,batch:str) -> JobOrder {
+    JobOrder {id:task.id.clone(),ownerRole:role.clone(),ownerSlot:slot,reads:task.reads.clone(),
+        writes:task.writes.clone(),r#requires:task.r#requires.clone(),verify:assignment_test(task),
+        replaceBytes:task.replaceBytes,batch:.Some(batch.clone())}
+}
+
+struct QueueReview {
+    states:Map<str,str>,owners:Map<str,str>,orders:Vec<JobOrder>,
+}
+
+// "observed" only identifies a host-owned record. It is not a passing
+// state. The same readiness check grades all initial and follow-up work.
+fn queue_review(facts:WorkObservation,wave:Wave,jobs:Vec<JobOrder>,batch:str) -> Option<QueueReview> {
+    let review=QueueReview {states:Map.new(),owners:Map.new(),orders:jobs.clone()}
+    if facts.group.followups is Option.None {
+        if facts.availability is Option.Some {return .None}
+        return .Some(review)
+    }
+    if !checked_followups(facts.group,wave) {return .None}
+    let slots=facts.availability?
+    if slots.len()>facts.group.jobs.len() {return .None}
+    for row in slots {
+        if review.states.contains(row.id) || !is_one_of(["free","claimed","existing-blood","busy","observed"],row.state) {
+            return .None
+        }
+        review.states.insert(row.id.clone(),row.state.clone())
+    }
+    let count=0u64
+    let lanes=facts.group.followups?
+    for lane in lanes {
+        let index=for i in 0..jobs.len() {
+            if jobs[i].id==lane.owner {break i}
+        } else {return .None}
+        let busy=false
+        for id in lane.jobs {
+            let status=review.states.get(id) ?? return .None
+            count+=1
+            if status=="busy" {
+                if busy {return .None}
+                busy=true
+            }
+            if status!="observed" {continue}
+            let n=for i in 0..facts.group.jobs.len() {
+                if facts.group.jobs[i].id==id {break i}
+            } else {return .None}
+            review.owners.insert(id.clone(),lane.owner.clone())
+            review.orders.push(followup_order(facts.group.jobs[n],jobs[index].ownerRole,jobs[index].ownerSlot,batch))
+        }
+    }
+    if count!=slots.len() {return .None}
+    .Some(review)
+}
+
+fn continue_assignments(group:WorkGroup,queue:QueueReview,mut report:WorkReport) -> bool {
+    let lanes=group.followups ?? return true
+    let claims=0u64
+    let review=false
+    for lane in lanes {
+        let i=for n in 0..report.jobs.len() {
+            if report.jobs[n].id==lane.owner {break n}
+        } else {return false}
+        if report.jobs[i].next!="next-ready-in-scope" {continue}
+        let free=""
+        let busy=false
+        let held=false
+        let existing=false
+        for key in lane.jobs {
+            let value=queue.states.get(key) ?? return false
+            if value=="busy" {busy=true}
+            else if value=="observed" {
+                let index=for n in 0..report.jobs.len() {
+                    if report.jobs[n].id==key {break n}
+                } else {return false}
+                if report.jobs[index].next!="next-ready-in-scope" {busy=true}
+                else {report.jobs[index].next="checked"}
+            } else if value=="free" && free.len==0 {free=key.clone()}
+            else if value=="claimed" {held=true}
+            else if value=="existing-blood" {existing=true}
+        }
+        if busy {report.jobs[i].next="finish-active-job";review=true;continue}
+        if free.len==0 {
+            if held || existing {
+                report.jobs[i].next=if held {"respect-claims"} else {"review-existing"}
+                review=true
+            } else {report.jobs[i].next="scope-complete"}
+            continue
+        }
+        let index=for n in 0..group.jobs.len() {
+            if group.jobs[n].id==free {break n}
+        } else {return false}
+        let worker=report.jobs[i]
+        report.jobs[i].assignment=.Some(followup_order(group.jobs[index],worker.ownerRole,worker.ownerSlot,report.batch))
+        report.jobs[i].next="claim-if-free"
+        claims+=1
+    }
+    // The host still takes the lock and verifies the revision before an
+    // assignment starts. A claim cannot release the combined check.
+    if report.decision=="verify-combined" {
+        if claims>0 {report.decision="continue-queue"}
+        else if review {report.decision="reconcile-queue"}
+    }
+    true
+}
+
+test "a backlog cannot introduce a double assignment or pull integration forward" {
+    let group=WorkGroup {slots:.Some(2),handoff:.Some(1.0),jobs:[
+        WorkUnit {id:"camera",reads:["brief"],writes:["shots"],minutes:.Some(30)},
+        WorkUnit {id:"vision",reads:["brief"],writes:["palette"],minutes:.Some(35)},
+        WorkUnit {id:"lighting",reads:["brief"],writes:["light"],r#requires:["camera"],minutes:.Some(20)}],
+        followups:.Some([Followups {owner:"camera",jobs:["lighting"]}])}
+    let wave=plan_group(group) ?? idle_wave("invalid","")
+    assert checked_followups(group,wave)
+    group.jobs[2].writes=["palette"]
+    assert !checked_followups(group,wave)
+    group.jobs[2].writes=["light"]
+    group.jobs[2].r#requires.push("vision")
+    assert !checked_followups(group,wave)
+    group.jobs[2].r#requires=["camera"]
+    group.followups=.Some([Followups {owner:"camera",jobs:["lighting","lighting"]}])
+    assert !checked_followups(group,wave)
+}
+
+test "a checked follow-up releases the same owner only after current evidence and actual retirement" {
+    let group=WorkGroup {slots:.Some(2),handoff:.Some(1.0),jobs:[
+        WorkUnit {id:"start",reads:["spec"],writes:["entry"],minutes:.Some(18)},
+        WorkUnit {id:"reviewer",reads:["spec"],writes:["docs"],minutes:.Some(20)},
+        WorkUnit {id:"reader",reads:["spec"],writes:["reader"],r#requires:["reviewer"],minutes:.Some(8),replaceBytes:.Some(20)},
+        WorkUnit {id:"check",reads:["spec"],writes:["tests"],r#requires:["reviewer"],minutes:.Some(8)}],
+        followups:.Some([Followups {owner:"reviewer",jobs:["reader","check"]}])}
+    let wave=plan_group(group) ?? idle_wave("invalid","")
+    let batch=ownership_binding(group,work_orders(group,wave))
+    let items=Vec.new<ReviewItem>()
+    for id in ["reader","start","reviewer"] {
+        let work=WorkRecord {artifact:id.clone(),run:"run",version:"v2"}
+        let checks=Map.new<str,bool>()
+        checks.insert("tests",true)
+        let proof=Completion {artifact:id.clone(),author:"owner",by:"observer",checks,expires:10,run:"run",version:"v2"}
+        items.push(ReviewItem {id:id.clone(),work,proof:.Some(proof),human:false,tests:["tests"],
+            r#needs:if id=="reader" {["reviewer"]} else {[]}})
+    }
+    let q=WorkObservation {group,current:Snapshot {batch,items,now:8,protocol:"fmp/readiness/1",revision:3},
+        availability:.Some([Availability {id:"reader",state:"observed"},Availability {id:"check",state:"free"}])}
+    let pending=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert pending.jobs[2].next=="measure-replacement" && pending.jobs[1].assignment is Option.None
+    q.sizes.push(WorkMeasure {id:"reader",baseline:20,remaining:5})
+    let ready=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert ready.ready==3 && ready.decision=="continue-queue" && ready.jobs[2].next=="checked"
+    if ready.jobs[1].assignment is Option.Some(next) {
+        assert next.id=="check" && next.ownerSlot==ready.jobs[2].ownerSlot && !next.permission
+    } else {assert false}
+    let stale=q.clone()
+    stale.current.items[0].work.version="v3"
+    let hold=std.json.decode<WorkReport>(report_progress(stale)?)?
+    assert hold.jobs[2].next=="fix-and-recheck" && hold.jobs[1].next=="finish-active-job"
+    let copied=q.clone()
+    copied.current.items[0].work=copied.current.items[2].work.clone()
+    assert report_progress(copied)?=="invalid-observation"
+    q.current.items[0].r#needs=[]
+    assert report_progress(q)?=="invalid-observation"
+}

@@ -22,6 +22,7 @@ struct UnresolvedCheck {id:str,work:WorkRecord,check:str}
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
 struct WorkObservation {
+    availability:Option<Vec<Availability>> = .None,
     unresolved:Vec<UnresolvedCheck> = [],
     group:WorkGroup,
     current:Snapshot,
@@ -31,6 +32,7 @@ struct WorkObservation {
 
 @derive(std.Json)
 struct WorkProgress {
+    @std.Json(omit_empty:true) assignment:Option<JobOrder> = .None,
     id:str,
     ownerSlot:u64,
     ownerRole:str,
@@ -62,23 +64,26 @@ fn ownership_binding(group:WorkGroup,jobs:Vec<JobOrder>) -> str {
 fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
     let invalid="invalid-observation"
     let wave=plan_group(facts.group) ?? return invalid
-    let jobs=work_orders(facts.group,wave)
-    let n=jobs.len()
-    if n<2 || facts.current.items.len()!=n || facts.help.len()>n || facts.sizes.len()>n {return invalid}
-    let batch=ownership_binding(facts.group,jobs)
-    if facts.current.batch!=batch {return invalid}
+    let initial=work_orders(facts.group,wave)
+    let batch=ownership_binding(facts.group,initial)
+    if initial.len()<2 || facts.current.batch!=batch {return invalid}
+    let queue=queue_review(facts,wave,initial,batch) ?? return invalid
+    let n=queue.orders.len()
+    if facts.current.items.len()!=n || facts.help.len()>n || facts.sizes.len()>n {return invalid}
+    let tracked=Set.new<str>()
+    for order in queue.orders {tracked.insert(order.id.clone())}
     let checks=assess(facts.current)
     if checks.starts_with("invalid-") {return invalid}
     let results=std.json.decode<Vec<ReviewResult>>(checks)?
     let measured=Map.new<str,WorkMeasure>()
     let blocked=Set.new<str>()
     for size in facts.sizes {
-        if !wave.selected.contains(size.id) || measured.contains(size.id) ||
+        if !tracked.contains(size.id) || measured.contains(size.id) ||
             size.baseline>9007199254740991 || size.remaining>9007199254740991 {return invalid}
         measured.insert(size.id.clone(),size.clone())
     }
     for issue in facts.help {
-        if !wave.selected.contains(issue.id) || blocked.contains(issue.id) ||
+        if !tracked.contains(issue.id) || blocked.contains(issue.id) ||
             !is_one_of(["access","scope","dependency","shared-output","safety","quality","help"],issue.reason) {return invalid}
         blocked.insert(issue.id.clone())
     }
@@ -87,7 +92,7 @@ fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
     if facts.unresolved.len()>n-blocked.len() {return invalid}
     let exceptions=facts.help.clone()
     for issue in facts.unresolved {
-        if blocked.contains(issue.id) || !wave.selected.contains(issue.id) {return invalid}
+        if blocked.contains(issue.id) || !tracked.contains(issue.id) {return invalid}
         let index=for i in 0..n {
             if facts.current.items[i].id==issue.id {break i}
         } else {return invalid}
@@ -103,12 +108,24 @@ fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
     }
     let report=WorkReport {batch,revision:facts.current.revision,coordinator:"",decision:"finish-own",
         ready:0,total:n,jobs:[],escalations:exceptions}
-    for job in jobs {
+    let completed=Set.new<str>()
+    for job in queue.orders {
         let index=for i in 0..results.len() {
             if results[i].id==job.id {break i}
         } else {n}
-        if index>=n || facts.current.items[index].r#needs.len()!=0 {return invalid}
+        if index>=n {return invalid}
+        let item=facts.current.items[index]
         let result=results[index].clone()
+        if queue.owners.contains(job.id) {
+            let owner=queue.owners.get(job.id) ?? return invalid
+            if item.r#needs.len()!=1 || item.r#needs[0]!=owner {return invalid}
+            // No recycled receipt from another assignment on this batch.
+            for other in facts.current.items {
+                if other.id!=item.id && other.work.artifact==item.work.artifact &&
+                   other.work.run==item.work.run && other.work.version==item.work.version {return invalid}
+            }
+            if !completed.contains(owner) {result.state="pending";result.reason="owner"}
+        } else if item.r#needs.len()!=0 {return invalid}
         // A passing test alone can leave the whole prior implementation in place.
         // Check reduction only for explicitly scoped replacements. Failed work
         // still uses the original diagnosis, even if many bytes disappeared.
@@ -128,17 +145,19 @@ fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
         let waiting=blocked.contains(job.id)
         let ready=result.state=="ready" && !waiting
         let next=if waiting {"hold-for-help"} else if ready {"next-ready-in-scope"}
+            else if result.reason=="owner" {"wait-for-owner"}
             else if result.reason=="unmeasured" {"measure-replacement"}
             else if result.reason=="no-reduction" {"finish-replacement"}
             else if result.state=="review" {"hold-for-review"}
             else if result.reason=="no-proof" {"work-and-check"}
             else if result.reason=="reviewer" {"independent-check"}
             else {"fix-and-recheck"}
-        if ready {report.ready+=1}
-        if job.ownerRole=="coordinator" {
-            report.coordinator=job.id.clone()
-            if ready {report.decision="observe-saved-work"}
-            else if next=="fix-and-recheck" {report.decision="fix-own"}
+        if ready {report.ready+=1;completed.insert(job.id.clone())}
+        if job.ownerRole=="coordinator" && next!="wait-for-owner" {
+            if !queue.owners.contains(job.id) {report.coordinator=job.id.clone()}
+            if ready && job.id==report.coordinator {report.decision="observe-saved-work"}
+            else if !ready && report.decision=="observe-saved-work" {report.decision="finish-own"}
+            if next=="fix-and-recheck" {report.decision="fix-own"}
             else if next=="hold-for-review" || next=="independent-check" {report.decision="await-independent-review"}
         }
         report.jobs.push(WorkProgress {id:job.id.clone(),ownerSlot:job.ownerSlot,
@@ -148,6 +167,7 @@ fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
     // A local defect stays with its owner. Only explicit exceptions interrupt.
     if blocked.len()>0 {report.decision="assist"}
     else if report.ready==n {report.decision="verify-combined"}
+    if !continue_assignments(facts.group,queue,mut report) {return invalid}
     std.json.encode(report)
 }
 

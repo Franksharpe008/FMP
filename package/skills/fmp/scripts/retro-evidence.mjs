@@ -8,24 +8,19 @@ const searchable=s=>s.replace(/[^\S\x00-\x7f]/g,'\r').replace(/[^\t-\r\x20-\x7e]
 // Keep multiline anchors distinct from other Unicode spaces.
 const lexical=s=>s.replace(/[\u2028\u2029]/g,'\r').replace(/[^\S\x00-\x7f]/g,'\v').replace(/[^\t-\r\x20-\x7e]/g,'?')
 
-// Preserve ECMAScript case folding, capture boundaries and exact path order.
-// Blood builds the bounded literal probe and all file and identifier weights.
+// The host slices the original stack paths and tests source declarations.
 export function prioritize(issue,files){
- const lower=issue.toLowerCase(),title=issue.split('\n',1)[0]
- const attr=title.match(/\b([A-Z]\w{2,})\s+\w+\s+attribute\b/)?.[1]
- const shape=title.match(/^([A-Z][A-Za-z0-9_]{2,55})\b/)?.[1]
- const stack=Array.from(issue.matchAll(/File\s+["']([^"'\n]+\.py)["'],\s*line\s+\d+/g),m=>m[1])
- const trace=/Traceback \(most recent call last\)|\.py\s+in\s+\w+\(/i.test(issue)
- const ascii=files.every(({file})=>!/[\x80-\uffff]/.test(file))
+ const lower=issue.toLowerCase(),view=issue.replace(/[^\t-\r\x20-\x7e\s\u0130\u212a]/g,'?')
+ const {stack,...facts}=advise(910,view,view.length*2+163840)
+ const {attribute,leading}=facts
  const paths=files.map(({file,source})=>({
-   file,folded:file.toLowerCase(),key:ascii?'':Buffer.from(file,'utf16le').swap16().toString('hex'),
-   hasAttribute:!!attr&&source.includes('class '+attr+'('),
-   hasShape:!!shape&&(source.includes('class '+shape+'(')||source.includes('class '+shape+':'))
+   file,folded:file.toLowerCase(),
+   key:file.isWellFormed()?undefined:Buffer.from(file,'utf16le').swap16().toString('hex'),
+   hasAttribute:!!attribute&&source.includes('class '+attribute+'('),
+   hasShape:!!leading&&(source.includes('class '+leading+'(')||source.includes('class '+leading+':'))
  }))
- const {query,markers}=advise(671,JSON.stringify({original:searchable(issue.slice(0,8000)),folded:lexical(lower.slice(0,8000)),
-   lower:lower.toWellFormed(),
-   head:searchable(issue.slice(0,6000).toLowerCase()),tail:searchable(issue.slice(-2400).toLowerCase()),
-   paths,trace,stack,attribute:attr?.toLowerCase(),leading:shape?.toLowerCase()}),1048576)
+ const {query,markers}=advise(911,JSON.stringify({...facts,lower:lower.toWellFormed(),
+   paths,stack:stack.map(([start,end])=>issue.slice(start,end))}),1048576)
  const probe=markers.length?new RegExp(markers.join('|')):null
  if(probe)files.forEach(({source},i)=>{
    const text=source.toLowerCase()

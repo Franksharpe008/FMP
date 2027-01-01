@@ -1,0 +1,94 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The same read-only method table drives the portable and native clients.
+// No parameters can select a path, a command, or an extra tool.
+namespace agent
+
+@derive(std.Json)
+struct BridgeInvocation {
+    request:FrontRpc,
+    words:Option<GuidanceInput> = .None,
+    query:Option<str> = .None,
+}
+
+@derive(std.Json)
+struct RestartChecks {stale:Vec<bool>}
+
+// Compare exact strings independently of the compact engine's interned IDs.
+// The bridge bound is intentionally smaller than the file command's limit.
+priv fn bridge_rows(args:std.json.Value) -> Option<RestartChecks> {
+    let rows=args.get_view("rows")?
+    if !rows.is_array() || rows.len()==0 || rows.len()>256 {return .None}
+    let changes=Vec.new<bool>()
+    for row in 0..rows.len() {
+        let record=rows.at_view(row)?
+        if !record.is_array() || record.len()!=4 {return .None}
+        let ids=Vec.new<str>()
+        for col in 0..4 {
+            let name=record.at_view(col)?.as_str()?
+            if !front_nonblank(name) || name.utf16_count()>512 {return .None}
+            ids.push(name)
+        }
+        changes.push(ids[0]!=ids[2] || ids[1]!=ids[3])
+    }
+    .Some(RestartChecks {stale:changes})
+}
+
+priv fn rpc_payload(q:BridgeInvocation,call:str) -> str fails {std.json.Bad} {
+    let params=proof_field(q.request.message,"params")
+    let args=proof_field(params,"arguments")
+    if call=="find" {
+        let query=q.query ?? proof_string(args,"query")
+        return std.json.encode(find_topics(query))
+    }
+    if call=="runs" {
+        let checked=bridge_rows(args) ?? return ""
+        return std.json.encode(checked)
+    }
+    if call!="suggest" && call!="skills" {return ""}
+    let raw=proof_string(args,"task")
+    let words=if q.words is Option.Some(data) {data.clone()} else {
+        let task=std.text.join(raw.split_whitespace()," ")
+        GuidanceInput {task:task.clone(),normalized:task.clone(),text:std.text.lower(task)}
+    }
+    if call=="suggest" {return std.json.encode(guided_route(words))}
+    let inventory=proof_field(args,"skills")
+    if !inventory.is_array() || inventory.len()>256 {return ""}
+    let labels=Vec.new<str>()
+    for i in 0..inventory.len() {
+        let item=inventory.at_view(i) ?? return ""
+        labels.push(item.as_str() ?? return "")
+    }
+    let result=suggested_partners(CommandAdvice {task:words.task.clone(),normalized:words.normalized.clone(),
+        folded:words.text.clone(),size:raw.utf16_count(),skills:.Some(labels)})
+    if result.starts_with("invalid-") || result.starts_with("{\"error\"") {return ""}
+    let plan=std.json.decode<SuggestedPartners>(result)?
+    publish_partners(PartnerResult {decision:plan.decision.clone(),matches:plan.matches.clone(),
+        hold:std.json.decode<Option<Assignment>>(std.json.encode(plan.hold))?,supplied:false})?
+}
+
+fn run_bridge_turn(q:BridgeInvocation) -> BridgeTurn fails {std.json.Bad} {
+    let turn=bridge_turn(q.request)?
+    if turn.call.len==0 {return turn}
+    let reply=(turn.reply ?? return turn).clone()
+    let message=try {tool_message(rpc_payload(q,turn.call)?)} catch {std.json.Bad {..}=>tool_message("")}
+    reply.result=.Some(std.json.Value.parse(message)?)
+    turn.reply=.Some(reply)
+    turn
+}
+
+fn bridge_execute(text:str) -> str {
+    try {std.json.encode(run_bridge_turn(std.json.decode<BridgeInvocation>(text)?)?)}
+    catch {std.json.Bad {..}=>"invalid-bridge"}
+}
+
+test "a bridge tool cannot escape its registration or turn invalid data into a passing run" {
+    let msg=std.json.Value.parse("{\"method\":\"tools/call\",\"id\":12,\"jsonrpc\":\"2.0\",\"params\":{\"name\":\"fmp_check_runs\",\"arguments\":{\"rows\":[[\"a\",\"1\",\"a\",\"2\"]]}}}")?
+    let query=BridgeInvocation {request:FrontRpc {version:build_version(),phase:0,message:msg}}
+    let early=run_bridge_turn(query)?
+    assert early.call=="" && early.phase==0 && std.json.encode(early).contains("Initialize")
+    query.request.phase=2
+    assert rpc_payload(query,"runs")?=="{\"stale\":[true]}"
+    assert rpc_payload(query,"exec")?==""
+    assert bridge_rows(std.json.Value.parse("{\"rows\":[[\"a\",1,\"a\",1]]}")?) is Option.None
+    assert bridge_rows(std.json.Value.parse("{\"rows\":[[\"a\",\" \",\"a\",\" \"]]}")?) is Option.None
+}

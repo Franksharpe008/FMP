@@ -62,12 +62,24 @@ For a Blood conversion, set the job’s optional `replaceBytes` to the original 
 Use `fmp team swarm --status` to read a trusted local snapshot on standard input. It does not poll workers, run commands, grant permission, or contact a service. Use a fresh snapshot each time.
 
 - `group` contains the unchanged input to `team swarm --jobs`. Keep that plan fixed while the owners work.
-- `current` is a [readiness snapshot](readiness.md). Set its batch to the shared batch value from the assignments. Include each assigned job once with its original ID, explicit proof or null, and the required checks from the approved plan. Each job in this wave is independent, so its needs list is empty. Keep deferred jobs for a later wave.
+- `current` is a [readiness snapshot](readiness.md). Set its batch to the shared batch value from the assignments. Include each assigned job once with its original ID, explicit proof or null, and the required checks from the approved plan. Initial jobs have empty `needs` lists. Include a follow-up only when its state is `observed`, with its original owner as its sole prerequisite. Keep deferred jobs outside the snapshot.
 - Optional `help` entries have an id and a reason. Use access, scope, dependency, shared-output, safety, quality or help. An unresolved exception takes priority even if a previous check passed.
 - If a local retry cannot clear a failure, add an `unresolved` entry with the job `id`, the exact current `work` record and the failed `check` name. The proof must record that check as false and remain current. The coordinator assists that owner while independent owners continue. Clear the entry on a new run. Use ordinary help for access problems or missing evidence.
 - Optional `sizes` entries give each job's id, baseline and remaining source bytes. Use the same file list and counting rules throughout. A lower byte count alone cannot pass a check.
 
 The output separates readiness from the next action. The coordinator's default decision is to finish their own work. A request for help changes it to assist. After all jobs pass, verify the combined result, including any required independent review. Mark a new plan with a new batch. The batch value detects plan changes. Trust still depends on the host supplying current work and accurate evidence.
+
+### Continuing within an assignment
+
+A host may include ordered `followups` in the original group. Each entry has an `owner` (an assigned job ID) and `jobs` (a list of open job IDs). Each follow-up must depend directly on that owner alone. Reserve disjoint outputs up front. A changed queue requires a fresh plan and batch.
+
+For this mode, send `availability` with the status snapshot. Include exactly one row per follow-up with its `id` and `state`. Use `free` for an unclaimed job, `claimed` for another owner's work, `existing-blood` for an existing replacement, `busy` for this owner's current follow-up, and `observed` once the host can supply a work record. The planner returns at most one proposed assignment per available owner after independent checks pass. An unresolved failure holds its owner while unrelated work can advance.
+
+Under the host's claim lock, recheck the batch, revision, resource ownership and existing files. Claim a job only if it remains free. Record it as `busy` under the same batch. A proposal alone never starts work.
+
+When a follow-up has its own record, set its state to `observed` and keep its entry in `current.items` on later reports. Give it a distinct combination of run, version and artifact. Include the assigned checks and its own current proof or null. For a replacement, supply its own `sizes` row as well. The owner advances only after this evidence passes. If the owner’s original proof goes stale, dependent work waits too.
+
+Reconcile other claims and existing replacements before final verification. Change the batch if the plan changes. A `verify-combined` decision still requires a separate combined check.
 
 ## Before dividing two jobs
 

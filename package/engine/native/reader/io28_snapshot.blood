@@ -1,0 +1,81 @@
+// Frank Sharpe · MIT
+// Only prevalidated, single-component names enter this reader. All opens
+// remain relative to the host's pinned directory. Never follow a final link.
+namespace reader
+
+@target(os: "macos")
+shareable extern service SnapshotHost {
+    // Each lane lends a distinct, read-only handle. The host alone
+    // updates the batch counter with a relaxed atomic fetch-add.
+    fn charge(lane:std.ffi.Ptr<u8>,count:u64) -> u64 = "fmp_io_charge"
+    fn sha(data:[u8],mut result:[u8]) -> i32 = "fmp_io_sha"
+}
+
+fn within_batch(used:u64,size:i64) -> bool {
+    size>=0 && size<=65536 && used<=8388608-size.to_u64()
+}
+
+fn unchanged_file(first:std.sys.CStat,last:std.sys.CStat) -> bool {
+    let a=std.sys.stat_ctime(first)
+    let b=std.sys.stat_ctime(last)
+    std.sys.stat_dev(first)==std.sys.stat_dev(last) &&
+        std.sys.stat_ino(first)==std.sys.stat_ino(last) &&
+        std.sys.stat_size(first)==std.sys.stat_size(last) &&
+        std.sys.stat_mode(first)==std.sys.stat_mode(last) &&
+        a.sec==b.sec && a.nsec==b.nsec
+}
+
+// Raw descriptor calls keep the original one-shot error behavior. Only a
+// positive short read may continue. The caller closes even on early EOF.
+fn complete_file(fd:i32,first:std.sys.CStat,mut data:[u8]) -> bool
+    needs {std.os.FdAtSys} fails {std.os.Errno} {
+    let used=0u64
+    while used<data.len() {
+        let n=std.os.FdAtSys.read(fd,mut data[used..])?
+        if n<=0 {return false}
+        used+=n.to_u64()
+    }
+    let last=std.sys.zero_stat()
+    let _result=std.os.FdAtSys.fstat(fd,mut last)?
+    unchanged_file(first,last)
+}
+
+fn inspect_file(lane:std.ffi.Ptr<u8>,dir:i32,name:std.ffi.CStr,mut data:[u8],mut raw:[u8]) -> u32
+    needs {std.os.FdAtSys,std.os.Libc,SnapshotHost} fails {std.os.Errno} {
+    let first=std.sys.zero_stat()
+    let _result=std.os.FdAtSys.fstatat(dir,name,mut first,std.os.AT_SYMLINK_NOFOLLOW)?
+    let mode=std.sys.stat_mode(first)
+    let size=std.sys.stat_size(first)
+    if (mode&0xf000u16)!=0x8000u16 || !within_batch(0,size) {return 0}
+    let count=size.to_u64()
+    if count>data.len() || !within_batch(SnapshotHost.charge(lane,count),size) {return 0}
+    let flags=std.os.O_RDONLY|std.os.O_NONBLOCK|std.os.O_CLOEXEC|std.os.o_nofollow()
+    let fd=std.os.FdAtSys.openat(dir,name,flags,0u32)?
+    let valid=try {complete_file(fd,first,mut data[0..count])?} catch {std.os.Errno {..}=>false}
+    // Close once, as in the native controller. Never retry a released descriptor.
+    let _closed=try std.os.close(std.os.from_raw(fd))
+    if !valid {return 0}
+    if SnapshotHost.sha(data[0..count],mut raw)!=1 {return 0}
+    mode.to_u32()
+}
+
+@target(os: "macos")
+@export("fmp_io_snapshot")
+pub fn snapshot(lane:std.ffi.Ptr<u8>,dir:i32,name:std.ffi.CStr,mut data:[u8],mut output:[u8]) -> i32 {
+    // The N-API batch preflights every name before its first read. Keep
+    // that same restriction on direct calls across this ABI boundary.
+    if name.len()>511 || output.len()<68 {return 0}
+    let path=try {name.to_str()?} catch {std.Malformed {..}=>{return 0}}
+    if flat_name(path)!=1 {return 0}
+    let raw:[u8;32]=[0;32]
+    let mode=provide {std.os.FdAtSys,std.os.Libc,SnapshotHost} {
+        try {inspect_file(lane,dir,name,mut data,mut raw)?} catch {std.os.Errno {..}=>0u32}
+    }
+    if mode==0 {return 0}
+    digest(raw,mode,mut output)
+}
+
+test "snapshot budget rejects oversize, negative and cumulative overflow" {
+    assert within_batch(8388608,0) && within_batch(8323072,65536)
+    assert !within_batch(8388608,1) && !within_batch(0,65537) && !within_batch(0,-1)
+}

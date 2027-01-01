@@ -1,0 +1,44 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only the red check gets a failure signal. A missed green check still has
+// to run the independent control before a verdict is issued.
+namespace agent
+
+@derive(std.Json)
+struct Conduct27Trial {
+    stage:str,args:Vec<str> = [],body:Map<str,str>,exit:i32=0,error:str="",
+}
+@derive(std.Json)
+struct Conduct27Tests {
+    baseline:Conduct27Trial,red:Conduct27Trial,green:Conduct27Trial,verify:Conduct27Trial,
+}
+@derive(std.Json)
+struct Conduct27Plan {@std.Json(flatten:true) plan:ConductorPlan,tests:Conduct27Tests}
+@derive(std.Json)
+struct Conduct27Request {brief:RepairBrief,signal:str}
+
+fn conduct27_plan(text:str) -> str {
+    let request=try {std.json.decode<Conduct27Request>(text)?} catch {std.json.Bad {..}=>{return reject_board("Invalid evidence")}}
+    request.brief.context=true
+    let raw=conductor_plan(request.brief)
+    let plan=try {std.json.decode<ConductorPlan>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let signal=Map.new<str,str>()
+    signal.insert("signal",request.signal)
+    let task=plan.plan.tasks[0].id
+    let tests=Conduct27Tests {
+        baseline:Conduct27Trial {stage:"baseline",body:Map.new(),error:"Baseline failed"},
+        red:Conduct27Trial {stage:"red",args:[task.clone()],body:signal,exit:1,error:"Failure not reproduced on original"},
+        green:Conduct27Trial {stage:"target",args:[task.clone()],body:Map.new()},
+        verify:Conduct27Trial {stage:"regression",body:Map.new(),error:"Regression detected"},
+    }
+    std.json.encode(Conduct27Plan {plan,tests})
+}
+
+test "only the failing reproduction receives the red signal and expects a failed command" {
+    let evidence=std.json.Value.parse("{\"cause\":\"bad\",\"trigger\":\"five\",\"expected\":\"ten\",\"contrast\":\"one\",\"approach\":\"fix\",\"alternative\":\"revert\"}")?
+    let brief=RepairBrief {facts:evidence,goal:"fix",owner:"reviewer",files:["f.py"],testPath:"spec.py"}
+    let input=Conduct27Request {brief,signal:"delta"}
+    let result=std.json.decode<Conduct27Plan>(conduct27_plan(std.json.encode(input)))?
+    assert result.tests.red.body.get("signal")?=="delta" && result.tests.red.exit==1
+    assert result.tests.green.body.len()==0 && result.tests.green.error==""
+    assert result.tests.baseline.exit==0 && result.tests.verify.exit==0 && !result.plan.permission
+}

@@ -1,0 +1,127 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Local skill suggestions take data only. Verify the receipt before inspecting
+// worker status, and avoid reading the pending queue on any prior hold.
+namespace agent
+
+fn skill_fields(value:std.json.Value,depth:u64) -> Option<u64> {
+    if depth>32 {return .None}
+    let count=0u64
+    match value {
+        .Object {keys,values}=>{
+            let seen=Map.new<str,bool>()
+            for i in 0..keys.len() {
+                if seen.contains(keys[i]) {return .None}
+                seen.insert(keys[i].clone(),true)
+                let nested=skill_fields(values[i],depth+1)?
+                count+=1+nested
+            }
+        },
+        .List {items}=>{
+            for i in 0..items.len() {
+                let nested=skill_fields(items[i],depth+1)?
+                count+=nested
+            }
+        },
+        _=>{},
+    }
+    .Some(count)
+}
+
+priv fn skill_queue(team:std.json.Value) -> Option<TeamFacts> {
+    let jobs=team.get_view("queue")?
+    if !jobs.is_array() || jobs.len()==0 || jobs.len()>256 {return .None}
+    for i in 0..jobs.len() {
+        let job=jobs.at_view(i)?
+        let deps=job.get_view("requires")?
+        if !deps.is_array() || deps.len()>256 {return .None}
+        if job.get_view("resource") is Option.Some(output) {
+            if output.as_str() is Option.None {return .None}
+        }
+    }
+    let queue=try {std.json.decode<Vec<QueueItem>>(std.json.encode(jobs))?} catch {std.json.Bad {..}=>return .None}
+    let facts=TeamFacts {queue,slots:.None,overheadMs:.None,overlapMs:.None}
+    for k in ["slots","overheadMs","overlapMs"] {
+        if team.get_view(k) is Option.None {return .Some(facts)}
+    }
+    let slots=team.get_view("slots")?.as_f64()?
+    let overhead=team.get_view("overheadMs")?.as_f64()?
+    let overlap=team.get_view("overlapMs")?.as_f64()?
+    if slots< -2147483648.0 || slots>2147483647.0 || std.f64.floor(slots)!=slots ||
+        !std.f64.is_finite(overhead) || !std.f64.is_finite(overlap) {return .None}
+    facts.slots=.Some(slots.to_i64().to_i32())
+    facts.overheadMs=.Some(overhead)
+    facts.overlapMs=.Some(overlap)
+    .Some(facts)
+}
+
+priv fn checked_partners(text:str) -> str fails {std.json.Bad} {
+    let value=std.json.Value.parse(text)?
+    if skill_fields(value,0)!=.Some(command_members(500,text).fields) {return reject_board("Duplicate or overly nested skill record")}
+    let short="Expected a short task and skills"
+    let keys=match value {
+        .Object {keys,..}=>{let names=Vec.new<str>()
+            for i in 0..keys.len() {names.push(keys[i].clone())}
+            names},
+        _=>return reject_board(short),
+    }
+    let raw=proof_string(value,"task")
+    if raw.utf16_count()>8192 {return reject_board(short)}
+    let task=std.text.join(raw.split_whitespace()," ")
+    let labels=proof_field(value,"skills")
+    let invalid="Expected up to 256 short skill labels"
+    if !labels.is_array() || labels.len()>256 {return reject_board(invalid)}
+    let skills=Vec.new<str>()
+    for i in 0..labels.len() {
+        let label=labels.at_view(i) ?? return reject_board(invalid)
+        skills.push(label.as_str() ?? return reject_board(invalid))
+    }
+    let guide=suggested_partners(CommandAdvice {task:task.clone(),normalized:task.clone(),
+        folded:std.text.lower(task),size:raw.utf16_count(),keys:.Some(keys),skills:.Some(skills)})
+    if guide.starts_with("{\"error\"") || guide.starts_with("invalid-") {return guide}
+    let request=std.json.decode<SuggestedPartners>(guide)?
+    let plan=PartnerResult {decision:request.decision.clone(),matches:request.matches.clone(),
+        hold:std.json.decode<Option<Assignment>>(std.json.encode(request.hold))?,supplied:method_flag(value,"team")}
+    if !plan.supplied || plan.hold is Option.Some(_) {return publish_partners(plan)?}
+    let bad="Invalid coordination facts"
+    let team=proof_field(value,"team")
+    match team {
+        .Object {keys,..}=>{
+            for i in 0..keys.len() { let k=keys[i]
+                if !is_one_of(["queue","worker","evidence","slots","overlapMs","overheadMs"],k) {return reject_board(bad)}
+            }
+        },
+        _=>return reject_board(bad),
+    }
+    let states=Vec.new<str>()
+    if team.get_view("evidence") is Option.Some(evidence) {
+        let received=read_handoff("receive",std.json.encode(evidence))
+        if received.starts_with("{\"error\"") || received.starts_with("invalid-") {return received}
+        let receipt=std.json.decode<ReadinessReceipt>(received)?
+        for result in receipt.results {states.push(result.state.clone())}
+    }
+    let worker:Option<bool>=if team.get_view("worker") is Option.Some(flag) {flag.as_bool()} else {.Some(false)}
+    let gate=partner_gate(PartnerGate {states,worker})
+    if gate.starts_with("{\"error\"") {return gate}
+    plan.hold=std.json.decode<Option<Assignment>>(gate)?
+    let pending=PartnerQueue {plan,facts:.None}
+    if pending.plan.hold is Option.None {
+        pending.facts=.Some(skill_queue(team) ?? return reject_board(bad))
+    }
+    finish_queue(pending)?
+}
+
+fn skill_response(text:str) -> TerminalReply {
+    try {
+        let answer=checked_partners(text)?
+        if answer.starts_with("{\"error\"") {return terminal_error(std.json.decode<BoardError>(answer)?.error)}
+        json_answer(answer,false)
+    } catch {std.json.Bad {..}=>terminal_error("Invalid skill record")}
+}
+
+test "skill selection cannot be tricked into overriding a worker or supplying an evidence state" {
+    let start="{\"task\":\"Brainstorm a film script and shot list ASAP.\",\"skills\":[\"film\"],\"team\":"
+    let held=skill_response("${start}{\"worker\":true}}")
+    assert held.code==0 && held.output.contains("A worker must not delegate again.")
+    assert skill_response("${start}{\"worker\":true,\"\\u0077orker\":false}}").code!=0
+    assert skill_response("${start}{\"worker\":true,\"evidenceState\":\"ready\"}}").code!=0
+}

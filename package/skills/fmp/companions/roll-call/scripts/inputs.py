@@ -10,11 +10,12 @@ import os
 import re
 import stat
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from zipfile import ZipFile
 
-# Blood companion-input sets source readers and safe spreadsheet cell formats.
-TABLE = {"readers":{".txt":"lines",".csv":"csv",".tsv":"tsv",".json":"json",".jsonl":"records",".ndjson":"records",".xlsx":"sheet"},"cells":{"e":[],"f":[],"n":["General","0"]},"columns":["key","revision","status"]}
+# Blood coverage-inputs. A one-character reader is the CSV delimiter.
+TABLE = {"readers":{".txt":"lines",".csv":",",".tsv":"\t",".json":"json",".jsonl":"records",".ndjson":"records",".xlsx":"sheet"},"cells":{"e":[],"f":[],"n":["General","0"]},"columns":["key","revision","status"],"prefixes":"=+-@＝＋－＠","options":{"key":"exact ID column name (default id)","sheet":"XLSX worksheet name","revision":"version column in table (folders use file hashes)"},"sources":[["expected","expected_key","expected_revision","","expected_sheet"],["actual","actual_key","actual_revision","status_key","actual_sheet"]],"validation":[1,4,2,3]}
 LIMIT = 100_000
 MAX_SIZE = 32 * 1024 * 1024
 
@@ -41,9 +42,9 @@ def field(value):
     # An integer is safe only when its representation is unambiguous.
     if type(value) is int and abs(value) <= 2**53 - 1:
         return str(value)
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not (trimmed := value.strip()):
         raise Invalid("blank, non-text or unsafe identifier")
-    if value != value.strip() or len(value) > 1024 or INVALID_CHARS.search(value):
+    if value != trimmed or len(value) > 1024 or INVALID_CHARS.search(value):
         raise Invalid("surrounding whitespace, hidden controls or over 1024 characters")
     return value
 
@@ -134,16 +135,14 @@ def tabular(rows, columns):
         raise Invalid("duplicate column header")
     if not set(columns).issubset(header):
         raise Invalid("choose an existing column. Headers are " + repr(header[:15]))
-    single = header.index(columns[0]) if len(columns) == 1 else None
+    slot = header.index(columns[0]) if len(columns) == 1 else None
     for i, row in enumerate(rows, 2):
         if not row or all(v is None for v in row):
             continue
         if len(row) != len(header):
             raise Invalid(f"row {i} has a different width from the header")
-        if single is not None:
-            yield f"row {i}", {columns[0]: row[single]}
-        else:
-            yield f"row {i}", dict(zip(header, row))
+        record = {columns[0]: row[slot]} if slot is not None else dict(zip(header, row))
+        yield f"row {i}", record
 
 
 def sheet_rows(tab):
@@ -233,14 +232,7 @@ def records(data, ext, key, rev, status, sheet):
     if reader == "lines":
         if key or rev or status:
             raise Invalid("text lists take one ID per line without column options")
-        lines = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
-        for i, line in enumerate(lines.split("\n"), 1):
-            if line:
-                try:
-                    yield Entry(f"line {i}", field(line))
-                except Invalid as err:
-                    yield Entry(f"line {i}", problem=str(err))
-        return
+        rev = status = None
     selectors = [(field(name), attr) for name, attr in
                  zip((key or "id", rev, status), TABLE["columns"], strict=True)
                  if name is not None]
@@ -251,9 +243,11 @@ def records(data, ext, key, rev, status, sheet):
         rows = excel_rows(data, sheet, columns)
     else:
         text = data.decode("utf-8-sig")
-        if reader in ("csv", "tsv"):
-            stream = csv.reader(io.StringIO(text, newline=""),
-                                delimiter="," if reader == "csv" else "\t", strict=True)
+        if reader == "lines":
+            lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+            rows = ((f"line {i}", {"id": line}) for i, line in enumerate(lines, 1) if line)
+        elif len(reader) == 1:
+            stream = csv.reader(io.StringIO(text, newline=""), delimiter=reader, strict=True)
             rows = tabular(stream, columns)
         else:
             rows = json_rows(text, ext)
@@ -266,15 +260,13 @@ def records(data, ext, key, rev, status, sheet):
                 try:
                     setattr(entry, attr, field(row.get(name)))
                 except Invalid as err:
-                    entry.problem = f"{attr} unavailable ({err})"
+                    entry.problem = str(err) if reader == "lines" else f"{attr} unavailable ({err})"
                     break
         yield entry
 
 
 def bounded(items):
-    result = []
-    for item in items:
-        if len(result) >= LIMIT:
-            raise Invalid("over 100,000 items in one input")
-        result.append(item)
+    result = list(islice(items, LIMIT + 1))
+    if len(result) > LIMIT:
+        raise Invalid("over 100,000 items in one input")
     return result

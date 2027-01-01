@@ -1,0 +1,43 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compile the task and its negative control together. The isolated host
+// fills in every path, digest and command from its own trusted fixture.
+namespace checks
+
+@derive(std.Json)
+struct ProofChild {mode:str,answers:WorkerResponses,stale:bool}
+
+@derive(std.Json)
+struct ProofLocation {file:str="",method:str="cost",line:i32=2,sha256:str=""}
+
+@derive(std.Json)
+struct ProofSetup {challenge:ProofChild,wrongRed:bool,request:std.json.Value}
+
+fn proof28_setup(suite:i32,s:RoleScenario) -> ProofSetup fails {std.json.Bad,std.Malformed} {
+    if suite!=49 && suite!=50 && suite!=63 {fail std.Malformed {at:810}}
+    let caller=suite==63
+    let stale=s.mode=="stale"
+    let child=ProofChild {mode:s.mode.clone(),answers:worker_responses(suite,s.mode),stale:suite==49 && stale}
+    // Keep the original request order, including the live trace and signal
+    // positions. None of the placeholders can name a command or a path.
+    let fields=std.json.object()
+    if caller {fields.push("paths",.Null)}
+    fields.push("root",.Null)
+    if !caller {fields.push("paths",.Null)}
+    if suite==50 {
+        let trace=ProofLocation {}
+        if stale {trace.sha256=std.text.join(Vec.filled<str>(64,"0"),"")}
+        fields.push("traceOrigin",std.json.Value.parse(std.json.encode(trace))?)
+    }
+    fields.push("issue",proof_string(s.issue))
+    if !caller {fields.push("by",proof_string(s.by))}
+    fields.push("goal",proof_string(s.goal))
+    if caller {fields.push("by",proof_string(s.by))}
+    fields.push("allow",proof_string("isolated-repair"))
+    fields.push("limit",std.json.Value.from_u64(1))
+    for field in ["worker","reviewer","baseline","target"] {fields.push(field,.Null)}
+    if caller {fields.push("signal",proof_string(s.signal))}
+    fields.push("testPath",proof_string("proof.txt"))
+    fields.push("evidence",proof_string(s.evidence))
+    if !caller {fields.push("signal",proof_string(s.signal))}
+    ProofSetup {challenge:child,wrongRed:s.mode=="wrong-red",request:fields.finish()}
+}

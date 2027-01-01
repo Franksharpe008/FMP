@@ -1,13 +1,30 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==1060 {return launch28_command(text)}
+    if action==1061 || action==1062 {return launch28_guidance(action,text)}
+    if action>=960 && action<=961 {return companion28(action)}
+    if action==952 {return delivery_attempt(text)}
+    if action==950 || action==951 {return source_ticket_request(action,text)}
+    if action>=910 && action<=911 {return host27(action,text)}
+    if action==880 {return std.json.encode(transit_forms())}
+    if action>=930 && action<=932 {return signals27_dispatch(action,text)}
+    if action>=860 && action<=862 {return tools27_trials(action,text)}
     if action>=590 && action<=609 {return workspace46_queue(action,text)}
     if action>=630 && action<=635 {return example46(action,text)}
     if action>=610 && action<=614 {return repair46_request(action,text)}
     if action==586 {return bridge_line_failure(text)}
+    if action==852 {return bridge_execute(text)}
     if action==584 {return bridge_packet(text)}
     if action==585 {return tool_message(text)}
     if action>=690 && action<=709 {return runner46_request(action,text)}
+    if action==850 || action==851 {return partner_team(action,text)}
+    if action==830 {return state27(action,text)}
+    if action>=810 && action<=812 {return companion27(action)}
+    if action>=790 && action<=791 {return conduct27(action,text)}
+    if action>=750 && action<=751 {return install27_request(action,text)}
+    if action>=770 && action<=772 {return eval27(action,text)}
+    if action>=730 && action<=732 {return effects47(action,text)}
     if action>=710 && action<=714 {return scenario46(action,text)}
     if action>=670 && action<=675 {return intake46(action,text)}
     if action>=650 && action<=653 {return connect46(action,text)}

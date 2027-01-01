@@ -40,33 +40,26 @@ export function assess(trial) {
   need(Array.isArray(cases)&&cases.length>=1&&cases.length<=256,'Expected 1–256 cases')
   const repeats=cases[0]?.runs?.length
   need(Number.isInteger(repeats)&&repeats>=1&&repeats<=32,'Expected 1–32 pairs per case')
-  const encode=numbers(),rows=[],reserved=[]
+  const intern=numbers(),token=v=>intern(key(v))
   const micros=v=>{
-    if(v==null)return 0
-    const n=core.sample_ms(clock(v))
+    const n=v==null?0:core.sample_ms(clock(v))
     need(n>=0,'Invalid time')
     return n
   }
-  function pack(c,out){
-    const point={id:label(c.id),input:0}
-    // Report a case identity failure before any later malformed sample.
+  function capture(c){
+    const item={id:label(c.id),input:0,runs:[]}
     try{
-      point.input=encode(key(c.input))
-      if(!Array.isArray(c.runs)||c.runs.length!==repeats){
-        need(out===reserved,'Unpaired runs')
-        return point
+      item.input=token(c.input)
+      if(Array.isArray(c.runs)&&c.runs.length===repeats){
+        item.target=token(c.expected)
+        for(const r of c.runs)item.runs.push(token(r.before),token(r.after),micros(r.beforeMs),micros(r.afterMs))
       }
-      const target=encode(key(c.expected))
-      for(const r of c.runs)out.push(target,encode(key(r.before)),encode(key(r.after)),micros(r.beforeMs),micros(r.afterMs))
-    }catch(e){if(!e?.message)throw e;point.error=e.message}
-    return point
+    }catch(e){if(!e?.message)throw e;item.error=e.message}
+    return item
   }
-  const base=Array.from(cases,c=>pack(c,rows))
-  const fresh='fresh' in trial?pack(trial.fresh,reserved):undefined
-  const result=block(rows,(p,n)=>block([0,0,0,0,0],(q,m)=>{
-    const decision=core.verdict(p,n,cases.length,repeats,q,m)
-    return check(107,{cases:base,repeats,decision,counts:Array.from(view(q,m)),fresh,reserved})
-  }))
+  const data={cases:Array.from(cases,capture),repeats}
+  if('fresh' in trial)data.fresh=capture(trial.fresh)
+  const result=check(107,shopCall(16,JSON.stringify(data)))
   return {id:trial.id,profile:trial.profile??'default',tags:trial.tags,lesson:trial.lesson,
     ...result,approval:digest(key(trial)).slice(0,16)}
 }

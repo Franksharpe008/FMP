@@ -18,49 +18,36 @@ const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]
 function valid(v,max=300) {
   return typeof v==='string' && v.length<=max && words(v).length>0
 }
-// A comparison session owns its own previous revision. No disk or global cache.
-// Only immutable text features survive across revisions, never verdicts or requirements.
-function point(x,prev){
-  const {idea,structure,mechanism,excerpt}=x
-  if(prev && prev.idea===idea && prev.structure===structure && prev.mechanism===mechanism &&
-      prev.excerpt===excerpt)return prev
-  const terms={}
-  for(const key of axes){
-    need(valid(x[key]),'Enter a short description for each dimension')
-    terms[key]=words(x[key])
-  }
-  if(excerpt!==undefined)need(valid(excerpt,4096),'Use a short, nonempty excerpt')
-  terms.excerpt=excerpt===undefined?[]:words(excerpt)
-  return {idea,structure,mechanism,excerpt,terms}
-}
-
-// Preserve the host's Unicode normalization and only memoize exact pairs of
-// immutable descriptions in this session. Never accept user-supplied masks.
-function prepare(input,previous){
-  const {references=[],directions,locked=[],brief}=input
-  need(valid(brief,2000),'Supply a brief')
-  need(Array.isArray(references)&&references.length<=48,'Use at most 48 prior examples')
-  need(Array.isArray(directions)&&directions.length>=1&&directions.length<=12,'Use 1–12 proposed directions')
-  need(Array.isArray(locked)&&locked.length<=3&&locked.every(k=>axes.includes(k)&&valid(input.required?.[k])),'Check the locked dimensions')
-  const constraints={excerpt:[]}
-  for(const k of axes)constraints[k]=locked.includes(k)?words(input.required[k]):[]
-  const all=[...references,...directions]
-  const names=all.map(x=>x.id)
-  need(names.every(n=>typeof n==='string'&&n.length<=60),'Use distinct short IDs')
-  const points=all.map(x=>point(x,previous.get(x.id)))
-  const fit=directions.map(({fitsBrief:x})=>{
-    need(x===undefined||typeof x==='boolean','fitsBrief must be true, false or omitted')
-    return x===undefined?-1:Number(x)
-  })
-  return {names,fit,constraints,locked,points}
-}
+// A comparison session retains only its last successful revision.
 export function comparator(){
-  let previous=new Map(),metrics={},cache={}
+  let prior=new Map(),cache={},metrics={}
   function check(input){
-    const {points,...slate}=prepare(input,previous)
-    const links=points.map(p=>p.slot??0)
-    const next=shopCall(15,JSON.stringify({...slate,points:points.map(p=>p.terms),links,cache}))
-    previous=new Map(points.map((p,i)=>[slate.names[i],{...p,slot:i+1}]))
+    const {references=[],directions,locked=[],brief}=input
+    need(valid(brief,2000),'Supply a brief')
+    need(Array.isArray(references)&&references.length<=48,'Use at most 48 prior examples')
+    need(Array.isArray(directions)&&directions.length>=1&&directions.length<=12,'Use 1–12 proposed directions')
+    need(Array.isArray(locked)&&locked.length<=3,'Check the locked dimensions')
+    const rules=Array.prototype.map.call(locked,key=>{
+      need(axes.includes(key)&&valid(input.required?.[key]),'Check the locked dimensions')
+      return {key,terms:words(input.required[key])}
+    })
+    const saved=new Map()
+    const points=[...references,...directions].map((x,i)=>{
+      const id=x.id,old=prior.get(id)
+      const fields=[x.idea,x.structure,x.mechanism],excerpt=x.excerpt
+      if(excerpt!==undefined)fields.push(excerpt)
+      const match=old&&old.fields.length===fields.length&&fields.every((v,j)=>old.fields[j]===v)
+      // An empty list marks an invalid field. An omitted excerpt has no slot.
+      const terms=match?old.terms:fields.map((v,j)=>
+        typeof v==='string'&&v.length<=(j===3?4096:300)?words(v):[])
+      saved.set(id,{terms,fields,slot:i+1})
+      const name=typeof id==='string'&&id.length<=60?(id.isWellFormed()?id:''):null
+      return {id:name,terms,link:match?old.slot:0}
+    })
+    const fit=directions.map(({fitsBrief:v})=>v===undefined?-1:typeof v==='boolean'?+v:2)
+    const next=shopCall(1040,JSON.stringify({points,rules,fit,cache}))
+    need(!next.error,next.error)
+    prior=saved
     metrics=next.work
     cache=next.cache
     return next.result

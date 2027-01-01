@@ -98,13 +98,13 @@ for(const [name,f] of Object.entries(fixtures)){
     const start=performance.now()
     const decision=choosePath(scope,record)
     const decisionMs=performance.now()-start
-    const selected=decision.path==='candidate'?'fmp':incumbent
+    const {selected,rounds,count,save}=advise(772,JSON.stringify({name,incumbent,path:decision.path}))
     // An extra 37-edit sequence, unseen by the selector. All comparisons retain losses.
     const live={incumbent:[],selected:[]}
-    for(const order of schedule.live){
+    for(const order of rounds){
       const result={}
-      for(const k of order){
-        const v=await measure(name,f,true,k==='selected'?selected:incumbent,schedule.extra)
+      for(const {slot:k,mode} of order){
+        const v=await measure(name,f,true,mode,count)
         live[k].push(v.ms)
         result[k]=v.out
       }
@@ -112,7 +112,7 @@ for(const [name,f] of Object.entries(fixtures)){
     }
     report.routes.push({name,incumbent,decision,decisionMs,selected,live,
       vsCurrent:advise(532,JSON.stringify({live,decisionMs}))})
-    if(process.argv[2]&&name==='invoice totals'&&incumbent==='full'){
+    if(process.argv[2]&&save){
       const {writeFileSync}=await import('node:fs')
       for(const [key,value] of Object.entries({scope,record}))writeFileSync(process.argv[2]+'/'+key+'.json',JSON.stringify(value,null,2)+'\n')
     }

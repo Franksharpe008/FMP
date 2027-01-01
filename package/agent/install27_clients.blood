@@ -1,0 +1,83 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Folder checks, absolute destinations and private settings stay in the
+// installer. The staged runtime only receives the slots detected there.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Install27Clients {paths:InstallPaths,slots:Vec<u64>,custom:Vec<bool>,launcherURL:str,pluginURL:str}
+
+fn install27_names() -> Vec<str> {
+    ["Codex","Claude Code","Antigravity","OpenCode","Qwen","Hermes","LM Studio","Pi","Copilot","Kimi"]
+}
+
+@derive(std.Json)
+struct Install27Plan {cmd:str,proxyCode:str,markers:Vec<str>,clients:Vec<ClientRegistration>}
+
+fn install27_plan(q:Install27Clients) -> str fails {std.json.Bad} {
+    let names=install27_names()
+    let detected=Vec.new<str>()
+    for slot in q.slots {
+        if slot>=names.len() || detected.contains(names[slot]) {return "invalid-host-slot"}
+        detected.push(names[slot].clone())
+    }
+    let selection=InstallSelection {paths:q.paths.clone(),custom:q.custom.clone(),detected}
+    let config=InstallerInput {selection,launcherURL:q.launcherURL.clone(),pluginURL:q.pluginURL.clone()}
+    let plan=std.json.decode<InstallerRegistry>(installer_registry(config)?)?
+    let guide=plan.guide
+    let markers:Vec<str> =[guide.begin.clone(),guide.end.clone(),guide.current.clone(),
+        "First Move Protocol","First Motion Protocol","\u{FFFD}","\u{0000}"]
+    for prior in guide.previous {markers.push(prior.clone())}
+    std.json.encode(Install27Plan {cmd:plan.cmd,proxyCode:plan.proxyCode,clients:plan.clients,markers})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Install27Observation {slot:u64,regular:bool,empty:bool,hits:Vec<u64>}
+
+@derive(std.Json)
+struct Install27Guidance {
+    event:InstallEvent,fragment:str,replace:Option<u64>,
+}
+
+fn install27_guidance(q:Install27Observation) -> str fails {std.json.Bad} {
+    let names=install27_names()
+    let marks=q.hits
+    let first=7u64
+    if q.slot>=names.len() || marks.len()!=first+setup_guidance().previous.len() {return "invalid-note"}
+    for n in marks {if n>2 {return "invalid-note"}}
+    let prior:Option<u64> = .None
+    for i in first..marks.len() {
+        if marks[i]!=0 {prior=.Some(i);break}
+    }
+    let note=NoteSnapshot {name:names[q.slot].clone(),regular:q.regular,empty:q.empty,
+        starts:marks[0],stops:marks[1],current:marks[2]!=0,branded:marks[3]!=0 || marks[4]!=0,
+        binary:marks[5]!=0 || marks[6]!=0,known:!prior.is_none()}
+    let result=std.json.decode<NoteEdit>(guidance_edit(note))?
+    let replace:Option<u64> =if result.event.change=="replace" {prior} else {.None}
+    std.json.encode(Install27Guidance {event:result.event,fragment:result.fragment,replace})
+}
+
+fn install27_request(action:i32,text:str) -> str {
+    try {
+        if action==750 {return install27_plan(std.json.decode<Install27Clients>(text)?)?}
+        if action==751 {return install27_guidance(std.json.decode<Install27Observation>(text)?)?}
+        "invalid-installation"
+    } catch {std.json.Bad {..}=>"invalid-installation"}
+}
+
+test "install27 distinguishes existing Codex guidance from unrelated data or a single managed upgrade" {
+    let q=Install27Observation {slot:0,regular:true,empty:false,hits:[0,0,0,1,0,0,0,0,0,0,0]}
+    let prior=std.json.decode<Install27Guidance>(install27_guidance(q)?)?
+    assert prior.event.change=="present" && prior.fragment==""
+    q.slot=1
+    q.hits[6]=1
+    assert std.json.decode<Install27Guidance>(install27_guidance(q)?)?.event.change=="keep"
+    q.hits=[1,1,0,1,0,0,0,0,1,0,0]
+    let update=std.json.decode<Install27Guidance>(install27_guidance(q)?)?
+    assert update.replace==.Some(8) && update.fragment==setup_guidance().current
+    q.hits[0]=2
+    assert std.json.decode<Install27Guidance>(install27_guidance(q)?)?.replace.is_none()
+    q.slot=10
+    assert install27_guidance(q)?=="invalid-note"
+}

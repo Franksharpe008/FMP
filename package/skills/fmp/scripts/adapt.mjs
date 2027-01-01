@@ -1,10 +1,10 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Supply only bounded text to the local reader. Never open paths from a task.
 import {assess} from './engine.mjs'
-import {memoryPolicy,need} from './memory-port.mjs'
+import {admit,memoryPolicy,need} from './memory-port.mjs'
 const text=(v,n=64)=>typeof v==='string'&&v.length<=n?v.toWellFormed():''
 export function adapt(job){
-  need(job&&typeof job==='object'&&!Array.isArray(job)&&Object.keys(job).every(k=>['language','source','candidate','evidence'].includes(k)),'Unexpected task fields.')
+  admit('adapt',job)
   const measured=Object.hasOwn(job,'evidence'),t=measured?job.evidence:null
   const review=memoryPolicy(580,{measured,language:text(job.language,40),source:text(job.source,65536),
     candidate:Object.hasOwn(job,'candidate')?text(job.candidate,65536):null,

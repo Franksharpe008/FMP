@@ -10,6 +10,7 @@ pub fn fixture_input(suite:i32,n:i32,mut buffer:[u8]) -> i32 {
         let data=match suite {
             16|17|18|19|20|56|58|59|60=>std.json.encode(snapshot_samples(suite,key)),
             49|50|63=>std.json.encode(worker_responses(suite,key)),
+            7|15|21|36|53|73=>fixtures27_input(suite,key)?,
             _=>return -1,
         }
         let bytes:[u8]=data

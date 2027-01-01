@@ -1,0 +1,65 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Three disjoint prompt draws. The answer key and replay validator stay
+// independent in fixtures. Neither receives any plan computed from the answers.
+@derive(std.Json)
+struct EvalStages {calibration:Vec<u64> = [],validation:Vec<u64> = [],reserved:Vec<u64> = []}
+
+@derive(std.Json)
+struct EvalPlan {
+    presets:Vec<str> = ["shipping","sound","publishing"],stages:EvalStages,
+    models:Vec<str> = ["qwen3:4b","pluely-liquid:2.6b"],seed:u64=642173,
+}
+
+fn eval27_plan() -> EvalPlan {
+    let stages=EvalStages {}
+    for n in 0..24 {
+        if n<6 {stages.calibration.push(n)}
+        else if n<12 {stages.validation.push(n)}
+        else {stages.reserved.push(n)}
+    }
+    EvalPlan {stages}
+}
+
+@derive(std.Json)
+struct ReplayFile {phase:str,size:u64,seeds:Vec<u64>}
+@derive(std.Json)
+struct ReplayInputs {models:Vec<str>,presets:Vec<str>,seed:u64}
+@derive(std.Json)
+struct EvalManifest {data:ReplayInputs,files:Vec<ReplayFile>}
+
+fn eval27_manifest(plan:EvalPlan) -> EvalManifest {
+    let profiles=plan.models.len()
+    let jobs=profiles*plan.presets.len()
+    let stages=plan.stages
+    let transfer=Vec.new<u64>()
+    for repetition in 0..2 {transfer.push(730191+repetition*935)}
+    let files:Vec<ReplayFile>=[
+        ReplayFile {phase:"calibration",size:jobs*stages.calibration.len(),seeds:[plan.seed]},
+        ReplayFile {phase:"validation",size:jobs*stages.validation.len(),seeds:[plan.seed]},
+        ReplayFile {phase:"reserved",size:jobs*stages.reserved.len(),seeds:[plan.seed]},
+        ReplayFile {phase:"format",size:profiles*16,seeds:[1417293]},
+        ReplayFile {phase:"transfer",size:profiles*8*transfer.len(),seeds:transfer},
+    ]
+    let data=ReplayInputs {models:plan.models.clone(),presets:plan.presets.clone(),seed:plan.seed}
+    EvalManifest {data,files}
+}
+
+fn eval27(action:i32,text:str) -> str {
+    if action==770 {return std.json.encode(eval27_plan())}
+    if action==771 {return std.json.encode(eval27_manifest(eval27_plan()))}
+    try {
+        if action==772 {return eval27_live(std.json.decode<EvalSelection>(text)?)}
+        "invalid-evaluation"
+    } catch {std.json.Bad {..}=>"invalid-evaluation"}
+}
+
+test "eval27 keeps the reserved draws and both independent transfer seeds" {
+    let plan=eval27_plan()
+    assert plan.stages.calibration[5]==5 && plan.stages.validation[0]==6
+    assert plan.stages.validation[5]==11 && plan.stages.reserved[0]==12
+    let files=eval27_manifest(plan).files
+    assert files.len()==5 && files[0].size==36 && files[1].size==36 && files[2].size==72
+    assert files[3].size==32 && files[4].size==32 && files[4].seeds==[730191u64,731126]
+}

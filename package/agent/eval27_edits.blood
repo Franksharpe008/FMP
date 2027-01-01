@@ -1,0 +1,40 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Compile the extra round only after choosePath has returned and the selector
+// clock has stopped. Keep both arms even when the incumbent wins.
+@derive(std.Json)
+struct EvalSelection {name:str,incumbent:str,path:str}
+@derive(std.Json)
+struct EditArm {slot:str,mode:str}
+@derive(std.Json)
+struct EditReplay {selected:str,rounds:Vec<Vec<EditArm>> = [],count:u64,save:bool}
+
+fn eval27_live(q:EvalSelection) -> str {
+    let schedule=edit_schedule()
+    if !schedule.incumbents.contains(q.incumbent) {return "invalid-incumbent"}
+    let selected=if q.path=="candidate" {"fmp"} else {q.incumbent.clone()}
+    let replay=EditReplay {selected:selected.clone(),count:schedule.extra,
+        save:q.name=="invoice totals" && q.incumbent=="full"}
+    for order in schedule.live {
+        let pair=Vec.new<EditArm>()
+        for slot in order {
+            let mode=if slot=="selected" {selected.clone()} else {q.incumbent.clone()}
+            pair.push(EditArm {slot:slot.clone(),mode})
+        }
+        replay.rounds.push(pair)
+    }
+    std.json.encode(replay)
+}
+
+test "eval27 uncertainty still measures both arms in the original order" {
+    let q=EvalSelection {name:"invoice totals",incumbent:"full",path:"unknown"}
+    let replay=std.json.decode<EditReplay>(eval27_live(q))?
+    assert replay.save && replay.selected=="full" && replay.count==37 && replay.rounds.len()==5
+    assert replay.rounds[0][0].slot=="incumbent" && replay.rounds[1][0].slot=="selected"
+    for r in replay.rounds {assert r.len()==2 && r[0].mode=="full" && r[1].mode=="full"}
+    q.path="candidate"
+    q.incumbent="manual"
+    let win=std.json.decode<EditReplay>(eval27_live(q))?
+    assert !win.save && win.rounds[0][0].mode=="manual" && win.rounds[0][1].mode=="fmp"
+}

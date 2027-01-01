@@ -1,0 +1,45 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Worker selection and launch constraints travel together. The executable,
+// private directory, command line, assignments and tokens stay in the host.
+namespace agent
+
+@derive(std.Json)
+struct EffectWorkerConfig {
+    encoding:str="utf8",shell:bool=false,timeout:u64=30000,
+    killSignal:str="SIGKILL",maxBuffer:u64=131072,
+}
+
+@derive(std.Json)
+struct EffectWorkerDefaults {LANG:str="en_US.UTF-8",FMP_ROLE:str="worker"}
+
+@derive(std.Json)
+struct EffectAssignments {
+    order:Vec<u64>,options:EffectWorkerConfig,defaults:EffectWorkerDefaults,
+    protocol:str="fmp/worker/1",permission:bool=false,
+}
+
+fn effects_assign(text:str) -> str {
+    let raw=worker_selection(text)
+    let order=try {std.json.decode<Vec<u64>>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    std.json.encode(EffectAssignments {order,options:EffectWorkerConfig {},defaults:EffectWorkerDefaults {}})
+}
+
+fn effects47(action:i32,text:str) -> str {
+    try {
+        if action==730 {return effects_assign(text)}
+        if action==731 {return effects_focus(std.json.decode<EffectFocus>(text)?)}
+        if action==732 {return effects_poll(std.json.decode<WatchQuery>(text)?,std.json.decode<RegistryRows>(text)?)}
+        "invalid-effects"
+    } catch {std.json.Bad {..}=>"invalid-effects"}
+}
+
+test "worker setup remains unavailable after a partial or stale board" {
+    let board=DispatchBoard {phase:"build",current:true,requested:[2,1],claims:[1,0,2]}
+    let result=std.json.decode<EffectAssignments>(effects_assign(std.json.encode(board)))?
+    assert result.order==[2u64,0] && !result.options.shell && !result.permission
+    board.current=false
+    assert effects_assign(std.json.encode(board)).contains("revision")
+    board.current=true
+    board.claims=[1]
+    assert effects_assign(std.json.encode(board)).contains("unstarted")
+}

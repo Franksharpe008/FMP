@@ -1,0 +1,90 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host provides bounded Unicode word lists and links only for unchanged
+// descriptions. No caller-provided verdict or lock mask enters this step.
+namespace firstmove
+
+@derive(std.Json)
+struct LockedTerms {key:str,terms:Vec<str>}
+
+@derive(std.Json)
+struct DraftTerms {
+    id:Option<str>,
+    terms:Vec<Vec<str>>,
+    link:u64,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DraftRevision {
+    rules:Vec<Option<LockedTerms>>,
+    points:Vec<DraftTerms>,
+    fit:Vec<i32>,
+    cache:PriorPairs,
+}
+
+@derive(std.Json)
+struct DraftError {error:str}
+
+fn screen_revision(q:DraftRevision) -> Option<str> {
+    let count=q.points.len()
+    if count>60 || q.rules.len()>3 || q.fit.len()>12 || q.fit.len()>count {return .None}
+    let names=Vec.new<str>()
+    let points=Vec.new<CreativeTerms>()
+    let links=Vec.new<u64>()
+    // ID shape precedes description errors, then fit. Duplicate IDs and
+    // conflicting locks remain the responsibility of the full comparison.
+    for row in q.points {
+        if row.id is Option.None {return .Some(std.json.encode(DraftError {error:"Use distinct short IDs"}))}
+        names.push(row.id.clone()?)
+    }
+    for row in q.points {
+        let t=row.terms
+        if t.len()!=3 && t.len()!=4 {return .None}
+        if t[0].len()==0 || t[1].len()==0 || t[2].len()==0 {
+            return .Some(std.json.encode(DraftError {error:"Enter a short description for each dimension"}))
+        }
+        let excerpt=if t.len()==4 {t[3].clone()} else {[]}
+        if t.len()==4 && excerpt.len()==0 {
+            return .Some(std.json.encode(DraftError {error:"Use a short, nonempty excerpt"}))
+        }
+        points.push(CreativeTerms {idea:t[0].clone(),structure:t[1].clone(),mechanism:t[2].clone(),excerpt})
+        links.push(row.link)
+    }
+    for flag in q.fit {
+        if flag< -1 || flag>1 {
+            return .Some(std.json.encode(DraftError {error:"fitsBrief must be true, false or omitted"}))
+        }
+    }
+    let required=CreativeTerms {idea:[],structure:[],mechanism:[],excerpt:[]}
+    let locked=Vec.new<str>()
+    for value in q.rules {
+        let rule=value.clone()?
+        match axis_index(rule.key) {
+            1=>required.idea=rule.terms,
+            2=>required.structure=rule.terms,
+            4=>required.mechanism=rule.terms,
+            _=>{return .None},
+        }
+        locked.push(rule.key)
+    }
+    let slate=CreativeRevision {names,points,links,fit:q.fit.clone(),constraints:required,locked,cache:q.cache.clone()}
+    .Some(std.json.encode(compare_revision(slate)?))
+}
+
+fn projected_directions(data:str) -> Option<str> {
+    try {screen_revision(std.json.decode<DraftRevision>(data)?)}
+    catch {std.json.Bad {..}=>.None}
+}
+
+test "projected directions distinguish omitted and empty excerpts before checking fit" {
+    let item=DraftTerms {id:.Some("poster"),terms:[["tree"],["grid"],["shadow"]],link:0}
+    let q=DraftRevision {points:[item],rules:[],fit:[1],cache:PriorPairs {}}
+    let result=std.json.decode<CreativeRevisionResult>(screen_revision(q) ?? "")?
+    assert result.result.rows[0].reasons==["No prior work supplied"]
+    q.fit[0]=2
+    assert (screen_revision(q) ?? "").contains("fitsBrief")
+    q.points[0].terms.push([])
+    assert (screen_revision(q) ?? "").contains("excerpt")
+    q.points[0].id=.None
+    assert (screen_revision(q) ?? "").contains("short IDs")
+}
