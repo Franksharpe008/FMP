@@ -2,6 +2,28 @@
 
 ## January 1, 2027 · FMP development build vs. Superpowers 7.1.0
 
+### Six workers on the Blood work board
+
+**FMP finished first in 46 of 46 pairs. The median speed ratio was 1.65×, or 39.28% less elapsed time.** We gave both sides 980 tasks, including the same repairs, on one Mac. Both produced the same final commit within each pair and 55,382 matching values including repeats. The ten heavy runs took a median 2.29 s with FMP and 3.88 s with the Superpowers helpers. Thirty pairs saved at least a second. None reached our 3–5× target.
+
+Where did the time go? Across all 46 pairs, in seconds, lower is faster.
+
+| Stage | FMP | Superpowers helpers |
+| --- | ---: | ---: |
+| Plan | 11.01 | 39.74 |
+| Apply supplied changes | 35.99 | 29.82 |
+| Review | 20.01 | 52.50 |
+| Hand off | 10.72 | 6.60 |
+| Whole run | 77.73 | 128.66 |
+
+Planning and review account for the lead. Superpowers finished the other two stages sooner. FMP used the development work board and native repository helper. The test times the two complete coordination paths together with their adapters. It cannot isolate how much any single change contributed. The workers received edits in advance. The trial measures neither creative decisions nor the time to generate code.
+
+Divide Superpowers time by FMP time in each row and take the median. The 23 FMP-first pairs and 23 Superpowers-first pairs each round to 1.65×. Individual pairs range from 1.42× to 2.26×. The order and jobs were locked before timing. We rechecked all 393 file hashes at the end. Task manifest SHA-256 `7bbbd3440db9d569ef1b64ffa338e5ede5e87ccb750f3c9dd885dadc1f33986d`. The first January round below used a different draw, so comparing the two ratios does not measure a version improvement.
+
+[Download all pairs](docs/downloads/coordination-board.csv) · [Check stages and output digests](docs/downloads/coordination-phases.csv) · [Read the work board](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/package/agent/board.blood)
+
+### First January coordination draw
+
 **Six workers, 46 paired runs, 46 faster finishes for FMP.** Across 980 tasks on each side, the median ratio was **1.50×**, or **33.45% less elapsed time**. Both sides produced matching final commits and 55,247 matching values, including repeats. The ten heavy jobs took a median 1.92 s with FMP and 3.08 s with Superpowers. FMP saved at least a second on all 14 of the largest jobs. No pair reached 3×.
 
 [See the results](https://franksharpe008.github.io/FMP/#results) · [Get the January pairs](docs/downloads/coordination-2027-01.csv) · [Superpowers revision](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195)
@@ -108,6 +130,19 @@ We changed the instructions for experiments, creative briefs and team decisions,
 [Repeat scores and times](docs/downloads/guide-replay.json) · [All 80 before-and-after checks](docs/downloads/replay-audit.json) · [Review code](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/replay.blood)
 
 The repeated request manifest was `c5ec7577340cd0c7057ca32a9f92fe63b7cb561e7aa7cd5cc55e7fc4755bbc8b` (SHA-256). This workstation also ran development checks during inference. Timing is descriptive. The earlier results remain available above.
+
+### Can a second check catch the mistakes?
+
+We took 224 saved replies from four plugin rounds, 112 from each side. They cover 64 brainstorming answers, 64 creative briefs and 96 decisions about splitting work. We gave the same FMP checker each request and reply without revealing its grade or which workflow wrote it. The checker compares the answer with constraints such as the requested labels, a fixed price or handoff time. It does not score imagination.
+
+| Original grade | Initial check | Revised check |
+| --- | --- | --- |
+| 139 misses | 127 flagged, 12 missed | 134 flagged, 4 clarifications, 1 missed |
+| 85 passes | 5 flagged | 1 flagged, 4 clarifications, 80 unflagged |
+
+One passing business answer offered a discount despite a fixed price. The original format check missed it. A different prompt said “Handoff takes 2” without units. The revised checker asks for the units before judging that choice. We used these examples to improve the checker, so this is a replay on familiar answers. The first-answer scores above stand. We kept the reply checker separate from those timing runs and reverted a team prompt that had hurt the split decisions.
+
+[Initial checks](docs/downloads/first-draft-check.json) · [Revised checks](docs/downloads/draft-check.json) · [How to repeat the check](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
 
 ## December 2026 · Previous coordination run
 

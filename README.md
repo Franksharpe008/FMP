@@ -6,7 +6,7 @@
 
 [**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
 
-[**Field tests**](BENCHMARKS.md) · FMP finished first in 46 of 46 six-worker trials against Superpowers’ helpers, with a median speed ratio of **1.50×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
+[**Field tests**](BENCHMARKS.md) · The FMP development build finished first in 46 of 46 six-worker coordination trials against Superpowers’ helpers, with a median speed ratio of **1.65×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 
