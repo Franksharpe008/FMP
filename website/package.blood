@@ -1,0 +1,5 @@
+Package {
+    name: "motion"
+    entry: "motion.first_light"
+    ffi: Ffi { symbols: ["first_light", "frame_size", "chip_pose", "hint_step", "trace_progress"] }
+}

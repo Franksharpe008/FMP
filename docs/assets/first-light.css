@@ -2,20 +2,12 @@
 #first-light:not([open]){display:none}
 #first-light{position:fixed;inset:0;width:100%;height:100%;max-height:none;max-width:none;margin:0;padding:0;overflow:hidden;border:0;background:#090c0f;color:#fff}
 #first-light::backdrop{background:transparent}
-#first-light[open]{animation:curtain .62s cubic-bezier(.8,0,.25,1) 2.72s both}
 #first-light canvas{position:absolute;inset:0;width:100%;height:100%}
 #first-light button{display:flex;position:absolute;bottom:max(28px,env(safe-area-inset-bottom));right:clamp(20px,4vw,64px);gap:12px;align-items:center;color:white;font-size:15px;font-weight:550;border-radius:99px;border:1px solid #ffffff50;background:#181818aa;padding:13px 19px}
 #first-light button:focus:not(:focus-visible){outline:none}
 #first-light button svg{width:16px;stroke:currentColor;stroke-width:1.6;fill:none}
 #first-light button:hover{background:white;color:black}
 .opening-title{position:absolute;inset:calc(46% + min(14vw,16vh)) 0 auto;font-weight:620;text-align:center;font-size:clamp(23px,4.4vw,68px);letter-spacing:-.063em;line-height:1.2;overflow:hidden;white-space:nowrap;pointer-events:none}
-.opening-title span{display:inline-block;animation:arrival .62s 1.04s cubic-bezier(.27,.86,.32,1) both}
-.opening-title span:nth-child(2){animation-delay:1.12s}
-.opening-title span:nth-child(3){animation-delay:1.2s}
-@keyframes curtain{from{clip-path:polygon(0% 0%,100% 0%,100% 140%,0 100%)}to{clip-path:polygon(0% 0%,100% 0%,100% 0%,0 -40%)}}
-@keyframes arrival{from{opacity:0;transform:translateY(105%) skewX(-10deg)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){
- #first-light[open],.opening-title span{animation:none}
-}
+.opening-title span{display:inline-block}
 #first-light button:focus-visible{outline:1px solid #ff9366;outline-offset:3px}
 .opening-title{word-spacing:.1em;letter-spacing:-.05em}

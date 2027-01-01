@@ -3,11 +3,14 @@
 (()=>{
 'use strict'
 const el=document.getElementById('instrument'),ctx=el.getContext('2d')
-if(!ctx)return
+if(!ctx||!window.fmpMotion)return
 const stage=el.parentElement,buttons=[...document.querySelectorAll('.selector button')]
 const motion=document.getElementById('motion'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const pi=Math.PI,tau=2*pi
-let frame,t=0,last=0,visible=false,playing=!reduced.matches,step=0,gap=playing?30:119,aimX=0,aimY=0,turn=0,drag,angle=.59,tilt=.51
+let frame,last=0,visible=false,playing=!reduced.matches,step=0,aimX=0,aimY=0,turn=0,drag
+const {core,buffer}=window.fmpMotion,channel=buffer(14)
+let pose=channel.view()
+pose.set([0,playing?30:119,.59,.51])
 const stop=()=>{cancelAnimationFrame(frame);frame=0;last=0}
 const logo=new Path2D('M15 1H48L44 10H11ZM10 14H35L31 23H6ZM5 27H16L11 39H0Z')
 function shade(x,y,x2,y2,...stops){
@@ -78,7 +81,7 @@ function circuit(light){
      ctx.strokeStyle=light?'#444e5855':'#a4adb54d';ctx.lineWidth=1.4;ctx.stroke()
      disc(x3,b,2,light?'#a2afb9':'#bd975e')
      if((j+q)%3===0){
-       const p=(t*.48+q*.25+k*.19)%1,x=x0+p*(x3-x0)
+       const p=core.trace_progress(pose[0],q,k),x=x0+p*(x3-x0)
        const y=a+(b-a)*Math.max(0,Math.min(1,(x-x1)/Math.max(1,Math.min(x2,x3-3)-x1)))
        disc(x,y,2.3,light?'#f64b15':'#ff9559')
      }
@@ -117,7 +120,7 @@ function board(z){
    box(-59,-55,118,110,9,shade(-62,30,67,-29,'#2b3840','#13171d','#38434d'),'#71808d',1)
    label('BLOOD',-41,33,21,'#fbfbfc',700)
    label('F M P   /   0 1',-29,46,8,'#d2d9df',500)
-   const sweep=141*Math.sin(t*1.3)
+   const sweep=pose[10]
    box(-156,sweep-1,312,2,1,shade(-156,0,156,0,'#ff551500','#ff4b0a','#fff3d8','#ff4b0a','#ff551500'))
    const mask=shade(-100,-100,145,125,'#1d293568','#1d212655','#0c131802')
    box(-178,-153,354,303,20,mask)
@@ -126,7 +129,7 @@ function board(z){
   ctx.save();ctx.transform(ca,sl*sa,0,1,-sa*175.5,-z*cl+sl*ca*175.5)
   box(25,1,79,7,2,'#4a5159')
   box(28,2,72,4.6,1,'#fb5627')
-  box(30+50*((t*.6)%1),2,17,4,1,'#ffd2a3')
+  box(pose[11],2,17,4,1,'#ffd2a3')
   ctx.restore()
  }
 }
@@ -158,9 +161,9 @@ function lid(z){
    if(activity!=='idle'&&activity!=='error'){
      box(-86,94,170,6,3,'#9c260d89')
      if(charge>0)box(-86,94,Math.max(5,170*charge),6,3,'#fff8e6')
-     if(playing&&(activity==='thinking'||activity==='starting'))box(-83+(t*113)%133,94,31,6,3,'#ffce80')
+     if(playing&&(activity==='thinking'||activity==='starting'))box(pose[12],94,31,6,3,'#ffce80')
    }
-   const x=Math.sin(t*.66)*380
+   const x=pose[13]
    box(-194,-173,388,346,31,shade(x-138,-80,x+127,70,'#fff0','#fff0','#ffffff23','#fff0','#fff0'))
  })
  if(ca>0){
@@ -175,20 +178,14 @@ function draw(){
  const w=el.width,h=el.height,k=Math.min(w/637,h/560)
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h)
  ctx.setTransform(k,0,0,k,w/2,h*.48)
- ca=Math.cos(angle);sa=Math.sin(angle);sl=Math.sin(tilt);cl=Math.cos(tilt)
- const lift=playing?Math.sin(t*1.22)*5:0
- base(-gap);board(1+lift*.4);lid(gap+lift)
+ ca=pose[4];sa=pose[5];sl=pose[6];cl=pose[7]
+ base(-pose[1]);board(pose[8]);lid(pose[9])
 }
 function tick(now){
  frame=0
- const dt=Math.min((now-last||16)*.001,.05);last=now
- if(playing)t+=dt
- const wanted=[124,78,23][step], pitch=[.505,.61,.704][step]+aimY
- const az=.58+turn+aimX+[0,.29,-.14][step]+(playing?Math.sin(.72*t)*.077:0)
- const ease=playing?1-Math.exp(-dt*5.1):1
- gap+=(wanted-gap)*ease
- angle+=(az-angle)*ease
- tilt+=(pitch-tilt)*ease
+ if(!core.chip_pose(channel.p,channel.size,now-last,+playing,step,turn,aimX,aimY))return
+ last=now
+ pose=channel.view()
  draw()
  if(playing&&visible)frame=requestAnimationFrame(tick)
 }

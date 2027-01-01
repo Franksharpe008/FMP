@@ -1,6 +1,6 @@
 // Frank Sharpe · bounded scheduling adapter for First Move Protocol · MIT
 // Pure calculation only. A verified plan never authorizes dispatch.
-import {checkShift,stableJSON,digest} from './engine.mjs'
+import {planShift,checkShift,stableJSON,digest} from './engine.mjs'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {exchange, verify} from './exchange.mjs'
 import {validateQueue} from './ready.mjs'
@@ -11,38 +11,24 @@ export function schedule(task,limit=200000){
  requireThat(exact(task,['closed','jobs'])&&exact(task.closed,['A','B','C']),'Use a three-machine task')
  const {closed,jobs}=task
  requireThat(Array.isArray(jobs)&&jobs.length>0&&jobs.length<=16&&Number.isInteger(limit)&&limit>0&&limit<=500000,'Review job count and search budget')
- const busy={}
+ const slots=[],records=[]
  for(const r of 'ABC'){
   requireThat(Array.isArray(closed[r])&&closed[r].length<=64&&closed[r].every(t=>integer(t)&&t<64),'Invalid closure time')
-  busy[r]=closed[r].reduce((mask,t)=>mask|(1n<<BigInt(t)),0n)
+  for(const t of closed[r])slots.push('ABC'.indexOf(r),t)
  }
  const queue=jobs.map((j,i)=>{
   requireThat(Array.isArray(j)&&j.length===5,'Review job fields')
   const [rs,lo,end,d,prior]=j
   requireThat(typeof rs==='string'&&/^[ABC]{1,3}$/.test(rs)&&new Set(rs).size===rs.length,'Invalid machine list')
   requireThat([lo,end,d].every(integer)&&d>0&&lo<end&&Array.isArray(prior)&&prior.length<=i&&prior.every(k=>integer(k)&&k<i),'Check bounds or dependency order')
+  let machines=0,parents=0
+  for(const letter of rs)machines|=1<<'ABC'.indexOf(letter)
+  for(const k of prior)parents|=1<<k
+  records.push(machines,lo,end,d,parents)
   return {id:String(i),state:'open',requires:prior.map(String)}
  })
  validateQueue(queue)
- const starts=[],ends=[]
- let steps=0
- function search(i){
-  requireThat(++steps<=limit,'Search incomplete. Hold for review.')
-  if(i===jobs.length)return starts.slice()
-  const [rs,lo,end,d,prior]=jobs[i]
-  const mask=(1n<<BigInt(d))-1n
-  const taken=[...rs].reduce((m,r)=>m|busy[r],0n)
-  for(let t=Math.max(lo,...prior.map(k=>ends[k]));t+d<=end;t++){
-   const span=mask<<BigInt(t)
-   if(taken&span)continue
-   for(const r of rs)busy[r]|=span
-   starts[i]=t;ends[i]=t+d
-   const next=search(i+1)
-   if(next)return next
-   for(const r of rs)busy[r]^=span
-  }
- }
- return search(0)??'HOLD'
+ return planShift(records,slots,jobs.length,limit)
 }
 
 // Compute the priority schedule from current inputs. Verify the proposed and final

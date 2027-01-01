@@ -1,0 +1,14 @@
+// Embedded to keep the opening synchronous and usable offline.
+namespace motion
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let wasm = std.sys.Fs.read("motion.wasm")?
+        let n = std.enc.base64_encoded_len(wasm.len(),.Standard)
+        let out = Vec.filled<u8>(n,0)
+        let _count = std.enc.base64_encode_into(wasm,.Standard,mut out)
+        let b64 = std.text.from_utf8_slice(out)?
+        let host = std.sys.Fs.read_text("canvas.js")?
+        let result = host.replace("__BLOOD_MODULE__",b64)
+        std.sys.write_text("../docs/assets/first-light.js",result)?
+    }
+}

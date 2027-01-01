@@ -1,0 +1,224 @@
+// FMP · Frank Sharpe · MIT. Classical static job shop.
+// All queues are local to a solve. Equal times preserve operation order.
+// The independent shop_check still audits the returned schedule.
+namespace firstmove
+
+fn valid_routes(n: u64, m: u64, d: [i32], machine: [i32]) -> bool {
+    if n < 1 || n > 64 || m < 1 || m > 32 || n*m > 1024 ||
+        d.len() != n*m || machine.len() != n*m { return false }
+    for j in 0..n {
+        let seen = 0u64
+        for k in 0..m {
+            let i = j*m+k
+            if d[i] < 0 || d[i] > 100000 || machine[i] < 0 || machine[i].to_u64() >= m { return false }
+            let flag = 1u64 << machine[i].to_u64()
+            if (seen & flag) != 0 { return false }
+            seen = seen | flag
+        }
+    }
+    true
+}
+
+// Resolve the earliest finishing machine across four priorities, in both
+// directions. Only a strict improvement can displace an earlier candidate.
+fn dispatch_one(n: u64, m: u64, d: [i32], machine: [i32], rule: i32, reverse: bool, mut times: [i32]) -> i32 {
+    let remaining = Vec.filled<i32>(n,0)
+    let next = Vec.filled<u64>(n,0)
+    let finish = Vec.filled<i32>(n,0)
+    let busy = Vec.filled<i32>(m,0)
+    let op = Vec.filled<u64>(n,0)
+    let available = Vec.filled<i32>(n,0)
+    for u in 0..d.len() { remaining[u/m] += d[u] }
+    let span = 0i32
+    for round in 0..d.len() {
+        let pivot = 0u64
+        let at = std.i32.MAX
+        for j in 0..n {
+            if next[j] == m { continue }
+            let u = j*m+if reverse { m-1-next[j] } else { next[j] }
+            op[j] = u
+            let start = std.num.max(finish[j],busy[machine[u].to_u64()])
+            available[j] = start
+            if start+d[u] < at {
+                pivot = j
+                at = start+d[u]
+            }
+        }
+        let r = machine[op[pivot]]
+        let best = std.i32.MIN
+        let pick = pivot
+        for j in 0..n {
+            if next[j] == m || machine[op[j]] != r || (available[j] >= at && j != pivot) { continue }
+            let score = if rule == 0 { remaining[j] }
+                else if rule == 1 { remaining[j]-next[j].to_i32()*2000000 }
+                else if rule == 2 { -d[op[j]] }
+                else { remaining[j]-d[op[j]]-available[j] }
+            if score > best { best = score; pick = j }
+        }
+        let u = op[pick]
+        times[u] = available[pick]
+        let end = times[u]+d[u]
+        finish[pick] = end
+        busy[r.to_u64()] = end
+        next[pick] += 1
+        remaining[pick] -= d[u]
+        span = std.num.max(span,end)
+    }
+    if reverse {
+        for u in 0..d.len() { times[u] = span-times[u]-d[u] }
+    }
+    span
+}
+
+@export("shop_seed")
+pub fn shop_seed(n_jobs: i32, machines: i32, d: [i32], machine: [i32], bound: i32, mut seed: [i32]) -> i32 {
+    let n = n_jobs.to_u64()
+    let m = machines.to_u64()
+    if !valid_routes(n,m,d,machine) || seed.len() != d.len() { return -1 }
+    let best = dispatch_one(n,m,d,machine,0,false,mut seed)
+    let trial = Vec.filled<i32>(d.len(),0)
+    for k in 1..8 {
+        if best <= bound { break }
+        let span = dispatch_one(n,m,d,machine,k.to_i32()/2,k%2 == 1,mut trial)
+        if span < best {
+            best = span
+            for u in 0..d.len() { seed[u] = trial[u] }
+        }
+    }
+    best
+}
+
+// Topological order with a stable ready queue. Each job has one preceding
+// operation in its route and one preceding operation on the current machine.
+// A cycle has no valid completion time.
+struct Replay {
+    before: Vec<i32>, after: Vec<i32>, parent: Vec<i32>, ready: Vec<u64>,
+    starts: Vec<i32>, degree: Vec<i32>, last: i32
+}
+fn replay(lines: [i32], n: u64, m: u64, d: [i32], mut s: Replay) -> i32 {
+    let count = 0u64
+    for i in 0..lines.len() {
+        let u = lines[i].to_u64()
+        s.before[u] = if i%n == 0 { -1 } else { lines[i-1] }
+        s.after[u] = if (i+1)%n == 0 { -1 } else { lines[i+1] }
+        let degree = if i%n == 0 { 0i32 } else { 1i32 }
+        if u%m != 0 { degree += 1 }
+        s.degree[u] = degree
+        if degree == 0 {
+            s.ready[count] = u
+            count += 1
+        }
+    }
+    let span = 0i32
+    let pos = 0u64
+    while pos < count {
+        let u = s.ready[pos]
+        let j = u.to_i32()-1
+        let p = s.before[u]
+        let ej = if u%m == 0 { 0 } else { s.starts[u-1]+d[u-1] }
+        let ep = if p < 0 { 0 } else { s.starts[p.to_u64()]+d[p.to_u64()] }
+        s.starts[u] = std.num.max(ej,ep)
+        s.parent[u] = if ep >= ej && p >= 0 { p } else if u%m == 0 { -1 } else { j }
+        let end = s.starts[u]+d[u]
+        if end >= span { span = end; s.last = u.to_i32() }
+        if (u+1)%m != 0 {
+            s.degree[u+1] -= 1
+            if s.degree[u+1] == 0 {
+                s.ready[count] = u+1
+                count += 1
+            }
+        }
+        if s.after[u] >= 0 {
+            let child = s.after[u].to_u64()
+            s.degree[child] -= 1
+            if s.degree[child] == 0 {
+                s.ready[count] = child
+                count += 1
+            }
+        }
+        pos += 1
+    }
+    if count == lines.len() { span } else { -1 }
+}
+
+fn swap_pair(mut lines: [i32], i: u64) {
+    let a = lines[i]
+    lines[i] = lines[i+1]
+    lines[i+1] = a
+}
+
+// The caller supplies one ordered queue per machine, sorted using the old
+// durations for a revision. Verify that every operation appears exactly once.
+@export("shop_refine")
+pub fn shop_refine(n_jobs: i32, machines: i32, d: [i32], machine: [i32],
+                    input: [i32], bound: i32, mut result: [i32]) -> i32 {
+    let n = n_jobs.to_u64()
+    let m = machines.to_u64()
+    let size = d.len()
+    if !valid_routes(n,m,d,machine) || input.len() != size || result.len() != size+1 { return -2 }
+    let lines = Vec.filled<i32>(size,-1)
+    let seen = Vec.filled<bool>(size,false)
+    for i in 0..size {
+        let u = input[i].to_u64()
+        if u >= size || seen[u] || machine[u].to_u64() != i/n { return -2 }
+        seen[u] = true
+        lines[i] = input[i]
+    }
+    let scratch = Replay {
+        before: Vec.filled<i32>(size,0), after: Vec.filled<i32>(size,0),
+        parent: Vec.filled<i32>(size,0), ready: Vec.filled<u64>(size,0),
+        starts: Vec.filled<i32>(size,0), degree: Vec.filled<i32>(size,0), last: -1
+    }
+    let moves = Vec.filled<u64>(32,0)
+    for round in 0..7 {
+        let span = replay(lines,n,m,d,mut scratch)
+        if span < 0 { return -1 }
+        if round == 0 { result[size] = span }
+        for i in 0..size { result[i] = scratch.starts[i] }
+        if round == 6 || span == bound { return span }
+        let count = 0u64
+        let u = scratch.last
+        while u >= 0 && count < 32 {
+            let idx = u.to_u64()
+            let parent = scratch.parent[idx]
+            if parent >= 0 && parent == scratch.before[idx] {
+                let first = machine[idx].to_u64()*n
+                for pos in first..first+n-1 {
+                    if lines[pos] == parent {
+                        moves[count] = pos
+                        count += 1
+                        break
+                    }
+                }
+            }
+            u = parent
+        }
+        let best = span
+        let choice = size
+        for i in 0..count {
+            let pos = moves[i]
+            swap_pair(mut lines,pos)
+            let trial = replay(lines,n,m,d,mut scratch)
+            swap_pair(mut lines,pos)
+            if trial >= 0 && trial < best { best = trial; choice = pos }
+        }
+        if choice == size { return span }
+        swap_pair(mut lines,choice)
+    }
+    -2
+}
+
+test "shop dispatch and critical path revision preserve order and refuse a cycle" {
+    let machines: [i32;4] = [0,1,1,0]
+    let durations: [i32;4] = [3,1,3,1]
+    let times = Vec.filled<i32>(4,0)
+    assert shop_seed(2,2,durations,machines,4,mut times) == 4
+    assert times[0] == 0 && times[1] == 3 && times[2] == 0 && times[3] == 3
+    let ok: [i32;4] = [0,3,2,1]
+    let cycle: [i32;4] = [3,0,1,2]
+    let bad: [i32;4] = [0,3,1,1]
+    let out = Vec.filled<i32>(5,0)
+    assert shop_refine(2,2,durations,machines,ok,4,mut out) == 4
+    assert shop_refine(2,2,durations,machines,cycle,4,mut out) == -1
+    assert shop_refine(2,2,durations,machines,bad,4,mut out) == -2
+}

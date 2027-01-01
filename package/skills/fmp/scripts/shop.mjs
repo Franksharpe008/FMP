@@ -1,6 +1,6 @@
 // FMP · Frank Sharpe · MIT
 // Classical job shop only. Never emit an authorization to start machinery.
-import {digest,shopSpan} from './engine.mjs'
+import {digest,shopSpan,planShop} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 const need=(ok,msg)=>{if(!ok)throw Error(msg)}
 const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).sort().join('|')===keys
@@ -57,80 +57,10 @@ function audit(s,t){
   return span
 }
 
-// Generate active schedules by resolving a conflict on the earliest finishing machine.
-function dispatch({n,m,N,d,machine,work},rule,reverse){
-  const left=work.slice(),next=new Int32Array(n),job=new Int32Array(n),busy=new Int32Array(m)
-  const t=new Int32Array(N),available=new Int32Array(n),op=new Int32Array(n)
-  for(let step=0;step<N;step++){
-    let pivot=-1,at=Infinity
-    for(let j=0;j<n;j++)if(next[j]!==m){
-      const u=op[j]=j*m+(reverse?m-1-next[j]:next[j])
-      const time=available[j]=Math.max(job[j],busy[machine[u]])
-      if(time+d[u]<at){pivot=j;at=time+d[u]}
-    }
-    const r=machine[op[pivot]]
-    let best=-Infinity,pick=pivot
-    for(let j=0;j<n;j++)if(next[j]!==m&&machine[op[j]]===r&&(available[j]<at||j===pivot)){
-      const priority=rule===0?left[j]:rule===1?-next[j]*2000000+left[j]:rule===2?-d[op[j]]:left[j]-d[op[j]]-available[j]
-      if(priority>best){pick=j;best=priority}
-    }
-    const u=op[pick];t[u]=available[pick]
-    job[pick]=busy[r]=t[u]+d[u];next[pick]++;left[pick]-=d[u]
-  }
-  const span=Math.max(...job)
-  if(reverse)for(let u=0;u<N;u++)t[u]=span-t[u]-d[u]
-  return {span,t}
-}
-
-// For a fixed machine order, longest paths give the earliest executable starts.
-// Try adjacent swaps on critical blocks. Discard cycles and all non-improvements.
+// For a pre-start correction, preserve the old machine order and apply
+// the new durations. Blood replays that order before searching for swaps.
 function improve(s,initial,prior=s){
-  const {N,m,d}=s, lines=queues(prior,initial)
-  const prev=new Int32Array(N),succ=new Int32Array(N),ready=new Int32Array(N),deg=new Int32Array(N)
-  const t=new Int32Array(N),parent=new Int32Array(N)
-  function evaluate(){
-    let count=0,span=0,last=-1
-    for(const q of lines)for(let i=0;i<q.length;i++){
-      const u=q[i];prev[u]=q[i-1]??-1;succ[u]=q[i+1]??-1
-      deg[u]=Number(i>0)+Number(u%m!==0)
-      if(!deg[u])ready[count++]=u
-    }
-    for(let a=0;a<count;a++){
-      const u=ready[a],j=u%m?u-1:-1,p=prev[u]
-      const ej=j<0?0:t[j]+d[j],ep=p<0?0:t[p]+d[p]
-      t[u]=Math.max(ej,ep);parent[u]=ep>=ej&&p>=0?p:j
-      if(t[u]+d[u]>=span){span=t[u]+d[u];last=u}
-      if((u+1)%m!==0&&--deg[u+1]===0)ready[count++]=u+1
-      if(succ[u]>=0&&--deg[succ[u]]===0)ready[count++]=succ[u]
-    }
-    return count===N?{span,last}:null
-  }
-  let winner=null,replayed=null
-  for(let round=0;round<=6;round++){
-    const current=evaluate()
-    need(current,'Cyclic schedule')
-    replayed??=current.span
-    winner={span:current.span,t:t.slice(),replayed}
-    if(round===6||current.span===s.bound)break
-    const moves=[]
-    for(let u=current.last;u!==-1&&moves.length<32;u=parent[u]){
-      const p=parent[u]
-      if(p>=0&&p===prev[u]){
-        const q=lines[s.machine[u]]
-        moves.push([q,q.indexOf(p)])
-      }
-    }
-    let choice=null,best=current.span
-    for(const [q,i] of moves){
-      const a=q[i],b=q[i+1];q[i]=b;q[i+1]=a
-      const alt=evaluate()
-      q[i]=a;q[i+1]=b
-      if(alt&&alt.span<best){choice=[q,i];best=alt.span}
-    }
-    if(!choice)break
-    const [q,i]=choice,a=q[i];q[i]=q[i+1];q[i+1]=a
-  }
-  return winner
+  return planShop(s,queues(prior,initial).flat())
 }
 export function shop(request){
   const s=parse(request),{id,revision,jobs,proposal}=request
@@ -144,11 +74,7 @@ export function shop(request){
     }
   }
   if(!best||best.span>s.bound){
-    let seed=dispatch(s,0,false)
-    for(let i=1;i<8&&seed.span>s.bound;i++){
-      const alt=dispatch(s,i>>1,Boolean(i%2))
-      if(alt.span<seed.span)seed=alt
-    }
+    const seed=planShop(s)
     const alt=improve(s,seed.t)
     if(!best||alt.span<best.span){best=alt;source=original===null?'generated':'replaced'}
   }

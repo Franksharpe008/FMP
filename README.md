@@ -6,6 +6,12 @@
 
 [**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
 
+### Blood development branch
+
+Follow a frame from [the opening waves](website/first_light.blood) to [the chip and typing animation](website/instrument.blood). Blood also plans [factory shifts](package/engine/shift.blood) and [workshop jobs](package/engine/shop.blood). [Build this branch locally](BUILD.md) to try the changes. The website and ZIP links above serve the stable release.
+
+The migration is in progress. JavaScript still connects the engine to the browser and runs much of the skill and CLI. The project also uses HTML, CSS, Python, shell scripts, an optional C helper and third-party runtimes.
+
 ## I asked for three ideas. I got the same idea in three different outfits.
 
 Then I’d finally get one I liked, ask for a small change and watch my agent rewrite the part I wanted to keep.
@@ -60,7 +66,7 @@ FMP compares the words you use to describe the idea, the sequence and the cause 
 
 The same engine can [stop an outdated handoff](package/engine/main.blood#L243) and [compare a proposed improvement against earlier results](package/engine/main.blood#L5). It compiles to WebAssembly, so you can run the included build without a Blood compiler.
 
-[Blood source](package/engine/main.blood) · [All 14 exported functions](package/engine/package.blood) · [Rebuild and test](BUILD.md) · [The Blood language](https://github.com/anomalyco/blood)
+[Blood source](package/engine/main.blood) · [Engine exports](package/engine/package.blood) · [Rebuild and test](BUILD.md) · [The Blood language](https://github.com/anomalyco/blood)
 
 ## Install
 

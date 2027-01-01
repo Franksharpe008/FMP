@@ -6,3 +6,7 @@ __pycache__/
 .env*
 package/engine/.blood/
 package/engine/.build/
+
+website/.blood/
+website/.build/
+website/motion.wasm

@@ -2,7 +2,8 @@
 // Animate only empty, visible fields. Never write into a visitor's value.
 (()=>{
  'use strict'
- if(!window.IntersectionObserver)return
+ if(!window.IntersectionObserver||!window.fmpMotion)return
+ const {core,buffer}=window.fmpMotion
  const $=id=>document.getElementById(id)
  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
  const prompts={
@@ -66,22 +67,17 @@
      const followUp=(f.id==='question'&&!$('desk').classList.contains('empty'))||
        (contextual&&(!contextual.querySelector('.aid-reply').hidden||contextual.querySelector('.aid-bind button:nth-child(2)[aria-pressed=true]')))
      const list=followUp?follow:prompts[f.id]
-     if(!s.next||s.list!==list){
-       if(s.next)restore(f)
-       s.list=list;s.i=-1;s.deleting=true;s.next=now+2100+s.delay;continue
-     }
-     if(now<s.next)continue
-     if(s.deleting){
-       const fixed=f.id==='expected'||f.id==='returned'?s.base.indexOf('\n')+1:0
-       s.shown=s.shown.slice(0,Math.max(fixed,s.shown.length-3))
-       if(s.shown.length===fixed){
-         s.deleting=false;s.i=(s.i+1)%list.length
-         s.next=now+190
-       }
-     }else{
-       s.shown=list[s.i].slice(0,s.shown.length+1)
-       if(s.shown===list[s.i]){s.deleting=true;s.next=now+2650+s.delay}
-     }
+     const reset=!s.next||s.list!==list
+     if(reset&&s.next)restore(f)
+     if(!reset&&now<s.next)continue
+     s.list=list
+     const state=s.motion.view()
+     if(reset)state[2]=s.shown.length
+     const fixed=f.id==='expected'||f.id==='returned'?s.base.indexOf('\n')+1:0
+     const action=core.hint_step(s.motion.p,4,now,s.delay,+reset,list.length,fixed,list[state[0]]?.length??0)
+     s.next=state[3]
+     if(action<1)continue
+     s.shown=(action===1?s.shown:list[state[0]]).slice(0,state[2])
      f.placeholder=s.shown
    }
    schedule()
@@ -90,7 +86,7 @@
    const f=$(id)
    if(!f)continue
    if(!f.placeholder)f.placeholder=list[0]
-   const s={base:f.placeholder,shown:f.placeholder,next:0,delay:(states.size*431)%1580}
+   const s={motion:buffer(4),base:f.placeholder,shown:f.placeholder,next:0,delay:(states.size*431)%1580}
    states.set(f,s)
    f.addEventListener('compositionstart',()=>{s.composing=true;restore(f)})
    f.addEventListener('compositionend',()=>{s.composing=false})

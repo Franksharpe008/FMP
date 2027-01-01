@@ -8,7 +8,7 @@ Use Node.js 20 or newer, npm, Python 3, and Git. Start from a clean copy. In the
 
 ## Rebuild the engine
 
-Use Blood 0.0.23 and a WebAssembly linker. The tested linker was Zig 0.14.1 running its wasm-ld command. On a POSIX shell the following example assumes blood and zig are available on PATH. Use absolute paths to your trusted tools if they are elsewhere.
+Use Blood 0.0.30 and a WebAssembly linker. The tested linker was Zig 0.14.1 running its wasm-ld command. On a POSIX shell the following example assumes blood and zig are available on PATH. Use absolute paths to your trusted tools if they are elsewhere.
 
 ```sh
 cd package
@@ -25,6 +25,21 @@ The native helper is optional. Build it with `sh package/engine/native/build.sh`
 ## Update the browser comparison
 
 After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
+
+## Rebuild the website animation
+
+Start in the repository root with the same compiler and linker. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
+
+```sh
+export BLOOD="$(command -v blood)"
+export BLOOD_WASM_LD="$PWD/package/engine/link-wasm.sh"
+cd website
+"$BLOOD" check
+"$BLOOD" test
+"$BLOOD" build motion.first_light --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o motion.wasm
+"$BLOOD" run motion.main
+cd ..
+```
 
 ## Run the web studio
 

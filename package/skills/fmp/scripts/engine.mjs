@@ -174,6 +174,16 @@ export function handoffGate(current,complete,human){
  const code=core.handoff_gate(bit(current),bit(complete),bit(human))
  return ['reject','resolve','human_review','accept_check'][code]??'reject'
 }
+// Bridge the validated data without moving the search or budget into the host.
+export function planShift(records,slots,count,limit){
+ need(Number.isInteger(count)&&count>=1&&count<=16,'Review job count')
+ return block(records,(p,n)=>block(slots,(q,m)=>block(new Int32Array(count),(out,size)=>{
+  const result=core.shift_plan(p,n,q,m,out,size,limit)
+  need(result!==-2,'Search incomplete. Hold for review.')
+  need(result===0||result===1,'Invalid Blood scheduling input')
+  return result?Array.from(view(out,size)):'HOLD'
+ })))
+}
 export function checkShift(task,starts){
  const {jobs,closed}=task
  if(!Array.isArray(starts)||starts.length!==jobs.length||!Array.from(starts).every(t=>Number.isSafeInteger(t)&&t>=0&&t<64))return false
@@ -188,6 +198,18 @@ export function checkShift(task,starts){
  return block(rows,(p,n)=>block(edges,(q,m)=>core.shift_check(p,n,q,m)===1))
 }
 
+// Typed buffers are copied out before the shared allocator reclaims them.
+export function planShop({n,m,d,machine,bound},order){
+  const refine=order!==undefined
+  need(Number.isInteger(n)&&n>=1&&n<=64&&Number.isInteger(m)&&m>=1&&m<=32&&n*m<=1024,'Invalid shop shape')
+  return block(d,(p,a)=>block(machine,(q,b)=>block(new Int32Array(n*m+Number(refine)),(out,len)=>{
+    const span=refine?block(order,(r,c)=>core.shop_refine(n,m,p,a,q,b,r,c,bound,out,len)):
+      core.shop_seed(n,m,p,a,q,b,bound,out,len)
+    need(span>=0,span===-1&&refine?'Cyclic schedule':'Invalid shop input')
+    const t=view(out,n*m).slice()
+    return refine?{span,t,replayed:view(out,len)[n*m]}:{span,t}
+  })))
+}
 export function shopSpan(rows){
   need(Array.isArray(rows) && rows.length<=4096 && rows.every(x=>Number.isInteger(x)&&x>=0&&x<=1000100000),'Invalid operation evidence')
   return block(rows,(p,n)=>core.shop_check(p,n))

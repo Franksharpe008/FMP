@@ -1,0 +1,92 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Ordered, exhaustive scheduling on 3 resources over 64 slots. Always try
+// earlier starts first. Return a hold only after the entire search closes.
+// Independent validation remains in shift_check with a different representation.
+namespace firstmove
+
+fn occupy(duration: i32) -> u64 {
+    if duration == 64 { return std.u64.MAX }
+    (1u64 << duration.to_u64())-1
+}
+
+fn plan_at(jobs: [i32], mut start: [i32], index: u64, a: u64, b: u64, c: u64, mut budget: i32) -> i32 {
+    if budget <= 0 { return -2 }
+    budget -= 1
+    if index == start.len() { return 1 }
+    let offset = index*5
+    let resources = jobs[offset]
+    let lo = jobs[offset+1]
+    let end = jobs[offset+2]
+    let length = jobs[offset+3]
+    let deps = jobs[offset+4]
+    let mask = occupy(length)
+    let ma = if (resources & 1) != 0 { mask } else { 0u64 }
+    let mb = if (resources & 2) != 0 { mask } else { 0u64 }
+    let mc = if (resources & 4) != 0 { mask } else { 0u64 }
+    let busy = 0u64
+    if ma != 0 { busy = busy | a }
+    if mb != 0 { busy = busy | b }
+    if mc != 0 { busy = busy | c }
+    let t = lo
+    for j in 0..index {
+        if (deps & (1i32 << j.to_i32())) != 0 {
+            t = std.num.max(t,start[j]+jobs[j*5+3])
+        }
+    }
+    while t+length <= end {
+        let bit = t.to_u64()
+        if (busy & (mask << bit)) == 0 {
+            start[index] = t
+            let code = plan_at(jobs,mut start,index+1,a | (ma << bit),b | (mb << bit),c | (mc << bit),mut budget)
+            if code != 0 { return code }
+        }
+        t += 1
+    }
+    0
+}
+
+// Slots are ordinary machine-number/time pairs. Repeated closures are idempotent.
+// Job records are machine bits, earliest, deadline, duration and dependency bits.
+@export("shift_plan")
+pub fn shift_plan(jobs: [i32], closed: [i32], mut start: [i32], limit: i32) -> i32 {
+    if start.len() < 1 || start.len() > 16 || jobs.len() != start.len()*5 ||
+        closed.len() > 384 || closed.len()%2 != 0 || limit < 1 || limit > 500000 { return -1 }
+    let used: [u64;3] = [0,0,0]
+    let i = 0u64
+    while i < closed.len() {
+        let m = closed[i]
+        let t = closed[i+1]
+        if m < 0 || m > 2 || t < 0 || t > 63 { return -1 }
+        let k = m.to_u64()
+        used[k] = used[k] | (1u64 << t.to_u64())
+        i += 2
+    }
+    for k in 0..start.len() {
+        let j = k*5
+        if jobs[j] < 1 || jobs[j] > 7 || jobs[j+1] < 0 || jobs[j+2] > 64 ||
+           jobs[j+1] >= jobs[j+2] || jobs[j+3] < 1 || jobs[j+3] > 64 ||
+           jobs[j+4] < 0 || jobs[j+4] >= (1i32 << k.to_i32()) { return -1 }
+    }
+    let budget = limit
+    plan_at(jobs,mut start,0,used[0],used[1],used[2],mut budget)
+}
+
+test "schedule backtracks for a tight resource and distinguishes running out of time" {
+    let jobs: [i32;10] = [1,0,4,2,0, 3,0,2,2,0]
+    let closed: [i32;2] = [2,0]
+    let start: [i32;2] = [0,0]
+    assert shift_plan(jobs,closed,mut start,4) == -2
+    assert shift_plan(jobs,closed,mut start,5) == 1
+    assert start[0] == 2 && start[1] == 0
+}
+test "all 64 slots fit and the final slot counts" {
+    let jobs: [i32;5] = [7,0,64,64,0]
+    let closed: [i32;2] = [1,63]
+    let start: [i32;1] = [0]
+    let none = Vec.new<i32>()
+    assert shift_plan(jobs,closed,mut start,2) == 0
+    assert shift_plan(jobs,none,mut start,2) == 1
+    assert start[0] == 0
+    let cycle: [i32;5] = [1,0,1,1,1]
+    assert shift_plan(cycle,none,mut start,2) == -1
+}

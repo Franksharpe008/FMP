@@ -25,22 +25,40 @@ function connect(){
     return comparator()({brief:'Compare draft sections',required:work,locked:axes.filter((_,i)=>locks[i]),
       references:previous?[point('prior',previous)]:[],directions:[work]}).rows[0]
   }
-  const clear=()=>{result.classList.remove('error');result.textContent=''}
+  const pick=document.getElementById('pick-ending')
+  const clear=()=>{result.classList.remove('error');result.textContent='';pick.hidden=true}
+  for(const [i,key] of ['take-a','take-b'].entries())document.getElementById(key).onclick=()=>{
+    const parts=entries.slice(i*3,i*3+3).map(e=>e.value.trim())
+    if(!parts.every(v=>valid(v)))return form.requestSubmit()
+    const film=document.getElementById('film-brief')?.textContent
+    const brief=film||('Make a short film about '+parts[0]+'. End with '+parts[2]).slice(0,700)
+    window.openFmpStudio(brief,0,true,parts)
+  }
   const report=(text,bad=false)=>{result.classList.toggle('error',bad);result.textContent=text}
   form.addEventListener('input',clear)
   form.addEventListener('invalid',clear,true)
   const idea=key=>Object.fromEntries(axes.map((field,index)=>[field,document.getElementById('idea-'+key+'-'+index).value.trim()]))
   const names={idea:'subject',structure:'sequence',mechanism:'cause of the reveal'}
-  document.getElementById('compare-reset').onclick=()=>{form.reset();clear();entries[0].focus()}
+  document.getElementById('compare-reset').onclick=()=>{form.reset();clear();form.requestSubmit()}
   document.getElementById('compare-clear').onclick=()=>{entries.forEach(x=>{x.value=''});clear();entries[0].focus()}
+  const endings=new Map([
+    ['A green doorway',['A customer steps outside carrying a steaming pastry','A hand flips the open sign']],
+    ['The street is pitch black. A paper bag glides along the pavement.',['A tray of pastries rolls through the hatch into the waiting hands of the night shift.','A hatch flips up, spilling light and flour onto the street.']],
+    ['A lighthouse on an empty coast',['The tide draws back and reveals a runway of stranded stars.','Light from their decks draws a path home']],
+    ['A silver teaspoon',['An unseen hand lifts the spoon, revealing a ship reflected in its bowl.','The plug lifts and the boat vanishes']],
+    ['A streak of red paint',['The streak bends around a corner and draws a second track for the last runner.','The first runner tears through the wet paint']]
+  ])
   document.getElementById('compare-change').onclick=()=>{
-    const field=entries[5]
-    if(field.value!==field.defaultValue&&field.value.trim()!==''){
-      report('Your ending is still here. Reset the example first if you want to try the sample ending.')
+    const field=entries[5],choices=endings.get(entries[3].value)
+    if(!choices||!choices.includes(field.value)){
+      document.querySelector('#blood .aid-suggest').click()
+      document.querySelector('#blood .aid-panel').scrollIntoView({block:'center'})
       return
     }
-    field.value='A customer steps outside carrying a steaming pastry'
-    clear();field.focus()
+    field.value=choices[1-choices.indexOf(field.value)]
+    field.dispatchEvent(new Event('input',{bubbles:true}))
+    form.requestSubmit()
+    result.scrollIntoView({block:'center'})
   }
   form.onsubmit=e=>{
     e.preventDefault();clear()
@@ -50,6 +68,7 @@ function connect(){
       // The visitor judges fit. No claim about the brief is supplied to the engine.
       const data={brief:'Compare two descriptions',references:[{id:'a',...idea(0)}],directions:[{id:'b',...idea(1)}]}
       const row=check(data).rows[0]
+      pick.hidden=false
       if(row.status==='revise'){
         const parts=row.issues[0].shared.map(k=>names[k])
         const list=parts.length===3?'subject, sequence and cause of the reveal':parts.join(' and ')
