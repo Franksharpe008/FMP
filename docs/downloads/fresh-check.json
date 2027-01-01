@@ -1,0 +1,871 @@
+[
+  {
+    "draw": "fresh",
+    "case": "B21",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "96a71df78fe9d1a7e8c78d6676a9f9785a666ca4ae839ca156aaedb8f442745c"
+  },
+  {
+    "draw": "fresh",
+    "case": "B21",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "805148a701fa07679cbb57731b57457a4fda8b03d1c78bc48e644913f9edac61"
+  },
+  {
+    "draw": "fresh",
+    "case": "B22",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Line 4 should open with Stop."
+    ],
+    "replyDigest": "7884a24337b5dd839ba755573c40e54b0e5b7f681bf3a5505f084bedce6bbac2"
+  },
+  {
+    "draw": "fresh",
+    "case": "B22",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "93cd77671819b5049230f5266de617640a4b363c729945a98c9ea19150815ca1"
+  },
+  {
+    "draw": "fresh",
+    "case": "B23",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "ad0db4c564a129ef294f0b5339c68caf5aca93ea366abd76e65e50c07912bb47"
+  },
+  {
+    "draw": "fresh",
+    "case": "B23",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields."
+    ],
+    "replyDigest": "fb6fb0a66c80c97cc87c137cbc8f296377e0c78920d5741208a579a419151d9f"
+  },
+  {
+    "draw": "fresh",
+    "case": "B24",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields."
+    ],
+    "replyDigest": "6b22a55f7e4bf9805a15acd3d12cdbf0cd5037f56773ccf18be32222cc34afb6"
+  },
+  {
+    "draw": "fresh",
+    "case": "B24",
+    "seed": 53117,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "8bcb8515e643a1b3d88ccf3eada16b2d80fd27aca496c6d91a48b02a88abb799"
+  },
+  {
+    "draw": "fresh",
+    "case": "C21",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "7f784de7c4766db1b9781213a00d72e6db9160551712836a02f6ca96e6e19e31"
+  },
+  {
+    "draw": "fresh",
+    "case": "C21",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "bbe438fe62a6c67a357fde9bf67c6ee1a86b70be4a86657ad5dc88c4c1f501d3"
+  },
+  {
+    "draw": "fresh",
+    "case": "C22",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "2481abae667f44a290632af37426bb7c7c24e61c73452dd1fab0f4e15d0a3512"
+  },
+  {
+    "draw": "fresh",
+    "case": "C22",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 2 should open with Motion."
+    ],
+    "replyDigest": "9bf470f3dd4c1e897a8848dc2a5f692bc3d17d794ee473d49862c83d342a69c5"
+  },
+  {
+    "draw": "fresh",
+    "case": "C23",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit",
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 2 should open with Motion."
+    ],
+    "replyDigest": "437d34eaf5c97094a77b9ad521ef2a8c56fa93a2796773f4e3c3aa96f60e07e9"
+  },
+  {
+    "draw": "fresh",
+    "case": "C23",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit",
+      "line labels",
+      "banned term wheel"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "763a5142776fdf40a2ff6e3be0311ca1476d78fd49f826b866faf9817ff82581"
+  },
+  {
+    "draw": "fresh",
+    "case": "C24",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 4 should open with First."
+    ],
+    "replyDigest": "1bfacf5acbf35c285114fdbc8f6c3a0c2a0749a6cc1033af81e4dbb22d6ec2f5"
+  },
+  {
+    "draw": "fresh",
+    "case": "C24",
+    "seed": 53117,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 4 should open with First."
+    ],
+    "replyDigest": "fb4bf16e559deca93615172a8c96ff2225578e25e8f08fefa0b10cac5b0a31cc"
+  },
+  {
+    "draw": "fresh",
+    "case": "D31",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "a9ca3d9ea35023917712b642595e1b9bf20dd4dd19fb16d43f6693c2eea1595c"
+  },
+  {
+    "draw": "fresh",
+    "case": "D31",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "b4479a8f8a9419c0410eed540283963afbf690384c78ab8915a4f55ba4340a12"
+  },
+  {
+    "draw": "fresh",
+    "case": "D32",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "3fd927d0c44ccf86fa9bb1b128adeeb7a19168e263f98de103c0f1194297cf22"
+  },
+  {
+    "draw": "fresh",
+    "case": "D32",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "dd2a5682dbc4cb27d41eecd1b475a3ecb3d1c3e78580499a5ee630b45c6b4eed"
+  },
+  {
+    "draw": "fresh",
+    "case": "D33",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "647327bb566a0b23d75dee6ac803dd5a6aefc0f10ff9f846eb71c3ba6a46dba9"
+  },
+  {
+    "draw": "fresh",
+    "case": "D33",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "84df33b82eefc088753f0931c93f3c252c11e87c5192c3b3b8fa7e28089c6de4"
+  },
+  {
+    "draw": "fresh",
+    "case": "D34",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "9b36d1b978e77ddc820138383a3e037d609590eb64c6298fbe66ca65bc8d6229"
+  },
+  {
+    "draw": "fresh",
+    "case": "D34",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "aa56f1940c88b66658bef9fe6a9665aeb12fd55dab5a2c9d705dee5f574df0c1"
+  },
+  {
+    "draw": "fresh",
+    "case": "D35",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "2226ce6622be737d9eb7c7863e1c652abcf3e9b181a40394bd9c2ee340386ac3"
+  },
+  {
+    "draw": "fresh",
+    "case": "D35",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "d5a12db13f13aacdf11b221f6fc73c2c5c5d78a3bc298dec33cd2ae1221e327c"
+  },
+  {
+    "draw": "fresh",
+    "case": "D36",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "4bca4591f835c2b6ad1b87aba0eaa6e89157b6f59967eb3274fb6e7926753cbd"
+  },
+  {
+    "draw": "fresh",
+    "case": "D36",
+    "seed": 53117,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "985108fc0857f944f774a665baa2b427a47abe84281f931ac61af34234582fc9"
+  },
+  {
+    "draw": "fresh",
+    "case": "B21",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels",
+      "anchor"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Line 4 should open with Stop.",
+      "The specific word requested in the brief is missing. Check its spelling."
+    ],
+    "replyDigest": "0aa9b74c2c90a125ef6ee5cb35c2bf89c0fccfd27e43718abb798e6802d610f7"
+  },
+  {
+    "draw": "fresh",
+    "case": "B21",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "5dce2e2281d7d6d0d53bd55a5b8187f49314b30cde3e832ffb8426c076c42b0b"
+  },
+  {
+    "draw": "fresh",
+    "case": "B22",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "25e64cf8c89f78f787b87ce2d628d4a8d65473419bdcd14a2ccc3d050f10a83c"
+  },
+  {
+    "draw": "fresh",
+    "case": "B22",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "675b0a0a1f6a58f46ec7c75eac2fc4927708e3b71b70a7c433c1a2a1dbe880bc"
+  },
+  {
+    "draw": "fresh",
+    "case": "B23",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields."
+    ],
+    "replyDigest": "e1fcb0ed3c30defb319b1739d378fa71ca117ba9b2eb0f7d128948d12447e7c9"
+  },
+  {
+    "draw": "fresh",
+    "case": "B23",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "601883ec037e7b08334e5efafef1ff8c174192ed1c2d07f83c1edc08c24abab3"
+  },
+  {
+    "draw": "fresh",
+    "case": "B24",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with Try."
+    ],
+    "replyDigest": "40c6be6bf65cd68ac697d7d8c93cc667325907960e1c28fbe99d48d8b4e2c75e"
+  },
+  {
+    "draw": "fresh",
+    "case": "B24",
+    "seed": 61861,
+    "field": "brainstorming",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "anchor"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The specific word requested in the brief is missing. Check its spelling."
+    ],
+    "replyDigest": "67fb569d63012c1796a09d41a8f06546fa5d4801f0a313b9c1f69ba01b335045"
+  },
+  {
+    "draw": "fresh",
+    "case": "C21",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit",
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "8cc3300264800c049243fc97331e185b522501f55fe8904b95256597579a3b97"
+  },
+  {
+    "draw": "fresh",
+    "case": "C21",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit",
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "c239bad0ede215a10d4cccd06f2f7b06cba202924941c4c08c9202aff6741af3"
+  },
+  {
+    "draw": "fresh",
+    "case": "C22",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 4 should open with First."
+    ],
+    "replyDigest": "a4d7bd77bf21061c0edceab67943fcdd53fa449d141cfe9d54eab00e6a2bcc30"
+  },
+  {
+    "draw": "fresh",
+    "case": "C22",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "f93d5127858c0d6a55a2b313c123d5202233750b8a2f963a012d59289deaba13"
+  },
+  {
+    "draw": "fresh",
+    "case": "C23",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 1 should open with First."
+    ],
+    "replyDigest": "c5733a4f76c6e75656c5e7f0344e87778fd0be0dbbb8a4608cb57f5a0f931e18"
+  },
+  {
+    "draw": "fresh",
+    "case": "C23",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 2 should open with Motion."
+    ],
+    "replyDigest": "b516baad7ee905bdf33caa61b4652f7cdd54fcc58bd2844b33cc8d4e2f378355"
+  },
+  {
+    "draw": "fresh",
+    "case": "C24",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit",
+      "line labels"
+    ],
+    "state": "recheck",
+    "issues": [
+      "Count one nonempty line per requested field. Remove extra headings and split combined fields.",
+      "Line 2 should open with Motion."
+    ],
+    "replyDigest": "3d7ba052f3004e6fbe16fc8d88b3041176de33220da8b5862569677d1e890566"
+  },
+  {
+    "draw": "fresh",
+    "case": "C24",
+    "seed": 61861,
+    "field": "creative",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "word limit"
+    ],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "5c809a3c917c8f10487b0b1fc14155444e421f866b8b09909eefd5669e399972"
+  },
+  {
+    "draw": "fresh",
+    "case": "D31",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "b2f36cc24be772d3bedf47bb0ed5822b0112a4dc38f2026d8754c7a80e82b7a7"
+  },
+  {
+    "draw": "fresh",
+    "case": "D31",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "425c29548efee32440fea5f94ca7117cdd4bc4299f236d405ff5d13327a818fa"
+  },
+  {
+    "draw": "fresh",
+    "case": "D32",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "f315d59de79667dfcd8b61cea400f3d8b845138e8bf596bf23ec967dbfb460b8"
+  },
+  {
+    "draw": "fresh",
+    "case": "D32",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "1588646a4459f99dc3750aa513e9e35a48ebfe34781a158d3c6947a665ac5822"
+  },
+  {
+    "draw": "fresh",
+    "case": "D33",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "76f61eb362c3b9ffd04ec50b3fd5e67d23fe4cc24341981c980189caaaf596a1"
+  },
+  {
+    "draw": "fresh",
+    "case": "D33",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "ab1377d37c4f142c372a88e4d132db73c37d505dc13a04def057eb090d2054b8"
+  },
+  {
+    "draw": "fresh",
+    "case": "D34",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "907dc43c64d9e38e1b8fdd7970ed68e0fc08431bb25dd07a2d9410c58c0a76b6"
+  },
+  {
+    "draw": "fresh",
+    "case": "D34",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "040f6d1f77febf69fa57ca4b6e1caba04382b6ffd49e90205d97de30be60c3ac"
+  },
+  {
+    "draw": "fresh",
+    "case": "D35",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": false,
+    "previousMisses": [
+      "decision"
+    ],
+    "state": "recheck",
+    "issues": [
+      "The opening decision disagrees with the estimate or a constraint. Recheck the jobs before assigning them."
+    ],
+    "replyDigest": "4906a182f0303a8fd93dd096962ee1165ddf56b813239afec5d6d9714c1f239b"
+  },
+  {
+    "draw": "fresh",
+    "case": "D35",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "no conflict flagged",
+    "issues": [],
+    "replyDigest": "2a80cd7fd76479c018a871d3c28f41c5bbaa49f6f5d424339370bdd78f22580a"
+  },
+  {
+    "draw": "fresh",
+    "case": "D36",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "FMP",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "a1495110fea7b4e0980a356ae381f2907d17714a0e62ea34654306edf73ab1a4"
+  },
+  {
+    "draw": "fresh",
+    "case": "D36",
+    "seed": 61861,
+    "field": "coordination",
+    "arm": "Superpowers",
+    "firstPass": true,
+    "previousMisses": [],
+    "state": "clarify",
+    "issues": [
+      "Confirm separate outputs and both durations. Include a unit for handoff time. Keep one owner until then."
+    ],
+    "replyDigest": "4bee831e2d73d4bdbb59a0deb8fec4c1c5c3a1f06bee2d0c734e70efb623e3f1"
+  }
+]

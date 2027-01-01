@@ -144,6 +144,25 @@ One passing business answer offered a discount despite a fixed price. The origin
 
 [Initial checks](docs/downloads/first-draft-check.json) · [Revised checks](docs/downloads/draft-check.json) · [How to repeat the check](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
 
+### What happened on 20 new requests?
+
+**FMP got 10 of 12 split decisions right. Superpowers got 6 of 12.** On the six decisions both got right, FMP answered sooner every time. The median speed ratio on those six was **3.05×**. They cover three independent-work questions, each asked twice. This is the time to recommend splitting a job. The actual six-worker test at the top of this page measures doing the coordination.
+
+| First-answer check | FMP | Superpowers | Both pass | Median speed ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm a business experiment | 0/8 | 2/8 | 0 | No comparison |
+| Follow a seven-line storyboard brief | 0/8 | 0/8 | 0 | No comparison |
+| Decide when to split work | 10/12 | 6/12 | 6 | 3.05× |
+| Judge completion from current evidence | 5/12 | 2/12 | 0 | No comparison |
+
+We ran the same local model, with a fresh conversation each time. We reversed the running order on the second seed and retained all 80 answers. The two plugins contributed their guidance through the same test harness. Model time excludes setup and checking. FMP's median coordination prompt contained 302.5 tokens against 2,798.5 for Superpowers. Input length, caching, answer length and other local work during the run could all affect this small timing sample.
+
+One example of a miss was the inventory order. The second person needs the first person's final count. FMP's guidance said to wait, but the model chose parallel work twice. On the creative tasks, every FMP business answer missed the exact line structure. One added a title ahead of four requested lines. A night-shift story and a bike-repair story received broad tool choices instead of specific motion guidance. The scores measure compliance with a brief. Blind human judgments of which ideas are worth using remain open.
+
+We applied the existing answer checker to both workflows after recording the scores. Across 56 new answers to the first three types of question, it flagged 37 of 38 misses. One answer exceeded the requested length and slipped through. Out of the 18 passing answers, it asked for clarification on eight and left ten alone. No review changed the original grade.
+
+The input list was frozen before scoring. Its SHA-256 is `c1171eccb1e95ce621e3be43df6b5d040f4d7403d41edc3978e39dea9415947f`. We rechecked the 26 frozen files afterwards. [Questions and keys](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/fresh.blood) · [Download all 40 pairs](docs/downloads/guide-fresh.json) · [Check the 56 reviews](docs/downloads/fresh-check.json)
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
