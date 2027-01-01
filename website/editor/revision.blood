@@ -1,0 +1,152 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// Readings 0..2 are immutable originals. Inference appends at most three
+// observations per open section. A cursor records which reading was accepted,
+// so later prompts never use a rejected attempt or clean a protected line.
+@derive(std.Json)
+struct Cursor {
+    accepted:Vec<u64> = [],
+    start:u64=3,
+}
+@derive(std.Json)
+struct RevisionTarget {prior:bool,selected:Option<str> = .None,only:Option<u64> = .None}
+@derive(std.Json)
+struct Revision {
+    brief:str,domain:str="",angle:str,change:str="",detail:str="",seed:u64,
+    locks:Vec<bool>,steps:Vec<Vec<str>> = [],labels:Vec<str> = [],aims:Vec<str> = [],
+    subject:Vec<str>,phrase:str,feedback:Option<RevisionTarget> = .None,
+    readings:Vec<DraftCandidate>,cursor:Cursor=Cursor {},
+}
+@derive(std.Json)
+struct DraftEvent {
+    phase:str,
+    @std.Json(omit_empty:true) i:Option<u64> = .None,
+    @std.Json(omit_empty:true) missing:Option<bool> = .None,
+    @std.Json(omit_empty:true) text:str="",
+    @std.Json(omit_empty:true) status:str="",
+    @std.Json(omit_empty:true) parts:Vec<str> = [],
+    @std.Json(omit_empty:true) notice:Option<DraftNotice> = .None,
+}
+@derive(std.Json)
+struct RevisionStep {
+    cursor:Cursor=Cursor {},
+    events:Vec<DraftEvent> = [],
+    messages:Vec<Turn> = [],
+    seed:u64=0,
+    error:str="",
+}
+
+// A single-section rewrite temporarily protects everything else. The page
+// still checks the result against the original locks before committing it.
+fn target_revision(mut q:Revision) -> bool {
+    if q.locks.len()!=3 {return false}
+    if q.steps.len()>0 {
+        if q.steps.len()!=3 || q.labels.len()!=0 || q.aims.len()!=0 {return false}
+        for row in q.steps {
+            if row.len()!=3 {return false}
+            q.labels.push(row[0].clone())
+            q.aims.push(row[2].clone())
+        }
+    }
+    if q.labels.len()!=3 || q.aims.len()!=3 {return false}
+    if q.feedback is Option.Some(f) {
+        if f.only is Option.Some(slot) {
+            if slot>=3 {return false}
+            for k in 0..3 {if k!=slot {q.locks[k]=true}}
+            q.feedback=.Some(RevisionTarget {prior:f.prior,selected:.Some(std.text.lower(q.labels[slot]))})
+        }
+    }
+    true
+}
+
+fn manuscript(q:Revision,cursor:Cursor) -> DraftEvent {
+    let final=DraftEvent {phase:"complete"}
+    let normalized=Vec.new<str>()
+    for index in cursor.accepted {
+        final.parts.push(q.readings[index].text.clone())
+        normalized.push(std.text.join(q.readings[index].words,""))
+    }
+    if q.feedback is Option.Some(f) {
+        final.notice=.Some(draft_notice(DraftFeedback {prior:f.prior,selected:f.selected.clone(),locks:q.locks.clone(),normalized}))
+    }
+    final
+}
+
+fn next_section(q:Revision) -> RevisionStep {
+    let rejected=RevisionStep {error:"runtime"}
+    let n=q.readings.len()
+    let step=RevisionStep {cursor:q.cursor.clone()}
+    let count=step.cursor.accepted.len()
+    let start=step.cursor.start
+    if n<3 || n>12 || count>=3 || start<3 || start>n || n-start>3 || q.seed>1073741823 ||
+        q.locks.len()!=3 || q.labels.len()!=3 || q.aims.len()!=3 {return rejected}
+    for k in 0..count {
+        let j=step.cursor.accepted[k]
+        if j>=start || (q.locks[k] && j!=k) || (!q.locks[k] && j<3) {return rejected}
+    }
+    for i in count..3 {
+        if q.locks[i] {
+            step.cursor.accepted.push(i)
+            continue
+        }
+        let input=Brief {slot:i,seed:q.seed,brief:q.brief.clone(),angle:q.angle.clone(),
+            domain:q.domain.clone(),change:q.change.clone(),detail:q.detail.clone(),
+            original:q.readings[i].clean.clone(),parts:[],contains:[],
+            labels:q.labels.clone(),aims:q.aims.clone(),locks:q.locks.clone()}
+        let prior=Vec.new<Vec<str>>()
+        for j in 0..3 {
+            let line=q.readings[if j<i {step.cursor.accepted[j]} else {j}]
+            input.parts.push(line.clean.clone())
+            input.contains.push(line.found)
+            prior.push(line.words.clone())
+        }
+        let attempts=Vec.new<DraftCandidate>()
+        for j in step.cursor.start..n {attempts.push(q.readings[j].clone())}
+        let next=draft_step(DraftCycle {input,prior,attempts,phrase:q.phrase.clone(),subject:q.subject.clone()})
+        if next.state=="written" {
+            for j in step.cursor.start..n {
+                if q.readings[j].text==next.text {
+                    step.cursor.accepted.push(j)
+                    break
+                }
+            }
+            if step.cursor.accepted.len()!=i+1 {return rejected}
+            step.cursor.start=n
+            step.events.push(DraftEvent {phase:"written",i:.Some(i),text:next.text.clone()})
+            continue
+        }
+        if next.state=="short" {return RevisionStep {error:"short"}}
+        if next.messages.len()==0 || n-step.cursor.start>=3 {return rejected}
+        if next.state=="part" {
+            let label=std.text.lower(q.labels[i])
+            step.events.push(DraftEvent {phase:"part",i:.Some(i),status:"Writing ${label}…"})
+        } else if next.state=="retry" {
+            let status=if next.missing {"Looking for a way to keep your detail…"} else {"Trying a different take…"}
+            step.events.push(DraftEvent {phase:"retry",i:.Some(i),status,missing:.Some(next.missing)})
+        }
+        step.messages=next.messages.clone()
+        step.seed=next.seed
+        return step
+    }
+    step.events.push(manuscript(q,step.cursor))
+    step
+}
+
+test "a single revision preserves the spelling of both locked originals and emits a complete take" {
+    let locked=DraftCandidate {text:"  RaIn! ",clean:"RaIn!",lower:"  rain! ",words:["rain"],found:false}
+    let q=Revision {brief:"Walk",angle:"Follow",seed:8,locks:[true,false,false],
+        steps:[["A","One","1"],["B","Two","2"],["C","Three","3"]],phrase:"",subject:[],
+        readings:[locked.clone(),locked.clone(),locked.clone()],feedback:.Some(RevisionTarget {prior:true,only:.Some(1)})}
+    assert target_revision(mut q) && q.locks==[true,false,true]
+    let start=next_section(q)
+    assert start.seed==9 && start.cursor.accepted==[0] && start.events[0].status=="Writing b…"
+    q.cursor=start.cursor.clone()
+    q.readings.push(DraftCandidate {text:"Fall.",clean:"Fall.",lower:"fall.",words:["fall"],found:false})
+    let done=next_section(q)
+    assert done.messages.len()==0 && done.cursor.accepted==[0,3,2]
+    assert done.events.len()==2 && done.events[1].parts==["  RaIn! ","Fall.","  RaIn! "]
+    assert done.events[1].notice is Option.Some(_)
+    q.cursor.accepted=[3]
+    assert next_section(q).error=="runtime"
+}

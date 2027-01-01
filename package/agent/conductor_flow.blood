@@ -1,0 +1,220 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host supplies approved source, physical lines and fresh test results.
+// Worker payloads are intentionally narrower than the operator's manifest.
+namespace agent
+
+@derive(std.Json)
+struct DiscoveryCandidate {file:str,lines:Vec<str>,hits:Vec<u64>}
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DiscoveryInputs {
+    issue:str,goal:str,paths:Vec<str>,candidates:Vec<DiscoveryCandidate>,origin:Option<std.json.Value> = .None,
+}
+@derive(std.Json)
+struct DiscoveryPayload {
+    issue:str,goal:str,excerpts:Vec<std.json.Value>,menu:Vec<std.json.Value>,
+    @std.Json(omit_empty:true) traceOrigin:Option<std.json.Value> = .None,
+}
+@derive(std.Json)
+struct DiscoveryPacket {payload:DiscoveryPayload,schema:ConductorSchema}
+
+fn discovery_excerpt(lines:Vec<str>,hit:u64) -> str {
+    let from=if hit>4 {hit-4} else {0u64}
+    let stop=if hit>=lines.len() || hit+5>=lines.len() {lines.len()} else {hit+5}
+    let text=""
+    let count=0u64
+    if from>=stop {return text}
+    for i in from..stop {
+        if i>from {text.push_char('\n');count+=1}
+        if count==750 {break}
+        for c:u32 in lines[i].chars() {
+            text.push_char(std.text.Char(c))
+            count+=1
+            if count==750 {return text}
+        }
+    }
+    text
+}
+
+fn discovery_packet(q:DiscoveryInputs) -> str {
+    if q.paths.len()==0 || q.paths.len()>5000 {return reject_board("Invalid project")}
+    let menu=Vec.new<std.json.Value>()
+    let index=Map.new<str,u64>()
+    for i in 0..q.paths.len() {
+        let path=q.paths[i]
+        index.insert(path.clone(),i+1)
+        menu.push(probe_list([probe_number(i+1),probe_text(path)]))
+    }
+    let excerpts=Vec.new<std.json.Value>()
+    for row in q.candidates {
+        let file=row.file
+        let id=index.get(file) ?? return reject_board("'${file}' is not in list")
+        let chunks=Vec.new<std.json.Value>()
+        for hit in row.hits {chunks.push(.Str {value:discovery_excerpt(row.lines,hit)})}
+        excerpts.push(probe_list([probe_number(id),probe_text(file),probe_list(chunks)]))
+    }
+    let payload=DiscoveryPayload {issue:q.issue.clone(),goal:q.goal.clone(),menu,excerpts,traceOrigin:q.origin.clone()}
+    std.json.encode(DiscoveryPacket {payload,schema:conductor_schema(q.paths.len())})
+}
+
+// Use the order of the withheld questions to bind each verdict to its slot.
+@derive(std.Json)
+struct PredictionSchema {
+    r#type:str="object",properties:std.json.Value,required:Vec<str>,additionalProperties:bool=false,
+}
+fn prediction_schema(count:u64) -> PredictionSchema {
+    let fields=std.json.object()
+    let keys=Vec.new<str>()
+    for i in 0..count {keys.push("q${i}")}
+    keys.push("requirement")
+    keys.push("preservation")
+    for i in 0..keys.len() {
+        let field=std.json.object()
+        field.push("type",probe_text("string"))
+        let choices:Vec<str> = if i<count {["yes","no","unknown"]} else {["approve","reject","uncertain"]}
+        let options=Vec.new<std.json.Value>()
+        for word in choices {options.push(probe_text(word))}
+        field.push("enum",probe_list(options))
+        fields.push(keys[i].clone(),field.finish())
+    }
+    PredictionSchema {properties:fields.finish(),required:keys}
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReviewInputs {
+    red:i32,green:i32,notes:Vec<std.json.Value>,issue:str,patch:str,sourceContext:std.json.Value,
+    questions:Vec<WitnessQuestion> = [],examples:Vec<ExampleResult> = [],challenge:std.json.Value= .Null,
+}
+@derive(std.Json)
+struct ReviewedSources {
+    issue:str,patch:str,sourceContext:std.json.Value,
+    @std.Json(flatten:true) public:PublicReview,
+}
+@derive(std.Json)
+struct PublicReviewer {
+    @std.Json(flatten:true) source:ReviewedSources,
+    challenge:std.json.Value,
+}
+@derive(std.Json)
+struct PredictionReviewer {
+    @std.Json(flatten:true) source:ReviewedSources,
+    @std.Json(omit_empty:true) executedExamples:Vec<ExampleResult>,
+    predictions:Vec<WitnessQuestion>,
+}
+@derive(std.Json)
+struct PublicReviewPacket {payload:PublicReviewer,schema:ConductorSchema}
+@derive(std.Json)
+struct PredictionPacket {payload:PredictionReviewer,schema:PredictionSchema}
+
+fn reviewer_packet(q:ReviewInputs) -> str {
+    let fields=review_observations(ReviewWitness {red:q.red,green:q.green,notes:q.notes.clone()})
+        ?? return reject_board("Missing test evidence")
+    let source=ReviewedSources {issue:q.issue.clone(),patch:q.patch.clone(),sourceContext:q.sourceContext.clone(),public:fields}
+    if q.examples.len()>0 && (q.questions.len()==0 || q.examples.len()<2 || q.examples.len()>8) {
+        return reject_board("Example count mismatch")
+    }
+    if q.questions.len()==0 {
+        let payload=PublicReviewer {source,challenge:q.challenge.clone()}
+        return std.json.encode(PublicReviewPacket {payload,schema:conductor_schema(0)})
+    }
+    if q.questions.len()<3 || q.questions.len()>8 {return reject_board("Expect 3-8 observations")}
+    let payload=PredictionReviewer {source,executedExamples:q.examples.clone(),predictions:q.questions.clone()}
+    std.json.encode(PredictionPacket {payload,schema:prediction_schema(q.questions.len())})
+}
+
+fn conductor_flow(action:i32,text:str) -> str {
+    try {
+        if action==301 {return discovery_packet(std.json.decode<DiscoveryInputs>(text)?)}
+        if action==302 {return reviewer_packet(std.json.decode<ReviewInputs>(text)?)}
+        if action==303 {
+            let count=std.json.decode<u64>(text)?
+            if count>8192 {return reject_board("Excessive predictions")}
+            return std.json.encode(prediction_schema(count))
+        }
+        if action==304 {return check_examples(text)}
+        if action==305 {return review_spans(std.json.decode<ChangedFunctions>(text)?)}
+        "invalid-conductor"
+    } catch {std.json.Bad {..}=>reject_board("Invalid evidence")}
+}
+
+@derive(std.Json)
+struct ExampleChecks {
+    dependent:bool,questionKeys:Vec<str>,names:Vec<str>,keys:Vec<str>,results:Vec<std.json.Value>,
+}
+@derive(std.Json)
+struct ExampleResult {r#case:str,observed:bool}
+@derive(std.Json)
+struct CheckedExamples {questions:Vec<WitnessQuestion>,examples:Vec<ExampleResult>}
+
+// Check withheld outcomes before admitting illustrative examples. The host
+// normalizes Unicode whitespace and case and detects referential phrases.
+fn check_examples(text:str) -> str {
+    let checked=witness_request(185,text)
+    let rows=try {std.json.decode<Vec<WitnessQuestion>>(checked)?}
+        catch {std.json.Bad {..}=>{return checked}}
+    let q=try {std.json.decode<ExampleChecks>(text)?}
+        catch {std.json.Bad {..}=>{return reject_board("Bad example")}}
+    if q.dependent {return reject_board("Make each shuffled question self-contained")}
+    let n=q.names.len()
+    if n<2 || n>8 || q.results.len()!=n {return reject_board("Example count mismatch")}
+    if q.questionKeys.len()!=rows.len() || q.keys.len()!=n {return reject_board("Bad example")}
+    let seen=Set.new<str>()
+    for key in q.questionKeys {seen.insert(key.clone())}
+    let examples=Vec.new<ExampleResult>()
+    for i in 0..n {
+        let observed=q.results[i].as_bool() ?? return reject_board("Bad example")
+        if q.names[i]=="" {return reject_board("Bad example")}
+        if seen.contains(q.keys[i]) {return reject_board("Duplicate observation")}
+        seen.insert(q.keys[i].clone())
+        examples.push(ExampleResult {r#case:q.names[i].clone(),observed})
+    }
+    std.json.encode(CheckedExamples {questions:rows,examples})
+}
+
+
+// Parser locations are inclusive and one-based. The host diff uses zero-based,
+// half-open ranges. Prefer the innermost definition for each complete edit.
+@derive(std.Json)
+struct ChangedFunctions {owners:Vec<Vec<u64>>,edits:Vec<Vec<u64>>}
+fn review_spans(q:ChangedFunctions) -> str {
+    let error="Review needs a complete edited function"
+    for owner in q.owners {
+        if owner.len()!=2 || owner[0]==0 || owner[0]>owner[1] {return reject_board(error)}
+    }
+    let spans=Vec.new<Vec<u64>>()
+    for edit in q.edits {
+        if edit.len()!=2 || edit[0]>=edit[1] {return reject_board(error)}
+        let lo=0u64
+        let hi=0u64
+        for owner in q.owners {
+            if owner[0]>edit[0]+1 || owner[1]<edit[1] {continue}
+            if lo==0 || owner[1]-owner[0]<hi-lo {lo=owner[0];hi=owner[1]}
+        }
+        if lo==0 {return reject_board(error)}
+        spans.push([lo,hi])
+    }
+    std.json.encode(spans)
+}
+
+test "a reviewer gets the narrowest complete function and no bare deletion" {
+    let q=ChangedFunctions {owners:[[1,15],[3,6]],edits:[[2,6],[6,7]]}
+    assert review_spans(q)=="[[3,6],[1,15]]"
+    q.edits=[[4,4]]
+    assert review_spans(q).contains("complete edited function")
+    q.edits=[[14,16]]
+    assert review_spans(q).contains("complete edited function")
+}
+
+test "prediction review omits the challenge and rejects failed test evidence" {
+    let a=WitnessQuestion {kind:"issue",question:"Would it work?"}
+    let b=WitnessQuestion {kind:"control",question:"Is the old behavior stable?"}
+    let c=WitnessQuestion {kind:"control",question:"Is the boundary respected?"}
+    let q=ReviewInputs {red:1,green:0,notes:[],issue:"report",patch:"change",sourceContext:.Null,
+        questions:[a,b,c],challenge:probe_text("sensitive")}
+    let packet=reviewer_packet(q)
+    assert packet.contains("predictions") && packet.contains("q2")
+    assert !packet.contains("sensitive") && !packet.contains("challenge")
+    q.green=1
+    assert reviewer_packet(q).contains("Missing test evidence")
+}

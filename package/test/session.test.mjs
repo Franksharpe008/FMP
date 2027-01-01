@@ -1,15 +1,16 @@
 import {contracts,runCLI} from './contracts.mjs'
 import {join} from 'node:path'
-import {mkdtempSync,writeFileSync,existsSync,rmSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,writeFileSync,existsSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 
 contracts(13,[
  "a trusted session allows only locally declared tests and rejects stale writes"
 ],t=>{
- const cwd=mkdtempSync(join(tmpdir(),'fmp-test-'))
- t.after(()=>rmSync(cwd,{recursive:true,force:true}))
- const opts={cwd,encoding:'utf8',env:{PATH:process.env.PATH,HOME:cwd,FMP_HOME:join(cwd,'private'),GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}}
+ const home=mkdtempSync(join(tmpdir(),'fmp-test-')),cwd=join(home,'project')
+ t.after(()=>rmSync(home,{recursive:true,force:true}))
+ mkdirSync(cwd)
+ const opts={cwd,encoding:'utf8',env:{PATH:process.env.PATH,HOME:home,FMP_HOME:join(home,'private'),GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}}
  const git=(...a)=>execFileSync('git',a,opts)
  git('init','-qb','work')
  writeFileSync(join(cwd,'.gitignore'),'private/\n')

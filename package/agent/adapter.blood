@@ -1,0 +1,17 @@
+// Shared by the installed agent and the page planner.
+namespace agent
+
+@export("advise")
+pub fn advise(action: i32, raw: [u8], mut output: [u8]) -> i32 {
+    if raw.len() > 16777216 || (action < 5 && raw.len() > 262144) { return -1 }
+    try {
+        let text = std.text.from_utf8_slice(raw)?
+        let result = dispatch(action,text)
+        if result=="invalid-dependency" { return -5 }
+        if result.len == 0 || result.starts_with("invalid-") { return -2 }
+        if result.len > output.len() { return -3 }
+        let data: [u8] = result
+        for i in 0..data.len() { output[i] = data[i] }
+        data.len().to_i32()
+    } catch { std.Malformed { .. } => -4 }
+}

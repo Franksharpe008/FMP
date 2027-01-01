@@ -96,12 +96,12 @@ def conduct(job,log,scratch,cli):
         return data
     def fresh():
         need(src.ticket(inventory(job))==menu,'Assignment sources changed')
-    def request(role,body,schema):
+    def request(role,payload,schema):
         fresh()
         reviewer=role=='review'
         need(log['calls'].count(role)<(1 if role=='diagnose' else job['limit']),'Role budget exhausted')
         log['calls'].append(role)
-        packet=dict(role=role,payload=body,schema=schema)
+        packet=dict(role=role,payload=payload,schema=schema)
         packet['token']=freeze([job['contract'],len(log['calls']),packet])
         with tempfile.TemporaryDirectory(dir=scratch) as cwd:
             result=json.loads(run(job['reviewer' if reviewer else 'worker'],packet,wd=cwd,timeout=190))
@@ -120,14 +120,9 @@ def conduct(job,log,scratch,cli):
     mapping=search(issue,corpus,bool(modes['focus']),cli[0])
     tip=api('focus',mapping,*modes['focus'])
     # Use approved paths only. Give the investigator context around exact hits.
-    excerpts=[]
-    for entry in tip['candidates']:
-        text=corpus[entry['file']].splitlines()
-        chunks=['\n'.join(text[max(0,h['line']-4):h['line']+5])[:750] for h in entry['hits']]
-        excerpts.append([menu['files'].index(entry['file'])+1,entry['file'],chunks])
-    schema=policy('schema',len(menu['files']))
-    discovery=dict(issue=issue,goal=goal,excerpts=excerpts,menu=list(enumerate(menu['files'],1)))
-    if origin:discovery['traceOrigin']=origin
+    candidates=[dict(file=c['file'],lines=corpus[c['file']].splitlines(),hits=[h['line'] for h in c['hits']]) for c in tip['candidates']]
+    packet=policy('discovery',dict(issue=issue,goal=goal,paths=menu['files'],candidates=candidates,origin=origin))
+    discovery=packet['payload']
     if job.get('publicTrace'):
         from trace_scope import recurring
         trace=recurring(job['publicTrace'],corpus)
@@ -145,8 +140,8 @@ def conduct(job,log,scratch,cli):
         nav=trace_origin.route(origin,job['traceEvidence'],menu['files'])
         log['traceRouted']=True
     else:
-        nav=request('diagnose',discovery,schema)
-    need(set(nav)==set(schema['properties']),'Unexpected diagnostic response')
+        nav=request('diagnose',**packet)
+    need(set(nav)==set(packet['schema']['properties']),'Unexpected diagnostic response')
     files=src.select(corpus,menu,nav['files'])
     if origin:
         requested=list(files)
@@ -169,7 +164,7 @@ def conduct(job,log,scratch,cli):
     original={f:corpus[f] for f in files}
     need(api('focus',dict(mapping,prior=tip),'--verify')['matched'],'Stale map')
     names,locations=anchors(nav,original)
-    plan=policy('plan',dict(facts=nav,goal=goal,owner=owner,files=files,testPath=name))
+    plan=policy('plan',dict(facts=nav,goal=goal,owner=owner,files=files,testPath=name,context=True,trace=origin))
     evidence=plan['evidence']
     log.update(diagnosis=evidence,locations=locations,files=files,stage='baseline')
     for f,v in original.items():
@@ -188,21 +183,18 @@ def conduct(job,log,scratch,cli):
     # The editor receives no grading assets or hidden test details.
     ctx=dict(task='repair',issue=issue,sources=[dict(file=k,source=v)for k,v in original.items()],selected=files)
     prior=api('repair',ctx,*modes['prepare'])
-    visible={k:src.focus(v,query,owner_graph.prioritize(v,names,query),88000//len(files))for k,v in original.items()}
+    guide=plan['context']
+    visible={k:src.focus(v,query,owner_graph.prioritize(v,names,query),guide['budget'])for k,v in original.items()}
     if origin:
         f=origin['file']
         log['stage']='context'
         if log.get('traceRouted'):
-            # Send the full traced owner, plus imports and nearby declarations.
             lines=original[f].splitlines(True)
-            lo=max(0,origin['start']-24)
-            excerpt=''.join(lines[lo:origin['end']+12])
-            if lo>40:excerpt=''.join(lines[:40])+'\n[omitted earlier source]\n'+excerpt
-            visible[f]=excerpt
-        visible[f]=trace_origin.include(origin,original[f],visible[f],88000//len(files))
+            visible[f]=''.join(lines[:guide['head']])+guide['separator']+''.join(lines[guide['start']:guide['stop']])
+        visible[f]=trace_origin.include(origin,original[f],visible[f],guide['budget'])
     log['context']={k:dict(chars=len(v),digest=freeze(v))for k,v in visible.items()}
     recipe=job.get('tactic',{})
-    callers=src.related(corpus,files,names,dict(radius=5,callers=10))
+    callers=src.related(corpus,files,names,guide)
     support=owner_graph.support(corpus,files,query)
     log['reading']=[dict(file=k,method=method,digest=freeze(v))for k,method,v in support]
     editor=dict(readOnly=support,issue=issue,diagnosis=evidence,observedFailure=True,locations=locations,files=visible,callers=callers,tactic=recipe.get('guide',''))
@@ -248,7 +240,7 @@ def conduct(job,log,scratch,cli):
     log['controlsBeforeReview']=sp.run(base,cwd=root,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=90).returncode==0
     need(log['controlsBeforeReview'],'Regression before review')
     need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Changed before review')
-    challenge=None;questions=None
+    challenge=None;questions=[];examples=[]
     if 'challenge' in job:
         # Supplied by the trusted operator for a new recovery only.
         log['stage']='challenge'
@@ -271,19 +263,17 @@ def conduct(job,log,scratch,cli):
         log['challenge']=challenge
     log['stage']='review'
     need(len(patch)<=18000,'Require human review for this diff')
-    public=policy('review',dict(red=red['exit'],green=green['exit'],notes=log.get('preflight',{}).get('notes') or []))
-    reviewData=dict(issue=issue,patch=patch,sourceContext=git('diff','--unified=14',before,head,'--',*changes)[:6500],**public['fields'])
-    if questions:
-        # Neither the expected answers, executed test script nor actual results go to this reviewer.
-        if 'examples' in extra:
-            reviewData['sourceContext']=appeal.source_context(original,updated,changes)
-            reviewData['executedExamples']=examples
-            log['ownerContext']=freeze(reviewData['sourceContext'])
-        predictions=request('review',dict(reviewData,predictions=questions),appeal.schema(questions))
-        log['predictions']=predictions
-        review=appeal.grade(predictions,extra['observations'])
+    if examples:
+        context=appeal.source_context(original,updated,changes)
+        log['ownerContext']=freeze(context)
     else:
-        review=request('review',dict(reviewData,challenge=challenge),public['schema'])
+        context=git('diff','--unified=14',before,head,'--',*changes)[:6500]
+    packet=policy('reviewer',dict(red=red['exit'],green=green['exit'],notes=log.get('preflight',{}).get('notes') or [],
+                                issue=issue,patch=patch,sourceContext=context,questions=questions,examples=examples,challenge=challenge))
+    review=request('review',**packet)
+    if questions:
+        log['predictions']=review
+        review=appeal.grade(review,extra['observations'])
     votes=policy('votes',review)['checks']
     log['review']=review
     need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Work changed during review')

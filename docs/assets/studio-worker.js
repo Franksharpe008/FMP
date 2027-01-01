@@ -3,27 +3,14 @@
 // Keep inference inside this worker so Stop can release a partial load or running inference.
 import './detail.js'
 import { Wllama } from './wllama-4.1.0.js'
-const small={
-  url:'https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q4_K_M.gguf',
-  size:229312224,sha:'7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4'
-}
-const large={
-  url:'https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LFM2.5-1.2B-Instruct-Q4_K_M.gguf',
-  size:730895168,sha:'b1b3de114215d9507409a662a501a631095a479a419584e8a2ded6304b19b4f5'
-}
-let model=small
-const main={
-  url:'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm',
-  size:10126184,sha:'4479bbad00e1d88b434c846313ceac3e47b4fb96107e691546e78ea3d99f62f5'
-}
-const compat={
-  url:'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm',
-  size:16841276,sha:'2e2607e958db4acb1938fdda61bced292eefbde8d79bb6e3293db2392be8cd3d'
-}
-let engine,cache,hadError=false
+let plan,engine,cache,hadError=false
 const quiet=()=>{}
 const logger={debug:quiet,log:quiet,warn:quiet,error:quiet}
 function notify(phase,details={}){postMessage({phase,...details})}
+function report(phase,data={}){
+ const {saved,bytes,total,cut,text}=data
+ notify(phase,{...data,...decide(14,{phase,saved,bytes,total,cut,empty:!text})})
+}
 async function retrieve(asset,offset,total){
   let response
   try{response=await cache?.match(asset.url)}catch{}
@@ -43,21 +30,22 @@ async function retrieve(asset,offset,total){
     if(pos+value.length>bytes.length)throw Error('integrity')
     bytes.set(value,pos);pos+=value.length
     const percent=Math.floor((offset+pos)*100/total)
-    if(percent!==last){notify('progress',{saved,percent,bytes:offset+pos,total});last=percent}
+    if(percent!==last){report('progress',{saved,percent,bytes:offset+pos,total});last=percent}
   }
-  notify('checking',{saved})
+  report('checking',{saved})
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
   if(pos!==asset.size||hash!==asset.sha){
     if(saved)await cache.delete(asset.url)
     throw Error('integrity')
   }
-  const blob=new Blob([bytes],{type:asset===model?'application/octet-stream':'application/wasm'})
+  const blob=new Blob([bytes],{type:asset===plan.model?'application/octet-stream':'application/wasm'})
   if(!saved&&cache)try{await cache.put(asset.url,new Response(blob))}catch{}
   return blob
 }
 async function load(size){
   await openEditor()
-  model=size==='detail'?large:small
+  plan=decide(13,size==='detail')
+  const {model,main,compat}=plan
   try{cache=await caches.open('fmp-studio-v1')}catch{}
   const probe=new Wllama({default:main.url},{suppressNativeLog:true,logger})
   probe.setCompat({wasm:compat.url})
@@ -65,12 +53,12 @@ async function load(size){
   const total=runtime.size+model.size
   const binary=await retrieve(runtime,0,total)
   const weights=await retrieve(model,runtime.size,total)
-  notify('starting')
+  report('starting')
   const wasm=URL.createObjectURL(binary)
   try{
     engine=new Wllama({default:wasm},{suppressNativeLog:true,logger})
     engine.setCompat({wasm})
-    await engine.loadModel([weights],{n_ctx:2048,n_batch:128,n_threads:1,n_gpu_layers:0,warmup:false,ctx_shift:false})
+    await engine.loadModel([weights],plan.settings)
   }finally{URL.revokeObjectURL(wasm)}
   notify('ready')
 }
@@ -78,7 +66,7 @@ async function load(size){
 let editor
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true})
 async function openEditor(){
-  const asset=await fetch(new URL('./studio.wasm?v=17',import.meta.url))
+  const asset=await fetch(new URL('./studio.wasm?v=21',import.meta.url))
   if(!asset.ok)throw Error('network')
   const {instance}=await WebAssembly.instantiate(await asset.arrayBuffer(),{})
   editor=instance.exports
@@ -98,53 +86,38 @@ function decide(action,data){
 }
 const clean=s=>s.replace(/<\|[^|]{0,50}\|>/g,' ').replace(/\s+/g,' ').trim()
 const count=async messages=>(await engine.tokenize(messages.map(x=>x.content).join('\n'))).length
+async function infer(messages,options,seed,preview){
+ let text='',cut=false
+ await engine.createChatCompletion({messages,...options,seed,stream:true,onData:chunk=>{
+   const part=chunk.choices?.[0]
+   if(part?.finish_reason==='length')cut=true
+   if(part?.delta?.content){text+=part.delta.content;preview?.(text)}
+ }})
+ return [text,cut]
+}
 async function write(messages,i,seed){
-  if(await count(messages)>1830)throw Error('length')
-  let text='',limit=false
-  await engine.createChatCompletion({
-    messages,temperature:model===large?0.46:0.54,top_k:50,top_p:0.93,penalty_repeat:1.11,
-    seed, max_tokens:94,stream:true,onData:chunk=>{
-      const part=chunk.choices?.[0]
-      if(part?.finish_reason==='length')limit=true
-      if(!part?.delta?.content)return
-      text+=part.delta.content
-      if(i!==null)notify('words',{i,text:clean(text).slice(0,300)})
-    }
-  })
-  text=decide(10,{text:clean(text),limit})
+  if(await count(messages)>plan.line_limit)throw Error('length')
+  const [line,limit]=await infer(messages,plan.line,seed,i===null?null:text=>notify('words',{i,text:clean(text).slice(0,300)}))
+  const text=decide(10,{text:clean(line),limit})
   if(text===null)throw Error('short')
   if(!/[\p{N}\p{L}]/u.test(text))throw Error('empty')
   return text
 }
 const words=s=>s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]
 const seedForTurn=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>2
-async function draft({brief,detail='',parts,locks,aims,labels,domain='',angle,change='',feedback}){
- const written=parts.slice(),seed=seedForTurn()
- const common={brief:clean(brief),detail:clean(detail),locks,aims,labels,domain,angle:clean(angle),change:clean(change),seed}
- const subject=brief.toLowerCase().match(/[a-z]{4,}/g)||[],phrase=words(common.detail).join('')
- const has=s=>self.hasFmpDetail(s,detail)
- for(let i=0;i<3;i++){
-   const input={...common,slot:i,parts:written.map(clean),contains:written.map(has),original:clean(parts[i])}
-   const job={input,subject,phrase,prior:written.map(words),attempts:[]}
-   for(;;){
-     const step=decide(8,job)
-     if(step.state==='keep')break
-     if(step.state==='written'){
-       written[i]=step.text
-       notify('written',{i,text:step.text})
-       break
-     }
-     if(step.state==='short')throw Error('short')
-     if(!step.messages.length||job.attempts.length>=3)throw Error('runtime')
-     if(step.state==='part')notify('part',{i})
-     if(step.state==='retry')notify('retry',{i,missing:step.missing})
-     const text=await write(step.messages,i,step.seed)
-     job.attempts.push({text,lower:text.toLowerCase(),words:words(text),found:has(text)})
-   }
+async function draft({brief,detail='',parts,steps,locks,aims,labels,domain='',angle,change='',feedback}){
+ const read=text=>({text,clean:clean(text),lower:text.toLowerCase(),words:words(text),found:self.hasFmpDetail(text,detail)})
+ const job={brief:clean(brief),detail:clean(detail),steps,locks,aims,labels,domain,angle:clean(angle),change:clean(change),seed:seedForTurn(),
+   feedback,readings:parts.map(read),
+   subject:brief.toLowerCase().match(/[a-z]{4,}/g)||[],phrase:words(clean(detail)).join('')}
+ for(;;){
+   const {error,events,cursor,messages,seed}=decide(15,job)
+   if(error)throw Error(error)
+   for(const event of events)postMessage(event)
+   if(!messages.length)return
+   job.cursor=cursor
+   job.readings.push(read(await write(messages,cursor.accepted.length,seed)))
  }
- const complete={parts:written}
- if(feedback)complete.notice=decide(12,{...feedback,locks,normalized:written.map(s=>words(s).join(''))})
- notify('complete',complete)
 }
 async function compareIdeas(brief){
  const seed=seedForTurn(),answers=[]
@@ -152,7 +125,7 @@ async function compareIdeas(brief){
  const input={seed,answers,brief:clean(brief),subjects:split.map(clean)}
  for(;;){
    const step=decide(11,input)
-   if(step.output)return notify('answered',step.output)
+   if(step.output)return report('answered',step.output)
    if(step.preview)notify('reply',{text:step.preview})
    let text=''
    try{text=await write(step.messages,null,step.seed)}
@@ -167,21 +140,15 @@ async function answer({question,context='',turns=[],buildPair,page}){
  const input={context,turns,original:question,question:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
  let step=decide(9,input)
  while(step.state==='measure')step=decide(9,{...input,drop:step.drop,tokens:await count(step.messages)})
- if(step.state==='long-question')return notify('long-question')
+ if(step.state==='long-question')return report('long-question')
  if(step.state!=='ready')throw Error('runtime')
  const {messages,instructions}=step
- let text='',cut=false
- await engine.createChatCompletion({messages,max_tokens:260,temperature:.47,top_p:.9,top_k:45,penalty_repeat:1.09,
-   seed:seedForTurn(),stream:true,onData:c=>{
-    const piece=c.choices?.[0]
-    if(piece?.finish_reason==='length')cut=true
-    if(piece?.delta?.content){text+=piece.delta.content;if(!instructions)notify('reply',{text})}
- }})
+ let [text,cut]=await infer(messages,plan.reply,seedForTurn(),instructions?null:text=>notify('reply',{text}))
  if(instructions){
    text=decide(5,{instructions,answer:text})
    notify('reply',{text})
  }
- notify('answered',{text:text.trim(),cut})
+ report('answered',{text:text.trim(),cut})
 }
 self.onmessage=async event=>{
  if(hadError)return
@@ -191,7 +158,9 @@ self.onmessage=async event=>{
    if(event.data.type==='draft')await draft(event.data)
  }catch(e){
    hadError=true
-   const why=['integrity','short','length','empty'].includes(e.message)?e.message:engine?'runtime':'network'
-   notify('failed',{why})
+   // A missing or unusable editor cannot supply its own load failure.
+   let failure={why:engine?'runtime':'network'}
+   try{failure=decide(14,{phase:'failed',reason:e?.message,started:!!engine})}catch{}
+   notify('failed',failure)
  }
 }

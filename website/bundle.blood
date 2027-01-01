@@ -13,8 +13,12 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sys.Nonz
             }
             return
         }
+        if args.len()==1 && args[0]=="planner" {
+            planner_bundle()?
+            return
+        }
         if args.len()>0 {
-            std.sys.Stdio.write_err_bytes("Use compare for the offline comparison or no arguments for the main page.\n")?
+            std.sys.Stdio.write_err_bytes("Use planner, compare or no arguments for the main page.\n")?
             std.sys.Process.exit(2)
             return
         }

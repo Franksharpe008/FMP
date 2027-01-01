@@ -1,6 +1,8 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==310 || action==311 {return workspace_checks(action,text)}
+    if action>=301 && action<=305 {return conductor_flow(action,text)}
     if action>=251 && action<=255 {return workspace_host(action,text)}
     if action==242 {return anchor_request(text)}
     if action==241 {return replacement_request(text)}
@@ -87,21 +89,6 @@ fn dispatch(action: i32, text: str) -> str {
     if action == 0 { return if opted_out(input) { "true" } else { "false" } }
     if action == 1 { return std.json.encode(domain(input)) }
     ""
-}
-
-@export("advise")
-pub fn advise(action: i32, raw: [u8], mut output: [u8]) -> i32 {
-    if raw.len() > 16777216 || (action < 5 && raw.len() > 262144) { return -1 }
-    try {
-        let text = std.text.from_utf8_slice(raw)?
-        let result = dispatch(action,text)
-        if result=="invalid-dependency" { return -5 }
-        if result.len == 0 || result.starts_with("invalid-") { return -2 }
-        if result.len > output.len() { return -3 }
-        let data: [u8] = result
-        for i in 0..data.len() { output[i] = data[i] }
-        data.len().to_i32()
-    } catch { std.Malformed { .. } => -4 }
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {

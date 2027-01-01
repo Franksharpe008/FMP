@@ -1,0 +1,225 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// One immutable observation covers a single test or an entire group.
+// The controller supplies the path list and file digests, never their contents.
+namespace agent
+
+@derive(std.Json)
+struct CheckedFile {name:str,prior:std.json.Value= .Null,now:Option<str> = .None}
+
+@derive(std.Json)
+struct WorkspaceTask {mark:RunMark,files:Vec<CheckedFile>,tests:Vec<CheckedFile>}
+
+@derive(std.Json)
+struct WorkspaceCommand {key:str,suite:str,task:str,signal:std.json.Value= .Null}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkspaceChecks {
+    board:BoardRequest,
+    action:str,
+    tasks:Vec<WorkspaceTask>,
+    commands:Vec<WorkspaceCommand>,
+    grouped:bool,
+    changed:Option<Vec<str>>,
+    tree:str="",
+    approved:str="",
+    baseline:str="",
+}
+
+@derive(std.Json)
+struct LaunchEvidence {
+    offset:u64,
+    head:bool,
+    base:bool,
+    id:str="",
+    tests:str="",
+    files:str="",
+}
+
+@derive(std.Json)
+struct WorkspaceLaunches {items:Vec<LaunchEvidence> = [],permission:bool=false}
+
+// The external evidence checker independently hashes the same ordered
+// [path, observation] pairs. Missing files are explicit nulls.
+fn path_stamp(files:Vec<CheckedFile>,tests:Vec<CheckedFile>,prior:bool) -> str {
+    let rows=Vec.new<std.json.Value>()
+    for part in 0..2 {
+        let paths=if part==0 {files} else {tests}
+        for f in paths {
+            let data=std.json.Value.Null
+            if prior {data=f.prior.clone()}
+            else if f.now is Option.Some(value) {data=probe_text(value)}
+            rows.push(probe_list([probe_text(f.name),data]))
+        }
+    }
+    fingerprint(std.json.encode(probe_list(rows)))
+}
+
+fn planned_delta(q:WorkspaceChecks) -> TreeDelta {
+    let tasks=Vec.new<ObservedFiles>()
+    for i in 0..q.tasks.len() {
+        let t=q.tasks[i]
+        let job=q.board.tasks[i]
+        let row=ObservedFiles {id:job.id.clone(),state:job.state.clone(),files:[],tests:[],proof:t.mark.files.clone()}
+        for f in t.files {row.files.push(f.name.clone())}
+        for f in t.tests {row.tests.push(f.name.clone())}
+        if job.state=="done" {row.current=path_stamp(t.files,t.tests,false)}
+        tasks.push(row)
+    }
+    TreeDelta {tasks,changed:q.changed.clone()}
+}
+
+fn workspace_launches(q:WorkspaceChecks) -> str {
+    let n=q.tasks.len()
+    let count=q.commands.len()
+    if n!=q.board.tasks.len() || count==0 || count>32 {return "invalid-checks"}
+    // Check membership and conflicts on the same board used for launches.
+    // Fast mode can share the delta, never skip it or exempt a second owner.
+    if count>1 {
+        if !is_one_of(["red","green","confirm"],q.action) {return reject_board("Unknown task group")}
+        let names=Vec.new<str>()
+        for cmd in q.commands {names.push(cmd.key.clone())}
+        let board=q.board.clone()
+        board.group=.Some(names)
+        let raw=inspect_board(board)
+        try {let _decision=std.json.decode<BoardDecision>(raw)?} catch {std.json.Bad {..} => {return raw}}
+    } else if q.grouped {return "invalid-group"}
+    let marks=Vec.new<RunMark>()
+    for t in q.tasks {marks.push(t.mark.clone())}
+    let delta=planned_delta(q)
+    if q.grouped {
+        let state=check_delta(delta)
+        if state!=checkpoint_ok("consistent") {return state}
+    }
+    let answer=WorkspaceLaunches {}
+    for cmd in q.commands {
+        let raw=plan_run(RunSetup {board:q.board.clone(),action:q.action.clone(),key:cmd.key.clone(),
+            suiteCommand:cmd.suite.len>0,taskCommand:cmd.task.len>0,grouped:q.grouped,marks:marks.clone(),
+            approved:q.approved.clone(),baseline:q.baseline.clone()})
+        let plan=try {std.json.decode<RunPlan>(raw)?} catch {std.json.Bad {..} => {return raw}}
+        let launch=LaunchEvidence {head:q.board.team && plan.tree,base:q.board.team && q.action=="baseline",offset:plan.offset}
+        if plan.index<n {launch.id=q.board.tasks[plan.index].id.clone()}
+        if plan.inspect=="before" {
+            delta.except=launch.id.clone()
+            let state=check_delta(delta)
+            if state!=checkpoint_ok("consistent") {return state}
+        }
+        let run=plan.run.clone()
+        run.command=if plan.tree {cmd.suite.clone()} else {cmd.task.clone()}
+        if plan.tree {run.tree=q.tree.clone()}
+        if plan.sources {
+            let t=q.tasks[plan.index]
+            run.testsPresent=true
+            for f in t.tests {if f.now is Option.None {run.testsPresent=false}}
+            run.tests=path_stamp([],t.tests,false)
+            run.source=path_stamp(t.files,[],false)
+            run.original=path_stamp(t.files,[],true)
+            if q.action=="red" {
+                run.before=path_stamp([],t.tests,true)
+                run.signal=cmd.signal.as_str() ?? return "invalid-signal"
+                launch.tests=run.tests.clone()
+            } else {launch.files=path_stamp(t.files,t.tests,false)}
+            if plan.current {run.current=launch.files.clone()}
+        }
+        let verdict=run_decision(run)
+        if verdict!=checkpoint_ok("test") {return verdict}
+        if plan.inspect=="after" {
+            delta.except=""
+            let state=check_delta(delta)
+            if state!=checkpoint_ok("consistent") {return state}
+        }
+        answer.items.push(launch)
+    }
+    std.json.encode(answer)
+}
+
+// Bind a delivery to this journal and its checked tree. The host verifies
+// independent branch evidence and reloads the journal after observing Git.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DeliveryFacts {
+    phase:str, revision:u64, scope:str, plan:str,
+    baseline:str="", tree:str="", observed:str="", proof:str="",
+}
+
+@derive(std.Json)
+struct DeliveryPacket {
+    protocol:str="fmp/dev/1", revision:u64, scope:str, plan:str,
+    baseline:str, tree:str, proof:str,
+}
+
+@derive(std.Json)
+struct WorkspaceDelivery {packet:DeliveryPacket,permission:bool=false}
+
+fn delivery_packet(q:DeliveryFacts) -> str {
+    if !is_one_of(["finish","closed"],q.phase) || q.observed!=q.tree || q.tree.len==0 ||
+       q.baseline.len==0 || q.proof.len==0 || q.scope.len==0 || q.plan.len==0 {
+        return reject_board("Missing or stale final evidence")
+    }
+    let packet=DeliveryPacket {revision:q.revision,scope:q.scope.clone(),plan:q.plan.clone(),
+        baseline:q.baseline.clone(),tree:q.tree.clone(),proof:q.proof.clone()}
+    std.json.encode(WorkspaceDelivery {packet})
+}
+
+fn workspace_checks(action:i32,text:str) -> str {
+    try {
+        if action==310 {return workspace_launches(std.json.decode<WorkspaceChecks>(text)?)}
+        if action==311 {return delivery_packet(std.json.decode<DeliveryFacts>(text)?)}
+        "invalid-workspace"
+    } catch {std.json.Bad {..} => "invalid-checks"}
+}
+
+test "launch fingerprints preserve order, missing files and the exact failure command" {
+    let source=CheckedFile {name:"source"}
+    let testFile=CheckedFile {name:"check",now:.Some("v1")}
+    let job=WorkspaceTask {mark:RunMark {},files:[source],tests:[testFile]}
+    assert path_stamp(job.files,job.tests,false)==fingerprint("[[\"source\",null],[\"check\",\"v1\"]]")
+    let board=BoardRequest {phase:"build",team:false,assignments:.None,tasks:[BoardItem {id:"one",state:"open"}]}
+    let cmd=WorkspaceCommand {key:"one",suite:"",task:"run",signal:probe_text("not yet")}
+    let q=WorkspaceChecks {action:"red",board,tasks:[job],commands:[cmd],changed:.Some(["check"]),grouped:false}
+    let red=std.json.decode<WorkspaceLaunches>(workspace_launches(q))?
+    assert !red.permission && red.items.len()==1 && red.items[0].tests==fingerprint("[[\"check\",\"v1\"]]")
+    q.action="green"
+    q.board.tasks[0].state="red"
+    q.tasks[0].mark=RunMark {tests:red.items[0].tests.clone(),command:"run"}
+    q.tasks[0].files[0].now=.Some("fix")
+    q.changed=.Some(["source","check"])
+    q.commands[0].task="other"
+    assert workspace_launches(q).contains("same test command")
+    q.commands[0].task="run"
+    q.tasks[0].tests[0].now=.Some("v2")
+    assert workspace_launches(q).contains("test changed")
+    q.tasks[0].tests[0].now=.Some("v1")
+    assert std.json.decode<WorkspaceLaunches>(workspace_launches(q))?.items[0].files==fingerprint("[[\"source\",\"fix\"],[\"check\",\"v1\"]]")
+}
+
+test "a shared observation cannot mask unrelated changes or multiple owners of one resource" {
+    let board=BoardRequest {phase:"build",team:true,assignments:.None,tasks:[
+        BoardItem {id:"a",state:"claimed",worker:"x",resources:["lock"]},
+        BoardItem {id:"b",state:"claimed",worker:"y",resources:["lock"]}]}
+    let q=WorkspaceChecks {action:"red",board,changed:.Some(["a.t","b.t"]),grouped:true,
+        tasks:[WorkspaceTask {mark:RunMark {},files:[CheckedFile {name:"a"}],tests:[CheckedFile {name:"a.t",now:.Some("aa")}]},
+               WorkspaceTask {mark:RunMark {},files:[CheckedFile {name:"b"}],tests:[CheckedFile {name:"b.t",now:.Some("bb")}]}],
+        commands:[WorkspaceCommand {key:"a",task:"run-a",suite:"",signal:probe_text("missing a")},
+                  WorkspaceCommand {key:"b",task:"run-b",suite:"",signal:probe_text("missing b")}]}
+    assert workspace_launches(q).contains("Shared resource")
+    q.board.tasks[1].resources=[]
+    assert std.json.decode<WorkspaceLaunches>(workspace_launches(q))?.items.len()==2
+    q.changed=.Some(["a.t","b.t","other"])
+    assert workspace_launches(q).contains("Unplanned")
+    q.changed=.Some(["a.t","b.t","b"])
+    assert workspace_launches(q).contains("before its failing")
+    q.commands[1].key="a"
+    assert workspace_launches(q).contains("distinct tasks")
+}
+
+test "delivery binds a finished revision and current tree" {
+    let q=DeliveryFacts {phase:"finish",revision:8,scope:"source",plan:"plan",tree:"v1",observed:"v1",baseline:"base",proof:"check"}
+    let delivery=std.json.decode<WorkspaceDelivery>(delivery_packet(q))?
+    assert !delivery.permission && delivery.packet.revision==8 && delivery.packet.protocol=="fmp/dev/1"
+    q.observed="v2"
+    assert delivery_packet(q).contains("stale")
+    q.phase="build"
+    q.observed="v1"
+    assert delivery_packet(q).contains("stale")
+}

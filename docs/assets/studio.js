@@ -355,7 +355,7 @@ function startWorker(){
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=dev17',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=dev21',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
@@ -378,15 +378,14 @@ function run(){
  queued=false
  power('thinking',100,'Drafting')
  $('progress').removeAttribute('value')
- worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:keep(),
-   feedback:{prior:!!active,selected:reviseOnly===null?null:formats[domain][reviseOnly][0].toLowerCase()},
-   brief:field.value.trim(),detail:detail.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
+ worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:locks(),steps:formats[domain],
+   feedback:{prior:!!active,only:reviseOnly},
+   brief:field.value.trim(),detail:detail.value.trim(),
    domain,angle:route?.angle||$('lens-text').textContent,change:active?$('change').value.trim():''})
 }
 function receive({data:d}){
  if(d.phase==='reply'){guard();asking?.stream(d.text);return}
- if(d.phase==='answered')return finishChat(d.text,d.cut?'Reply reached the length limit. Ask a follow-up to continue.':d.text?'':'Try asking in fewer words.',d.cells)
- if(d.phase==='long-question')return finishChat(null,'Shorten this question and try again.')
+ if(d.phase==='answered'||d.phase==='long-question')return finishChat(d.text??null,d.status,d.cells)
  if(d.phase==='ready'){
    clearTimeout(timer);loaded=true;updateButtons()
    power('ready',100,'Ready on this device')
@@ -396,24 +395,16 @@ function receive({data:d}){
    return
  }
  guard()
- if(d.phase==='progress')power('loading',d.percent,(d.saved?'Reading saved AI':'Loading AI')+' · '+Math.floor(d.bytes/1e6)+' / '+Math.ceil(d.total/1e6)+' MB')
- if(d.phase==='checking')power('checking',pct,'Verifying files')
- if(d.phase==='starting')power('starting',100,'Starting AI')
- if(!busy&&d.phase!=='failed')return
+ if(d.power)power(d.power,d.percent??(d.phase==='checking'?pct:100),d.label)
+ if(d.phase==='failed')return rollback(d.status||'Couldn’t load the model files. Check your connection or use FMP alone.')
+ if(!busy)return
  const i=d.i
+ if(d.phase==='progress')$('progress').value=d.percent
+ if(d.status)report(d.status)
  switch(d.phase){
- case 'progress':
-   $('progress').value=d.percent
-   report((d.saved?'Reading saved files':'Downloading')+' · '+Math.floor(d.bytes/1e6)+' of '+Math.ceil(d.total/1e6)+' MB')
-   break
- case 'checking': report('Checking the downloaded file…');break
- case 'starting': report('Starting the studio on this device…');break
-
- case 'retry':report(d.missing?'Looking for a way to keep your detail…':'Trying a different take…');break
  case 'part':{
    const {hint,area,row}=lines[i]
    area.hidden=false;area.value='';hint.hidden=true;row.classList.add('writing')
-   report('Writing '+formats[domain][i][0].toLowerCase()+'…')
    break
  }
  case 'words':case 'written':{
@@ -437,8 +428,6 @@ function receive({data:d}){
    if(!$('studio').hidden&&matchMedia('(max-width:800px)').matches&&$('draft-form').getBoundingClientRect().bottom>innerHeight*0.5)$('manuscript').scrollIntoView({block:'start'})
    break
  }
- case 'failed':
-   rollback(({network:'Couldn’t load the model files. Check your connection or use FMP alone.',integrity:'A file failed verification. Retry to fetch a clean copy.',length:'The draft is too long for this model. Shorten the brief or revision.',short:'A line ran past the limit. Try a shorter request.',empty:'The model returned an empty line. Try again.'})[d.why]||'Couldn’t run the model on this device. Close other tabs or use FMP alone.')
  }
 }
 $('draft-form').onsubmit=async e=>{

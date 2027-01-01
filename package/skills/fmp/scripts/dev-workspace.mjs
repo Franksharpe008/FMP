@@ -158,7 +158,14 @@ export function journal(root,write=false){
  const home=path.resolve(raw)
  const dir=path.join(home,'development-v1')
  if(!write&&!fs.existsSync(dir))return null
- need(home!==root&&!home.startsWith(root+path.sep),'Keep the private FMP home outside the worktree')
+ // Check before creating anything. A missing home may be below a link
+ // into the worktree even when its written path appears to be outside it.
+ let parent=dir
+ while(!fs.existsSync(parent)&&path.dirname(parent)!==parent)parent=path.dirname(parent)
+ for(const p of [home,fs.realpathSync.native(parent)]){
+  const rel=path.relative(root,p)
+  need(path.isAbsolute(rel)||rel.split(path.sep)[0]==='..','Keep the private FMP home outside the worktree')
+ }
  if(!privateDir(home,write,true)||!privateDir(dir,write,true))return null
  const namespace=[fs.realpathSync(root),process.env.FMP_PERSON||'local',process.env.FMP_PROJECT||'']
  return path.join(dir,digest(JSON.stringify(namespace))+'.json')

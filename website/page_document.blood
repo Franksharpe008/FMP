@@ -25,7 +25,7 @@ fn document_head() -> str {
         leaf("link",[("rel","apple-touch-icon"),("sizes","180x180"),("href","assets/fmp-touch.png")]),
         caption("title","FMP · First Motion Protocol by Frank Sharpe"),
         leaf("link",[("rel","icon"),("href","assets/mark.svg"),("type","image/svg+xml")]),
-        sheet("font.css"),
+        sheet("font.css?v=dev21"),
         sheet("site.css?v=gh1"),
         sheet("results.css"),
         deferred("methods.js?v=dev19"),
@@ -41,7 +41,7 @@ fn document_head() -> str {
         deferred("site.js?v=dev13"),
         deferred("instrument.js?v=dev13"),
         deferred("detail.js"),
-        deferred("studio.js?v=dev17"),
+        deferred("studio.js?v=dev21"),
         deferred("voice.js?v=54"),
         deferred("guide.js?v=dev19"),
         deferred("motion.js?v=studio5")

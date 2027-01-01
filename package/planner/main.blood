@@ -1,0 +1,7 @@
+// FMP · Frank Sharpe · MIT
+namespace agent
+
+fn dispatch(action:i32,text:str) -> str {
+    if action!=14 {return ""}
+    creative_request_json(14,text)
+}

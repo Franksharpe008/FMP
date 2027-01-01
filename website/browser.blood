@@ -63,8 +63,14 @@ fn browser_module() -> str needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys
                  else {page_source(source,expose)?}
         std.sys.write_text("${dir}/${file}",body)?
     }
+    let bytes=compile_page(dir,"firstmove.draft_comparison")?
+    module_data(bytes.view_of())?
+}
+
+fn compile_page(dir:str,entry:str) -> std.bytes.Bytes needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Stdio}
+    fails {std.sys.IoError,std.Malformed,std.sys.Nonzero} {
     let compiler=std.sys.Env.var_non_empty("BLOOD") ?? "blood"
-    let cmd=std.sys.argv_command([compiler,"build","firstmove.draft_comparison","--release",
+    let cmd=std.sys.argv_command([compiler,"build",entry.clone(),"--release",
         "--opt","z","--lto","full","--target","wasm32-unknown-unknown",
         "--emit","cdylib","-o","browser.wasm"])
     std.sys.in_dir(mut cmd,dir)
@@ -80,7 +86,33 @@ fn browser_module() -> str needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys
     let bytes=std.sys.Fs.read_regular_bounded_nofollow("${dir}/browser.wasm",16777216)?
     let header:[u8]="\x00asm\x01\x00\x00\x00"
     if bytes.len()<=8 || !std.bytes.eq(bytes.view_of()[0..8],header) {fail std.Malformed {at:5}}
-    module_data(bytes.view_of())?
+    bytes
+}
+
+// Swap the dispatcher in a private build directory. Keep the same agent ABI.
+fn planner_bundle() needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Stdio}
+    fails {std.sys.IoError,std.Malformed,std.sys.Nonzero} {
+    let stage=std.test.TempDir.with_prefix("fmp-planner")?
+    defer stage.close_quiet()
+    let dir=stage.path()
+    let agent="../package/agent"
+    let listing=std.sys.Fs.list_lossless(agent)?
+    if listing.invalid.len()!=0 {fail std.Malformed {at:0}}
+    for item in listing.entries {
+        let name=item.name
+        if !name.ends_with(".blood") || name=="main.blood" {continue}
+        if item.kind!=std.sys.FileKind.File {fail std.sys.io(std.sys.IoKind.Invalid,name)}
+        let _size=std.sys.Fs.copy_file("${agent}/${name}","${dir}/${name}")?
+    }
+    let _size=std.sys.Fs.copy_file("../package/planner/main.blood","${dir}/main.blood")?
+    let bytes=compile_page(dir,"agent.advise")?
+    let check=std.sys.argv_command(["node","../tools/build-inspire-web.mjs","--check","${dir}/browser.wasm"])
+    let result=std.sys.Process.run_status(check)?
+    match result.status {
+        .Code {code} if code==0 => {},
+        _ => {fail std.sys.Nonzero {output:result}},
+    }
+    std.sys.Fs.write_atomic("../docs/assets/planner.wasm",bytes.view_of())?
 }
 
 test "browser build preserves dependencies without shipping their host entry points" {

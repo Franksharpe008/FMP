@@ -110,14 +110,36 @@ struct ConductorJobs {tasks:Vec<ConductorTask>}
 struct ConductorApproval {by:str}
 @derive(std.Json)
 struct ConductorDispatch {assignments:Vec<ProposedOwner>}
+@derive(Copy,std.Json)
+struct TraceBounds {start:u64,end:u64}
+@derive(std.Json)
+struct ContextGuide {
+    budget:u64,radius:u64=5,callers:u64=10,
+    start:u64=0,stop:u64=0,head:u64=0,separator:str="",
+}
+
+fn editor_context(count:u64,trace:Option<TraceBounds>) -> ContextGuide {
+    let guide=ContextGuide {budget:if count>0 {88000/count} else {0u64}}
+    if trace is Option.Some(frame) {
+        if frame.start>24 {guide.start=frame.start-24}
+        guide.stop=frame.end+12
+        if guide.start>40 {guide.head=40;guide.separator="\n[omitted earlier source]\n"}
+    }
+    guide
+}
+
 @derive(std.Json)
 struct ConductorPlan {
     evidence:std.json.Value,design:ConductorDesign,plan:ConductorJobs,approve:ConductorApproval,
     dispatch:ConductorDispatch,permission:bool=false,
+    @std.Json(omit_empty:true) context:Option<ContextGuide> = .None,
 }
 @derive(std.Json)
 @std.Json(deny_unknown_fields)
-struct RepairBrief {facts:std.json.Value,goal:str,owner:str,files:Vec<str>,testPath:str}
+struct RepairBrief {
+    facts:std.json.Value,goal:str,owner:str,files:Vec<str>,testPath:str,
+    context:bool=false,trace:Option<TraceBounds> = .None,
+}
 
 fn conductor_plan(q:RepairBrief) -> str {
     let evidence=std.json.object()
@@ -136,7 +158,9 @@ fn conductor_plan(q:RepairBrief) -> str {
     let design=ConductorDesign {goal:q.goal.clone(),accept:[expected.clone(),contrast],alternatives:[approach,alternative]}
     let task=ConductorTask {outcome:q.goal.clone(),files:q.files.clone(),tests:[q.testPath.clone()],check:expected}
     let owner=ProposedOwner {id:task.id.clone(),by:"editor"}
-    std.json.encode(ConductorPlan {evidence:facts,design,plan:ConductorJobs {tasks:[task]},
+    let context:Option<ContextGuide> = .None
+    if q.context {context= .Some(editor_context(q.files.len(),q.trace))}
+    std.json.encode(ConductorPlan {evidence:facts,design,plan:ConductorJobs {tasks:[task]},context,
         approve:ConductorApproval {by:q.owner.clone()},dispatch:ConductorDispatch {assignments:[owner]}})
 }
 
@@ -169,13 +193,17 @@ struct PublicReview {
 }
 @derive(std.Json)
 struct ReviewPacketPlan {fields:PublicReview,schema:ConductorSchema,permission:bool=false}
-fn conductor_review(q:ReviewWitness) -> str {
-    if q.red!=1 || q.green!=0 {return reject_board("Missing test evidence")}
+fn review_observations(q:ReviewWitness) -> Option<PublicReview> {
+    if q.red!=1 || q.green!=0 {return .None}
     let fields=PublicReview {observed:ReviewSignals {originalDefectExit:q.red,patchedDefectExit:q.green}}
     for note in q.notes {
         if fields.investigateRisks.len()==8 {break}
         fields.investigateRisks.push(note.clone())
     }
+    .Some(fields)
+}
+fn conductor_review(q:ReviewWitness) -> str {
+    let fields=review_observations(q) ?? return reject_board("Missing test evidence")
     std.json.encode(ReviewPacketPlan {fields,schema:conductor_schema(0)})
 }
 

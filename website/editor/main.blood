@@ -26,6 +26,13 @@ fn conversation(q:Question) -> Vec<Turn> {
 }
 
 fn respond(action:i32,text:str) -> str fails {std.json.Bad} {
+    if action==15 {
+        let request=std.json.decode<Revision>(text)?
+        if !target_revision(mut request) {return ""}
+        return std.json.encode(next_section(request))
+    }
+    if action==14 {return std.json.encode(update(std.json.decode<Observation>(text)?))}
+    if action==13 {return std.json.encode(model_plan(std.json.decode<bool>(text)?))}
     if action==12 {return std.json.encode(draft_notice(std.json.decode<DraftFeedback>(text)?))}
     if action==11 {return std.json.encode(scene_step(std.json.decode<Comparison>(text)?))}
     if action==9 {return std.json.encode(chat_step(std.json.decode<ChatInput>(text)?))}

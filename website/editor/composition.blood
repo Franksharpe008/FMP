@@ -4,7 +4,7 @@
 namespace editor
 
 @derive(std.Json)
-struct DraftCandidate {text:str,lower:str,words:Vec<str>,found:bool}
+struct DraftCandidate {text:str,lower:str,words:Vec<str>,found:bool,clean:str=""}
 
 @derive(std.Json)
 struct DraftCycle {

@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.20` | [Record validation](package/engine/batch.blood) and [offline website](website/browser.blood). | Checks field limits, duplicate IDs, stale records and offline delivery. |
+| `0.8.0-rc.52.dev.21` | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
+| [`0.8.0-rc.52.dev.20`](https://github.com/Franksharpe008/FMP/tree/50a0239cb4eb87badb612e32a94eb6b67fb93a7c) | [Record validation](package/engine/batch.blood) and [offline website](website/browser.blood). | Checks field limits, duplicate IDs, stale records and offline delivery. |
 | [`0.8.0-rc.52.dev.19`](https://github.com/Franksharpe008/FMP/tree/e07c4961f87a1ace7af88ff31a71601b06022050) | [Assistant controls](website/guide.blood), [method checks](package/engine/methods.blood), [session checks](package/test/contracts/continuity_guards.blood) and [paired measurements](tools/verification/timing.blood). | Matched 2,586 method cases in each of two environments, 432 medians and all six measurement schedules. |
 | [`0.8.0-rc.52.dev.18`](https://github.com/Franksharpe008/FMP/tree/72e70146165a323d80effe98511e35ba88b2972c) | [Repair sites](package/agent/repair_syntax.blood), [proposed changes](package/agent/repair_replacement.blood), [installer](package/agent/install_plan.blood) and [chat context](website/editor/worker.blood). | Tested interrupted installs, rollback, live chat, follow-up and drafting with the on-device model. |
 | [`0.8.0-rc.52.dev.17`](https://github.com/Franksharpe008/FMP/tree/b40b8c358116dc2766f1af9267bf65d8c73afa1a) | [Trace evidence](package/agent/repair_trace.blood), [repair coordination](package/agent/repair_conductor.blood) and [review tests](package/test/contracts/appeal.blood). | Matched the previous build across 157 comparisons of source excerpts, trace locations and recurring calls. |
@@ -330,3 +331,15 @@ The [record checker](package/engine/batch.blood) now validates individual fields
 The [website build](BUILD.md#link-the-two-offline-website-modules) now uses release mode for its embedded modules. The old linker could not read the release compiler output. With LLD 21.1.0 the opening script fell from 81,660 to 57,072 bytes. The comparison script fell from 24,519 to 21,783 bytes, including the new record handling. Across four screen sizes, the opening animation and chip returned the same numeric drawing instructions and state for 1,440 frames. These are file sizes and behavior checks. They do not establish a speed advantage.
 
 All 384 package tests passed under their original names. All 212 agent, 49 engine, 36 site, one decoder and 31 startup checks passed. The 296 command comparisons differed only in the version number. Upgrade, rollback and reinstall preserved the custom settings. The four GitHub routes kept the draft intact at five widths. A real on-device chat handled a follow-up and created a three-part draft. The public download is unchanged.
+
+## Development build 21
+
+The project contains 1,666,125 Blood bytes out of 2,708,887 source bytes (61.51%). The remaining 1,042,762 bytes fell by 44,597. Serving the identical 30,092-byte font as a WOFF2 file accounts for 40,120 of that reduction. Code and markup account for the other 4,477. Both font paths worked from disk and over HTTP in Chrome, Firefox and WebKit. The counting rule is unchanged.
+
+The browser now asks the same Blood planner for ideas without downloading the rest of the agent. The module shrank from 2,879,923 to 121,804 bytes. All 415 comparisons matched, including 136 rejected inputs or buffer sizes. The site entry refused ten unrelated agent actions. The file preview still has its local fallback.
+
+Blood prepares repair instructions and review packets, checks workspace activity and chooses how Studio revises a draft. A linked directory pointing back into the worktree can no longer put the private project journal inside it. The optional repair example review starts an extra process per changed file. The standalone prediction schema has an 8,192-item limit. The supported review uses three to eight items.
+
+All 384 package checks retained their names and passed. The 217 agent, 49 engine, 36 website, 22 editor and 31 startup tests passed. All 296 command cases matched with the expected version change. A temporary install went from release candidate 51 to this build, back to 51 and forward again. The working download stayed at 51.
+
+Studio matched 806 scripted runs and 36 loading and failure cases. The local Quick model completed a chat, follow-up, draft, locked revision, undo and stop. The larger model was not run live. The compiled editor grew by 78,900 bytes. Scripted handling before inference rose from 134.5 to 146.5 microseconds per draft in the isolated comparison. These checks measure compatibility and delivery size.
