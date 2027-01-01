@@ -72,6 +72,10 @@ fn dispatch_one(n: u64, m: u64, d: [i32], machine: [i32], rule: i32, reverse: bo
 
 @export("shop_seed")
 pub fn shop_seed(n_jobs: i32, machines: i32, d: [i32], machine: [i32], bound: i32, mut seed: [i32]) -> i32 {
+    shop_seed_impl(n_jobs,machines,d,machine,bound,mut seed)
+}
+
+fn shop_seed_impl(n_jobs: i32, machines: i32, d: [i32], machine: [i32], bound: i32, mut seed: [i32]) -> i32 {
     let n = n_jobs.to_u64()
     let m = machines.to_u64()
     if !valid_routes(n,m,d,machine) || seed.len() != d.len() { return -1 }
@@ -151,6 +155,11 @@ fn swap_pair(mut lines: [i32], i: u64) {
 // durations for a revision. Verify that every operation appears exactly once.
 @export("shop_refine")
 pub fn shop_refine(n_jobs: i32, machines: i32, d: [i32], machine: [i32],
+                    input: [i32], bound: i32, mut result: [i32]) -> i32 {
+    shop_refine_impl(n_jobs,machines,d,machine,input,bound,mut result)
+}
+
+fn shop_refine_impl(n_jobs: i32, machines: i32, d: [i32], machine: [i32],
                     input: [i32], bound: i32, mut result: [i32]) -> i32 {
     let n = n_jobs.to_u64()
     let m = machines.to_u64()

@@ -78,3 +78,14 @@ git ls-tree -rlz HEAD | "$work/fmp-agent" measure
 The plain text commands take a short task on standard input. The other commands read structured records. See the tests for [queue selection](package/agent/queue.blood), [team decisions](package/agent/team.blood), [matching](package/agent/partners.blood) and [receiving evidence](package/agent/assessment.blood). The separate fmp-blood executable checks paired runs.
 
 In a checkout of this branch, try the same brainstorm with `node package/skills/fmp/scripts/fmp.mjs inspire --brainstorm`. Use `suggest --methods` for a short reading list and a check for each method. The [repeatable comparison](BLOOD.md) covers both entry points.
+
+## Reproduce the scheduling comparison
+
+The engine build also compiles `package/shop-api/bridge.blood` with the engine sources in a temporary package. Only scheduling requests load this additional receipt codec. Use the same pinned compiler and linker as above. The native executable accepts the same shop requests on standard input, including --verify, --revise, --verify-revision, --review and --verify-review.
+
+    (cd package/engine && blood build firstmove.main --dev --opt 3 --lto off -o "$work/fmp-blood")
+    printf '%s' '{"protocol":"fmp/shop/1","id":"morning","revision":2,"jobs":[[[0,3],[1,1]],[[1,3],[0,1]]],"proposal":null}' > "$work/input"
+    "$work/fmp-blood" shop < "$work/input"
+    node package/skills/fmp/scripts/fmp.mjs shop < "$work/input"
+
+Both results should have the same request digest and a span of four. A generated schedule grants no permission to start a machine. For delegation, see the [read and write example](package/skills/fmp/references/team.md) and the [separate plugin comparison](benchmark).

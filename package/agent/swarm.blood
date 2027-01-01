@@ -1,0 +1,376 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan one wave. A plan can never start a worker or confer authority.
+// Resource names are canonical host identifiers, not paths interpreted here.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkUnit {
+    id:str,
+    reads:Vec<str>,
+    writes:Vec<str>,
+    r#requires:Vec<str> = [],
+    state:str = "open",
+    minutes:Option<u64>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkGroup {
+    jobs:Vec<WorkUnit>,
+    slots:Option<u64>,
+    handoff:Option<f64>,
+    worker:bool = false,
+    evidence:str = "none",
+}
+
+@derive(std.Json)
+struct Deferral {
+    id:str,
+    reason:str,
+    related:Vec<str>,
+}
+
+@derive(std.Json)
+struct Wave {
+    mode:str,
+    reason:str,
+    selected:Vec<str>,
+    deferred:Vec<Deferral>,
+    sequentialMinutes:u64,
+    elapsedMinutes:f64,
+    savedMinutes:f64,
+    permission:bool,
+}
+
+fn idle_wave(mode:str, reason:str) -> Wave {
+    Wave {mode:mode.clone(),reason:reason.clone(),selected:[],deferred:[],sequentialMinutes:0,
+        elapsedMinutes:0.0,savedMinutes:0.0,permission:false}
+}
+
+fn resources_ok(names:Vec<str>) -> bool {
+    if names.len()>32 {return false}
+    let seen:Set<str> = Set.new()
+    for name in names {
+        if !short_id(name) || std.text.lower(name)!=name || seen.contains(name) {return false}
+        seen.insert(name.clone())
+    }
+    true
+}
+
+fn graph(group:WorkGroup) -> Option<Dependencies> {
+    if group.jobs.len()==0 || group.jobs.len()>64 || (group.slots ?? 0)>64 || (group.handoff ?? 0.0)>1440.0 || (group.handoff ?? 0.0)<0.0 {return .None}
+    let jobs=Vec.new<QueueItem>()
+    for job in group.jobs {
+        if !resources_ok(job.reads) || !resources_ok(job.writes) {return .None}
+        if job.reads.len()==0 && job.writes.len()==0 {return .None}
+        if (job.minutes ?? 1)==0 || (job.minutes ?? 1)>1440 {return .None}
+        jobs.push(QueueItem {id:job.id.clone(),state:job.state.clone(),
+            r#requires:job.r#requires.clone(),resource:.None})
+    }
+    inspect_queue(jobs)
+}
+
+fn interfering(a:WorkUnit,b:WorkUnit) -> bool {
+    // Two readers may use an immutable document. A writer must work alone
+    // with respect to all readers and writers of that resource.
+    for output in a.writes {
+        if b.writes.contains(output) || b.reads.contains(output) {return true}
+    }
+    for output in b.writes {
+        if a.reads.contains(output) {return true}
+    }
+    false
+}
+
+fn paused(id:str,why:str,reasons:Vec<str>) -> Deferral {
+    Deferral {id:id.clone(),reason:why.clone(),related:reasons.clone()}
+}
+
+struct Candidates {
+    ready:Vec<u64>,
+    blocking:Vec<Deferral>,
+    active:Vec<u64>,
+    overbooked:bool,
+}
+
+fn available_jobs(group:WorkGroup, deps:Dependencies) -> Candidates {
+    let c=Candidates {ready:[],blocking:[],active:[],overbooked:false}
+    for i in 0..group.jobs.len() {
+        if group.jobs[i].state!="running" {continue}
+        for j in c.active {
+            if interfering(group.jobs[i],group.jobs[j]) { c.overbooked=true }
+        }
+        c.active.push(i)
+    }
+    for i in 0..group.jobs.len() {
+        let job=group.jobs[i]
+        if job.state=="hold" {
+            c.blocking.push(paused(job.id,"held",[]))
+            continue
+        }
+        if job.state!="open" {continue}
+        if !deps.unblocked[i] {
+            let parents=Vec.new<str>()
+            for dep in job.r#requires {
+                let j=deps.index.get(dep) ?? i
+                if group.jobs[j].state!="done" {parents.push(dep.clone())}
+            }
+            c.blocking.push(paused(job.id,"dependency",parents))
+            continue
+        }
+        let blocked=Vec.new<str>()
+        for j in c.active {
+            if interfering(job,group.jobs[j]) {blocked.push(group.jobs[j].id.clone())}
+        }
+        if blocked.len()>0 {c.blocking.push(paused(job.id,"busy",blocked))}
+        else {c.ready.push(i)}
+    }
+    c
+}
+
+// The incremental benefit for a group of simultaneous jobs is the sum of
+// time estimates minus the longest job and the one-time handoff. Compare
+// only the jobs in this wave. Recompute after each set of results arrives.
+struct OptionSet {
+    items:Vec<u64>,
+    serial:u64,
+    longest:u64,
+}
+
+fn empty_set() -> OptionSet {OptionSet {items:[],serial:0,longest:0}}
+
+fn add_unit(mut current:OptionSet,index:u64,time:u64) {
+    current.items.push(index)
+    current.serial+=time
+    if current.longest<time {current.longest=time}
+}
+
+fn improves(best:OptionSet, trial:OptionSet) -> bool {
+    let before=best.serial-best.longest
+    let after=trial.serial-trial.longest
+    after>before || (after==before && trial.longest<best.longest)
+}
+
+// Precompute conflict edges once. Exact search up to sixteen ready jobs,
+// at most eight simultaneous owners. Do not silently discard the tail of
+// a larger queue. Ask the host to choose a smaller work area instead.
+fn choose_wave(group:WorkGroup, ready:Vec<u64>, slots:u64) -> OptionSet {
+    let masks=Vec.new<u64>()
+    let bit=Vec.new<u64>()
+    let highest=1u64
+    for i in 0..ready.len() {
+        let excluded=0u64
+        for j in 0..i {
+            if interfering(group.jobs[ready[i]],group.jobs[ready[j]]) { excluded+=bit[j] }
+        }
+        masks.push(excluded)
+        bit.push(highest)
+        highest*=2
+    }
+    let best=empty_set()
+    for subset in 1..highest {
+        let count=0u64
+        let serial=0u64
+        let longest=0u64
+        let valid=for j in 0..ready.len() {
+            if (subset & bit[j])==0 {continue}
+            count+=1
+            if count>slots || (subset & masks[j])!=0 { break false }
+            let duration=group.jobs[ready[j]].minutes ?? 0
+            serial+=duration
+            if duration>longest {longest=duration}
+        } else { true }
+        if !valid || count<2 || serial-longest<best.serial-best.longest {continue}
+        let trial=OptionSet {items:[],serial:serial,longest:longest}
+        if !improves(best,trial) {continue}
+        for j in 0..ready.len() {
+            if (subset & bit[j])!=0 { trial.items.push(ready[j]) }
+        }
+        best=trial
+    }
+    best
+}
+
+fn confirm_wave(group:WorkGroup,selected:OptionSet,ready:Vec<u64>,slots:u64) -> bool {
+    if selected.items.len()>slots || selected.items.len()<2 {return false}
+    let readers:Set<str> = Set.new()
+    let writers:Set<str> = Set.new()
+    let seen:Set<str> = Set.new()
+    let minutes=empty_set()
+    for i in selected.items {
+        if !ready.contains(i) {return false}
+        let job=group.jobs[i]
+        if seen.contains(job.id) {return false}
+        seen.insert(job.id.clone())
+        for name in job.reads {
+            if writers.contains(name) {return false}
+        }
+        for name in job.writes {
+            if writers.contains(name) || readers.contains(name) {return false}
+        }
+        for name in job.writes {writers.insert(name.clone())}
+        for name in job.reads {readers.insert(name.clone())}
+        add_unit(mut minutes,i,job.minutes ?? 0)
+    }
+    minutes.serial==selected.serial && minutes.longest==selected.longest
+}
+
+fn finish_group(group:WorkGroup, c:Candidates, choice:OptionSet, result:Wave) -> Wave {
+    let wave=result.clone()
+    wave.deferred=c.blocking.clone()
+    for i in choice.items {wave.selected.push(group.jobs[i].id.clone())}
+    for i in c.ready {
+        if choice.items.contains(i) {continue}
+        let conflicts=Vec.new<str>()
+        for j in choice.items {
+            if interfering(group.jobs[i],group.jobs[j]) {conflicts.push(group.jobs[j].id.clone())}
+        }
+        let label=if conflicts.len()>0 {"conflict"} else {"wait"}
+        wave.deferred.push(paused(group.jobs[i].id,label,conflicts))
+    }
+    wave
+}
+
+fn plan_group(group:WorkGroup) -> Option<Wave> {
+    if group.evidence!="none" && group.evidence!="ready" && group.evidence!="recheck" && group.evidence!="review" {return .None}
+    match graph(group) {
+        .None => .None,
+        .Some(deps) => {
+            let c=available_jobs(group,deps)
+            let empty=empty_set()
+            let capacity=group.slots ?? 0
+            if group.evidence=="recheck" || group.evidence=="review" {
+                return .Some(finish_group(group,c,empty,idle_wave("hold","Check the evidence and pending reviews first.")))
+            }
+            if c.overbooked {
+                return .Some(finish_group(group,c,empty,idle_wave("hold","Two active jobs share a write. Reconcile current changes before adding work.")))
+            }
+            if c.ready.len()==0 {
+                return .Some(finish_group(group,c,empty,idle_wave("hold","No independent work is ready.")))
+            }
+            if group.slots is Option.Some(_) && capacity<=c.active.len() {
+                return .Some(finish_group(group,c,empty,idle_wave("hold","No available worker slots.")))
+            }
+            let free=if capacity>c.active.len() {capacity-c.active.len()} else {0u64}
+            let slots=if free>8 {8u64} else {free}
+            let overhead=group.handoff ?? 0.0
+            let estimated=for i in c.ready {
+                if group.jobs[i].minutes is Option.None {break false}
+            } else {true}
+            let reason=if group.worker {"A worker may not delegate."}
+                else if c.ready.len()==1 {"Only one job is ready."}
+                else if group.slots is Option.None || group.handoff is Option.None || !estimated {"Confirm capacity, estimates and handoff time before splitting."}
+                else if slots<2 {"Only one slot is available."}
+                else if c.ready.len()>16 {"Select at most sixteen ready jobs for one planning pass."}
+                else {""}
+            if reason=="" {
+                let best=choose_wave(group,c.ready,slots)
+                if best.serial.to_f64()>best.longest.to_f64()+overhead {
+                    if !confirm_wave(group,best,c.ready,slots) {return .None}
+                    let wave=idle_wave("consider-parallel","Disjoint outputs save time after the handoff. Confirm host access, then recheck the combined work.")
+                    wave.sequentialMinutes=best.serial
+                    wave.elapsedMinutes=best.longest.to_f64()+overhead
+                    wave.savedMinutes=best.serial.to_f64()-wave.elapsedMinutes
+                    return .Some(finish_group(group,c,best,wave))
+                }
+                reason=if best.items.len()==0 {"Shared work requires one owner."} else {"The handoff consumes the entire saving."}
+            }
+            // Pick an eligible single job in the supplied order. Missing
+            // estimates are unknown. Do not substitute guessed durations.
+            let solo=empty_set()
+            let first=c.ready[0]
+            add_unit(mut solo,first,group.jobs[first].minutes ?? 0)
+            let wave=idle_wave("solo",reason)
+            wave.sequentialMinutes=solo.serial
+            wave.elapsedMinutes=solo.serial.to_f64()
+            .Some(finish_group(group,c,solo,wave))
+        },
+    }
+}
+
+fn swarm_request(text:str) -> str {
+    if text.len>262144 {return "invalid-swarm"}
+    try {
+        let group=std.json.decode<WorkGroup>(text)?
+        match plan_group(group) {
+            .None => "invalid-swarm",
+            .Some(wave) => std.json.encode(wave),
+        }
+    } catch {std.json.Bad { .. } => "invalid-swarm"}
+}
+
+priv fn edit_pair() -> WorkGroup {
+    let jobs:Vec<WorkUnit> = [
+        WorkUnit {id:"a",reads:["source"],writes:["copy"],minutes:.Some(10)},
+        WorkUnit {id:"b",reads:["source"],writes:["copy"],minutes:.Some(10)}
+    ]
+    WorkGroup {jobs:jobs,slots:.Some(2),handoff:.Some(1.0)}
+}
+
+test "two editors replacing the last sentence share one writer" {
+    let group=edit_pair()
+    let solo=(plan_group(group) ?? idle_wave("invalid",""))
+    assert solo.mode=="solo" && solo.selected.len()==1 && solo.selected[0]=="a"
+    assert solo.deferred[0].reason=="conflict" && solo.deferred[0].related[0]=="a"
+    group.jobs[1].writes=["translation"]
+    let parallel=(plan_group(group) ?? idle_wave("invalid",""))
+    assert parallel.mode=="consider-parallel" && !parallel.permission
+    assert parallel.savedMinutes==9.0 && parallel.elapsedMinutes==11.0 && parallel.sequentialMinutes==20
+    group.jobs[1].reads=["copy"]
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="solo"
+    group.jobs[0].writes=[]
+    group.jobs[1].reads=["source"]
+    group.jobs[1].writes=[]
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="consider-parallel"
+}
+
+test "an early broad write cannot hide two compatible independent updates" {
+    let group=edit_pair()
+    group.jobs[0].writes=["copy","title"]
+    group.jobs.push(WorkUnit {id:"c",reads:[],writes:["title"],minutes:.Some(20)})
+    let wave=(plan_group(group) ?? idle_wave("invalid",""))
+    assert wave.selected.len()==2 && wave.selected[0]=="b" && wave.selected[1]=="c"
+    assert wave.savedMinutes==9.0 && wave.deferred[0].related.len()==2
+    group.handoff=.Some(10.0)
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="solo"
+    group.handoff=.None
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="solo"
+    group.slots=.Some(0)
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="hold"
+}
+
+test "an active writer, a dependency and changing evidence prevent dispatch" {
+    let group=edit_pair()
+    group.jobs[1].writes=["different"]
+    group.jobs[0].r#requires=["b"]
+    let wave=(plan_group(group) ?? idle_wave("invalid",""))
+    assert wave.mode=="solo" && wave.selected[0]=="b" && wave.deferred[0].reason=="dependency"
+    group.jobs[1].state="running"
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="hold"
+    group.jobs[0].r#requires=[]
+    group.jobs[0].reads=["different"]
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="hold"
+    group.jobs[0].state="running"
+    assert (plan_group(group) ?? idle_wave("invalid","")).reason.contains("share a write")
+    group.jobs[0].state="open"
+    group.jobs[1].state="open"
+    group.jobs[0].reads=[]
+    group.evidence="recheck"
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="hold"
+    group.evidence="ready"
+    group.worker=true
+    assert (plan_group(group) ?? idle_wave("invalid","")).mode=="solo"
+    group.jobs[0].r#requires=["b"]
+    group.jobs[1].r#requires=["a"]
+    assert plan_group(group) is Option.None
+}
+
+test "invalid facts and new permission fields are never accepted" {
+    let sample=std.json.encode(edit_pair())
+    assert swarm_request(sample).contains("\"mode\":\"solo\"")
+    assert swarm_request(sample.replace("\"copy\"","\"Copy\""))=="invalid-swarm"
+    assert swarm_request(sample.replace("\"source\"","\"\""))=="invalid-swarm"
+    assert swarm_request(sample.replace("\"jobs\":","\"permission\":true,\"jobs\":"))=="invalid-swarm"
+    assert swarm_request(sample.replace("\"slots\":","\"slots\":3,\"slots\":"))=="invalid-swarm"
+}

@@ -74,7 +74,7 @@ fn line_item(rate:Rate,label:str) -> str {
     html
 }
 
-fn guide_table(data:str) -> str fails {std.json.Bad} {
+fn guide_table(data:str,context:str) -> str fails {std.json.Bad} {
     let rows=std.json.decode<Vec<GuidePair>>(data)?
     if !reliable(rows) { return "" }
     let ideas=guide_rate(rows,"brainstorming")
@@ -93,7 +93,11 @@ fn guide_table(data:str) -> str fails {std.json.Bad} {
     html.push(line_item(split,"Split the work?"))
     html.push(line_item(proof,"Is it finished?"))
     html.push(line_item(scenes,"Storyboard format"))
-    html.push("</tbody></table><p>Each ratio compares Superpowers time with FMP time where both passed. Shorter prompts, caching and reply length affect timing. These were single replies with no tools.</p></div></div>")
+    html.push("</tbody></table><p>Each ratio compares Superpowers time with FMP time where both passed. Shorter prompts, caching and reply length affect timing. These were single replies with no tools.</p>")
+    let panel=context_panel(context)?
+    if panel.len==0 {return ""}
+    html.push(panel)
+    html.push("</div></div>")
     html
 }
 
@@ -108,4 +112,29 @@ test "no timing credit for a fast but incorrect response" {
     assert result.fmp==1 && result.peer==2
     assert guide_rate([wrong],"demo").factor=="—"
     assert !reliable([])
+}
+
+fn context_panel(data:str) -> str fails {std.json.Bad} {
+    let rows=std.json.decode<Vec<GuidePair>>(data)?
+    if rows.len()!=40 {return ""}
+    let seen:Set<str> = Set.new()
+    for row in rows {
+        let id="${row.task}/${row.seed}"
+        if seen.contains(id) || (row.seed!=14237 && row.seed!=26921) {return ""}
+        if row.fmp_ns==0 || row.peer_ns==0 || row.peer_ns>600000000000 || row.fmp_ns>600000000000 {return ""}
+        seen.insert(id)
+    }
+    let idea=guide_rate(rows,"brainstorming")
+    let split=guide_rate(rows,"coordination")
+    let check=guide_rate(rows,"verification")
+    let motion=guide_rate(rows,"creative")
+    if idea.count!=8 || split.count!=12 || check.count!=12 || motion.count!=8 ||
+        idea.matched!=6 || split.matched!=6 || motion.matched!=0 || check.matched!=0 {return ""}
+    let panel="<details class=\"with-hooks\"><summary>What changed with the plugins on?</summary>"
+    panel.push("<p>We added the startup guidance from each OpenCode plugin to its guide. One local model answered 20 new requests twice per side in a controlled test.</p>")
+    panel.push("<p>For brainstorming, FMP followed the brief ${idea.fmp}/${idea.count} times and Superpowers ${idea.peer}/${idea.count}. Across the ${idea.matched} pairs where both passed, FMP’s median speed ratio was ${idea.factor}.</p>")
+    panel.push("<p>Both chose parallel work every time, including when two writers needed to edit one title. With the resources and costs spelled out separately, the Blood planner kept one owner on that title.</p>")
+    panel.push("<p>Both missed the exact storyboard format. On completion, Superpowers opened with a sentence instead of the required verdict. FMP gave the right verdict first on ${check.fmp}/${check.count} attempts.</p>")
+    panel.push("<a href=\"downloads/guide-context.json\" download>Get all 40 plugin pairs</a></details>")
+    panel
 }

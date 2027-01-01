@@ -164,6 +164,12 @@ async function run(){
     if(r.state==='review')process.exitCode=2
     return print(r)
   }
+  if(command==='team'&&arg==='swarm'){
+    need(process.argv.length===4&&!process.stdin.isTTY,'Supply JSON describing jobs, slots and handoff minutes on stdin. See references/team.md')
+    const {advise}=await import('./advisor.mjs')
+    const raw=await stdin(true)
+    return print(advise(23,raw,393216))
+  }
   if(command==='team'&&['assess','receive','route'].includes(arg)){
     const {strictRecord}=await import('./strict-record.mjs')
     const {assessBatch,receiveBatch,routeBatch}=await import('./readiness.mjs')
@@ -588,7 +594,7 @@ Schedules and coordination
   onboard EXPECTED.csv RETURNED.csv [--template map.json | --map map.json]
                                Propose column names or check using a reviewed map
   team assess | receive | route  Check current batch facts with Blood, optionally --stream
-  team gather -- EXEC          Collect isolated, untrusted worker proposals
+  team swarm                  Estimate a safe wave from shared reads, writes and costs\n  team gather -- EXEC          Collect isolated, untrusted worker proposals
   team export PATH             Create an isolated opt-in agent connector
   dev session [TESTS]          Reuse a local controller with fixed test commands
   dev improve begin|record|status|recover|close   Keep an isolated improvement history

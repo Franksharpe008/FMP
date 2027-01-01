@@ -33,3 +33,18 @@ The optional team assessment, routing and development session commands are docum
 ## Lightweight advice before assignment
 
 The optional `team` field on `fmp suggest --skills` is for a trusted local host. Use a queue in the format of `fmp ready`. Each job needs an id, state, prerequisites in `requires`, and a resource representing sole ownership of the intended output. Set `worker` for a child context. `slots` counts available concurrent owners. `overlapMs` is the estimated time saved for the proposed independent batch before the total `overheadMs` of preparing, joining and checking it. Do not guess to justify delegation. Without independent work and a positive estimate, keep one owner. If upstream work is required, include `evidence` with current and receipt from the [receiver check](readiness.md). A stale or failed check blocks that handoff. Missing evidence is never approval. Advice uses supplied facts only and is not a speed measurement. The host must check actual scope, consent, resource independence, safety, cost and reviewer separation again at dispatch. A recommendation never launches workers.
+
+## Decide whether to split one group of tasks
+
+Use `fmp team swarm` with a JSON object on standard input. The native command is `fmp-agent swarm`. Both return advice. Keep one owner for work that cannot be split safely. The host and user still control every launch.
+
+    {"slots":2,"handoff":1.5,"jobs":[
+      {"id":"draft","reads":["notes"],"writes":["intro"],"minutes":10},
+      {"id":"check","reads":["notes"],"writes":["citations"],"minutes":6}
+    ]}
+
+The jobs share only a read. The estimated saving is 4.5 minutes. Change the second output to intro and try again. There is one writer at a time and no predicted gain.
+
+Supply the complete set of reads and writes using lowercase resource IDs. Map aliases to one ID first. Mark each unfinished prerequisite in requires, a list of job IDs. Job state defaults to open and also accepts running, hold and done. Slots include running jobs. Jobs need positive whole-minute estimates. Handoff is the one-time cost of combining this group, in minutes. Missing costs, unknown worker capacity, ties and work assigned to a worker stay solo. Evidence marked review or recheck stops the plan.
+
+The planner checks up to 64 jobs, considers at most 16 ready jobs at once and selects up to eight owners. It compares the sum of the selected job times with the longest job plus handoff. These are estimates for one wave. Recalculate when a job, resource or estimate changes. The result cannot tell you that the host actually sent an assignment.

@@ -316,6 +316,10 @@ test "machine overlap, touching intervals and dependencies" {
 // A zero-duration milestone can sit on an interval boundary, never inside one.
 @export("shop_check")
 pub fn shop_check(rows: [i32]) -> i32 {
+    shop_check_impl(rows)
+}
+
+fn shop_check_impl(rows: [i32]) -> i32 {
     if rows.len() == 0 || rows.len() > 4096 { return -1 }
     let finish: i32 = 0
     let i: u64 = 0

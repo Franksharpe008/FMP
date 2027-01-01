@@ -68,8 +68,24 @@ fn run(input:Chat) -> Reply needs {std.sys.Process} fails {std.sys.IoError,std.s
 pub fn main() fails {std.Malformed,std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
     provide {std.sys.Host} {
         let args=std.os.args()
+        if args.len()==2 && (args[0]=="ballot-context" || args[0]=="ballot-matched") {
+            ballot(if args[0]=="ballot-context" {Draw.Context} else {Draw.Matched},args[1])?
+            return
+        }
+        if args.len()==1 && args[0]=="probes" {
+            std.sys.Stdio.write_out("${probes()}\n")?
+            return
+        }
+        if args.len()==4 && (args[0]=="inputs" || args[0]=="context") {
+            context_series(args)?
+            return
+        }
+        if args.len()==1 && args[0]=="report-context" {
+            report(Draw.Context)?
+            return
+        }
         if args.len()==1 && (args[0]=="report" || args[0]=="report-matched") {
-            report(args[0]=="report-matched")?
+            report(if args[0]=="report-matched" {Draw.Matched} else {Draw.Diagnostic})?
             return
         }
         let matched=args.len()>0 && args[0]=="matched"

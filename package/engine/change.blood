@@ -1,0 +1,206 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Revision and review are pure functions of a current, pre-start request.
+namespace firstmove
+
+fn change(input:Correction) -> Option<RevisionReceipt> {
+    let baseline=input.baseline
+    if input.protocol!="fmp/shop-revision/1" || !job_identity(input.id) || input.started ||
+        baseline.id!=input.id || baseline.revision<0 || input.revision<=baseline.revision {return .None}
+    let current=factory(input.jobs)?
+    let prior=factory(baseline.jobs)?
+    if prior.width!=current.width || prior.jobs!=current.jobs {return .None}
+    for i in 0..current.machine.len() {
+        if current.machine[i]!=prior.machine[i] {return .None}
+    }
+    let old=operation_starts(prior,baseline.plan)?
+    let previous=audit_plan(prior,old)?
+    let revised=improve_order(current,machine_order(prior,old))?
+    let span=audit_plan(current,revised.starts)?
+    if span!=revised.span || span>revised.replayed {return .None}
+    let protocol=std.json.encode(input.protocol)
+    let id=std.json.encode(input.id)
+    let jobs=std.json.encode(input.jobs)
+    let originals=std.json.encode(baseline.jobs)
+    let plan=std.json.encode(baseline.plan)
+    let key=receipt_digest("[${protocol},${id},${input.revision},${jobs},${baseline.revision},${originals},${plan}]")
+    .Some(RevisionReceipt {protocol:input.protocol.clone(),id:input.id.clone(),revision:input.revision,requestDigest:key,
+        previousSpan:previous,retimedSpan:revised.replayed,span:span,plan:start_rows(current,revised.starts),
+        lowerBound:current.bound,provedOptimal:span==current.bound,
+        source:if span<revised.replayed {"refined"} else {"retimed"},permission:false})
+}
+
+fn review_plan(input:ReviewInput) -> Option<ReviewReceipt> {
+    let r=input.request
+    let revision=change(r)?
+    let f=factory(r.jobs)?
+    let fresh=fresh_schedule(f)?
+    if audit_plan(f,fresh.starts)?!=fresh.span {return .None}
+    let best=revision.plan.clone()
+    let span=revision.span
+    let source="revision"
+    let times=ComparisonTimes {alternative:.None,revision:span,fresh:fresh.span,refined:.None}
+    if fresh.span<span {
+        best=start_rows(f,fresh.starts)
+        span=fresh.span
+        source="new-plan"
+    }
+    if input.alternative!=std.json.Value.Null {
+        let original=proposal_rows(f,input.alternative)?
+        let outside=audit_plan(f,original)?
+        times.alternative=.Some(outside)
+        // Preservation wins ties. A changed proposal needs a strict gain.
+        if outside<=span {
+            best=start_rows(f,original)
+            span=outside
+            source="alternative"
+        }
+        if outside>f.bound {
+            let refined=improve_order(f,machine_order(f,original))?
+            if refined.span<outside {
+                if audit_plan(f,refined.starts)?!=refined.span {return .None}
+                times.refined=.Some(refined.span)
+                if refined.span<span {
+                    best=start_rows(f,refined.starts)
+                    span=refined.span
+                    source="refined-alternative"
+                }
+            }
+        }
+    }
+    let key=receipt_digest("[\"${revision.requestDigest}\",${std.json.encode(input.alternative)}]")
+    .Some(ReviewReceipt {protocol:"fmp/shop-review/1",id:r.id.clone(),revision:r.revision,
+        requestDigest:key,retimedSpan:revision.retimedSpan,comparisons:times,source:source,span:span,
+        plan:best,lowerBound:f.bound,provedOptimal:span==f.bound,permission:false})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShopClaim {
+    request:std.json.Value,
+    receipt:std.json.Value,
+}
+
+@derive(std.Json)
+struct ShopCheck {
+    verified:bool,
+    requestDigest:str,
+    span:i32,
+    permission:bool,
+}
+
+struct Computed {
+    text:str,
+    key:str,
+    span:i32,
+}
+
+fn compute_shop(kind:i32,wire:str) -> Option<Computed> {
+    try {
+        if kind==0 {
+            let job=std.json.decode<ShopInput>(wire)?
+            let receipt=produce(job)?
+            return .Some(Computed {text:std.json.encode(receipt),key:receipt.requestDigest.clone(),span:receipt.span})
+        }
+        if kind==1 {
+            let edit=std.json.decode<Correction>(wire)?
+            let result=change(edit)?
+            return .Some(Computed {text:std.json.encode(result),key:result.requestDigest.clone(),span:result.span})
+        }
+        if kind==2 {
+            let draft=std.json.decode<ReviewInput>(wire)?
+            let review=review_plan(draft)?
+            return .Some(Computed {text:std.json.encode(review),key:review.requestDigest.clone(),span:review.span})
+        }
+        .None
+    } catch {std.json.Bad { .. } => .None}
+}
+
+// Only object field order can differ. Preserve exact array order, numeric
+// values, the complete field set and every field's type. A repeated key
+// cannot stand in for a missing one because we walk the expected keys.
+fn same_receipt(expected:std.json.Value, actual:std.json.Value) -> bool {
+    match expected {
+        .Object {keys,values} => {
+            match actual {
+                .Object {keys:other, ..} => {
+                    if keys.len()!=other.len() {return false}
+                    for i in 0..keys.len() {
+                        match actual.get_view(keys[i]) {
+                            .Some(found) => {if !same_receipt(values[i],found) {return false}},
+                            .None => {return false},
+                        }
+                    }
+                    true
+                },
+                _ => false,
+            }
+        },
+        _ => expected==actual,
+    }
+}
+
+fn check_shop(kind:i32,wire:str) -> Option<str> {
+    try {
+        let claim=std.json.decode<ShopClaim>(wire)?
+        let result=compute_shop(kind,std.json.encode(claim.request))?
+        let values=std.json.decode<std.json.Value>(result.text)?
+        if !same_receipt(values,claim.receipt) {return .None}
+        .Some(std.json.encode(ShopCheck {verified:true,requestDigest:result.key.clone(),span:result.span,permission:false}))
+    } catch {std.json.Bad { .. } => .None}
+}
+
+fn shop_action(flag:str) -> i32 {
+    if flag=="" {return 0}
+    if flag=="--revise" {return 1}
+    if flag=="--review" {return 2}
+    if flag=="--verify" {return 3}
+    if flag=="--verify-revision" {return 4}
+    if flag=="--verify-review" {return 5}
+    -1
+}
+
+fn shop_command(mode:i32,wire:str) -> Option<str> {
+    if mode>=3 {return check_shop(mode-3,wire)}
+    let result=compute_shop(mode,wire)?
+    .Some(result.text.clone())
+}
+
+test "a current job can be received but a changed schedule cannot" {
+    let raw="{\"protocol\":\"fmp/shop/1\",\"id\":\"first\",\"revision\":0,\"jobs\":[[[0,3],[1,1]],[[1,3],[0,1]]],\"proposal\":null}"
+    let planned=shop_command(0,raw) ?? ""
+    assert planned.contains("\"span\":4") && planned.contains("\"permission\":false")
+    assert planned.contains("\"original\":null") && planned.contains("\"provedOptimal\":true")
+    let wire="{\"request\":${raw},\"receipt\":${planned}}"
+    assert (shop_command(3,wire) ?? "").contains("\"verified\":true")
+    assert shop_command(3,wire.replace("\"permission\":false","\"permission\":true")) is Option.None
+    assert shop_command(0,raw.replace(",\"proposal\":null","")) is Option.None
+    assert shop_command(0,raw.replace("[0,3]","[1,3]")) is Option.None
+    assert shop_command(0,raw.replace("null","[[0,0],[0,4]]")) is Option.None
+    let updated=raw.replace("null","[[0,3],[0,3]]")
+    assert (shop_command(0,updated) ?? "").contains("\"source\":\"preserved\"")
+    assert shop_command(0,raw.replace("\"first\"","\"bad/id\"")) is Option.None
+}
+
+test "duration change keeps operation identity and favors a safe external tie" {
+    let baseline="{\"id\":\"batch\",\"revision\":1,\"jobs\":[[[0,2]]],\"plan\":[[0]]}"
+    let correction="{\"protocol\":\"fmp/shop-revision/1\",\"id\":\"batch\",\"revision\":2,\"jobs\":[[[0,3]]],\"started\":false,\"baseline\":${baseline}}"
+    let review="{\"request\":${correction},\"alternative\":[[0]]}"
+    let next=shop_command(1,correction) ?? ""
+    assert next.contains("\"previousSpan\":2") && next.contains("\"retimedSpan\":3")
+    let preferred=shop_command(2,review) ?? ""
+    assert preferred.contains("\"source\":\"alternative\"") && preferred.contains("\"new-plan\":3")
+    let check="{\"request\":${review},\"receipt\":${preferred}}"
+    assert shop_command(5,check) is Option.Some(_)
+    assert shop_command(2,review.replace("false","true")) is Option.None
+    assert shop_command(1,correction.replace("\"revision\":2","\"revision\":1")) is Option.None
+    assert shop_command(2,review.replace(",\"alternative\":[[0]]","")) is Option.None
+}
+
+test "receipt fields can move but a plan, a permission and a key cannot" {
+    let a=std.json.decode<std.json.Value>("{\"ok\":false,\"time\":{\"a\":7,\"b\":8},\"plan\":[0,5]}")?
+    let b="{\"plan\":[0,5],\"time\":{\"b\":8,\"a\":7},\"ok\":false}"
+    assert same_receipt(a,std.json.decode<std.json.Value>(b)?)
+    assert !same_receipt(a,std.json.decode<std.json.Value>(b.replace("false","true"))?)
+    assert !same_receipt(a,std.json.decode<std.json.Value>(b.replace("[0,5]","[5,0]"))?)
+    assert !same_receipt(a,std.json.decode<std.json.Value>(b.replace("ok","ok2"))?)
+}

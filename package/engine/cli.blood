@@ -38,6 +38,24 @@ fn run_receipt(rows: Vec<Vec<str>>) -> Option<RunReceipt> {
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len()>0 && args[0]=="shop" {
+            let mode=if args.len()>2 {-1i32} else if args.len()==2 {shop_action(args[1])} else {0i32}
+            if mode<0 {
+                std.sys.Stdio.write_err_bytes("Expected shop with a supported planning or verification flag.\n")?
+                std.sys.Process.exit(1)
+                return
+            }
+            let input=std.sys.Stdio.read_all_bytes(2097152)?
+            let data=std.text.from_utf8_slice(input.view_of())?
+            match shop_command(mode,data) {
+                .Some(plan) => std.sys.Stdio.write_out("${plan}\n")?,
+                .None => {
+                    std.sys.Stdio.write_err_bytes("Invalid or stale shop input. Recheck identity, revision and machine order.\n")?
+                    std.sys.Process.exit(1)
+                },
+            }
+            return
+        }
         if args.len() < 1 || args.len() > 2 || args[0] != "check-runs" {
             std.sys.Stdio.write_err_bytes("Use fmp-blood check-runs [FILE] or pipe JSON rows to stdin.\n")?
             std.sys.Process.exit(1)

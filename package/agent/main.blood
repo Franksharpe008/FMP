@@ -1,6 +1,7 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==23 {return swarm_request(text)}
     if action==21 { return cue_request(text) }
     if action==22 { return std.json.encode(context_for(text)) }
     if action>=14 && action<=17 { return creative_request_json(action,text) }
@@ -29,23 +30,8 @@ fn dispatch(action: i32, text: str) -> str {
         if text.utf16_count()>32768 || text.trim().len==0 { return "" }
         return std.json.encode(brainstorm(text))
     }
-    if action == 2 {
-        if text.len<=8192 {
-            let normalized=words(text)
-            return std.json.encode(recommendation(route(normalized,opted_out(normalized))))
-        }
-        let limited = if text.utf16_count() > 8192 {
-            let prefix = ""
-            let units = 0u64
-            for c: u32 in text.chars() {
-                units += if c > 65535 { 2 } else { 1 }
-                if units > 8192 { break }
-                if c < 128 { prefix.push_byte(c.to_u8()) } else { prefix.push_byte(32) }
-            }
-            prefix
-        } else { text.clone() }
-        return std.json.encode(recommendation(route(words(limited),opted_out(words(text)))))
-    }
+    if action == 2 { return std.json.encode(route_task(text)) }
+    if action == 24 { return std.json.encode(automatic(text)) }
     let input = words(text)
     if action == 3 { return std.json.encode(!opted_out(input) && creative_request(input)) }
     if action == 0 { return if opted_out(input) { "true" } else { "false" } }
@@ -72,7 +58,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len()==1 && (args[0]=="--help" || args[0]=="help") {
-            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
             return
         }
         if args.len()==1 && args[0]=="measure" {
@@ -96,7 +82,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             else if args[0]=="inspire" { 20 } else if args[0]=="ready" { 5 } else if args[0]=="coordinate" { 6 }
             else if args[0]=="assess" { 7 } else if args[0]=="route" { 8 }
             else if args[0]=="match" { 9 } else if args[0]=="methods" { 10 }
-            else if args[0]=="find" { 11 } else { -1 }
+            else if args[0]=="entry" {24} else if args[0]=="swarm" {23} else if args[0]=="find" { 11 } else { -1 }
         if action<0 {
             std.sys.Stdio.write_err_bytes("Use fmp-agent --help to see available commands.\n")?
             std.sys.Process.exit(1)

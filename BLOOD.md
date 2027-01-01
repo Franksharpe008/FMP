@@ -63,3 +63,11 @@ Serve `docs` locally. Open each of the five tools on phone and desktop layouts. 
 The [Blood planner](package/agent/inspiration.blood) selects a field, constraints and creative checks. The agent and the hosted website use identical compiled planner bytes. Direct file previews retain the offline fallback. The test run compared 2,080 earlier plans, 255 practice selections and 144 browser results. All matched. A failed browser fetch and retry were also tested, alongside the 383 existing package checks.
 
 The two whole-tree counters agree on **240,899 Blood bytes out of 1,694,892 (14.21%)** including tests, utilities, page templates, generated scripts and vendor source. The earlier checkpoint was 173,296 of 1,634,911 (10.60%). The new total includes the comparison runner, reporting and site checks. These are repository counts, not a runtime percentage or a performance measure. For repeated comparisons see [the full results and limitations](BENCHMARKS.md) and [the guide runner](benchmark).
+
+## Team and factory scheduling · January 1, 2027
+
+The [entry adapter](package/agent/entry.blood) now generates the automatic guidance for both host plugins. The [wave planner](package/agent/swarm.blood) checks shared reads, writes, prerequisite order, active work and handoff costs before proposing owners. See [all twelve structured examples](docs/downloads/team-plans.json) and [the plugin comparison](BENCHMARKS.md). A direct planner success and a model choosing to follow guidance are different measurements.
+
+The native shop command and the embedded scheduler now share [plan generation](package/engine/production.blood), [revision, comparison and receipt checks](package/engine/change.blood). The compatibility run caught a failure when a prior receipt listed its fields in a different order. The corrected comparison preserves exact values and list order while accepting reordered object fields. All 700 results matched earlier plans, including 60 also run natively. Tests passed for 383 package cases, 43 agent cases, 30 engine cases, seven site cases and six comparison cases.
+
+The inclusive source count at this checkpoint is 295,873 of 1,747,025 bytes (16.94%). This measures the project, including tests, page templates and the guide benchmark itself.

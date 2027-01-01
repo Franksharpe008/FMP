@@ -46,10 +46,13 @@ fn median(values: Vec<f64>) -> Option<f64> {
     .Some((v[(v.len()-1)/2]+v[v.len()/2])/2.0)
 }
 
-fn verified(row:Record, task:Task, idx:u64, order:u64, matched:bool) -> bool {
+@derive(Copy,std.Eq)
+enum Draw { Diagnostic, Matched, Context }
+
+fn verified(row:Record, task:Task, idx:u64, order:u64, draw:Draw) -> bool {
     let q=idx%cases().len()
     let second=idx>=cases().len()
-    let seed=draw_seed(matched,idx/cases().len())
+    let seed=if draw==Draw.Context {host_seed(idx/cases().len())} else {draw_seed(draw!=Draw.Diagnostic,idx/cases().len())}
     let first=(q%2==0)!=second
     let arm=if first==(order==0) {"FMP"} else {"Superpowers"}
     if row.task!=task.id || row.field!=task.field || row.seed!=seed ||
@@ -73,8 +76,8 @@ fn pair(a:Record, b:Record) -> PairResult {
         fmp_cached:f.prompt_eval_cached_count,peer_cached:p.prompt_eval_cached_count}
 }
 
-fn results(data:str,matched:bool) -> Option<Vec<PairResult>> {
-    let tasks=group_cases(matched)
+fn results(data:str,draw:Draw) -> Option<Vec<PairResult>> {
+    let tasks=if draw==Draw.Context {situations()} else {group_cases(draw!=Draw.Diagnostic)}
     let lines=data.trim().split("\n")
     if lines.len()!=tasks.len()*4 { return .None }
     let ids: Map<str,str> = Map.new()
@@ -84,10 +87,10 @@ fn results(data:str,matched:bool) -> Option<Vec<PairResult>> {
             let task=tasks[i%tasks.len()]
             let a=std.json.decode<Record>(lines[i*2])?
             let b=std.json.decode<Record>(lines[i*2+1])?
-            if !verified(a,task,i,0,matched) || !verified(b,task,i,1,matched) || a.guide_id==b.guide_id {return .None}
+            if !verified(a,task,i,0,draw) || !verified(b,task,i,1,draw) || a.guide_id==b.guide_id {return .None}
             let rows: Vec<Record> = [a.clone(),b.clone()]
             for entry in rows {
-                let path=guide_path(entry.field,entry.arm=="FMP")
+                let path=if draw==Draw.Context {"${entry.arm}/${entry.task}"} else {guide_path(entry.field,entry.arm=="FMP")}
                 let expected=ids.get(path) ?? ""
                 if expected.len>0 && expected!=entry.guide_id { return .None }
                 if expected.len==0 {ids.insert(path,entry.guide_id.clone())}
@@ -119,10 +122,10 @@ fn summary(records:Vec<PairResult>,field:str) -> Summary {
     out
 }
 
-fn report(matched:bool) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+fn report(draw:Draw) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
     let bytes=std.sys.Stdio.read_all_bytes(4194304)?
     let raw=std.text.from_utf8_slice(bytes.view_of())?
-    match results(raw,matched) {
+    match results(raw,draw) {
         .None => {
             std.sys.Stdio.write_err_bytes("Incomplete or inconsistent trial. Suppressing the score.\n")?
             std.sys.Process.exit(1)
@@ -140,7 +143,7 @@ test "unmatched work gets no timing credit and empty categories have no ratio" {
     assert median([]) is Option.None
     assert median([1.0,3.0,2.0,8.0])==.Some(2.5)
     assert median([1.0,3.0,2.0])==.Some(2.0)
-    assert results("{\"task\":\"C1\"}",false) is Option.None
+    assert results("{\"task\":\"C1\"}",Draw.Diagnostic) is Option.None
     let row=PairResult {task:"C1",field:"creative",seed:9,first:"FMP",
         fmp_pass:false,peer_pass:true,fmp_misses:["empty"],peer_misses:[],
         fmp_ns:1,peer_ns:6000,fmp_tokens:3,peer_tokens:3,fmp_cached:0,peer_cached:0}

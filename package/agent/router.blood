@@ -95,7 +95,7 @@ fn creative_request(t: str) -> bool {
 }
 
 fn positive_repair(t: str) -> bool {
-    any_word(t,"patch|bug fix|repair") ||
+    any_word(t.replace(" repair shop "," workshop ").replace(" repair business "," trade "),"patch|bug fix|repair") ||
         action_object(t,WordPair { actions:"fix", items:"bug|bugs|regression|python", articles:"the|a|this|that|my|our|these" })
 }
 
@@ -168,7 +168,8 @@ fn route(input: str, skipped: bool) -> Route {
     if repair { names.push("dev repair") }
     if any_word(t,"acceptance example|acceptance examples") { names.push("dev examples") }
     if any_word(t,"kaizen|repair series|repeated repairs|continuous improvement") { names.push("dev improve") }
-    if any_word(t,"worker|workers|subagent|subagents|sub agent|sub agents|agent team|multi agent|parallel agent|parallel agents|two agents|three agents|four agents|several agents|multiple agents|2 agents|3 agents|4 agents|5 agents|6 agents|7 agents|8 agents|9 agents") { names.push("team") }
+    if split_question(t) || any_word(t,"worker|workers|subagent|subagents|sub agent|sub agents|agent team|multi agent|parallel agent|parallel agents|two agents|three agents|four agents|several agents|multiple agents|2 agents|3 agents|4 agents|5 agents|6 agents|7 agents|8 agents|9 agents") { names.push("team") }
+    if finish_question(t) { names.push("dev verify-handoff") }
     if any_word(t,"development status|coding progress|code review|implementation plan|test driven") ||
         action_object(t,WordPair { actions:"review|inspect|audit|look over", items:"code|change|changes|diff|pull request", articles:"the|this|my|our|that" }) { names.push("dev status") }
     if any_word(t,"check for updates|watch list|version watch|upstream version") { names.push("current status") }

@@ -29,6 +29,27 @@ FMP took less time in all 20 pairs that passed on both sides. The shorter input 
 
 **Earlier diagnostic.** With different requests, FMP and Superpowers scored 6–7 on brainstorming, 6–5 on team decisions, 2–8 on verification and 0–0 on storyboard format. We mistakenly paired FMP’s lesson-evaluation guide with a completion check. The second round used corresponding guide names and fresh tasks. Comparing rounds cannot isolate a change in capability. [Keep the original diagnostic results](docs/downloads/guide-diagnostic.json).
 
+### What the two plugins added before the first answer
+
+**Brainstorming was the strongest result.** On four new business requests, each run twice, FMP met the requested structure 8/8 times and Superpowers 6/8. FMP took less time on all six matching passes, with a **2.00× median speed ratio**. An experiment can still be impractical even when it follows every formatting rule.
+
+We ran both OpenCode v2 context plugins in a local test harness. We supplied the captured guidance plus the corresponding guide to the same local model. Neither side could use tools. This measures replies to the instructions. The timer excludes plugin startup, loading a skill, running workers and assessing the result. It cannot tell us what a person would prefer or how often either host would select a guide unaided.
+
+| Check | FMP | Superpowers | Both passed | Median ratio on matching passes |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm a business test | 8/8 | 6/8 | 6 | 2.00× |
+| Choose serial or parallel | 6/12 | 6/12 | 6 | 3.61× |
+| Requested completion label | 8/12 | 0/12 | 0 | No comparison |
+| Exact storyboard format | 0/8 | 0/8 | 0 | No comparison |
+
+**Why we won’t call swarming 3.61× faster.** Every team answer on both sides started with the parallel choice. All six correct pairs were cases where splitting was appropriate. Neither side protected a shared title from two writers in this round. That ratio times only the six successful replies. For actual coordination costs, see the 46 runs above.
+
+Every Superpowers completion reply began with “Using” instead of a verdict. The grader checked the first word. It did not establish twelve wrong judgments. FMP made four wrong calls, including counting an admin’s successful test as sufficient when a guest still could not use the link.
+
+**What changed in the planner.** We encoded the resources, dependencies and costs from the 12 distinct team cases in the two latest rounds. The development build’s Blood planner returned the expected recommendation for all 12 through both the direct and agent commands. The two entry points run the same logic. This is a replay using manually structured facts. The planner also matched an independent search for estimated time savings across 600 generated queues. It never launched a worker. There was no Superpowers comparison for this separate check.
+
+[Download the 40 plugin pairs](docs/downloads/guide-context.json) · [Inspect the 12 planner inputs and decisions](docs/downloads/team-plans.json) · [See the questions](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/host.blood)
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.

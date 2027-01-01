@@ -1,0 +1,15 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace firstmove
+
+@export("shop_api")
+pub fn shop_api(mode:i32,raw:[u8],mut out:[u8]) -> i32 {
+    if raw.len()==0 || raw.len()>2097152 {return -1}
+    try {
+        let data=std.text.from_utf8_slice(raw)?
+        let answer=shop_command(mode,data) ?? ""
+        if answer.len==0 || answer.len>out.len() {return -2}
+        let bytes:[u8]=answer
+        for i in 0..bytes.len() {out[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.Malformed { .. } => -3}
+}

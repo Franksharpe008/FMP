@@ -32,3 +32,23 @@ The checker ignores blank lines and leading punctuation on labels. Word counts u
 The initial diagnostic used the [general creative reference](../package/skills/fmp/references/originality.md), the team reference and the evidence reference. The last one teaches how to evaluate a reusable lesson. It was a poor match for checking completion and the model frequently imitated the example record. Retain that round separately. To replay it omit `matched` and use `report`.
 
 The second round uses [new cases](matched.blood) and matches the installed guide names on both sides. It uses brainstorming for both experiments and silent concepts, dispatching-parallel-agents for team decisions, and verification-before-completion for conclusions. FMP supplies these via `fmp dev guide NAME`. The comparison reads the same records directly from the catalog. Each side receives the complete corresponding guide. The task wording, order balancing, response budget and grader are shared. The two rounds use different questions and guide selection, so subtracting one score from the other would not isolate a product improvement.
+
+## Replay the plugin comparison
+
+Use a trusted local checkout at the upstream revision above. The bridge imports its OpenCode v2 plugin and the local FMP adapter. Each sees a single top-level message without the grading key. We call each hook twice on the same event and require the second call to leave it unchanged. The synthetic host only implements the registration and context functions used by the two plugins. It cannot contact a real agent.
+
+    "$run/contest" probes > "$run/probes.json"
+    node context.mjs ../package/skills/fmp "$SUPERPOWERS" "$run/probes.json" > "$run/capture.json"
+    "$run/contest" inputs ../package/skills/fmp "$SUPERPOWERS" "$run/capture.json" > "$run/manifest"
+    "$run/contest" context ../package/skills/fmp "$SUPERPOWERS" "$run/capture.json" > "$run/responses.jsonl"
+    "$run/contest" inputs ../package/skills/fmp "$SUPERPOWERS" "$run/capture.json" | cmp - "$run/manifest"
+    "$run/contest" report-context < "$run/responses.jsonl" > "$run/scores.json"
+
+The driver places the captured context before the corresponding guide in each system prompt. The local model receives one user request and cannot call tools. We preserved the earlier scorer, including its first-word rule. The experiment measures the model’s response time to the combined instructions. Hook execution and actual worker execution are outside the timed interval.
+
+For a private review, use an independent shuffle string. The output contains exactly 16 pairs of raw replies to business and creative requests. Keep the key and the underlying records separate from the reviewers. Check both files for identifying phrases before distributing anything.
+
+    "$run/contest" ballot-context "$(uuidgen)" < "$run/responses.jsonl" > "$run/ballot.md" 2> "$run/key.csv"
+    "$run/contest" ballot-matched "$(uuidgen)" < "$run/replies.jsonl" > "$run/other.md" 2> "$run/other-key.csv"
+
+A pair uses the same task, seed and model, with each workflow’s own instructions. The scorer can establish that a label or required term was present. Reviewers should track feasibility, originality, staging and ease of reuse separately, allow a tie or neither, and write their reasons before decoding the key. A reviewer recognizing a previously seen idea should mark that pair as familiar.

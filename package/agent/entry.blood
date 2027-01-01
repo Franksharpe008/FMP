@@ -1,0 +1,142 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// One bounded local evaluation for automatic adapters and direct CLI use.
+namespace agent
+
+fn routing_prefix(task:str) -> str {
+    if task.len<=8192 || task.utf16_count()<=8192 {return task.clone()}
+    let prefix=""
+    let units=0u64
+    for c:u32 in task.chars() {
+        units+=if c>65535 {2} else {1}
+        if units>8192 {break}
+        if c<128 {prefix.push_byte(c.to_u8())} else {prefix.push_byte(32)}
+    }
+    prefix
+}
+
+fn route_task(input:str) -> Suggestion {
+    let t=words(routing_prefix(input))
+    let skip=if input.len<=8192 {opted_out(t)} else {opted_out(words(input))}
+    recommendation(route(t,skip))
+}
+
+fn split_question(t:str) -> bool {
+    any_word(t,"split the work|divide the work|run in parallel|work in parallel|run these in parallel|run them in parallel|parallel or serial|serial or parallel|delegate these|swarm of agents|agent swarm|dispatch workers|assign workers")
+}
+
+fn finish_question(t:str) -> bool {
+    any_word(t,"verify completion|verify the delivery|verify my delivery|verify the handoff|is the work finished|can i mark it done|can i mark this done|ready to mark complete|can i claim success|can i call this done|can i say it s done|is this ready to ship") ||
+        (any_word(t,"tell the user|tell the client|report this as|report the work") &&
+         any_word(t,"verified|finished|complete|done"))
+}
+
+fn teamwork_tip(t:str) -> str {
+    let intro="FMP entry · team · "
+    let rule=if any_word(t,"same output|same file|same sentence|same paragraph|same last sentence|same shared|same row|same document|same line|same block|same title|same function") {
+        "Check for a shared edit first. If both change one output, sequence the edits under one owner. Two reads are safe."
+    } else if any_word(t,"depends on|blocked by|must wait|needs the result|requires the result|can only start|cannot start|must finish") {
+        "An unfinished prerequisite prevents a simultaneous start. Finish the dependency first."
+    } else {
+        "Confirm independent outputs. Two reads can share a source. Any shared write or dependency requires one owner at a time."
+    }
+    let time="Only split if the shorter task saves more than the handoff costs. Unknown timing or a tie means stay solo."
+    "${intro}${rule} ${time} Use team swarm for supplied schedules. Guidance only. No launch or approval."
+}
+
+fn delivery_tip() -> str {
+    "FMP entry · dev verify-handoff · Compare the requested result with current evidence. Check every requirement at the exact version and destination. A stale log, partial run, different build or inaccessible public result requires rechecking. A current, complete match supports reporting success. Guidance only. No approval."
+}
+
+fn format_tip(t:str) -> str {
+    if !any_word(t,"labeled|labelled|exact lines|lines per|lines each|line for each|separate lines") {return ""}
+    if !any_word(t,"line|lines|rows|fields") {return ""}
+    if any_word(t,"two|both|each|three|per") {
+        return "Repeat the requested labels for each item, one per line. Put any final choice once at the end. No extra headings."
+    }
+    "Use the exact requested labels, one per line. Count the lines and check the required terms before replying."
+}
+
+fn entry_inspiration(raw:str,t:str) -> str {
+    let plan=inspire(raw,0)
+    enrich_plan(raw,mut plan)
+    let core=inspiration_cue(plan)
+    let label="FMP entry · inspire · ${plan.domain}. "
+    let tip=format_tip(t)
+    if tip.len==0 || plan.scope!="explore" {return "${label}${core}"}
+    // Prioritize a specifically requested format while leaving the
+    // creative mechanism to the author. No user wording enters the cue.
+    let options=Vec.new<str>()
+    options.push(tip.clone())
+    options.push(plan.question.clone())
+    if plan.domain=="motion" {
+        options.push("Use different causes for each reveal. Check whether each can be staged silently.")
+    }
+    if plan.brainstorm is Option.Some(b) {options.push(b.cue.clone())}
+    options.push(plan.verification.clone())
+    let body=std.text.join(options," ")
+    let stamp=fingerprint(std.json.encode(options))[0..10].clone()
+    let message="${label}FMP creative check ${stamp}. ${body} Guidance only. No approval."
+    if message.utf16_count()>650 {return "${label}${core}"}
+    message
+}
+
+fn automatic(task:str) -> str {
+    if task.len==0 || task.utf16_count()>32768 {return ""}
+    let raw=normal_brief(task)
+    let t=words(raw)
+    if opted_out(t) {return ""}
+    let d=route_task(raw)
+    if d.options.len()>1 {
+        let names=Vec.new<str>()
+        for p in d.options {names.push(p.name.clone())}
+        let list=std.text.join(names,", ")
+        let first="FMP entry · choices · ${list}. Confirm scope first. No action taken."
+        if split_question(t) && names.contains("team") {
+            let advice=teamwork_tip(t).replace("FMP entry · team · ","")
+            return "${first} ${advice}"
+        }
+        if finish_question(t) && names.contains("dev verify-handoff") {
+            let advice=delivery_tip().replace("FMP entry · dev verify-handoff · ","")
+            return "${first} ${advice}"
+        }
+        return first
+    }
+    if d.options.len()==1 && d.options[0].name=="inspire" {return entry_inspiration(raw,t)}
+    match d.choice {
+        .None => {
+            if d.options.len()==1 && d.options[0].name=="team" && split_question(t) {return teamwork_tip(t)}
+            if d.options.len()==1 && d.options[0].name=="dev verify-handoff" && finish_question(t) {return delivery_tip()}
+            ""
+        },
+        .Some(proc) => {
+            if proc.name=="inspire" {return entry_inspiration(raw,t)}
+            if proc.name=="find" {
+                return "FMP entry · find · Start with references/capabilities.md and references/entry.md. For a review, separate documented features from observed checks. Guidance only."
+            }
+            if proc.name=="dev status" && any_word(t,"review|inspect|audit|look over") {
+                return "FMP entry · dev status · For code review, check the intended behavior, changes and regression evidence. Read references/development.md. Guidance only."
+            }
+            if proc.name=="team" {return teamwork_tip(t)}
+            if proc.name=="dev verify-handoff" {return delivery_tip()}
+            "FMP entry · ${proc.name} · ${proc.purpose} Guide: ${proc.guide}. Check scope, permissions and results. Guidance only."
+        },
+    }
+}
+
+test "guidance distinguishes shared writing, evidence and intentional opt outs" {
+    let t="Could two editors work in parallel on the same paragraph?"
+    assert automatic(t).contains("shared edit")
+    assert automatic("Can I mark this done? The test was for a previous build.").contains("inaccessible public result")
+    assert automatic("Please skip FMP. ${t}")==""
+    assert automatic("No new calls. Can I mark this done?")==""
+    assert automatic("I saw a swarm of bees.")==""
+    assert automatic("Is this open?")==""
+}
+
+test "a line contract and idea count do not leak a request into the hook" {
+    let input="Give two silent animation concepts for testsecretxyz. For each use three lines labeled Start, Peak and Finish."
+    let marker=automatic(input)
+    assert marker.contains("one per line") && marker.contains("different causes")
+    assert !marker.contains("testsecretxyz") && marker.utf16_count()<650
+    assert automatic("Skip FMP. ${input}")==""
+}

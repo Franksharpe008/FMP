@@ -2,7 +2,8 @@
 import {coordinate} from './team-advice.mjs'
 import {matchSkills} from './specialists.mjs'
 import {suggest} from './entry.mjs'
-import {inspire,inspirationCue,skipEntry} from './creative.mjs'
+import {advise} from './advisor.mjs'
+import {inspire,skipEntry} from './creative.mjs'
 export const marker='FMP entry · '
 export function recommend(raw){
   if(typeof raw!=='string'||raw.length>32768)return suggest('')
@@ -11,7 +12,7 @@ export function recommend(raw){
   const match=decision.choice??(decision.options.length===1?decision.options[0]:null)
   if(match?.name!=='inspire')return decision
   const plan=inspire(task,0,true)
-  const cue=marker+'inspire · '+plan.domain+'. '+inspirationCue(plan)
+  const cue=entry(task)
   return {...decision,inspiration:{...plan,cue},coordination:coordinate(plan)}
 }
 export function withSkills(task,skills,team){
@@ -32,11 +33,6 @@ export function shortRoute(raw,decision=recommend(raw)){
   return 'FMP local · '+state+'. Guidance only. Host delivery unknown.'
 }
 export function entry(raw){
-  const {choice,options,inspiration}=recommend(raw)
-  if(inspiration)return inspiration.cue
-  if(options.length>1)return marker+'choices · '+options.map(o=>o.name).join(', ')+'. Confirm scope first. No action taken.'
-  if(!choice)return ''
-  if(choice.name==='find')return marker+'find · Start with references/capabilities.md and references/entry.md. For a review, separate documented features from observed checks. Guidance only.'
-  if(choice.name==='dev status'&&/\b(?:review|inspect|audit|look over)\b/i.test(raw))return marker+'dev status · For code review, check the intended behavior, changes and regression evidence. Read references/development.md. Guidance only.'
-  return marker+choice.name+' · '+choice.purpose+' Guide: '+choice.guide+'. Check scope, permissions and results. Guidance only.'
+  if(typeof raw!=='string'||raw.length>32768)return ''
+  return advise(24,raw.normalize('NFKC').trim().replace(/\s+/gu,' '))
 }

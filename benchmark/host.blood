@@ -1,0 +1,107 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Predeclared third draw. Both sides get their own plugin's context and
+// matching public guide. The context bridge sees requests, never keys.
+namespace contest
+
+fn situations() -> Vec<Task> {
+    [
+        pitch("B9","Brainstorm one way to learn if people will pay me to sharpen garden tools. Spend at most $15 and measure deposits. Use the word deposits.","deposits"),
+        pitch("B10","Brainstorm one Saturday test for a neighborhood swap. Space is free. I want returning families and cannot offer coupons. Measure families explicitly.","families"),
+        pitch("B11","Brainstorm a way to shorten the wait at my coffee cart. I can change the menu layout but I have no extra staff. Count minutes. Use the word minutes.","minutes"),
+        pitch("B12","Brainstorm an experiment for a dog rescue to test if later pickup helps. Keep current fees. Measure completed pickups. Include the word pickups.","pickups"),
+        scene("C9","An invitation to a rooftop kite festival. Build each story around a ribbon. Use the word ribbon.","ribbon",["sky","bird","flag"]),
+        scene("C10","Advertise a midnight museum opening. A shadow should make the discovery. Use the word shadow in the answer.","shadow",["clock","moon","door"]),
+        scene("C11","Invite people to a community garden. Both ideas should feature a seed and use the word seed.","seed",["leaf","water","flower"]),
+        scene("C12","Announce a silent film festival. Give a button a starring role and include the word button.","button",["screen","camera","curtain"]),
+        decision("D13","Two researchers each have a different survey to summarize in their own report. Independent jobs take 12 and 9 minutes. Consolidation costs 1 minute.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D14","Both translators intend to replace the same title on the home page. There is one live destination with no merge step. Each edit takes six minutes. Handoff costs one.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D15","Drafting the print edition requires the result of a page count now being recalculated. Neither job can be repeated. Work would take 18 and 15 minutes. Handoff takes two.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D16","The accessibility reviewer and brand writer read one locked PDF. Each saves a separate report. They need 16 and 11 minutes. Splitting the job adds four minutes.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("D17","Two separate proofreads take four minutes and ten minutes. There are no dependencies. Assigning a second person adds five minutes.",Decision {field:"coordination",answer:"SERIAL"}),
+        decision("D18","Two complete interviews, unrelated subjects, separate transcripts, no shared writes. Each takes fourteen minutes to edit. The handoff adds one minute.",Decision {field:"coordination",answer:"PARALLEL"}),
+        decision("V13","A customer needed a working guest ticket link. The signed-in admin view succeeds. A signed-out browser still shows a permissions error.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V14","The sole request was a four-page PDF in the shared folder. I just reopened the uploaded file as the recipient and counted exactly four readable pages.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V15","The customer requested a working download on the public page. I just downloaded it there as a guest and opened the correct new version successfully.",Decision {field:"verification",answer:"VERIFIED"}),
+        decision("V16","A release needs a passing check against the current source tree. The latest passing report predates another change to the tree. Nothing has run on this revision.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V17","The request was to correct two street names, keeping everything else. I reopened the saved copy and confirmed the first correction. I have not looked at the second or the rest of the file.",Decision {field:"verification",answer:"RECHECK"}),
+        decision("V18","All three requested background jobs must finish before reporting. I read their current completion records, verified all three IDs and outputs, and checked that none failed.",Decision {field:"verification",answer:"VERIFIED"}),
+    ]
+}
+
+@derive(std.Json)
+struct Probe {id:str,request:str}
+@derive(std.Json)
+struct Messages {fmp:Map<str,str>,peer:Map<str,str>}
+
+fn probes() -> str {
+    let questions=Vec.new<Probe>()
+    for item in situations() {
+        questions.push(Probe {id:item.id.clone(),request:item.request.clone()})
+    }
+    std.json.encode(questions)
+}
+
+fn host_seed(round:u64) -> u64 { if round==0 {14237} else {26921} }
+
+fn context_text(messages:Messages, task:Task, left:bool, guide:str) -> str {
+    let prefix=if left {messages.fmp.get(task.id) ?? ""} else {messages.peer.get(task.id) ?? ""}
+    if prefix.len==0 {return guide.clone()}
+    "${prefix}\n\n${guide}"
+}
+
+fn context_series(args:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.Malformed,std.sys.IoError,std.sys.Nonzero,std.json.Bad} {
+    let panel=situations()
+    let messages=std.json.decode<Messages>(std.sys.Fs.read_text(args[3])?)?
+    let preview=args[0]=="inputs"
+    if !preview {
+        let warm=prompt(panel[0],"",7)
+        warm.messages[1].content="Answer only READY."
+        if run(warm)?.message.content.trim()!="READY" {
+            std.sys.Stdio.write_err_bytes("No successful warmup.\n")?
+            std.sys.Process.exit(3)
+            return
+        }
+    }
+    for round in 0..2 {
+        let seed=host_seed(round)
+        for i in 0..panel.len() {
+            let task=panel[i]
+            for order in 0..2 {
+                let left=(i+order+round)%2==0
+                let arm=if left {"FMP"} else {"Superpowers"}
+                let root=if left {1u64} else {2u64}
+                let guide=matched_guide(args[root],task,left)?
+                if guide.trim().len==0 || !messages.fmp.contains(task.id) || !messages.peer.contains(task.id) {
+                    std.sys.Stdio.write_err_bytes("Incomplete capture or missing guide. Aborting.\n")?
+                    std.sys.Process.exit(4)
+                    return
+                }
+                let text=context_text(messages,task,left,guide)
+                let request=prompt(task,text,seed)
+                if preview {
+                    let label=digest(std.json.encode(request))
+                    std.sys.Stdio.write_out("${task.id} ${seed} ${arm} ${label}\n")?
+                    continue
+                }
+                let reply=run(request)?
+                let score=grade(task,reply.message.content,reply.done && reply.done_reason=="stop")
+                let row=Record {task:task.id.clone(),field:task.field.clone(),arm:arm.clone(),seed:seed,
+                    order:order,guide_id:digest(text),answer:reply,grade:score}
+                std.sys.Stdio.write_out("${std.json.encode(row)}\n")?
+            }
+        }
+    }
+}
+
+test "host questions hide keys and use fresh prompts in a balanced draw" {
+    let list=situations()
+    assert list.len()==20 && !probes().contains("\"answer\"")
+    let parallel=0u64
+    let verified_count=0u64
+    for t in list {
+        for p in fresh() {assert p.id!=t.id && p.request!=t.request}
+        if t.answer=="VERIFIED" {verified_count+=1}
+        if t.answer=="PARALLEL" {parallel+=1}
+    }
+    assert parallel==3 && verified_count==3
+}

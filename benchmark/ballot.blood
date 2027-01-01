@@ -1,0 +1,71 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Blank paired review sheets for synthetic tasks. No automated taste scores.
+// Keep the key and raw answer records private until judgments are locked.
+namespace contest
+
+struct Sheet {
+    ballot:str,
+    key:str,
+    rows:u64,
+}
+
+fn quote_answer(text:str) -> str {
+    let out=""
+    for line in text.split("\n") {
+        out.push("    ${line}\n")
+    }
+    out
+}
+
+fn blind_review(raw:str,seed:str,draw:Draw) -> Option<Sheet> {
+    if seed.len<16 || seed.len>256 {return .None}
+    let pairs=results(raw,draw)?
+    let tasks=if draw==Draw.Context {situations()} else {group_cases(draw==Draw.Matched)}
+    let lines=raw.trim().split("\n")
+    let paper="# Which would you use?\n\nPick A, B, a tie, or neither. Write one reason before checking the key. Each pair answers the same request. A different seed repeats each request once.\n\n"
+    paper.push("For experiments, check cost, feasibility and how you would decide to continue. For storyboards, ask whether each gives you a shot you could direct, a change you can see and a distinct payoff. Would you be able to take it apart and reuse the pieces?\n\n")
+    let key="pair,task,seed,A,B\n"
+    let rows=0u64
+    try {
+        for i in 0..pairs.len() {
+            let task=tasks[i%tasks.len()]
+            if task.field!="brainstorming" && task.field!="creative" {continue}
+            let first=std.json.decode<Record>(lines[2*i])?
+            let second=std.json.decode<Record>(lines[2*i+1])?
+            let token=digest("${seed}/${task.id}/${first.seed}")
+            let bytes:[u8]=token
+            let a_first=(bytes[0]%2)==0
+            let a=if a_first {first.clone()} else {second.clone()}
+            let b=if a_first {second.clone()} else {first.clone()}
+            rows+=1
+            let label=if task.field=="creative" {"Direct a scene"} else {"Try an experiment"}
+            paper.push("## ${rows}. ${label}\n\n${task.request}\n\n")
+            paper.push("**A**\n\n${quote_answer(a.answer.message.content)}\n")
+            paper.push("**B**\n\n${quote_answer(b.answer.message.content)}\n")
+            paper.push("My choice _______   I would use it because ______________________\n\n")
+            key.push("${rows},${task.id},${first.seed},${a.arm},${b.arm}\n")
+        }
+    } catch {std.json.Bad { .. } => {return .None}}
+    if rows!=16 {return .None}
+    .Some(Sheet {ballot:paper,key:key,rows:rows})
+}
+
+fn ballot(draw:Draw,seed:str) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let input=std.sys.Stdio.read_all_bytes(4194304)?
+    let raw=std.text.from_utf8_slice(input.view_of())?
+    match blind_review(raw,seed,draw) {
+        .Some(review) => {
+            std.sys.Stdio.write_out(review.ballot)?
+            std.sys.Stdio.write_err_bytes(review.key)?
+        },
+        .None => {
+            std.sys.Stdio.write_err_bytes("Supply a complete, consistent run and a private shuffle string of 16–256 bytes.\n")?
+            std.sys.Process.exit(1)
+        },
+    }
+}
+
+test "a partial run is never a selection of preferred answers" {
+    assert blind_review("{}","a-test-shuffle-string",Draw.Context) is Option.None
+    assert quote_answer("# Heading\n\nA line")=="    # Heading\n    \n    A line\n"
+}

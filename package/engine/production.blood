@@ -1,0 +1,276 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Classical job shop. Validate routes, compare full plans and audit real
+// start times in the same implementation for CLI and embedded use.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShopInput {
+    protocol:str,
+    id:str,
+    revision:i32,
+    jobs:Vec<Vec<Vec<i32>>>,
+    proposal:std.json.Value,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Baseline {
+    id:str,
+    revision:i32,
+    jobs:Vec<Vec<Vec<i32>>>,
+    plan:Vec<Vec<i32>>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct Correction {
+    protocol:str,
+    id:str,
+    revision:i32,
+    jobs:Vec<Vec<Vec<i32>>>,
+    started:bool,
+    baseline:Baseline,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ReviewInput {
+    request:Correction,
+    alternative:std.json.Value,
+}
+
+@derive(std.Json)
+struct ShopReceipt {
+    protocol:str,
+    id:str,
+    revision:i32,
+    requestDigest:str,
+    source:str,
+    plan:Vec<Vec<i32>>,
+    span:i32,
+    original:Option<i32>,
+    lowerBound:i32,
+    provedOptimal:bool,
+    permission:bool,
+}
+
+@derive(std.Json)
+struct RevisionReceipt {
+    protocol:str,
+    id:str,
+    revision:i32,
+    requestDigest:str,
+    previousSpan:i32,
+    retimedSpan:i32,
+    span:i32,
+    plan:Vec<Vec<i32>>,
+    lowerBound:i32,
+    provedOptimal:bool,
+    source:str,
+    permission:bool,
+}
+
+@derive(Copy,std.Json)
+struct ComparisonTimes {
+    @std.Json(omit_empty:true) alternative:Option<i32>,
+    revision:i32,
+    @std.Json(rename:"new-plan") fresh:i32,
+    @std.Json(rename:"refined-alternative",omit_empty:true) refined:Option<i32>,
+}
+
+@derive(std.Json)
+struct ReviewReceipt {
+    protocol:str,
+    id:str,
+    revision:i32,
+    requestDigest:str,
+    retimedSpan:i32,
+    comparisons:ComparisonTimes,
+    source:str,
+    span:i32,
+    plan:Vec<Vec<i32>>,
+    lowerBound:i32,
+    provedOptimal:bool,
+    permission:bool,
+}
+
+struct Factory {
+    jobs:u64,
+    width:u64,
+    duration:Vec<i32>,
+    machine:Vec<i32>,
+    bound:i32,
+}
+
+struct Schedule {
+    starts:Vec<i32>,
+    span:i32,
+    replayed:i32,
+}
+
+fn job_identity(s:str) -> bool {
+    if s.len==0 || s.len>80 {return false}
+    let bytes:[u8]=s
+    for b in bytes {
+        let c=std.text.ascii_lower(b)
+        if (c>=97 && c<=122) || (c>=48 && c<=57) || c==46 || c==95 || c==58 || c==45 {continue}
+        return false
+    }
+    true
+}
+
+fn factory(routes:Vec<Vec<Vec<i32>>>) -> Option<Factory> {
+    let count=routes.len()
+    if count==0 || count>64 {return .None}
+    let width=routes[0].len()
+    if width==0 || width>32 || count*width>1024 {return .None}
+    let machine=Vec.new<i32>()
+    let duration=Vec.new<i32>()
+    let load=Vec.filled<i32>(width,0)
+    let bound=0i32
+    for row in routes {
+        if row.len()!=width {return .None}
+        let total=0i32
+        for op in row {
+            if op.len()!=2 || op[0]<0 || op[0].to_u64()>=width || op[1]<0 || op[1]>100000 {return .None}
+            machine.push(op[0])
+            duration.push(op[1])
+            total+=op[1]
+            load[op[0].to_u64()]+=op[1]
+        }
+        if total>bound {bound=total}
+    }
+    if !valid_routes(count,width,duration,machine) {return .None}
+    for busy in load {if busy>bound {bound=busy}}
+    .Some(Factory {jobs:count,width:width,duration:duration,machine:machine,bound:bound})
+}
+
+fn operation_starts(f:Factory,rows:Vec<Vec<i32>>) -> Option<Vec<i32>> {
+    if rows.len()!=f.jobs {return .None}
+    let result=Vec.new<i32>()
+    for row in rows {
+        if row.len()!=f.width {return .None}
+        for time in row {
+            if time<0 || time>1000000000 {return .None}
+            result.push(time)
+        }
+    }
+    .Some(result)
+}
+
+fn start_rows(f:Factory,times:Vec<i32>) -> Vec<Vec<i32>> {
+    let rows=Vec.new<Vec<i32>>()
+    for job in 0..f.jobs {
+        let row=Vec.new<i32>()
+        for k in 0..f.width {row.push(times[job*f.width+k])}
+        rows.push(row)
+    }
+    rows
+}
+
+// A zero-duration operation precedes a longer operation at the same time.
+// The operation ID breaks a complete tie, preserving deterministic replay.
+fn machine_order(f:Factory, times:Vec<i32>) -> Vec<i32> {
+    let lines=Vec.filled<i32>(times.len(),0)
+    let count=Vec.filled<u64>(f.width,0)
+    for i in 0..times.len() {
+        let m=f.machine[i].to_u64()
+        let start=m*f.jobs
+        let k=start+count[m]
+        count[m]+=1
+        while k>start {
+            let previous=lines[k-1].to_u64()
+            if times[previous]<times[i] || (times[previous]==times[i] && f.duration[previous]<=f.duration[i]) {break}
+            lines[k]=lines[k-1]
+            k-=1
+        }
+        lines[k]=i.to_i32()
+    }
+    lines
+}
+
+fn audit_plan(f:Factory,times:Vec<i32>) -> Option<i32> {
+    if times.len()!=f.duration.len() {return .None}
+    let rows=Vec.new<i32>()
+    let order=machine_order(f,times)
+    let end=0i32
+    for i in 0..order.len() {
+        if i%f.jobs==0 {end=0}
+        let u=order[i].to_u64()
+        if times[u]<0 || times[u]>1000000000 {return .None}
+        rows.push(times[u])
+        rows.push(f.duration[u])
+        rows.push(if u%f.width==0 {0} else {times[u-1]+f.duration[u-1]})
+        rows.push(end)
+        end=times[u]+f.duration[u]
+    }
+    let span=shop_check_impl(rows)
+    if span<f.bound {return .None}
+    .Some(span)
+}
+
+fn improve_order(f:Factory,order:Vec<i32>) -> Option<Schedule> {
+    let n=f.duration.len()
+    let times=Vec.filled<i32>(n+1,0)
+    let span=shop_refine_impl(f.jobs.to_i32(),f.width.to_i32(),f.duration,f.machine,order,f.bound,mut times)
+    if span<f.bound {return .None}
+    let replayed=times[n]
+    times.truncate(n)
+    if span>replayed {return .None}
+    .Some(Schedule {starts:times,span:span,replayed:replayed})
+}
+
+fn fresh_schedule(f:Factory) -> Option<Schedule> {
+    let seed=Vec.filled<i32>(f.duration.len(),0)
+    let span=shop_seed_impl(f.jobs.to_i32(),f.width.to_i32(),f.duration,f.machine,f.bound,mut seed)
+    if span<f.bound {return .None}
+    improve_order(f,machine_order(f,seed))
+}
+
+fn receipt_digest(data:str) -> str {
+    let bytes:[u8]=data
+    std.enc.hex_str(std.crypto.sha256(bytes))
+}
+
+fn proposal_rows(f:Factory,value:std.json.Value) -> Option<Vec<i32>> {
+    try {
+        let rows=std.json.decode<Vec<Vec<i32>>>(std.json.encode(value))?
+        operation_starts(f,rows)
+    } catch {std.json.Bad { .. } => .None}
+}
+
+fn produce(request:ShopInput) -> Option<ShopReceipt> {
+    if request.protocol!="fmp/shop/1" || !job_identity(request.id) || request.revision<0 {return .None}
+    let f=factory(request.jobs)?
+    let original:Option<i32> = .None
+    let best=Schedule {starts:[],span:-1,replayed:-1}
+    let source="generated"
+    if request.proposal!=std.json.Value.Null {
+        let times=proposal_rows(f,request.proposal)?
+        let span=audit_plan(f,times)?
+        original=.Some(span)
+        source="preserved"
+        if span>f.bound {
+            let improved=improve_order(f,machine_order(f,times))?
+            if improved.span<span {best=improved;source="refined"}
+        }
+        if best.span<0 {best=Schedule {starts:times,span:span,replayed:span}}
+    }
+    if best.span<0 || best.span>f.bound {
+        let seed=fresh_schedule(f)?
+        if best.span<0 || seed.span<best.span {
+            if best.span>=0 {source="replaced"}
+            best=seed
+        }
+    }
+    let actual=audit_plan(f,best.starts)?
+    if actual!=best.span || (original ?? actual)<actual {return .None}
+    let id=std.json.encode(request.id)
+    let jobs=std.json.encode(request.jobs)
+    let proposal=std.json.encode(request.proposal)
+    let key=receipt_digest("[${id},${request.revision},${jobs},${proposal}]")
+    .Some(ShopReceipt {protocol:request.protocol.clone(),id:request.id.clone(),revision:request.revision,
+        requestDigest:key,source:source,plan:start_rows(f,best.starts),span:actual,
+        original:original,lowerBound:f.bound,provedOptimal:actual==f.bound,permission:false})
+}

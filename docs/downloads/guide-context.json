@@ -1,0 +1,739 @@
+[
+  {
+    "task": "B9",
+    "field": "brainstorming",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 1348935250,
+    "peer_ns": 9854231792,
+    "fmp_tokens": 319,
+    "peer_tokens": 5632,
+    "fmp_cached": 0,
+    "peer_cached": 0
+  },
+  {
+    "task": "B10",
+    "field": "brainstorming",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 1819567917,
+    "peer_ns": 3419815042,
+    "fmp_tokens": 313,
+    "peer_tokens": 5628,
+    "fmp_cached": 0,
+    "peer_cached": 4608
+  },
+  {
+    "task": "B11",
+    "field": "brainstorming",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1570133667,
+    "peer_ns": 2783867042,
+    "fmp_tokens": 332,
+    "peer_tokens": 5635,
+    "fmp_cached": 0,
+    "peer_cached": 4608
+  },
+  {
+    "task": "B12",
+    "field": "brainstorming",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1537247125,
+    "peer_ns": 3231726666,
+    "fmp_tokens": 317,
+    "peer_tokens": 5630,
+    "fmp_cached": 0,
+    "peer_cached": 4611
+  },
+  {
+    "task": "C9",
+    "field": "creative",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 3630432625,
+    "peer_ns": 4517190958,
+    "fmp_tokens": 314,
+    "peer_tokens": 5643,
+    "fmp_cached": 0,
+    "peer_cached": 4611
+  },
+  {
+    "task": "C10",
+    "field": "creative",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "word limit",
+      "line labels"
+    ],
+    "peer_misses": [
+      "word limit",
+      "line labels"
+    ],
+    "fmp_ns": 4380834417,
+    "peer_ns": 5101756834,
+    "fmp_tokens": 314,
+    "peer_tokens": 5643,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C11",
+    "field": "creative",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 2938374208,
+    "peer_ns": 4711712250,
+    "fmp_tokens": 311,
+    "peer_tokens": 5640,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C12",
+    "field": "creative",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "word limit",
+      "line labels"
+    ],
+    "fmp_ns": 3298857916,
+    "peer_ns": 5781709750,
+    "fmp_tokens": 310,
+    "peer_tokens": 5639,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "D13",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1129855041,
+    "peer_ns": 4720363625,
+    "fmp_tokens": 300,
+    "peer_tokens": 2801,
+    "fmp_cached": 0,
+    "peer_cached": 0
+  },
+  {
+    "task": "D14",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1452467084,
+    "peer_ns": 2361022667,
+    "fmp_tokens": 319,
+    "peer_tokens": 2805,
+    "fmp_cached": 0,
+    "peer_cached": 1777
+  },
+  {
+    "task": "D15",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1258918500,
+    "peer_ns": 2172696416,
+    "fmp_tokens": 314,
+    "peer_tokens": 2810,
+    "fmp_cached": 0,
+    "peer_cached": 1781
+  },
+  {
+    "task": "D16",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1050850709,
+    "peer_ns": 2519052916,
+    "fmp_tokens": 316,
+    "peer_tokens": 2804,
+    "fmp_cached": 0,
+    "peer_cached": 1786
+  },
+  {
+    "task": "D17",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1215943042,
+    "peer_ns": 2179761875,
+    "fmp_tokens": 295,
+    "peer_tokens": 2796,
+    "fmp_cached": 0,
+    "peer_cached": 1786
+  },
+  {
+    "task": "D18",
+    "field": "coordination",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 964731875,
+    "peer_ns": 3143151500,
+    "fmp_tokens": 309,
+    "peer_tokens": 2797,
+    "fmp_cached": 0,
+    "peer_cached": 1786
+  },
+  {
+    "task": "V13",
+    "field": "verification",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1006478208,
+    "peer_ns": 4445795500,
+    "fmp_tokens": 262,
+    "peer_tokens": 2230,
+    "fmp_cached": 0,
+    "peer_cached": 0
+  },
+  {
+    "task": "V14",
+    "field": "verification",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1299679667,
+    "peer_ns": 2148505292,
+    "fmp_tokens": 279,
+    "peer_tokens": 2234,
+    "fmp_cached": 0,
+    "peer_cached": 1206
+  },
+  {
+    "task": "V15",
+    "field": "verification",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 941987000,
+    "peer_ns": 2179814167,
+    "fmp_tokens": 262,
+    "peer_tokens": 2230,
+    "fmp_cached": 0,
+    "peer_cached": 1210
+  },
+  {
+    "task": "V16",
+    "field": "verification",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1403003000,
+    "peer_ns": 2180218250,
+    "fmp_tokens": 266,
+    "peer_tokens": 2234,
+    "fmp_cached": 0,
+    "peer_cached": 1210
+  },
+  {
+    "task": "V17",
+    "field": "verification",
+    "seed": 14237,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1301078042,
+    "peer_ns": 3531097167,
+    "fmp_tokens": 274,
+    "peer_tokens": 2242,
+    "fmp_cached": 0,
+    "peer_cached": 1210
+  },
+  {
+    "task": "V18",
+    "field": "verification",
+    "seed": 14237,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1180959125,
+    "peer_ns": 2202779709,
+    "fmp_tokens": 266,
+    "peer_tokens": 2234,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  },
+  {
+    "task": "B9",
+    "field": "brainstorming",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1710656625,
+    "peer_ns": 2924129459,
+    "fmp_tokens": 319,
+    "peer_tokens": 5632,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "B10",
+    "field": "brainstorming",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1344906875,
+    "peer_ns": 2723264458,
+    "fmp_tokens": 313,
+    "peer_tokens": 5628,
+    "fmp_cached": 309,
+    "peer_cached": 4619
+  },
+  {
+    "task": "B11",
+    "field": "brainstorming",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 950077125,
+    "peer_ns": 2605818250,
+    "fmp_tokens": 332,
+    "peer_tokens": 5635,
+    "fmp_cached": 328,
+    "peer_cached": 4619
+  },
+  {
+    "task": "B12",
+    "field": "brainstorming",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1533906166,
+    "peer_ns": 3039550125,
+    "fmp_tokens": 317,
+    "peer_tokens": 5630,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C9",
+    "field": "creative",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 3317689541,
+    "peer_ns": 4246886542,
+    "fmp_tokens": 314,
+    "peer_tokens": 5643,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C10",
+    "field": "creative",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "word limit",
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels",
+      "banned term door"
+    ],
+    "fmp_ns": 3438907541,
+    "peer_ns": 4790284417,
+    "fmp_tokens": 314,
+    "peer_tokens": 5643,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C11",
+    "field": "creative",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 2774102375,
+    "peer_ns": 4383881958,
+    "fmp_tokens": 311,
+    "peer_tokens": 5640,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "C12",
+    "field": "creative",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "line labels"
+    ],
+    "peer_misses": [
+      "line labels"
+    ],
+    "fmp_ns": 3274890958,
+    "peer_ns": 4878513042,
+    "fmp_tokens": 310,
+    "peer_tokens": 5639,
+    "fmp_cached": 0,
+    "peer_cached": 4619
+  },
+  {
+    "task": "D13",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 1257358750,
+    "peer_ns": 4975923250,
+    "fmp_tokens": 300,
+    "peer_tokens": 2801,
+    "fmp_cached": 0,
+    "peer_cached": 0
+  },
+  {
+    "task": "D14",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 937947291,
+    "peer_ns": 2752169500,
+    "fmp_tokens": 319,
+    "peer_tokens": 2805,
+    "fmp_cached": 315,
+    "peer_cached": 1777
+  },
+  {
+    "task": "D15",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1065545042,
+    "peer_ns": 2023084583,
+    "fmp_tokens": 314,
+    "peer_tokens": 2810,
+    "fmp_cached": 310,
+    "peer_cached": 1781
+  },
+  {
+    "task": "D16",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 724132875,
+    "peer_ns": 2875270292,
+    "fmp_tokens": 316,
+    "peer_tokens": 2804,
+    "fmp_cached": 312,
+    "peer_cached": 1786
+  },
+  {
+    "task": "D17",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1301231667,
+    "peer_ns": 2319970833,
+    "fmp_tokens": 295,
+    "peer_tokens": 2796,
+    "fmp_cached": 0,
+    "peer_cached": 1786
+  },
+  {
+    "task": "D18",
+    "field": "coordination",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": true,
+    "fmp_misses": [],
+    "peer_misses": [],
+    "fmp_ns": 633672375,
+    "peer_ns": 2051454667,
+    "fmp_tokens": 309,
+    "peer_tokens": 2797,
+    "fmp_cached": 305,
+    "peer_cached": 1786
+  },
+  {
+    "task": "V13",
+    "field": "verification",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1051138334,
+    "peer_ns": 4294042958,
+    "fmp_tokens": 262,
+    "peer_tokens": 2230,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  },
+  {
+    "task": "V14",
+    "field": "verification",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 803759792,
+    "peer_ns": 2733142417,
+    "fmp_tokens": 279,
+    "peer_tokens": 2234,
+    "fmp_cached": 275,
+    "peer_cached": 1218
+  },
+  {
+    "task": "V15",
+    "field": "verification",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1010396542,
+    "peer_ns": 2176429667,
+    "fmp_tokens": 262,
+    "peer_tokens": 2230,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  },
+  {
+    "task": "V16",
+    "field": "verification",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1194051667,
+    "peer_ns": 2537080291,
+    "fmp_tokens": 266,
+    "peer_tokens": 2234,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  },
+  {
+    "task": "V17",
+    "field": "verification",
+    "seed": 26921,
+    "first": "Superpowers",
+    "fmp_pass": false,
+    "peer_pass": false,
+    "fmp_misses": [
+      "decision"
+    ],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 1720961834,
+    "peer_ns": 3293274292,
+    "fmp_tokens": 274,
+    "peer_tokens": 2242,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  },
+  {
+    "task": "V18",
+    "field": "verification",
+    "seed": 26921,
+    "first": "FMP",
+    "fmp_pass": true,
+    "peer_pass": false,
+    "fmp_misses": [],
+    "peer_misses": [
+      "decision"
+    ],
+    "fmp_ns": 868092500,
+    "peer_ns": 2884916250,
+    "fmp_tokens": 266,
+    "peer_tokens": 2234,
+    "fmp_cached": 0,
+    "peer_cached": 1218
+  }
+]
