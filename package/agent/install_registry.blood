@@ -1,0 +1,127 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only after independent bootstrap checks. The host owns the five local
+// destinations, reads private settings and verifies ownership before editing.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct InstallerInput {selection:InstallSelection,launcherURL:str,pluginURL:str}
+
+@derive(std.Json)
+struct ClientRegistration {
+    slot:u64,
+    name:str,
+    document:std.json.Value,
+    @std.Json(omit_empty:true) manual:Option<InstallEvent> = .None,
+    @std.Json(omit_empty:true) code:str="",
+    @std.Json(omit_empty:true) key:str="",
+    @std.Json(omit_empty:true) commands:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct InstallerRegistry {
+    cmd:str,
+    proxyCode:str,
+    guide:GuidanceBlocks,
+    clients:Vec<ClientRegistration> = [],
+}
+
+fn installer_registry(q:InstallerInput) -> str fails {std.json.Bad} {
+    let plan=std.json.decode<ClientPlan>(select_clients(q.selection))?
+    let url=std.json.encode(q.launcherURL)
+    let proxyCode="${plan.shebang}\n// All installed FMP clients share this local runtime.\nimport ${url}\n"
+    let result=InstallerRegistry {cmd:plan.cmd.clone(),guide:plan.guide.clone(),proxyCode}
+    // The order is also the installation and undo journal order.
+    if plan.plugin is Option.Some(plugin) {
+        let moduleURL=std.json.encode(q.pluginURL)
+        result.clients.push(ClientRegistration {slot:2,name:"OpenCode",document:std.json.Value.parse(std.json.encode(plugin))?,
+            code:"export {default} from ${moduleURL}\n"})
+    }
+    if plan.entry is Option.Some(entry) {
+        let client=ClientRegistration {slot:3,name:"Antigravity",document:std.json.Value.parse(std.json.encode(entry))?,
+            key:plan.key.clone(),code:plan.insertion.clone()}
+        if plan.skipInvocation {
+            client.manual=.Some(adapter_event(HostSetup {name:"Antigravity",available:false,exists:false,ours:false,unsupported:true}))
+        }
+        result.clients.push(client)
+    }
+    for t in plan.targets {
+        let client=ClientRegistration {slot:t.slot,name:t.name.clone(),manual:t.manual.clone(),
+            document:std.json.Value.parse(std.json.encode(plan.prompt))?}
+        if t.manual is Option.None {client.commands=[t.command.clone(),t.legacy.clone()]}
+        result.clients.push(client)
+    }
+    if plan.bridge is Option.Some(bridge) {
+        result.clients.push(ClientRegistration {slot:4,name:"LM Studio",document:std.json.Value.parse(std.json.encode(bridge))?})
+    }
+    std.json.encode(result)
+}
+
+// Only structural facts and the result of comparing the managed fragment
+// cross the boundary. A malformed file can never count as an empty object.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RegistrationFacts {
+    name:str,
+    exists:bool,
+    ours:bool,
+    taken:bool,
+    fields:i64,
+    servers:i64,
+}
+
+fn registration_event(q:RegistrationFacts) -> str {
+    let host=HostSetup {name:q.name.clone(),exists:q.exists,ours:q.ours,available:true}
+    if q.name=="Antigravity" {
+        host.available=q.fields>=0
+        host.exists=q.taken
+    } else if q.name=="LM Studio" {
+        host.available=!q.exists || (q.fields==1 && q.servers==0)
+    }
+    std.json.encode(adapter_event(host))
+}
+
+fn install_registry_request(action:i32,text:str) -> str {
+    try {
+        if action==320 {return installer_registry(std.json.decode<InstallerInput>(text)?)?}
+        if action==321 {return registration_event(std.json.decode<RegistrationFacts>(text)?)}
+        "invalid-install-registry"
+    } catch {std.json.Bad {..} => "invalid-install-registry"}
+}
+
+test "client registration preserves host order, script URLs, manual restrictions and legacy ownership" {
+    let paths=InstallPaths {node:"node",launcher:"launch",windows:false,prompt:"prompt",invocation:"invoke",codex:"a",claude:"b"}
+    let selection=InstallSelection {paths,custom:[true,false],detected:["Claude Code","Codex","LM Studio","Antigravity","OpenCode"]}
+    let q=InstallerInput {selection,launcherURL:"file:///a%20b",pluginURL:"file:///plugin"}
+    let r=std.json.decode<InstallerRegistry>(installer_registry(q)?)?
+    assert r.proxyCode.ends_with("import \"file:///a%20b\"\n")
+    assert r.clients.len()==5 && r.clients[0].slot==2 && r.clients[0].code=="export {default} from \"file:///plugin\"\n"
+    assert r.clients[1].slot==3 && r.clients[1].key=="fmp-entry" && r.clients[1].code.contains("PreInvocation")
+    assert r.clients[2].slot==0 && r.clients[2].manual is Option.Some && r.clients[2].commands.len()==0
+    assert r.clients[3].slot==1 && r.clients[3].commands==["'node' 'prompt'","'node' 'b' hook"]
+    assert r.clients[4].slot==4 && r.clients[4].document.get_view("mcpServers") is Option.Some
+    q.selection.paths.windows=true
+    q.selection.paths.invocation="no!invoke"
+    q.selection.paths.prompt="%prompt"
+    let w=std.json.decode<InstallerRegistry>(installer_registry(q)?)?
+    assert w.clients[1].manual is Option.Some && w.clients[3].manual is Option.Some
+}
+
+test "client registration leaves malformed files, named hooks and unrelated MCP settings alone" {
+    let q=RegistrationFacts {name:"Antigravity",exists:true,ours:false,taken:false,fields:-1,servers:-1}
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="keep"
+    q.fields=1
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="insert"
+    q.taken=true
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="keep"
+    q.name="LM Studio"
+    q.servers=0
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="create"
+    q.fields=2
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="keep"
+    q.fields=1
+    q.servers=1
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="keep"
+    q.ours=true
+    assert std.json.decode<InstallEvent>(registration_event(q))?.change=="present"
+}

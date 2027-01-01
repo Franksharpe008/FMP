@@ -6,13 +6,14 @@ namespace motion
 // The generator resolves each finite combination once. Example fields and
 // toolbar decisions are therefore available even without WebAssembly.
 @derive(std.Json)
-struct GuideReplies {limit:u64,cases:Vec<Vec<str>>}
+struct GuideReplies {limit:u64,cases:Vec<Vec<u64>>}
 
 @derive(std.Json)
 struct GuideBank {
+    buttons:Vec<Vec<str>>,chat:Vec<Vec<u64>>,mounts:Map<str,str>,checks:Map<str,GuideCheck>,
     fields:Vec<Vec<str>>,pairs:Vec<Vec<str>>,picks:Vec<Vec<u64>>,
-    fill:Vec<Vec<str>>,empty:Vec<Vec<str>>,reply:Vec<GuideReplies>,
-    badges:Vec<Vec<str>>,controls:Vec<Vec<str>>,words:Vec<Vec<str>>,tools:Vec<str>,states:Vec<str>,
+    fill:Vec<Vec<u64>>,empty:Vec<Vec<u64>>,steps:Vec<str>,reply:Vec<GuideReplies>,
+    badge:Vec<u64>,badges:Vec<Vec<str>>,controls:Vec<Vec<str>>,words:Vec<Vec<str>>,tools:Vec<str>,states:Vec<str>,
 }
 
 @derive(Copy)
@@ -93,6 +94,12 @@ fn guide_bank() -> GuideBank {
         ["request", "Fill my brief", "Use my words", "Use your words or get a surprise idea", "Tell me what to draft…", "Get a surprise brief or send your own idea.", "Brief filled. Review it before drafting.", "Pick a direction below to see a different version.", "Replace the current brief?"],
         ["compare-form", "Build two ideas", "Build two ideas", "Fill both ideas and compare them", "Describe what to compare…", "Try a pair or send your own to compare.", "Both ideas filled. ", "", "Replace the two current ideas?"]
     ]
+    let sources=guide_fields(help_topics())
+    for i in 0..fields.len() {
+        let binding=sources[i]
+        fields[i].push(binding[0].clone())
+        fields[i].push(binding[1].clone())
+    }
     let pairs:Vec<Vec<str>> = [
         ["A candle in a railway window", "Flames blink out one carriage at a time", "A child blows out the last candle", "A lighthouse on an empty coast", "Ships switch on one by one", "Light from their decks draws a path home"],
         ["A tiny paper boat", "It sails around a flooded sink", "The plug lifts and the boat vanishes", "A silver teaspoon", "It sails around a flooded sink", "The plug lifts and the boat vanishes"],
@@ -100,37 +107,47 @@ fn guide_bank() -> GuideBank {
     ]
     let picks=Vec.new<Vec<u64>>()
     for i in 0..pairs.len()+1 {picks.push([i%pairs.len(),(i+1)%pairs.len()])}
-    let fill=Vec.new<Vec<str>>()
-    let empty=Vec.new<Vec<str>>()
+    let steps=Vec.new<str>()
+    let fill=Vec.new<Vec<u64>>()
+    let empty=Vec.new<Vec<u64>>()
     for key in 0..3 {
         let tool=key.to_i32()
-        let row=Vec.new<str>()
+        let row=Vec.new<u64>()
         for mask in 0..16 {
-            row.push(guide_transfer(tool,GuideTransfer {typed:mask&1!=0,drafted:mask&2!=0,sample:mask&4!=0,unchanged:mask&8!=0}))
+            let q=GuideTransfer {typed:mask&1!=0,drafted:mask&2!=0,sample:mask&4!=0,unchanged:mask&8!=0}
+            row.push(guide_choice(mut steps,guide_transfer(tool,q)))
         }
         fill.push(row)
-        let blank=Vec.new<str>()
-        for mask in 0..4 {blank.push(guide_empty(tool,mask))}
+        let blank=Vec.new<u64>()
+        for mask in 0..4 {blank.push(guide_choice(mut steps,guide_empty(tool,mask)))}
         empty.push(blank)
+    }
+    let buttons=Vec.new<Vec<str>>()
+    let chat=Vec.new<Vec<u64>>()
+    for attached in [false,true] {
+        for length in [700u64,2400u64,2401u64] {
+            chat.push(guide_buttons(mut buttons,guide_chat(length,attached)))
+        }
     }
     let reply=Vec.new<GuideReplies>()
     for tool in [0i32,1i32,2i32,3i32,4i32,-1i32] {
-        let cases=Vec.new<Vec<str>>()
+        let cases=Vec.new<Vec<u64>>()
         let limit=match tool {0=>2400u64,2=>300u64,_=>700u64}
         let alternatives=match tool {0|1=>2u64,2=>3u64,_=>1u64}
         for variant in 0..alternatives {
             for length in [limit,limit+1] {
-                cases.push(guide_actions(tool,length,variant==1,variant))
+                cases.push(guide_buttons(mut buttons,guide_actions(tool,length,variant==1,variant)))
             }
         }
         reply.push(GuideReplies {limit:limit,cases:cases})
     }
+    let badge=Vec.new<u64>()
     let badges=Vec.new<Vec<str>>()
     let states:Vec<str> = ["idle","error","ready","loading","checking","starting","thinking"]
     for state in states {
-        for quick in [false,true] {badges.push(guide_badge(state,quick))}
+        for quick in [false,true] {badge.push(guide_row(mut badges,guide_badge(state,quick)))}
     }
-    for quick in [false,true] {badges.push(guide_badge("other",quick))}
+    for quick in [false,true] {badge.push(guide_row(mut badges,guide_badge("other",quick)))}
     let controls=Vec.new<Vec<str>>()
     for mask in 0..8 {controls.push(guide_controls(mask))}
     let choices=guide_choices()
@@ -142,13 +159,16 @@ fn guide_bank() -> GuideBank {
     let invitations=Vec.new<str>()
     for term in choices.invitations {invitations.push(term.clone())}
     words.push(plans);words.push(identity);words.push(invitations)
-    GuideBank {fields:fields,pairs:pairs,picks:picks,fill:fill,empty:empty,reply:reply,badges:badges,controls:controls,words:words,
-        tools:["angles","studio","blood","batch","teach"],states:states}
+    GuideBank {
+        buttons,chat,steps,mounts:guide_mounts(),checks:guide_checks(),fields,pairs,picks,
+        fill,empty,reply,badge,badges,controls,words,tools:["angles","studio","blood","batch","teach"],states,
+    }
 }
 
 fn guide_data() -> str {
     let encoded=std.json.encode(guide_bank()).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
-    node("script",[("type","application/json"),("id","guide-data")],[encoded])
+    let data=node("script",[("type","application/json"),("id","guide-data")],[encoded])
+    "${data}${guide_panel()}"
 }
 
 // Match ASCII word boundaries just as the page does. Neither Unicode
@@ -191,8 +211,9 @@ test "guide routing uses whole phrases and protects attached context" {
 test "the guide keeps all three pairs and valid transfers without WebAssembly" {
     let bank=guide_bank()
     assert complete_steps(bank.pairs,6)
-    assert bank.fields.len()==3 && bank.fields[2].len()==9 && bank.fields[2][7]==""
-    assert bank.fill[2][1]=="ask" && bank.fill[2][8]=="preset"
-    assert bank.empty[1][3]=="focus" && bank.controls[3][2]=="Stop draft"
-    assert bank.reply[0].cases[0][1]=="Explore reply ↓" && bank.reply[2].cases[3][0]=="jump"
+    assert bank.fields.len()==3 && bank.fields[2].len()==11 && bank.fields[2][7]==""
+    assert bank.steps[bank.fill[2][1]]=="ask" && bank.steps[bank.fill[2][8]]=="preset"
+    assert bank.steps[bank.empty[1][3]]=="focus" && bank.controls[3][2]=="Stop draft"
+    assert bank.buttons[bank.reply[0].cases[0][0]][1]=="Explore reply ↓"
+    assert bank.buttons[bank.reply[2].cases[3][0]][0]=="jump"
 }

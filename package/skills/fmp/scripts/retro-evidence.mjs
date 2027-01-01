@@ -5,15 +5,13 @@ import {advise} from './advisor.mjs'
 // separator but cannot indent a nested body like an actual tab or space.
 const searchable=s=>s.replace(/[^\S\x00-\x7f]/g,'\r').replace(/[^\t-\r\x20-\x7e]/g,'?')
 
+// Keep multiline anchors distinct from other Unicode spaces.
+const lexical=s=>s.replace(/[\u2028\u2029]/g,'\r').replace(/[^\S\x00-\x7f]/g,'\v').replace(/[^\t-\r\x20-\x7e]/g,'?')
+
 // Preserve ECMAScript case folding, capture boundaries and exact path order.
 // Blood builds the bounded literal probe and all file and identifier weights.
 export function prioritize(issue,files){
- const lower=issue.toLowerCase(),title=issue.split('\n',1)[0],topic=title.toLowerCase()
- const captures=(s,re)=>Array.from(s.matchAll(re),m=>m[1].toLowerCase())
- const calls=captures(issue.slice(0,8000),/\b([a-zA-Z_]\w{2,62})\s*\(/g)
- const goals=captures(lower.slice(0,6000),/\b(?:yield|returns?|produce|expect(?:ed)?|should give)\s+[\x60'"]*([a-z_]\w{2,62})\s*\(/g)
- const imports=captures(lower.slice(0,8000),/^\s*from\s+[\w.]+\s+import\s+(\w+)/gm)
- const message=topic.match(/\b(?:warning|error|exception):\s+([a-z]+(?: [a-z]+){3})\b/)?.[1]
+ const lower=issue.toLowerCase(),title=issue.split('\n',1)[0]
  const attr=title.match(/\b([A-Z]\w{2,})\s+\w+\s+attribute\b/)?.[1]
  const shape=title.match(/^([A-Z][A-Za-z0-9_]{2,55})\b/)?.[1]
  const stack=Array.from(issue.matchAll(/File\s+["']([^"'\n]+\.py)["'],\s*line\s+\d+/g),m=>m[1].replaceAll('\\','/'))
@@ -27,9 +25,10 @@ export function prioritize(issue,files){
      hasAttribute:!!attr&&source.includes('class '+attr+'('),
      hasShape:!!shape&&(source.includes('class '+shape+'(')||source.includes('class '+shape+':'))}
  })
- const {query,markers}=advise(125,JSON.stringify({lower:lower.toWellFormed().replace(/[^\S\x00-\x7f]/g,'\r'),
+ const {query,markers}=advise(325,JSON.stringify({original:searchable(issue.slice(0,8000)),folded:lexical(lower.slice(0,8000)),
+   lower:lower.toWellFormed().replace(/[^\S\x00-\x7f]/g,'\r'),
    head:searchable(issue.slice(0,6000).toLowerCase()),tail:searchable(issue.slice(-2400).toLowerCase()),
-   paths,trace,calls,goals,imports,message,attribute:attr?.toLowerCase(),leading:shape?.toLowerCase()}),1048576)
+   paths,trace,attribute:attr?.toLowerCase(),leading:shape?.toLowerCase()}),1048576)
  const probe=markers.length?new RegExp(markers.join('|')):null
  if(probe)files.forEach(({source},i)=>{
    const text=source.toLowerCase()
@@ -62,36 +61,14 @@ export function concerns(old,now,cut,issue=''){
   const only=(a,b)=>{const have=new Set(b.split('\n'));return a.split('\n').filter(line=>!have.has(line)).join('\n')}
   ;[removed,added]=[only(removed,added),only(added,removed)]
  }
- const before=removed.trim(),after=added.trim()
- const functions=s=>new Set(Array.from(s.matchAll(/^\s*def\s+(\w+)\s*\(/gm),m=>m[1]))
- const prior=functions(removed),hooks=[]
- const count=(s,part)=>s.split(part).length-1
- for(const name of functions(added))if(!prior.has(name)){
-  const decl='def '+name+'(',family=name.match(/^(_[a-z]+_)[A-Z]/)?.[1]
-  hooks.push({change:count(now,decl)-count(old,decl),family:family?count(old,'def '+family):0,
-   property:new RegExp('@(?:[\\w.]+\\.)?property\\s+def\\s+'+name+'\\b').test(added),
-   called:old.includes('.'+name+'('),local:count(context,decl)})
- }
- const nested=[]
- if(/\brange\(\s*min\(/.test(added)&&!/\bmin\(/.test(removed)){
-  const pattern=/\bfor\s+(\w+)\s+in\s+range\([^)]*\)\s+for\s+\w+\s+in\s+range\(\s*\1(?:\s*[-+]\s*\d+)?\s*\)/g
-  for(const s of [old,now])nested.push(Array.from(s.matchAll(pattern)).length)
- }
- const buffer=after.match(/^(\w+)\s*=\s*\[.+\bfor\b/)?.[1]??''
- const expression=issue.includes('assert ')&&now.length<=2048?searchable(now):''
- const examples=expression?Array.from(issue.matchAll(/^[ \t]*assert[ \t]+([A-Za-z_]\w*)\((-?(?:0|[1-9]\d{0,7}))\)[ \t]*==[ \t]*(-?(?:0|[1-9]\d{0,15}))[ \t]*\r?$/gm),
-   ([,name,x,output])=>({name,input:Number(x),output})):[]
  const property=/@property\s+@property\b/,descriptor=property.test(context)
- return advise(126,JSON.stringify({
-  before:searchable(before),after:searchable(after),hooks,nested,expression,examples,
-  descriptor,original:descriptor&&property.test(old),
-  empty:/^\s*if\b[^\n:]*:\s*pass\s*(?:\n|$)/m.test(added),
-  mkdir:/\b(?:makedirs|mkdir|ensuredir)\(/.test(context),
-  branches:/^\s*if\b[^\n]*:\s*return\s+[^\n]+\s*else:\s*return\b/.test(removed),
-  lines:count(removed,'\n'),buffer,extend:context.includes(buffer+'.extend('),
-  ctor:before.match(/^return\s+([A-Z]\w*)\(\s*(\w+)\s*\)$/)?.slice(1)??[],
-  exit:/\bif\s+isinstance\([^\n]+\):\s*return\s*$/.test(after),
-  value:/^\s*if\s+[\w.]+\s*==\s*[-+]?\d+\s*:/.test(before),
-  indexed:/^\s*\w+\[[^\]\n]+,[^\]\n]+\]\s*=(?!=)/m.test(added)
- }))
+ const captures={descriptor,original:descriptor&&property.test(old),
+  branches:/^\s*if\b[^\n]*:\s*return\s+[^\n]+\s*else:\s*return\b/.test(removed)}
+ // Only loop bounds need complete source text. For method counts keep
+ // literal declaration prefixes and receiver calls, separated by newlines.
+ const methods=/^\s*def\s+\w+\s*\(/m.test(added),loops=/\brange\(\s*min\(/.test(added)
+ const refs=s=>loops&&s.includes('for')?lexical(s):methods?s.match(/def (?:\w+\(|_[a-z]+_)|\.\w+\(/g)?.join('\n')??'':''
+ const examples=now.length<=2048&&issue.includes('assert ')
+ return advise(326,[JSON.stringify(captures),lexical(removed),lexical(added),lexical(context),
+   refs(old),examples?lexical(now):refs(now),examples?lexical(issue):''].join('\0'))
 }

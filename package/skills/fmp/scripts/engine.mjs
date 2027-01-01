@@ -1,5 +1,6 @@
 // FMP · First Motion Protocol · Frank Sharpe · MIT
 import core from './core.cjs'
+import {shopCall} from './advisor.mjs'
 import batchChecks from './batch.cjs'
 import {choose,label,profile,validate} from './intent.mjs'
 import {memoryPolicy as check} from './memory-port.mjs'
@@ -162,18 +163,22 @@ export function planShift(records,slots,count,limit){
   return result?Array.from(view(out,size)):'HOLD'
  })))
 }
+// Zero and -0 denote the same slot. Reject non-data objects before a
+// custom serialization can substitute a different schedule.
+export function shiftWire(input){
+  try{
+    const text=JSON.stringify(input,function(key,v){
+      if(v!==this[key]||!['object','string','number','boolean'].includes(typeof v)
+        ||(v&&typeof v==='object'&&!Array.isArray(v)&&![Object.prototype,null].includes(Object.getPrototypeOf(v))))throw Error()
+      return v
+    })
+    if(text.length<=16384)return text
+  }catch{}
+  return ''
+}
 export function checkShift(task,starts){
- const {jobs,closed}=task
- if(!Array.isArray(starts)||starts.length!==jobs.length||!Array.from(starts).every(t=>Number.isSafeInteger(t)&&t>=0&&t<64))return false
- const rows=[],edges=[]
- const flags=rs=>Array.from('ABC',m=>+rs.includes(m))
- for(const [i,[rs,lo,end,length,depends]] of jobs.entries()){
-  rows.push(starts[i],length,lo,end,...flags(rs))
-  for(const parent of depends)edges.push(starts[parent]+jobs[parent][3],starts[i])
- }
- for(const m of 'ABC')for(const t of new Set(closed[m]))rows.push(t,1,0,64,...flags(m))
- if(!rows.concat(edges).every(v=>Number.isSafeInteger(v)&&v>=0&&v<=64))return false
- return block(rows,(p,n)=>block(edges,(q,m)=>core.shift_check(p,n,q,m)===1))
+  const text=shiftWire({task,starts})
+  return !!text&&shopCall(12,text)===true
 }
 
 // Typed buffers are copied out before the shared allocator reclaims them.

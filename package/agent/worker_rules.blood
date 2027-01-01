@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only read-only checks belong on the worker interface. Resolve the name
+// before reading a packet, so a typo cannot consume a waiting pipe.
+namespace agent
+
+@derive(std.Json)
+struct WorkerRule { action:i32, capacity:u64 }
+
+fn worker_rule(name:str) -> WorkerRule {
+    let action:i32=match name {
+        "feedback"=>181, "role"=>182, "rank"=>183, "validate"=>184,
+        "questions"=>185, "grade"=>186, "patterns"=>187, "diagnosis"=>188,
+        "links"=>189, "symbols"=>190, "reading"=>191, "context"=>192,
+        "recurrence"=>193, "trace"=>194, "origin"=>195,
+        "repair-modes"=>201, "repair-schema"=>202, "repair-plan"=>203,
+        "repair-edit"=>204, "repair-review"=>205, "repair-votes"=>206,
+        "repair-lines"=>207, "syntax"=>240, "replacement"=>241, "anchor"=>242,
+        "repair-discovery"=>301, "repair-reviewer"=>302, "predictions"=>303,
+        "examples"=>304, "review-spans"=>305, "sites"=>315, "structural"=>316,
+        "review-view"=>330, "review-answer"=>331, "focus-spans"=>332,
+        _=>0,
+    }
+    let wide=action==190 || action==192 || action==203 || action==205 || action>=240
+    WorkerRule {action,capacity:if wide {4194304} else {16384}}
+}
+
+fn run_worker_rule(name:str) needs {std.sys.Stdio,std.sys.Process}
+    fails {std.sys.IoError,std.Malformed} {
+    let rule=worker_rule(name)
+    if rule.action==0 {
+        std.sys.Stdio.write_err_bytes("Unknown worker policy\n")?
+        std.sys.Process.exit(1)
+        return
+    }
+    let input=std.sys.Stdio.read_all_bytes(16777217)?
+    if input.len()<=16777216 {
+        let reply=dispatch(rule.action,std.text.from_utf8_slice(input.view_of())?)
+        if reply.len>0 && reply.len<=rule.capacity && !reply.starts_with("invalid-") {
+            std.sys.Stdio.write_out(reply)?
+            return
+        }
+    }
+    std.sys.Stdio.write_err_bytes("Check the local task input and size\n")?
+    std.sys.Process.exit(1)
+}
+
+test "worker routing refuses host commands and numeric action IDs" {
+    for name in ["","315","setup","__proto__","repair-review ","install","review-spans\n"] {
+        assert worker_rule(name).action==0
+    }
+    assert worker_rule("structural").capacity==4194304
+    assert worker_rule("review-spans").action==305
+    assert worker_rule("repair-lines").capacity==16384
+}

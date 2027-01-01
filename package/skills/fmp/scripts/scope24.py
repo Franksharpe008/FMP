@@ -92,26 +92,15 @@ def focus(source,query,names,cap):
  title=terms(query.splitlines()[0])
  tokens=terms(query[:4000])
  units=[]
- owners=sorted((c for c in ast.walk(tree) if isinstance(c,ast.ClassDef)),key=lambda c:-c.lineno)
  for node in ast.walk(tree):
   if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):continue
   start=min([node.lineno]+[d.lineno for d in node.decorator_list])-1
-  end=node.end_lineno
-  if isinstance(node,ast.ClassDef):end=min(end,start+16)
-  if end-start>700:end=start+700
-  owner=node.name
-  # Prefer the named class's implementation over other classes' identically named methods.
-  qual=next((parent.name for parent in owners if parent.lineno < node.lineno <= parent.end_lineno),None)
+  cls=isinstance(node,ast.ClassDef)
+  end=min(node.end_lineno,start+(16 if cls else 700))
   frag=''.join(lines[start:end])
-  names_seen=set(token.findall(frag))
-  name_terms=terms(owner.replace('_',' '))|{owner.lower()}
-  chunks=set(re.findall('[A-Z][a-z0-9]+',owner)) if owner.startswith(('_print_', '_visit_', '_render_', '_format_')) else set()
-  parent=qual and (qual in identifiers or qual.lower() in tokens)
-  specific=owner in identifiers or owner in query or any(t in owner for t in tokens if '_' in t)
-  units.append(dict(start=start,end=end,heading=len(title&name_terms),query=len(name_terms&tokens),
-   identifiers=len(identifiers&names_seen),body=len(tokens&terms(frag)),named=owner in identifiers,
-   matchingClass=bool(parent and specific),isClass=isinstance(node,ast.ClassDef),
-   dispatch=bool(chunks and all(word.lower() in tokens for word in chunks))))
- ranges=choose(lines,units,cap)
+  label=terms(node.name.replace('_',' '))|{node.name.lower()}
+  units.append(dict(line=node.lineno,start=start,end=node.end_lineno,isClass=cls,name=node.name,folded=node.name.lower(),
+   heading=len(title&label),query=len(tokens&label),identifiers=len(identifiers&set(token.findall(frag))),body=len(tokens&terms(frag))))
+ ranges=policy('focus-spans',dict(lengths=list(map(len,lines)),units=units,budget=max(0,cap),names=list(identifiers),words=list(tokens),query=query))
  if ranges is None:return re.sub(r'(?m)^\d+\|','',numbered(source,query,sorted(identifiers),cap))
  return '\n[omitted unrelated region]\n'.join(''.join(lines[a:b]) for a,b in ranges)

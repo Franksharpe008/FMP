@@ -7,7 +7,7 @@ pub fn shop_api(mode:i32,raw:[u8],mut out:[u8]) -> i32 {
     if raw.len()==0 || raw.len()>limit {return -1}
     try {
         let data=std.text.from_utf8_slice(raw)?
-        let answer=if mode==11 {compare_directions(data,true) ?? ""} else if mode==10 {studio_review(data) ?? ""} else if mode==9 {
+        let answer=if mode==12 {std.json.encode(check_timeline(data))} else if mode==11 {compare_directions(data,true) ?? ""} else if mode==10 {studio_review(data) ?? ""} else if mode==9 {
             match gains_from_text(data) {
                 .Some(report) => std.json.encode(report),
                 .None => "",

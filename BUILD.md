@@ -116,6 +116,7 @@ work="$(mktemp -d)"
 printf '%s' 'Brainstorm a way to get more bookings without cutting prices.' | "$work/fmp-agent" brainstorm
 printf '%s' 'What do you think of my FMP skill?' | "$work/fmp-agent" suggest
 printf '%s' 'invoice' | "$work/fmp-agent" find
+printf '%s' '[]' | "$work/fmp-agent" worker-rule sites
 git ls-tree -rlz HEAD | "$work/fmp-agent" measure
 "$work/fmp-agent" --help
 ```

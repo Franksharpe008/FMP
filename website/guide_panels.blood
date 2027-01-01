@@ -1,0 +1,130 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+// Resolve the tool hosts against the same topics that supply the chat context.
+// The only inputs linked to editable content are the brief or the six shots.
+@derive(std.Json)
+struct GuideCheck {
+    message:str,home:str,placeholder:str,paste:str,
+}
+fn guide_checks() -> Map<str,GuideCheck> {
+    let checks=Map.new<str,GuideCheck>()
+    checks.insert("batch",GuideCheck {message:"csv-msg",home:"checker",
+        placeholder:"Ask or paste CSV…",paste:"That table is longer than the chat box. Paste it below in Expected or Returned."})
+    checks.insert("teach",GuideCheck {message:"method-msg",home:"training",
+        placeholder:"Try “sort my list”…",paste:"Use the list fields below for longer examples."})
+    checks
+}
+
+fn guide_choice(mut steps:Vec<str>,name:str) -> u64 {
+    for i in 0..steps.len() {if steps[i]==name {return i}}
+    steps.push(name.clone())
+    steps.len()-1
+}
+
+// The Studio field takes a brief directly. The comparison uses every
+// editable shot as a unit and returns to the choice of endings.
+fn guide_fields(topics:Vec<HelpTopic>) -> Vec<Vec<str>> {
+    let fields=Vec.new<Vec<str>>()
+    for key in ["angles","studio","blood"] {
+        for t in topics {
+            if t.id!=key {continue}
+            if key=="blood" {fields.push(["#compare-form textarea","pick-ending"])}
+            else {fields.push(["#${t.field}",t.field.clone()])}
+        }
+    }
+    fields
+}
+
+fn guide_mounts() -> Map<str,str> {
+    let hosts=Map.new<str,str>()
+    for topic in help_topics() {
+        let key=topic.id
+        let selector=match key {
+            "install" => ".install>div",
+            "ideas" => ".cue-sheet",
+            "support" | "capabilities" => "#${key} .questions",
+            _ => continue,
+        }
+        hosts.insert(key.clone(),selector)
+    }
+    hosts
+}
+
+// Full chat always preserves the original prompt for a retry. Only an
+// unattached conversation may offer another tool for the same answer.
+fn guide_chat(length:u64,attached:bool) -> Vec<str> {
+    let out=if length<=700 {["draft","Draft this ↗"]} else {["shorten","Shorten"]}
+    out.push("again")
+    out.push("Try again")
+    if !attached && length<=2400 {
+        out.push("explore")
+        out.push("Explore reply ↗")
+    }
+    out
+}
+
+// Store each action and visible title once. Two buttons can perform the
+// same action with different wording in the editor and the ideas tool.
+fn guide_row(mut rows:Vec<Vec<str>>,row:Vec<str>) -> u64 {
+    for i in 0..rows.len() {if rows[i]==row {return i}}
+    rows.push(row.clone())
+    rows.len()-1
+}
+
+fn guide_buttons(mut buttons:Vec<Vec<str>>,row:Vec<str>) -> Vec<u64> {
+    let ids=Vec.new<u64>()
+    for i in 0..row.len()/2 {
+        ids.push(guide_row(mut buttons,[row[2*i].clone(),row[2*i+1].clone()]))
+    }
+    ids
+}
+
+// Inert until the browser attaches an independent controller and voice
+// input to each copy. Text from the visitor or model never enters markup.
+fn guide_panel() -> str {
+    let top=group("aid-top",[
+        node("b",[("class","speaker")],["Ask FMP here"]),
+        node("button",[("type","button"),("class","aid-suggest")],[]),
+        node("button",[("type","button"),("class","aid-stop"),("hidden","")],["Stop"]),
+        node("button",[("type","button"),("class","tool-aid")],["Full chat ↗"]),
+    ])
+    let line=group("aid-line",[
+        node("textarea",[("class","aid-input"),("rows","1"),("maxlength","700"),("placeholder","Ask here…")],[]),
+        node("button",[("type","button"),("class","aid-send"),("aria-label","Send question here")],[]),
+    ])
+    let panel=group("aid-panel",[
+        top,
+        node("div",[("class","aid-reply"),("aria-label","FMP answer"),("hidden","")],[]),
+        node("div",[("class","aid-status"),("role","status")],[]),
+        node("form",[("class","aid-form"),("autocomplete","off")],[line]),
+    ])
+    let linked=group("aid-bind",[
+        node("button",[("type","button"),("class","aid-fill")],[]),
+        node("button",[("type","button")],["Ask only"]),
+        node("span",[("class","aid-caption"),("role","status")],[]),
+        node("button",[("type","button"),("class","aid-undo"),("hidden","")],["Undo"]),
+    ])
+    let tray=group("aid-tray",[
+        node("button",[("type","button"),("class","aid-shuffle")],["Shuffle example"]),
+        node("div",[("class","aid-fact"),("role","status")],[]),
+    ])
+    identified("template","aid-shell",[panel,linked,tray])
+}
+
+test "the panel template has no live field or duplicate ids before binding" {
+    let markup=guide_panel()
+    assert markup.starts_with("<template ") && markup.ends_with("</template>")
+    assert markup.split(" id=").len()==2 && markup.split("maxlength=\"700\"").len()==2
+    let hosts=guide_mounts()
+    assert hosts.get("ideas")?==".cue-sheet" && hosts.get("support")?=="#support .questions"
+    let inputs=guide_fields(help_topics())
+    assert inputs.len()==3 && inputs[0][0]=="#brief" && inputs[1][0]=="#request"
+    assert inputs[2]==["#compare-form textarea","pick-ending"]
+}
+
+test "an attached conversation cannot send its answer to an unrelated tool" {
+    assert guide_chat(700,false)[0]=="draft" && guide_chat(701,false)[0]=="shorten"
+    assert guide_chat(2400,false).contains("explore") && !guide_chat(2401,false).contains("explore")
+    assert !guide_chat(30,true).contains("explore")
+}

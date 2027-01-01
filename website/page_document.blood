@@ -43,7 +43,7 @@ fn document_head() -> str {
         deferred("detail.js"),
         deferred("studio.js?v=dev21"),
         deferred("voice.js?v=54"),
-        deferred("guide.js?v=dev19"),
+        deferred("guide.js?v=dev22"),
         deferred("motion.js?v=studio5")
     ])
 }

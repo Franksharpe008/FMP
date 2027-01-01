@@ -1,6 +1,12 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==325 || action==326 {return retrospect_request(action,text)}
+    if action>=330 && action<=332 {return worker_scope(action,text)}
+    if action==341 {return shift_form(text)}
+    if action==340 {return std.json.encode(worker_rule(text))}
+    if action>=315 && action<=316 {return structural_worker(action,text)}
+    if action==320 || action==321 {return install_registry_request(action,text)}
     if action==310 || action==311 {return workspace_checks(action,text)}
     if action>=301 && action<=305 {return conductor_flow(action,text)}
     if action>=251 && action<=255 {return workspace_host(action,text)}
@@ -94,6 +100,10 @@ fn dispatch(action: i32, text: str) -> str {
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
+        if args.len()==2 && args[0]=="worker-rule" {
+            run_worker_rule(args[1])?
+            return
+        }
         if args.len()==1 && args[0]=="--version" {
             std.sys.Stdio.write_out("FMP ${build_version()}\n")?
             return
@@ -105,7 +115,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             return
         }
         if args.len()==1 && (args[0]=="--help" || args[0]=="help") {
-            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  fmp          Use portable command names for local checks (fmp --help)\n  scan         Inspect a local directory by name and type only\n  scan-many    Inspect up to 256 local directories\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  paired       Evaluate scoped measurements and regressions\n  landmark     Score a first attempt history\n  recoveries   Track ordered retries separately\n  promotion    Retain or replace a candidate after comparison\n  checkpoint   Decide the next review or test from supplied facts\n  design       Validate the selected design and alternatives\n  jobs         Validate outputs and exclusive file ownership\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  fmp          Use portable command names for local checks (fmp --help)\n  scan         Inspect a local directory by name and type only\n  scan-many    Inspect up to 256 local directories\n  worker-rule NAME  Apply a read-only repair policy to a JSON packet\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  paired       Evaluate scoped measurements and regressions\n  landmark     Score a first attempt history\n  recoveries   Track ordered retries separately\n  promotion    Retain or replace a candidate after comparison\n  checkpoint   Decide the next review or test from supplied facts\n  design       Validate the selected design and alternatives\n  jobs         Validate outputs and exclusive file ownership\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
             return
         }
         if args.len()>0 && (args[0]=="scan" || args[0]=="scan-many") {

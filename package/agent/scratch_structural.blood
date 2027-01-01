@@ -1,0 +1,162 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// AST references are local to one parsed function. The host retains the
+// parser, original inventory and final syntax check. No source executes here.
+namespace agent
+
+@derive(std.Json)
+struct ParsedPython {
+    op:str,line:u64,end:u64,col:u64,word:str="",
+    body:Vec<u64> = [],orelse:Vec<u64> = [],args:Vec<u64> = [],keywords:Vec<u64> = [],
+    targets:Vec<u64> = [],elts:Vec<u64> = [],values:Vec<u64> = [],generators:Vec<u64> = [],
+    r#test:u64=0,target:u64=0,value:u64=0,uses:Vec<str> = [],
+}
+@derive(std.Json)
+struct PythonFunction {file:str,kinds:Vec<str>,tree:Vec<ParsedPython>,wrappers:Vec<str> = []}
+@derive(std.Json)
+struct StructuralSite {
+    file:str,kind:str,owner:str,line:u64,end:u64,col:u64,names:Vec<str>,boundaries:Vec<u64> = [],
+}
+
+fn single_reference(items:Vec<u64>) -> u64 {
+    if items.len()==1 {items[0]} else {0}
+}
+
+fn structural_node(n:ParsedPython) -> SyntaxNode {
+    let row=SyntaxNode {op:n.op.clone(),line:n.line,end:n.end,word:n.word.clone()}
+    match n.op {
+        "FunctionDef" | "AsyncFunctionDef"=>{row.left=single_reference(n.args);row.body=n.body.clone()},
+        "If"=>{
+            row.body=n.body.clone()
+            row.left=n.r#test
+            row.right=single_reference(n.orelse)
+            row.other=n.orelse.len()>0
+            row.uses=n.uses.clone()
+        },
+        "For" | "While"=>{row.left=n.target;row.body=n.body.clone();row.other=n.orelse.len()>0},
+        "Assign"=>{row.left=single_reference(n.targets);row.right=n.value},
+        "Starred" | "keyword" | "Expr"=>{row.right=n.value},
+        "Call"=>{row.body=n.args.clone();row.other=n.keywords.len()>0},
+        "Tuple"=>{row.body=n.elts.clone()},
+        "JoinedStr"=>{if n.values.len()>0 {row.right=n.values[n.values.len()-1]}},
+        "ListComp"=>{row.left=single_reference(n.generators)},
+        "comprehension"=>{row.left=n.target},
+        _=>{},
+    }
+    row
+}
+
+fn structural_sites(batch:Vec<PythonFunction>) -> str {
+    let scopes=Vec.new<SyntaxScope>()
+    for fn_info in batch {
+        let tree=Vec.new<SyntaxNode>()
+        for n in fn_info.tree {tree.push(structural_node(n))}
+        scopes.push(SyntaxScope {tree,kinds:fn_info.kinds.clone(),wrap:fn_info.wrappers.len()})
+    }
+    // Reuse the checked syntax recognizers, including their reference checks.
+    let raw=syntax_request(std.json.encode(scopes))
+    let hits=try {std.json.decode<Vec<SyntaxHit>>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let sites=Vec.new<StructuralSite>()
+    for hit in hits {
+        let scope=batch[hit.scope]
+        let tree=scope.tree
+        let node=tree[hit.idx]
+        let owner=if hit.kind=="empty-sequence" {scope.wrappers[0].clone()} else {tree[1].word.clone()}
+        let site=StructuralSite {file:scope.file.clone(),kind:hit.kind.clone(),owner,
+            line:node.line,end:node.end,col:node.col,names:hit.names.clone()}
+        if hit.kind=="tag-boundary" {
+            for arm in [node.body[0],node.orelse[0]] {
+                if tree[arm].end<node.line {return reject_board("Unsupported pattern ending")}
+                site.boundaries.push(tree[arm].end-node.line)
+            }
+        }
+        sites.push(site)
+    }
+    std.json.encode(sites)
+}
+
+@derive(std.Json)
+struct StructuralRequest {
+    site:StructuralSite,lines:Vec<str>,helper:str="",
+    extra:Option<SourceChange> = .None,prior:Option<std.json.Value> = .None,
+}
+@derive(std.Json)
+struct StructuralDiagnosis {path:str,@std.Json(flatten:true) detail:RepairExplanation}
+@derive(std.Json)
+struct StructuralProposal {
+    decision:str="propose",expected:str,preserve:str,missing_context:str="",edits:Vec<SourceChange>,
+}
+@derive(std.Json)
+struct StructuralResult {source:str,proposal:StructuralProposal}
+
+fn unique_span(source:str,before:str) -> bool {
+    if before.len==0 {return false}
+    let pos=source.find_sub_in(0,source.len,before) ?? return false
+    source.find_sub_in(pos+before.len,source.len,before) is Option.None
+}
+
+fn structural_edit(q:StructuralRequest,source:str) -> str {
+    let site=q.site
+    if site.line==0 || site.end<site.line || site.end>q.lines.len() || site.col>source.len {
+        return reject_board("Missing source span")
+    }
+    let pad=""
+    for _i in 0..site.col {pad.push(" ")}
+    let lines=Vec.new<str>()
+    for i in site.line-1..site.end {lines.push(q.lines[i].clone())}
+    let one=unique_span(source,std.text.join(lines,""))
+    replacement(SourceSpan {kind:site.kind.clone(),file:site.file.clone(),lines,pad,names:site.names.clone(),
+        boundaries:site.boundaries.clone(),occurrences:if one {1} else {0}})
+}
+
+fn structural_response(q:StructuralRequest) -> str {
+    let site=q.site
+    if site.kind=="import-root" {return structural_edit(q,std.text.join(q.lines,""))}
+    let summary=repair_explanation(RepairLocation {owner:site.owner.clone(),kind:site.kind.clone(),helper:q.helper.clone()})
+    let detail=try {std.json.decode<RepairExplanation>(summary)?} catch {std.json.Bad {..}=>{return summary}}
+    if q.prior is Option.Some(prior) {
+        if proof_string(prior,"cause")!=detail.cause || proof_string(prior,"expected")!=detail.expected ||
+           proof_string(prior,"contrast")!=detail.contrast {return reject_board("Diagnosis changed")}
+        let source=std.text.join(q.lines,"")
+        let raw=structural_edit(q,source)
+        let first=try {std.json.decode<SourceChange>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        let edits:Vec<SourceChange> = [first]
+        if q.extra is Option.Some(change) {
+            if q.helper=="" || change.file!=site.file {return reject_board("Ambiguous import roots")}
+            edits.push(change.clone())
+        } else if q.helper!="" {return reject_board("Ambiguous import roots")}
+        for edit in edits {
+            if !unique_span(source,edit.before) {return reject_board("Overlapping edits")}
+            source=source.replace(edit.before,edit.after)
+        }
+        let proposal=StructuralProposal {edits,expected:detail.expected.clone(),preserve:detail.contrast.clone()}
+        return std.json.encode(StructuralResult {source,proposal})
+    }
+    std.json.encode(StructuralDiagnosis {path:site.file.clone(),detail})
+}
+
+fn structural_worker(action:i32,text:str) -> str {
+    try {
+        if action==315 {return structural_sites(std.json.decode<Vec<PythonFunction>>(text)?)}
+        structural_response(std.json.decode<StructuralRequest>(text)?)
+    } catch {std.json.Bad {..}=>reject_board("Invalid structural request")}
+}
+
+test "ambiguous parser references are never narrowed to their first target" {
+    let n=ParsedPython {op:"Assign",line:1,end:1,col:0,targets:[2,3],value:4}
+    assert structural_node(n).left==0
+    n.targets=[2]
+    assert structural_node(n).left==2 && structural_node(n).right==4
+    let fn_info=PythonFunction {file:"m.py",kinds:["tag-boundary"],tree:[
+        ParsedPython {op:"NoneType",line:0,end:0,col:0},n]}
+    assert structural_sites([fn_info]).contains("Invalid syntax reference")
+}
+
+test "recovery checks the original diagnosis before making an edit" {
+    let site=StructuralSite {file:"f.py",kind:"directory-resolution",owner:"find",line:1,end:1,col:0,names:["a","b","c"]}
+    let q=StructuralRequest {site,lines:["if not c: add(b)\n"]}
+    let diagnosis=std.json.Value.parse(structural_response(q))?
+    q.prior= .Some(diagnosis)
+    assert structural_response(q).contains("isfile(b)")
+    q.prior= .Some(std.json.object().finish())
+    assert structural_response(q).contains("Diagnosis changed")
+}

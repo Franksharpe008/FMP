@@ -12,8 +12,16 @@ const el=(tag,cls,copy='')=>{
  const e=document.createElement(tag);e.className=cls;e.textContent=copy;return e
 }
 const guide=JSON.parse($('guide-data').textContent)
+const shell=$('aid-shell').content
+const component=cls=>document.importNode(shell.querySelector('.'+cls),true)
+function appendActions(row,ids,commands){
+ for(const id of ids){
+   const [action,title]=guide.buttons[id]
+   row.append(button(title,commands[action]))
+ }
+}
 const toolIndex=key=>guide.tools.indexOf(key)
-const badge=(state,mode)=>guide.badges.at(2*guide.states.indexOf(state)+(mode==='Quick'))
+const badge=(state,mode)=>guide.badges[guide.badge.at(2*guide.states.indexOf(state)+(mode==='Quick'))]
 function route(question,key,attached,pair){
  const core=window.fmpMotion?.core
  if(!core?.guide_step){
@@ -28,17 +36,29 @@ function route(question,key,attached,pair){
   return [1,2,4,8,16].map(bit=>!!(flags&bit))
  }finally{core.blood_free(p,size)}
 }
-const voice=window.FMPVoice
+const stopAI=()=>session.stop(!session.state.loaded)
+const voice=window.FMPVoice,seed=$('seed'),sendSeed=one('#launch-studio [type=submit]')
+const homeTitle=$('context-title'),homeCopy=$('context-copy')
+const welcome={title:homeTitle.textContent,info:homeCopy.textContent,placeholder:input.placeholder}
+const reduced=matchMedia('(prefers-reduced-motion: reduce)'),fine=matchMedia('(pointer:fine)')
+const center=node=>node.scrollIntoView({block:'center'})
+const editors=Object.fromEntries(guide.fields.map((row,i)=>[guide.tools[i],[...document.querySelectorAll(row[9])]]))
+const shots=editors.blood,brief=editors.angles[0]
+function reveal(key){
+ close()
+ if($(key).hidden)$(key+'-tab').click()
+}
+function openDraft(text){return window.openFmpStudio(text,0,true)}
 voice?.attach(input,$('send'))
-voice?.attach($('seed'),one('#launch-studio [type=submit]'))
-const {bank}=window.fmpIdeas
+voice?.attach(seed,sendSeed)
+const starters=window.fmpIdeas,{bank}=starters
 const scenes=bank.scenes.map(s=>[s.category,s.label,bank.starters[s.slot].prompt,s.result,s.button,s.tool])
 $('ideas').hidden=false
 one('.launch-mode').hidden=false
 let index=0
 function scene(i){
  index=i
- if(!$('seed').readOnly&&window.fmpIdeas.situations.includes($('seed').value))$('seed').value=scenes[i][2]
+ if(!seed.readOnly&&starters.situations.includes(seed.value))seed.value=scenes[i][2]
  const [name,,prompt,reply,action]=scenes[i]
  ;[...$('scene-options').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)))
  $('scene-count').textContent='0'+(i+1)+' / 0'+scenes.length
@@ -46,7 +66,7 @@ function scene(i){
  $('scene-prompt').textContent=prompt
  $('scene-how').textContent=reply
  $('scene-tool').textContent=action+' ↗'
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+ if(!reduced.matches)
   $('scene-copy').animate([{opacity:.35,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:260})
 }
 scenes.forEach(([name],i)=>$('scene-options').append(button(name,()=>scene(i))))
@@ -61,26 +81,23 @@ function visit(id){
 }
 function tryScene(i){
  const [,,prompt,,,tool]=scenes[i]
- if(tool==='studio')return window.openFmpStudio(prompt,0,true)
+ if(tool==='studio')return openDraft(prompt)
  if(tool==='angles'){
-   if($('brief').value.trim()&&!window.fmpIdeas.sample($('brief').value)&&$('brief').value!==prompt&&!confirm('Replace the text in Explore an idea?'))return
-   $('brief').value=prompt;$('brief').dispatchEvent(new Event('input'))
+   if(brief.value.trim()&&!starters.sample(brief.value)&&brief.value!==prompt&&!confirm('Replace the text in Explore an idea?'))return
+   brief.value=prompt;brief.dispatchEvent(new Event('input'))
  }
- if(tool==='batch'){
-   if(!toolHelp.batch.runExample())return
- }
+ if(tool==='batch'&&!toolHelp.batch.runExample())return
  if(tool==='blood'){
-   const changed=Array.from(document.querySelectorAll('#compare-form textarea')).some(t=>t.value!==t.defaultValue)
-   if(changed&&!$('film-brief').textContent&&!confirm('Replace the comparison with the bakery example?'))return
-   const cells=window.fmpIdeas.pair(prompt)
-   const fields=[...document.querySelectorAll('#compare-form textarea')]
-   fields.forEach((t,j)=>{t.value=cells[j]})
-   fields[0].dispatchEvent(new Event('input',{bubbles:true}))
-   $('film-brief').textContent=prompt
+   if(shots.some(t=>t.value!==t.defaultValue)&&!filmNote.textContent&&!confirm('Replace the comparison with the bakery example?'))return
+   const cells=starters.pair(prompt)
+   shots.forEach((t,j)=>{t.value=cells[j]})
+   shots[0].dispatchEvent(new Event('input',{bubbles:true}))
+   filmNote.textContent=prompt
  }
  visit(tool)
- if(tool!=='batch')$(tool==='angles'?'brief-form':'compare-form').requestSubmit()
- const spot=tool==='batch'?'csv-msg':tool==='blood'?'pick-ending':'brief'
+ const fields=guide.fields[toolIndex(tool)]
+ if(fields)$(fields[0]).requestSubmit()
+ const spot=fields?.[10]||guide.checks[tool].message
  $(spot).scrollIntoView({block:tool==='blood'?'end':'center'})
 }
 $('scene-tool').onclick=()=>tryScene(index)
@@ -91,39 +108,38 @@ const clearFilm=()=>filmNote.textContent=''
 $('compare-form').addEventListener('input',clearFilm)
 for(const id of ['compare-clear','compare-reset'])$(id).addEventListener('click',clearFilm)
 let draft=false,sample=0
-$('chat-mode').value=$('model-size').value
-$('model-size').addEventListener('change',()=>{$('chat-mode').value=$('model-size').value})
-$('chat-mode').onchange=()=>{
- const pick=$('chat-mode'),old=$('model-size')
- if(pick.value==='detail'&&!confirm('Detailed uses about 745 MB on first use and can be slower. Switch chat and drafts to Detailed?')){
-  pick.value=old.value;return
+const chatMode=$('chat-mode'),draftMode=$('model-size')
+chatMode.value=draftMode.value
+draftMode.addEventListener('change',()=>{chatMode.value=draftMode.value})
+chatMode.onchange=()=>{
+ if(chatMode.value==='detail'&&!confirm('Detailed uses about 745 MB on first use and can be slower. Switch chat and drafts to Detailed?')){
+  chatMode.value=draftMode.value;return
  }
- old.value=pick.value;old.dispatchEvent(new Event('change'))
+ draftMode.value=chatMode.value;draftMode.dispatchEvent(new Event('change'))
 }
 function mode(on){
  draft=on
  $('quick-ask').setAttribute('aria-pressed',String(!on))
  $('quick-draft').setAttribute('aria-pressed',String(on))
  const text=on?'Describe the draft you want to make…':'What can I help you figure out?'
- one('label[for="seed"]').textContent=$('seed').placeholder=text
- one('#launch-studio [type=submit]').firstChild.textContent=on?'Make a draft ':'Ask FMP '
- $('seed').focus({preventScroll:true})
+ one('label[for="seed"]').textContent=seed.placeholder=text
+ sendSeed.firstChild.textContent=on?'Make a draft ':'Ask FMP '
+ seed.focus({preventScroll:true})
 }
 $('quick-ask').onclick=()=>mode(false)
 function startDraft(){
- const value=$('seed').value.trim()
- if(!value)$('seed').value=scenes[index][2]
- window.openFmpStudio($('seed').value.trim(),0,true)
+ const value=seed.value.trim()
+ if(!value)seed.value=scenes[index][2]
+ openDraft(seed.value.trim())
 }
 $('quick-draft').onclick=()=>{
- if($('seed').readOnly)return
+ if(seed.readOnly)return
  mode(true)
  startDraft()
 }
 $('spark').onclick=()=>{
- const seed=$('seed')
  if(seed.readOnly)return
- if(seed.value.trim()&&!window.fmpIdeas.sample(seed.value)&&!confirm('Replace your message with an example?'))return
+ if(seed.value.trim()&&!starters.sample(seed.value)&&!confirm('Replace your message with an example?'))return
  const i=sample++%scenes.length
  scene(i)
  seed.value=scenes[i][2]
@@ -133,49 +149,47 @@ $('spark').onclick=()=>{
 $('launch-studio').onsubmit=e=>{
  e.preventDefault()
  if(draft)return startDraft()
- launch($('seed').value.trim())
+ launch(seed.value.trim())
 }
 $('scene-try').onclick=()=>launch(scenes[index][2])
-const cases=Object.fromEntries(bank.topics.map(t=>[t.key,t.content]))
+const topics=Object.fromEntries(bank.topics.map(t=>[t.key,t]))
 function contextFor(key){
- const [title,info,example,id]=cases[key]
+ const [title,info,example,id]=topics[key].content
  if(toolHelp[key]){
    const {question,detail}=toolHelp[key].state()
    return {title,info,question,detail}
  }
  const raw=key==='ideas'?scenes[index].slice(2,4).join(' '):id?($(id).value??$(id).textContent).trim():''
- const detail=key==='blood'?['A','B'].map((name,i)=>'Idea '+name+' — '+[0,1,2].map(j=>$('idea-'+i+'-'+j).value.slice(0,70)).join(', ')).join(' / '):''
+ const detail=key==='blood'?['A','B'].map((name,i)=>'Idea '+name+' — '+shots.slice(i*3,i*3+3).map(t=>t.value.slice(0,70)).join(', ')).join(' / '):''
  const selected=key==='studio'&&raw?$('lens-text').textContent.slice(0,200):''
  const detailText=[raw.slice(0,275),detail,selected].filter(Boolean).join(' · ')
  const question=(!id||detailText)?example:'How do I get started with this tool?'
  return {title,info,question,detail:detailText}
 }
 const aids=[]
-const prompts=Object.fromEntries(bank.topics.map(t=>[t.key,t.suggestion]))
 // Choose a destination before sending. Only a visitor action writes to a tool.
 // Remember just the last automatic write and invalidate it on manual changes.
 function linkTool(aid,panel){
  const {key,field}=aid
- const editor=key==='studio',compare=key==='blood'
- const targets=compare?[...document.querySelectorAll('#compare-form textarea')]:[$(editor?'request':'brief')]
- const slot=toolIndex(key)
+ const targets=editors[key],slot=toolIndex(key)
+ const editor=key==='studio',compare=targets===shots
  const [destination,name,typedName,title,placeholder,tip,done,after,replace]=guide.fields[slot]
  const values=()=>targets.map(t=>t.value)
  const same=before=>before.every((s,i)=>s===targets[i].value)
  const preset=()=>targets.every(t=>!t.value.trim())||targets.every(t=>t.value===t.defaultValue)
- const dock=el('div','aid-bind'),hint=el('span','aid-caption')
- const live=button(name,fill),ask=button('Ask only',()=>mode(!linked))
+ const dock=component('aid-bind'),[live,ask,hint,undo]=dock.children
+ live.onclick=fill
+ ask.onclick=()=>mode(!linked)
  const dice=one('#spark svg').cloneNode(true)
- live.className='aid-fill'
- live.prepend(dice)
- const label=live.lastChild
- const starters=window.fmpIdeas
+ const label=document.createTextNode(name)
+ live.append(dice,label)
  let lastPick=-1
  function fill(){
    if(field.readOnly||targets.some(t=>t.disabled)||aid.item?.pending)return
    const text=field.value.trim()
    const sample=compare?!!filmNote.textContent:!text&&!!starters.sample(targets[0].value)
-   const step=guide.fill[slot][+!!text+2*!!$('part-0').value+4*sample+8*(!!last?.example&&same(last.after))]
+   const flags=+!!text+2*!!$('part-0').value+4*sample+8*(!!last?.example&&same(last.after))
+   const step=guide.steps[guide.fill[slot][flags]]
    if(step==='ask'){mode(true);field.form.requestSubmit();return}
    let next
    if(compare){
@@ -183,7 +197,7 @@ function linkTool(aid,panel){
      next=guide.pairs[lastPick]
    }else next=[text||starters.shuffle(targets[0].value)]
    if(step==='open'){
-     window.openFmpStudio(next[0],0,true).then(()=>{
+     openDraft(next[0]).then(()=>{
        if(text&&$('request').value===text&&field.value.trim()===text){field.value='';refreshLabel()}
      })
      return
@@ -194,7 +208,7 @@ function linkTool(aid,panel){
    aid.reset()
    if(after)hint.textContent=after
    if(compare)$('pick-ending').scrollIntoView({block:'end'})
-   else if(targets[0].getBoundingClientRect().bottom>innerHeight*.8)targets[0].scrollIntoView({block:'center'})
+   else if(targets[0].getBoundingClientRect().bottom>innerHeight*.8)center(targets[0])
  }
  live.title=title
  const refreshLabel=()=>{
@@ -203,16 +217,14 @@ function linkTool(aid,panel){
    label.textContent=typed?typedName:name
  }
  field.addEventListener('input',refreshLabel)
- hint.setAttribute('role','status')
- const undo=button('Undo',()=>{
+ undo.onclick=()=>{
    if(!last||!same(last.after)||targets.some(t=>t.disabled))return
    const before=last.before
    last=null
    put(before,false)
    mode(preset())
    hint.textContent='Previous text restored.'
- })
- undo.hidden=true;undo.className='aid-undo'
+ }
  let linked=true,last=null,writing=false,revision=0
  function mode(on){
    linked=on
@@ -232,7 +244,7 @@ function linkTool(aid,panel){
    mode(false)
    if(run){
      hint.textContent=done+(compare?$('compare-result').textContent:'')
-     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+     if(!reduced.matches)
        for(const t of targets)t.animate([{boxShadow:'0 0 0 3px #ff612b88'},{boxShadow:'0 0 0 0 #ff612b00'}],{duration:950})
    }
  }
@@ -267,79 +279,78 @@ function linkTool(aid,panel){
      return apply(cells,true)
    }}
  }
- aid.linked=()=>linked
  aid.writing=()=>writing
  aid.use=(text,cells)=>{
    if(editor&&$('part-0').value){
-     if(chat.open)close()
-     return window.openFmpStudio(text,0,true)
+     close()
+     return openDraft(text)
    }
    if(!apply(compare?cells:[text]))return
    if(aid.item)aid.item.ctx=contextFor(key)
-   if(chat.open)close()
-   if($(key).hidden)$(key+'-tab').click()
+   reveal(key)
    if(editor)return window.openFmpStudio(text,undefined,true)
-   $(destination).scrollIntoView({block:'center'})
+   center($(destination))
  }
  aid.jump=()=>{
-   if(chat.open)close()
-   if($(key).hidden)$(key+'-tab').click()
-   $(destination).scrollIntoView({block:'center'})
+   reveal(key)
+   center($(destination))
  }
  aid.sync=()=>{if(last&&!same(last.after))changed();else if(linked&&!preset())mode(false)}
- dock.append(live,ask,hint,undo);panel.insertBefore(dock,aid.reply)
+ panel.insertBefore(dock,aid.reply)
  mode(preset())
+}
+function copyReply(text,reply){
+ const label=reply?'Copy reply':'Copy'
+ const copy=button(label,async()=>{
+   try{await navigator.clipboard.writeText(text);copy.textContent='Copied'}
+   catch{
+     if(reply){
+       const range=document.createRange(),sel=getSelection()
+       range.selectNodeContents(reply);sel.removeAllRanges();sel.addRange(range)
+     }
+     copy.textContent=reply?'Selected · copy manually':'Select the reply to copy'
+   }
+   setTimeout(()=>copy.textContent=label,reply?2200:2400)
+ })
+ return copy
 }
 function shortcuts(aid,pair,full=false){
  const row=el('div','aid-actions')
- const copy=button('Copy reply',async()=>{
-   try{await navigator.clipboard.writeText(pair.text);copy.textContent='Copied'}
-   catch{
-     const range=document.createRange()
-     range.selectNodeContents(aid.reply)
-     const sel=getSelection();sel.removeAllRanges();sel.addRange(range)
-     copy.textContent='Selected · copy manually'
-   }
-   setTimeout(()=>copy.textContent='Copy reply',2200)
- })
- if(!full)row.append(copy)
+ if(!full)row.append(copyReply(pair.text,aid.reply))
  const {key}=aid
- const source=key==='studio'?$('request'):key==='angles'?$('brief'):null
+ const source=key!=='blood'&&editors[key]?.[0]
  const offer=!!source&&!pair.sample&&pair.prompt!==source.value
- const existing=pair.cells?.every((v,i)=>v===$('idea-'+Math.floor(i/3)+'-'+i%3).value)
+ const existing=pair.cells?.every((v,i)=>v===shots[i].value)
  const {limit,cases}=guide.reply.at(toolIndex(key))
  const variant=key==='blood'&&pair.cells?(existing?1:2):+offer
- const actions=cases[2*variant+(pair.text.length>limit)]
- const use={
+ appendActions(row,cases[2*variant+(pair.text.length>limit)],{
   text:()=>aid.use(pair.text),prompt:()=>aid.use(pair.prompt),jump:aid.jump,
   both:()=>aid.use('',pair.cells),
   ending:()=>{
-   const next=[...document.querySelectorAll('#compare-form textarea')].map(t=>t.value)
+   const next=shots.map(t=>t.value)
    next[5]=pair.text
    aid.use('',next)
   },
   view:()=>{
-   if(chat.open)close()
-   if($(key).hidden)$(key+'-tab').click()
-   const teach=key==='teach',msg=$(teach?'method-msg':'csv-msg')
-   const dest=msg.textContent?msg:$(teach?'training':'checker')
-   dest.scrollIntoView({block:'center'})
+   reveal(key)
+   const {message,home}=guide.checks[key],msg=$(message)
+   const dest=msg.textContent?msg:$(home)
+   center(dest)
   },
-  draft:()=>{if(chat.open)close();window.openFmpStudio(pair.text,0,true)}
- }
- for(let i=0;i<actions.length;i+=2)row.append(button(actions[i+1],use[actions[i]]))
+  draft:()=>{close();openDraft(pair.text)}
+ })
  return row
 }
 function installAid(key){
- const [title]=cases[key]
- const panel=el('div','aid-panel'),top=el('div','aid-top'),box=el('form','aid-form')
- const reply=el('div','aid-reply'),status=el('div','aid-status')
- const field=el('textarea','aid-input'),line=el('div','aid-line')
- const send=button('',null),suggest=button(prompts[key],()=>submit(true))
- const stop=button('Stop',()=>session.stop(!session.state.loaded))
+ const {content:[title],suggestion}=topics[key],check=guide.checks[key],helper=toolHelp[key]
+ const panel=component('aid-panel'),[top,reply,status,box]=panel.children
+ const [,suggest,stop,open]=top.children,[field,send]=box.firstElementChild.children
  const aid={key,field,reply,send,suggest,stop,status,item:null}
- const open=button('Full chat ↗',()=>{
-   toolHelp[key]?.check()
+ suggest.textContent=suggestion
+ suggest.onclick=()=>submit(true)
+ stop.onclick=stopAI
+ open.onclick=()=>{
+   helper?.check()
    const item=conversation()
    if(field.value.trim()&&!item.draft&&!(item===current&&input.value.trim())){
      if(item===current)input.value=field.value
@@ -347,24 +358,14 @@ function installAid(key){
      field.value=''
    }
    switchTo(item);show()
- })
- open.className='tool-aid'
+ }
  open.setAttribute('aria-label','Open AI Studio · '+title)
- const heading=el('b','speaker','Ask FMP here')
- suggest.className='aid-suggest';stop.className='aid-stop';stop.hidden=true
- top.append(heading,suggest,stop,open)
- field.rows=1;field.maxLength=700;field.id='ask-'+key
+ field.id='ask-'+key
  field.setAttribute('aria-label','Ask FMP · '+title)
- field.placeholder='Ask here…'
- box.autocomplete='off'
- send.onclick=()=>box.requestSubmit();send.className='aid-send';send.setAttribute('aria-label','Send question here')
+ send.onclick=()=>box.requestSubmit()
  send.append($('send').firstElementChild.cloneNode(true))
- line.append(field,send);box.append(line)
  voice?.attach(field,send)
- status.setAttribute('role','status')
- reply.setAttribute('aria-label','FMP answer');reply.hidden=true
- panel.append(top,reply,status,box)
- const target=key==='install'?one('.install>div'):key==='ideas'?one('.cue-sheet'):$(key).querySelector('.questions')||$(key)
+ const target=guide.mounts[key]?one(guide.mounts[key]):$(key)
  if(target.classList.contains('tool'))target.prepend(panel)
  else target.append(panel)
  function conversation(){
@@ -380,29 +381,28 @@ function installAid(key){
    voice?.cancel()
    let question=field.value.trim()
    if(!sample&&!question){
-     const src=key==='studio'?$('request'):key==='angles'?$('brief'):key==='blood'?one('#compare-form textarea'):null
-     const step=src&&guide.empty[toolIndex(key)][+!!src.value.trim()+2*!!$('part-0').value]
+     const src=editors[key]?.[0]
+     const step=src&&guide.steps[guide.empty[toolIndex(key)][+!!src.value.trim()+2*!!$('part-0').value]]
      if(!step||step==='focus'){field.focus();status.textContent='Type a question or tap the mic.';return}
      if(step==='open')return window.openFmpStudio(src.value,undefined,true)
      $(step).requestSubmit()
-     return $(step==='compare-form'?'compare-result':step).scrollIntoView({block:'center'})
+     return center($(step==='compare-form'?'compare-result':step))
    }
    const action=!sample&&aid.prepare?aid.prepare(question):{}
    if(!action)return
-   if(!sample&&toolHelp[key]?.receive){
-     const result=toolHelp[key].receive(field.value)
+   if(!sample&&helper?.receive){
+     const result=helper.receive(field.value)
      if(result===false)return
      if(result?.error){status.textContent=result.error;return}
      if(result){question=result;action.routed=true}
    }
-   toolHelp[key]?.check()
+   helper?.check()
    const item=conversation()
-   if((sample||action.routed)&&key==='teach')action.explain=toolHelp.teach.explainMethod()
-   if((sample||action.routed)&&key==='batch')action.explain=toolHelp.batch.explainMatch()
-   if(sample)question=item.ctx.detail?item.ctx.question:prompts[key]
+   if((sample||action.routed)&&check)action.explain=(helper.explainMethod||helper.explainMatch)()
+   if(sample)question=item.ctx.detail?item.ctx.question:suggestion
    if(!sample){field.value='';aid.refreshLabel?.()}
    box.querySelector('.voice-note span')?.replaceChildren()
-   if(!aid.linked&&!toolHelp[key])field.placeholder='Ask a follow-up…'
+   if(!aid.prepare&&!helper)field.placeholder='Ask a follow-up…'
    respond(item,question,sample,action)
  }
  box.onsubmit=e=>{e.preventDefault();submit(false)}
@@ -413,46 +413,41 @@ function installAid(key){
    if(aid.item)delete aid.item.aid
    aid.item=null;reply.hidden=true;reply.textContent='';status.textContent=''
    panel.querySelector('.aid-actions')?.remove()
-   if(!aid.linked&&!toolHelp[key])field.placeholder='Ask here…'
+   if(!aid.prepare&&!helper)field.placeholder='Ask here…'
    aid.refreshLabel?.()
  }
  const invalidate=()=>{
    if(aid.writing?.())return
    if(aid.item&&aid.item.ctx.detail!==contextFor(key).detail)aid.reset()
  }
- if(toolHelp[key]){
-   field.placeholder=key==='batch'?'Ask or paste CSV…':'Try “sort my list”…'
+ if(helper){
+   field.placeholder=check.placeholder
    field.addEventListener('paste',e=>{
      const text=e.clipboardData?.getData('text/plain')
      if(!text||field.value.length-field.selectionEnd+field.selectionStart+text.length<=field.maxLength)return
      e.preventDefault()
-     status.textContent=key==='batch'?'That table is longer than the chat box. Paste it below in Expected or Returned.':'Use the list fields below for longer examples.'
+     status.textContent=check.paste
    })
-   const helper=toolHelp[key]
-   const tray=el('div','aid-tray'),fact=el('div','aid-fact')
-   const random=button('Shuffle example',()=>{
+   const tray=component('aid-tray'),[random,fact]=tray.children
+   random.onclick=()=>{
      const name=helper.shuffle()
      if(!name)return
      scenario=name
      refresh()
-   })
-   random.className='aid-shuffle'
-   const dice=one('#spark svg').cloneNode(true)
-   random.prepend(dice)
+   }
+   random.prepend(one('#spark svg').cloneNode(true))
    const near=button('',()=>{
      submit(true)
-     panel.scrollIntoView({block:'center'})
-     if(matchMedia('(pointer:fine)').matches)field.focus({preventScroll:true})
+     center(panel)
+     if(fine.matches)field.focus({preventScroll:true})
    })
    let scenario=''
-   const message=$(key==='teach'?'method-msg':'csv-msg')
+   const message=$(check.message)
    near.className='aid-near'
    message.after(near)
    panel.classList.add('aid-check')
-   fact.setAttribute('role','status')
-   tray.append(suggest,random)
+   tray.prepend(suggest)
    panel.insertBefore(tray,reply)
-   tray.append(fact)
    const refresh=()=>{
      const current=helper.state()
      aid.reading=current.kind==='pending'
@@ -472,11 +467,11 @@ function installAid(key){
      refresh()
    })
    aid.refresh=refresh
- }else if(['studio','angles','blood'].includes(key)){
+ }else if(editors[key]){
    linkTool(aid,panel)
    target.addEventListener('input',e=>{if(!panel.contains(e.target)&&!aid.writing())aid.reset()})
    target.addEventListener('click',e=>{if(e.target.closest('button')&&!panel.contains(e.target))requestAnimationFrame(invalidate)})
-   const data=$(cases[key][3])
+   const data=$(topics[key].content[3])
    if(data&&data.tagName!=='TEXTAREA')new MutationObserver(invalidate).observe(data,{childList:true,subtree:true})
    const tab=$(key+'-tab')
    tab.addEventListener('click',()=>{aid.sync();invalidate()})
@@ -508,7 +503,7 @@ function show(){
    $('assistant-open').setAttribute('aria-expanded','true')
  }
  rail(false);scroll()
- if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true})
+ if(fine.matches)input.focus({preventScroll:true})
 }
 function close(){
  if(!chat.open)return
@@ -527,7 +522,7 @@ function leave(home=false){
    returnHash='';priorFocus=one('header .logo')
    window.scrollTo({top:0,behavior:'instant'})
  }
- if(matchMedia('(prefers-reduced-motion: reduce)').matches||!chat.animate){close();return}
+ if(reduced.matches||!chat.animate){close();return}
  chat.classList.add('leaving')
  leaving=chat.animate([
    {transform:'translateY(0)',borderRadius:'0'},
@@ -562,23 +557,18 @@ function checkDetails(text,source){
 }
 function actions(row,pair){
  const a=el('div','reply-actions')
- const copy=button('Copy',async()=>{
-   try{await navigator.clipboard.writeText(pair.text);copy.textContent='Copied'}
-   catch{copy.textContent='Select the reply to copy'}
-   setTimeout(()=>copy.textContent='Copy',2400)
+ a.append(copyReply(pair.text))
+ const linked=current.aid?.use||toolHelp[current.aid?.key]
+ const n=pair.text.length,attached=!!(linked||current.ctx)
+ const size=(n>guide.reply[1].limit)+(n>guide.reply[0].limit)
+ appendActions(a,guide.chat[3*attached+size],{
+   draft:()=>{close();openDraft(pair.text)},
+   shorten:()=>launch('Summarize your previous answer in 50 words as a brief.',true),
+   again:()=>launch(pair.prompt,true),
+   explore:()=>aids.find(a=>a.key==='angles').use(pair.text)
  })
- const into=button('Draft this ↗',()=>{
-   close();window.openFmpStudio(pair.text,0,true)
- })
- if(pair.text.length<=700)a.append(copy,into)
- else a.append(copy,button('Shorten',()=>launch('Summarize your previous answer in 50 words as a brief.',null,true)))
- a.append(button('Try again',()=>launch(pair.prompt,null,true)))
  row.append(a)
- if(current.aid?.use||toolHelp[current.aid?.key])row.append(shortcuts(current.aid,pair,true))
- else if(!current.ctx&&pair.text.length<=2400)a.append(button('Explore reply ↗',()=>{
-   const tool=aids.find(a=>a.key==='angles')
-   tool.use(pair.text)
- }))
+ if(linked)row.append(shortcuts(current.aid,pair,true))
 }
 function line(prompt){
  thread.append(el('p','from-you',prompt))
@@ -605,30 +595,30 @@ function switchTo(item){
    display(part,pair.text)
    if(pair.message)row.append(el('p','response-note',pair.message))
    if(pair.text)actions(row,pair)
-   else row.append(button('Retry',()=>launch(pair.prompt,null,true)))
+   else row.append(button('Retry',()=>launch(pair.prompt,true)))
  }
  if(item.pending){const {row,part}=line(item.pending);item.inFlight={row,part};part.textContent=item.preview||'Preparing a reply…'}
  const empty=!item.pairs.length&&!item.pending
  $('desk').classList.toggle('empty',empty)
  $('wipe').hidden=empty||item===running
  const ctx=item.ctx
- $('context-title').textContent=ctx?.title||'What’s on your mind?'
- $('context-copy').textContent=ctx?ctx.info+(ctx.detail?' The current example is attached in this tab.':''):'Try FMP with a small edge model running on your device. Ask a question, shape an idea or make a plan.'
+ homeTitle.textContent=ctx?.title||welcome.title
+ homeCopy.textContent=ctx?ctx.info+(ctx.detail?' The current example is attached in this tab.':''):welcome.info
  $('starters').replaceChildren()
  if(ctx){
-   const b=button(ctx.question,()=>launch(ctx.question,null,true))
+   const b=button(ctx.question,()=>launch(ctx.question,true))
    b.className='ctx-ask';$('starters').append(b)
  }else for(const i of bank.chat){
    const [category,title,q]=scenes[i]
-   const b=button(title,()=>launch(q,null,true))
+   const b=button(title,()=>launch(q,true))
    b.prepend(el('small','',category));b.title=q
    $('starters').append(b)
  }
- input.placeholder=empty?'Ask anything, or paste a rough idea…':'Ask a follow-up…'
+ input.placeholder=empty?welcome.placeholder:'Ask a follow-up…'
  recent();controls();scroll()
 }
-function launch(prompt='',ctx=null,reuse=false){
- if(!reuse&&(ctx||prompt))switchTo(fresh(ctx))
+function launch(prompt,reuse=false){
+ if(!reuse&&prompt)switchTo(fresh())
  show()
  if(prompt){
    if(input.value.trim()&&input.value!==prompt&&!confirm('Replace your unsent message?'))return
@@ -660,7 +650,7 @@ function controls(){
    aid.stop.hidden=!live
    if(live&&!running.preview)aid.reply.textContent=loading?$('ai-state').textContent:'Preparing a reply…'
  }
- $('send').disabled=$('chat-mode').disabled=$('auto-set').disabled=!!busy
+ $('send').disabled=chatMode.disabled=$('auto-set').disabled=!!busy
  $('cancel-ai').hidden=!!hideStop
  $('cancel-ai').textContent=cancel
  $('wipe').hidden=!current.pairs.length||current===running
@@ -738,9 +728,7 @@ function power({state,percent=0,label,auto,mode}){
  const [caption,mini,loading]=badge(state,mode)
  $('start-label').textContent=$('ai-state').textContent=caption||label||mode
  $('mini-state').textContent=loading&&percent?percent+'%':mini
- $('guide').dataset.power=state
- $('companion').dataset.power=state
- one('.runner').dataset.power=state
+ for(const target of [chat,$('companion'),runner])target.dataset.power=state
  $('auto-set').textContent='Auto-load '+(auto?'on':'off')
  $('auto-set').setAttribute('aria-pressed',String(auto))
  for(const bar of document.querySelectorAll('#first-light progress,#companion progress,.runner progress')){
@@ -751,7 +739,7 @@ function power({state,percent=0,label,auto,mode}){
 }
 window.addEventListener('fmp-power',e=>power(e.detail))
 $('auto-set').onclick=()=>session.auto(!session.state.auto)
-$('cancel-ai').onclick=()=>session.stop(!session.state.loaded)
+$('cancel-ai').onclick=stopAI
 $('halt').onclick=$('start-stop').onclick=()=>session.stop(true)
 // Dock the chip under the phone composer until the visitor scrolls past it.
 const slot=$('chip-slot'),runner=one('.runner'),narrow=matchMedia('(max-width:760px)')
@@ -776,7 +764,7 @@ if(window.ResizeObserver){
  const observer=new ResizeObserver(positionChip)
  observer.observe(runner)
 }
-Object.keys(cases).forEach(installAid)
+Object.keys(topics).forEach(installAid)
 protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.repo-steps,.install .primary,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
 if(window.ResizeObserver){
  const refresh=new ResizeObserver(positionChip)

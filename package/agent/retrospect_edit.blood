@@ -1,0 +1,246 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// All views are in memory. No source is loaded as a module or run as a test.
+namespace agent
+
+fn marked_count(text:str,key:str) -> u64 {
+    let i=0u64
+    let count=0u64
+    while i<text.len {
+        let pos=text.find_sub_in(i,text.len,key) ?? break
+        count+=1
+        i=pos+key.len
+    }
+    count
+}
+
+fn changed_functions(text:str) -> Set<str> {
+    let names=Set.new<str>()
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        if !retrospect_anchor(data,i) {i+=1;continue}
+        let start=retro_skip_space(data,i)
+        i=start+1
+        if !edit_at(text,start,"def") {continue}
+        let name=retro_skip_space(data,start+3)
+        let end=edit_end(data,name)
+        if name>start+3 && end>name && edit_at(text,retro_skip_space(data,end),"(") {
+            names.insert(text[name..end].clone())
+            i=end
+        }
+    }
+    names
+}
+
+fn property_methods(text:str) -> Set<str> {
+    let names=Set.new<str>()
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        let at=text.find_sub_in(i,text.len,"@") ?? break
+        i=at+1
+        let end=i
+        while end<text.len && (edit_word(data[end]) || data[end]==46) {end+=1}
+        let kind=text[i..end]
+        if kind!="property" && !(kind.len>9 && kind.ends_with(".property")) {continue}
+        let decl=retro_skip_space(data,end)
+        if decl==end || !edit_at(text,decl,"def") {continue}
+        let start=retro_skip_space(data,decl+3)
+        let stop=edit_end(data,start)
+        if start>decl+3 && stop>start {names.insert(text[start..stop].clone())}
+    }
+    names
+}
+
+fn dispatch_family(old:str,name:str) -> u64 {
+    if !name.starts_with("_") {return 0}
+    let data:[u8]=name
+    let i=1u64
+    while i<name.len && issue_letter(data[i]) {i+=1}
+    if i==1 || i+1>=name.len || data[i]!=95 || data[i+1]<65 || data[i+1]>90 {return 0}
+    marked_count(old,"def ${name[0..i+1]}")
+}
+
+fn changed_hooks(old:str,now:str,removed:str,added:str,context:str) -> Vec<HookFacts> {
+    let hooks=Vec.new<HookFacts>()
+    if now.len==0 {return hooks}
+    let prior=changed_functions(removed)
+    let current=changed_functions(added)
+    let properties=property_methods(added)
+    for name in current.items_view() {
+        if prior.contains(name) {continue}
+        let decl="def ${name}("
+        let change=marked_count(now,decl).to_i64()-marked_count(old,decl).to_i64()
+        hooks.push(HookFacts {change,property:properties.contains(name),family:dispatch_family(old,name),
+            called:old.contains(".${name}("),local:marked_count(context,decl)})
+    }
+    hooks
+}
+
+fn list_buffer(text:str) -> str {
+    let data:[u8]=text
+    let name=edit_end(data,0)
+    let equal=retro_skip_space(data,name)
+    if name==0 || !edit_at(text,equal,"=") {return ""}
+    let bracket=retro_skip_space(data,equal+1)
+    if !edit_at(text,bracket,"[") {return ""}
+    let i=bracket+1
+    while i<text.len && data[i]!=10 && data[i]!=13 {
+        if !edit_word(data[i]) && edit_is(text,i+1,"for") {return text[0..name].clone()}
+        i+=1
+    }
+    ""
+}
+
+fn prior_constructor(text:str) -> Vec<str> {
+    let data:[u8]=text
+    if !edit_at(text,0,"return") {return []}
+    let start=retro_skip_space(data,6)
+    if start==6 || start==text.len || data[start]<65 || data[start]>90 {return []}
+    let end=edit_end(data,start)
+    if !edit_at(text,end,"(") {return []}
+    let arg=retro_skip_space(data,end+1)
+    let last=edit_end(data,arg)
+    if last==arg || retro_skip_space(data,last)+1!=text.len || !text.ends_with(")") {return []}
+    [text[start..end].clone(),text[arg..last].clone()]
+}
+
+fn literal_guard(text:str) -> bool {
+    if !edit_at(text,0,"if") {return false}
+    let data:[u8]=text
+    let start=retro_skip_space(data,2)
+    let i=start
+    while i<text.len && (edit_word(data[i]) || data[i]==46) {i+=1}
+    let op=retro_skip_space(data,i)
+    if start==2 || i==start || !edit_at(text,op,"==") {return false}
+    let number=retro_skip_space(data,op+2)
+    let end=edit_number_end(data,number)
+    end>number && edit_at(text,retro_skip_space(data,end),":")
+}
+
+fn empty_branch(text:str,start:u64) -> bool {
+    if !edit_is(text,start,"if") {return false}
+    let data:[u8]=text
+    let i=start+2
+    while i<text.len && data[i]!=10 && data[i]!=58 {i+=1}
+    if i==text.len || data[i]!=58 {return false}
+    let pass=retro_skip_space(data,i+1)
+    if !edit_at(text,pass,"pass") {return false}
+    i=pass+4
+    while i<text.len && issue_space(data[i]) {
+        if data[i]==10 || data[i]==13 {return true}
+        i+=1
+    }
+    i==text.len
+}
+
+fn indexed_write(text:str,start:u64) -> bool {
+    let data:[u8]=text
+    let open=edit_end(data,start)
+    if open==start || !edit_at(text,open,"[") {return false}
+    let i=open+1
+    let comma=false
+    while i<text.len && data[i]!=93 && data[i]!=10 {
+        if data[i]==44 && i>open+1 && i+1<text.len && data[i+1]!=93 {comma=true}
+        i+=1
+    }
+    if !comma || i==text.len || data[i]!=93 {return false}
+    let equal=retro_skip_space(data,i+1)
+    edit_at(text,equal,"=") && !edit_at(text,equal+1,"=")
+}
+
+fn type_exit(text:str) -> bool {
+    if !text.ends_with("return") {return false}
+    let data:[u8]=text
+    let end=text.len-6
+    while end>0 && issue_space(data[end-1]) {end-=1}
+    if end<2 || text[end-2..end]!="):" {return false}
+    let i=0u64
+    while i<end {
+        let pos=text.find_sub_in(i,end,"if") ?? return false
+        i=pos+2
+        if pos>0 && edit_word(data[pos-1]) {continue}
+        let next=retro_skip_space(data,i)
+        if next==i || next+11>=end-2 || !edit_at(text,next,"isinstance(") {continue}
+        if !text[next..end].contains("\n") {return true}
+    }
+    false
+}
+
+fn directory_creation(text:str) -> bool {
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        if !edit_word(data[i]) {i+=1;continue}
+        let start=i
+        i=edit_end(data,i)
+        if edit_at(text,i,"(") && is_one_of(["mkdir","makedirs","ensuredir"],text[start..i]) {return true}
+    }
+    false
+}
+
+fn change_trim(text:str) -> str {
+    let data:[u8]=text
+    let start=retro_skip_space(data,0)
+    let end=text.len
+    while end>start && issue_space(data[end-1]) {end-=1}
+    text[start..end].clone()
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ChangeCaptures {
+    descriptor:bool,original:bool,branches:bool,
+}
+
+struct EditViews {removed:str,added:str,context:str,old:str,now:str,issue:str}
+
+fn review_change(q:ChangeCaptures,views:EditViews) -> str {
+    let removed=views.removed
+    let added=views.added
+    let context=views.context
+    let nested=Vec.new<u64>()
+    if capped_range(added,true) && !capped_range(removed,false) {
+        nested.push(related_loops(views.old))
+        nested.push(related_loops(views.now))
+    }
+    let before=change_trim(removed)
+    let after=change_trim(added)
+    let buffer=list_buffer(after)
+    let empty=false
+    let indexed=false
+    let data:[u8]=added
+    let i=0u64
+    while i<added.len {
+        if !retrospect_anchor(data,i) {i+=1;continue}
+        let start=retro_skip_space(data,i)
+        if empty_branch(added,start) {empty=true}
+        if indexed_write(added,start) {indexed=true}
+        i=start+1
+    }
+    let review=EditReview {descriptor:q.descriptor,original:q.original,empty,
+        hooks:changed_hooks(views.old,views.now,removed,added,context),mkdir:directory_creation(context),
+        branches:q.branches,lines:marked_count(removed,"\n"),nested,
+        extend:context.contains("${buffer}.extend("),buffer,ctor:prior_constructor(before),
+        exit:type_exit(after),value:literal_guard(before),indexed,
+        expression:if views.issue.len==0 {""} else {views.now.clone()},examples:supplied_examples(views.issue),before,after}
+    std.json.encode(edit_alerts(review))
+}
+
+fn retrospect_request(action:i32,text:str) -> str {
+    try {
+        if action==325 {return retrospect_issue(std.json.decode<RetrospectIssue>(text)?)}
+        if action==326 {
+            let fields=text.split("\x00")
+            if fields.len()!=7 {return "invalid-edit"}
+            for i in 1..7 {
+                let data:[u8]=fields[i]
+                for c in data {if c>127 {return "invalid-edit"}}
+            }
+            let views=EditViews {removed:fields[1].clone(),added:fields[2].clone(),context:fields[3].clone(),
+                old:fields[4].clone(),now:fields[5].clone(),issue:fields[6].clone()}
+            return review_change(std.json.decode<ChangeCaptures>(fields[0])?,views)
+        }
+        "invalid-retrospect"
+    } catch {std.json.Bad {..} => "invalid-retrospect"}
+}

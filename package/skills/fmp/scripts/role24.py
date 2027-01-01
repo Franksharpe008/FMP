@@ -32,31 +32,23 @@ if __name__=='__main__':
     provider,model=sys.argv[1:]
     job=json.load(sys.stdin);role=job['role']
     payload=job['payload']
-    predictions=role=='review' and 'predictions' in payload
-    examples=predictions and 'executedExamples' in payload
-    if predictions:
-        q={f'q{i}':x['question']for i,x in enumerate(payload['predictions'])}
-        if examples:
-            payload=dict(issue=payload['issue'],patch=payload['patch'],after=payload['sourceContext'],checks=payload['observed'],separateExecutedExamples=payload['executedExamples'],questions=q)
-        else:
-            payload=dict(issue=payload['issue'],diff=payload['patch'],context=payload['sourceContext'],measurements=payload['observed'],questions=q)
-    size=len(json.dumps(payload).encode()) if examples else 0
-    plan=policy('role',dict(role=role,provider=provider,predictions=predictions,examples=examples,publicBytes=size))
-    if plan['packet']!=('examples' if examples else 'predictions' if predictions else 'raw'):
-        raise ValueError('Worker payload mismatch')
-    if plan['review']:
-        verdict=dict(type='string',enum=['REJECT','HOLD','PASS'])
-        fields={'reason':{'type':'string'},'requirement':verdict,'risk':{'type':'string'},'preservation':verdict}
-        job['schema']=dict(type='object',properties=fields,required=list(fields),additionalProperties=False)
+    packet='raw'
+    if role=='review':
+        view=policy('review-view',payload if 'predictions' in payload else {})
+        packet=view['packet']
+        if packet=='raw':job['schema']=view['schema']
+        else:payload=view['payload']
+    size=len(json.dumps(payload).encode()) if packet=='examples' else 0
+    plan=policy('role',dict(role=role,provider=provider,predictions=packet!='raw',examples=packet=='examples',publicBytes=size))
+    if plan['packet']!=packet:raise ValueError('Worker payload mismatch')
     prompt=plan['prompt']+json.dumps(payload,ensure_ascii=False)
     start=time.monotonic()
     if provider=='local':answer,stats=local(model,prompt,job['schema'])
     elif provider=='codex-once' and role in ('edit','diagnose'):
         answer,stats=remote(model,prompt,job['schema'],plan['effort'])
     else:raise ValueError('No permitted provider')
-    if predictions:
-        stats['decisions']={k:answer[k]for k in ('requirement','preservation')}
-    elif role=='review':
-        stats['decisions']={k:answer[k]for k in ('requirement','preservation')}
-        answer=dict(matches=answer['requirement']=='PASS',protected=answer['preservation']=='PASS',reason=answer['reason'],risk=answer['risk'])
+    if role=='review':
+        result=policy('review-answer',dict(packet=packet,answer=answer))
+        answer=result['answer']
+        stats['decisions']=result['decisions']
     print(json.dumps(dict(role=role,token=job['token'],answer=answer,usage=dict(requested=model,provider=provider,seconds=time.monotonic()-start,**stats))))

@@ -300,3 +300,27 @@ test "an incomplete shift search is distinct from an impossible assignment" {
     assert shift_action(6,request.replace("limit\":1","limit\":100").replace("\"A\":[]","\"A\":[0]"))==.Some("\"HOLD\"")
     assert shift_action(6,request.replace("\"AB\"","\"AA\"")) is Option.None
 }
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ShiftCheck {task:ShiftTask, starts:Vec<i32>}
+
+// Check a proposed timeline without searching again. This accepts any
+// feasible start vector, even when the planner prefers a different one.
+fn check_timeline(text:str) -> bool {
+    try {
+        let request=std.json.decode<ShiftCheck>(text)?
+        match shift_facts(request.task) {
+            .None => false,
+            .Some(facts) => verify_starts(facts,request.starts),
+        }
+    } catch { std.json.Bad {..} => false }
+}
+
+test "direct shift checks accept a later plan but respect predecessors and closures" {
+    let example="{\"task\":{\"jobs\":[[\"A\",0,5,1,[]],[\"B\",0,6,1,[0]]],\"closed\":{\"A\":[1],\"B\":[],\"C\":[]}},\"starts\":[2,4]}"
+    assert check_timeline(example)
+    for plan in ["[1,4]","[2,2]","[2,6]","[2,4.5]","[2]","[2,null]"] {
+        assert !check_timeline(example.replace("[2,4]",plan))
+    }
+}

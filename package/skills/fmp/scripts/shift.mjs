@@ -3,9 +3,8 @@
 // exchange check for the embedded path, alongside Blood's record check.
 import {isDeepStrictEqual as equal} from 'node:util'
 import {exchange,verify} from './exchange.mjs'
-import {planShift} from './engine.mjs'
-import {memoryPolicy} from './memory-port.mjs'
-import {shopCall} from './advisor.mjs'
+import {planShift,shiftWire} from './engine.mjs'
+import {advise,shopCall} from './advisor.mjs'
 
 function call(action,request){
   const text=JSON.stringify(request)
@@ -13,15 +12,11 @@ function call(action,request){
   return shopCall(action,text)
 }
 export function schedule(task,limit=200000){
-  const shape=(v,...keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
-  const int=x=>Number.isSafeInteger(x)?x:null
-  const list=(v,n,map=int)=>Array.isArray(v)&&v.length<=n?Array.from(v,map):null
-  const closed=shape(task,'closed','jobs')&&shape(task.closed,'A','B','C')?Array.from('ABC',k=>list(task.closed[k],64)):null
-  const jobs=closed&&list(task.jobs,16,r=>Array.isArray(r)&&r.length===5?{
-    machines:typeof r[0]==='string'&&r[0].length<=3?r[0]:'',times:[int(r[1]),int(r[2]),int(r[3])],parents:list(r[4],15)
-  }:null)
-  const {records,slots}=memoryPolicy(139,{jobs,closed,limit:int(limit)})
-  return planShift(records,slots,jobs.length,limit)
+  const text=shiftWire({task,limit})
+  if(!text)throw Error('Invalid task, resources, times or dependencies')
+  const {records,slots,error}=advise(341,text)
+  if(error)throw Error(error)
+  return planShift(records,slots,records.length/5,limit)
 }
 export function shift(input){
   const result=call(7,input)

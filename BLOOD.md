@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.21` | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
+| `0.8.0-rc.52.dev.22` | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
+| [`0.8.0-rc.52.dev.21`](https://github.com/Franksharpe008/FMP/tree/3ae5b75f2169cd71814c682db345d161e4deb2d8) | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
 | [`0.8.0-rc.52.dev.20`](https://github.com/Franksharpe008/FMP/tree/50a0239cb4eb87badb612e32a94eb6b67fb93a7c) | [Record validation](package/engine/batch.blood) and [offline website](website/browser.blood). | Checks field limits, duplicate IDs, stale records and offline delivery. |
 | [`0.8.0-rc.52.dev.19`](https://github.com/Franksharpe008/FMP/tree/e07c4961f87a1ace7af88ff31a71601b06022050) | [Assistant controls](website/guide.blood), [method checks](package/engine/methods.blood), [session checks](package/test/contracts/continuity_guards.blood) and [paired measurements](tools/verification/timing.blood). | Matched 2,586 method cases in each of two environments, 432 medians and all six measurement schedules. |
 | [`0.8.0-rc.52.dev.18`](https://github.com/Franksharpe008/FMP/tree/72e70146165a323d80effe98511e35ba88b2972c) | [Repair sites](package/agent/repair_syntax.blood), [proposed changes](package/agent/repair_replacement.blood), [installer](package/agent/install_plan.blood) and [chat context](website/editor/worker.blood). | Tested interrupted installs, rollback, live chat, follow-up and drafting with the on-device model. |
@@ -343,3 +344,15 @@ Blood prepares repair instructions and review packets, checks workspace activity
 All 384 package checks retained their names and passed. The 217 agent, 49 engine, 36 website, 22 editor and 31 startup tests passed. All 296 command cases matched with the expected version change. A temporary install went from release candidate 51 to this build, back to 51 and forward again. The working download stayed at 51.
 
 Studio matched 806 scripted runs and 36 loading and failure cases. The local Quick model completed a chat, follow-up, draft, locked revision, undo and stop. The larger model was not run live. The compiled editor grew by 78,900 bytes. Scripted handling before inference rose from 134.5 to 146.5 microseconds per draft in the isolated comparison. These checks measure compatibility and delivery size.
+
+## Development build 22
+
+The full source tree measures 1,716,928 Blood bytes out of 2,751,147 (62.41%). The other source fell by 8,543 bytes to 1,034,219. Blood source grew by 50,803 bytes. The compiled advisor grew by 173,052 bytes.
+
+The installer now prepares client settings in Blood. The host retains filesystem checks and rollback. A native worker command and the portable adapter share the same [allowed checks](package/agent/worker_rules.blood). They matched on 38 structural repair cases, a 10,851-node input and 74 worker and scope cases. Review now makes two extra local calls. One isolated run of 60 host tests took 23.56 seconds versus 20.49 seconds previously. Provider calls were simulated.
+
+The [change reviewer](package/agent/retrospect_edit.blood) matched 5,799 comparisons across 21 alert categories. Scheduling matched 1,155 comparisons. The old direct timeline check also accepted two invalid machine labels, AA and XA. The new check rejects both, accepts a start at zero and checks the proposed timeline independently of the search.
+
+All 384 original package tests, 228 agent checks, 50 engine checks, 38 website tests and 31 startup checks passed. The 296 command comparisons included the version change. The installer completed 26 test runs in disposable Mac home directories. Windows policy was checked without running a Windows install.
+
+The nine help panels matched 3,744 scripted browser observations across Chrome, Firefox and WebKit with and without WebAssembly. The Quick model completed a separate live chat, follow-up and draft, then revised a line while preserving locked text. Undo and stop worked. These results do not measure creative preference or a new comparison against Superpowers.

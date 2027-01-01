@@ -1,0 +1,119 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Numeric examples are data. Keep the expected result as text, including
+// sixteen-digit answers that cannot safely round-trip through a JS number.
+namespace agent
+
+fn explicit_integer(data:[u8],at:u64,limit:u64) -> u64 {
+    let start=at
+    if start<data.len() && data[start]==45 {start+=1}
+    let i=start
+    while i<data.len() && issue_digit(data[i]) {i+=1}
+    if i==start || i-start>limit || (i>start+1 && data[start]==48) {return at}
+    i
+}
+
+fn supplied_example(line:str) -> Option<ExpressionCase> {
+    let data:[u8]=line
+    let at=horizontal(data,0)
+    if !edit_at(line,at,"assert") {return .None}
+    let start=horizontal(data,at+6)
+    let end=edit_end(data,start)
+    if start==at+6 || end==start || issue_digit(data[start]) || !edit_at(line,end,"(") {return .None}
+    let pos=end+1
+    let last=explicit_integer(data,pos,8)
+    if last==pos || !edit_at(line,last,")") {return .None}
+    let equals=horizontal(data,last+1)
+    if !edit_at(line,equals,"==") {return .None}
+    let output=horizontal(data,equals+2)
+    let stop=explicit_integer(data,output,16)
+    if stop==output || horizontal(data,stop)!=line.len {return .None}
+    let x=0i64
+    for i in pos..last {
+        if data[i]!=45 {x=x*10+(data[i]-48).to_i64()}
+    }
+    if data[pos]==45 {x=0-x}
+    .Some(ExpressionCase {name:line[start..end].clone(),input:x,output:line[output..stop].clone()})
+}
+
+fn supplied_examples(issue:str) -> Vec<ExpressionCase> {
+    let result=Vec.new<ExpressionCase>()
+    if issue.len>0 {
+        for line in issue.replace("\r","\n").split("\n") {
+            if supplied_example(line) is Option.Some(example) {result.push(example)}
+        }
+    }
+    result
+}
+
+struct RangeVariable {name:str,body:u64}
+
+fn loop_range(text:str,at:u64) -> Option<RangeVariable> {
+    if !edit_at(text,at,"for") {return .None}
+    let data:[u8]=text
+    let first=retro_skip_space(data,at+3)
+    let end=edit_end(data,first)
+    if first==at+3 || first==end {return .None}
+    let keyword=retro_skip_space(data,end)
+    if keyword==end || !edit_at(text,keyword,"in") {return .None}
+    let invoke=retro_skip_space(data,keyword+2)
+    if invoke==keyword+2 || !edit_at(text,invoke,"range(") {return .None}
+    .Some(RangeVariable {name:text[first..end].clone(),body:invoke+6})
+}
+
+// Count a nested range only if its bound reuses the first iterator,
+// optionally shifted by a signed decimal offset.
+fn related_loops(text:str) -> u64 {
+    let count=0u64
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        let at=text.find_sub_in(i,text.len,"for") ?? break
+        i=at+3
+        if at>0 && edit_word(data[at-1]) {continue}
+        let outer=loop_range(text,at) ?? continue
+        let end=text.find_sub_in(outer.body,text.len,")") ?? break
+        let inner=retro_skip_space(data,end+1)
+        if inner==end+1 {continue}
+        let nested=loop_range(text,inner) ?? continue
+        let start=retro_skip_space(data,nested.body)
+        if !edit_at(text,start,outer.name) {continue}
+        let stop=retro_skip_space(data,start+outer.name.len)
+        if stop<text.len && (data[stop]==45 || data[stop]==43) {
+            let digits=retro_skip_space(data,stop+1)
+            stop=digits
+            while stop<text.len && issue_digit(data[stop]) {stop+=1}
+            if stop==digits {continue}
+            stop=retro_skip_space(data,stop)
+        }
+        if edit_at(text,stop,")") {count+=1;i=stop+1}
+    }
+    count
+}
+
+fn capped_range(text:str,outer:bool) -> bool {
+    let data:[u8]=text
+    let key=if outer {"range("} else {"min("}
+    let i=0u64
+    while i<text.len {
+        let at=text.find_sub_in(i,text.len,key) ?? break
+        i=at+key.len
+        if at>0 && edit_word(data[at-1]) {continue}
+        if !outer || edit_at(text,retro_skip_space(data,i),"min(") {return true}
+    }
+    false
+}
+
+test "retrospect examples reject padding, unbounded integers and executable tails" {
+    let cases=supplied_examples("assert area(-99999999) == 9999999800000001\r\nassert area(02) == 1\nassert area(5) == 8 # 9")
+    assert cases.len()==1 && cases[0].input== -99999999 && cases[0].output=="9999999800000001"
+    assert supplied_example("assert area(123456789) == 0") is Option.None
+    assert supplied_example("assert area(8) == 12345678901234567") is Option.None
+}
+
+test "related range checks require a matching variable and optional integer shift" {
+    let first="for j in range(n) for k in range(j - 1)"
+    assert related_loops(first)==1
+    assert related_loops("for j in range(n) for k in range(k - 1)")==0
+    assert related_loops("for j in range(n) for k in range(j + v)")==0
+    assert capped_range("range( min(a, b))",true) && !capped_range("strange(min(a,b))",true)
+}

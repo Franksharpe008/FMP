@@ -1,0 +1,175 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host owns all provider calls. The prediction reviewer gets a fixed
+// set of public fields, never a supplied answer, script or hidden result.
+namespace agent
+
+@derive(std.Json)
+struct WorkerSchema {
+    r#type:str="object",properties:std.json.Value,required:Vec<str>,additionalProperties:bool=false,
+}
+@derive(std.Json)
+struct PlainReview {packet:str="raw",schema:WorkerSchema}
+@derive(std.Json)
+struct PredictedReview {packet:str,payload:std.json.Value}
+
+fn plain_review_schema() -> str {
+    let fields=std.json.object()
+    let keys:Vec<str> = ["reason","requirement","risk","preservation"]
+    for name in keys {
+        let rule=std.json.object()
+        rule.push("type",probe_text("string"))
+        if name=="requirement" || name=="preservation" {
+            rule.push("enum",probe_list([probe_text("REJECT"),probe_text("HOLD"),probe_text("PASS")]))
+        }
+        fields.push(name,rule.finish())
+    }
+    std.json.encode(PlainReview {schema:WorkerSchema {properties:fields.finish(),required:keys}})
+}
+
+fn review_view(q:std.json.Value) -> str {
+    let predictions=q.get_view("predictions") ?? return plain_review_schema()
+    let bad="Worker payload mismatch"
+    let questions=std.json.object()
+    match predictions {
+        .List {items}=>{
+            for i in 0..items.len() {
+                questions.push("q${i}",items[i].get("question") ?? return reject_board(bad))
+            }
+        },
+        _=>return reject_board(bad),
+    }
+    let payload=std.json.object()
+    let examples=q.get_view("executedExamples") is Option.Some
+    payload.push("issue",q.get("issue") ?? return reject_board(bad))
+    payload.push(if examples {"patch"} else {"diff"},q.get("patch") ?? return reject_board(bad))
+    payload.push(if examples {"after"} else {"context"},q.get("sourceContext") ?? return reject_board(bad))
+    payload.push(if examples {"checks"} else {"measurements"},q.get("observed") ?? return reject_board(bad))
+    if examples {payload.push("separateExecutedExamples",proof_field(q,"executedExamples"))}
+    payload.push("questions",questions.finish())
+    std.json.encode(PredictedReview {packet:if examples {"examples"} else {"predictions"},payload:payload.finish()})
+}
+
+@derive(std.Json)
+struct WorkerReply {packet:str,answer:std.json.Value}
+@derive(std.Json)
+struct WorkerDecisions {requirement:std.json.Value,preservation:std.json.Value}
+@derive(std.Json)
+struct InterpretedReview {answer:std.json.Value,decisions:WorkerDecisions}
+
+fn worker_review_answer(q:WorkerReply) -> str {
+    let bad="Incomplete independent verdict"
+    let a=q.answer
+    let decisions=WorkerDecisions {requirement:a.get("requirement") ?? return reject_board(bad),
+        preservation:a.get("preservation") ?? return reject_board(bad)}
+    if q.packet=="raw" {
+        let report=std.json.object()
+        report.push("matches",.Bool {value:proof_string(a,"requirement")=="PASS"})
+        report.push("protected",.Bool {value:proof_string(a,"preservation")=="PASS"})
+        report.push("reason",a.get("reason") ?? return reject_board(bad))
+        report.push("risk",a.get("risk") ?? return reject_board(bad))
+        return std.json.encode(InterpretedReview {answer:report.finish(),decisions})
+    }
+    if q.packet!="examples" && q.packet!="predictions" {return reject_board("Worker payload mismatch")}
+    std.json.encode(InterpretedReview {answer:a.clone(),decisions})
+}
+
+// Preserve Python's exact Unicode identifiers and match counts. A visitor
+// suffix is useful only when every ASCII CamelCase chunk occurs in the query.
+@derive(std.Json)
+struct ParsedOwner {
+    name:str,folded:str,line:u64,start:u64,end:u64,isClass:bool,
+    heading:u64,query:u64,identifiers:u64,body:u64,
+}
+@derive(std.Json)
+struct OwnerContext {
+    lengths:Vec<u64>,units:Vec<ParsedOwner>,budget:u64,names:Vec<str>,words:Vec<str>,query:str,
+}
+
+fn visitor_match(name:str,words:Vec<str>) -> bool {
+    if !name.starts_with("_print_") && !name.starts_with("_visit_") &&
+       !name.starts_with("_render_") && !name.starts_with("_format_") {return false}
+    let data:[u8]=name
+    let found=false
+    let i=0u64
+    while i<data.len() {
+        let c=data[i]
+        i+=1
+        if c<65 || c>90 {continue}
+        let begin=i-1
+        while i<data.len() {
+            let next=data[i]
+            if !(next>=97 && next<=122) && !(next>=48 && next<=57) {break}
+            i+=1
+        }
+        if i>begin+1 {
+            if !words.contains(std.text.lower(name[begin..i])) {return false}
+            found=true
+        }
+    }
+    found
+}
+
+fn focused_units(q:OwnerContext) -> str {
+    let classes=Vec.new<u64>()
+    for i in 0..q.units.len() {
+        if q.units[i].isClass {classes.push(i)}
+    }
+    let units=Vec.new<ContextUnit>()
+    for row in q.units {
+        let specific=q.names.contains(row.name) || q.query.contains(row.name)
+        if !specific {
+            for word in q.words {
+                if word.contains("_") && row.name.contains(word) {specific=true;break}
+            }
+        }
+        // A class only owns later lines through the end of its own definition.
+        // The closest such declaration wins even if the outer class was named.
+        let near=0u64
+        let parent=false
+        if specific {
+            for at in classes {
+                let owner=q.units[at]
+                if owner.line>near && owner.line<row.line && row.line<=owner.end {
+                    near=owner.line
+                    parent=q.names.contains(owner.name) || q.words.contains(owner.folded)
+                }
+            }
+        }
+        if row.start>=row.end || row.end>q.lengths.len() {return reject_board("Invalid context span")}
+        let limit=if row.isClass {16u64} else {700u64}
+        let stop=if row.end-row.start>limit {row.start+limit} else {row.end}
+        units.push(ContextUnit {start:row.start,end:stop,isClass:row.isClass,
+            heading:row.heading,query:row.query,identifiers:row.identifiers,body:row.body,
+            matchingClass:parent,named:q.names.contains(row.name),dispatch:visitor_match(row.name,q.words)})
+    }
+    context_ranges(ContextWindow {lengths:q.lengths.clone(),units,budget:q.budget,numbered:false})
+}
+
+fn worker_scope(action:i32,text:str) -> str {
+    try {
+        if action==330 {return review_view(std.json.Value.parse(text)?)}
+        if action==331 {return worker_review_answer(std.json.decode<WorkerReply>(text)?)}
+        focused_units(std.json.decode<OwnerContext>(text)?)
+    } catch {std.json.Bad {..}=>reject_board("Invalid worker observations")}
+}
+
+test "the worker asks numbered questions without answers or executed tests" {
+    let raw=std.json.Value.parse("{\"predictions\":[{\"question\":\"Is it stable?\",\"expected\":true}],\"challenge\":\"private\",\"sourceContext\":\"fn\",\"issue\":\"bug\",\"patch\":\"change\",\"observed\":{}}")?
+    let view=std.json.decode<PredictedReview>(review_view(raw))?
+    assert view.packet=="predictions" && proof_string(view.payload,"context")=="fn"
+    assert proof_string(proof_field(view.payload,"questions"),"q0")=="Is it stable?"
+    let text=std.json.encode(view.payload)
+    assert !text.contains("private") && !text.contains("expected")
+}
+
+test "a hold can never become a passing review" {
+    let a=std.json.Value.parse("{\"requirement\":\"PASS\",\"preservation\":\"HOLD\",\"reason\":\"ok\",\"risk\":\"unknown\"}")?
+    let r=std.json.decode<InterpretedReview>(worker_review_answer(WorkerReply {packet:"raw",answer:a}))?
+    assert (proof_field(r.answer,"matches").as_bool() ?? false) && !(proof_field(r.answer,"protected").as_bool() ?? true)
+}
+
+test "visitor ranking requires every chunk and recognizes numeric suffixes" {
+    assert visitor_match("_format_URLInvoiceLine15",["invoice","line15"])
+    assert !visitor_match("_format_URLInvoiceLine15",["invoice","line"])
+    assert !visitor_match("_serialize_Invoice",["invoice"])
+}

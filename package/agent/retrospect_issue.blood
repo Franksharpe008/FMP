@@ -1,0 +1,106 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The caller supplies bounded, byte-per-UTF-16-unit views. Call names
+// use original case, expected results and imports use the folded issue.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RetrospectIssue {
+    lower:str,head:str,tail:str,original:str,folded:str,
+    paths:Vec<IssuePath>,trace:bool,attribute:str="",leading:str="",
+}
+
+fn retrospective_call(text:str,start:u64) -> str {
+    let bytes:[u8]=text
+    let stop=edit_end(bytes,start)
+    if stop<start+3 || stop>start+63 || issue_digit(bytes[start]) {return ""}
+    if !edit_at(text,retro_skip_space(bytes,stop),"(") {return ""}
+    std.text.lower(text[start..stop])
+}
+
+fn requested_calls(text:str,goals:bool) -> Vec<str> {
+    let bytes:[u8]=text
+    let i=0u64
+    let names=Vec.new<str>()
+    while i<text.len {
+        if !edit_word(bytes[i]) {i+=1;continue}
+        let at=i
+        i=edit_end(bytes,at)
+        if goals {
+            let action=text[at..i]
+            let end=i
+            if action=="should" && edit_at(text,i," give") {end+=5}
+            else if !is_one_of(["yield","return","returns","produce","expect","expected"],action) {continue}
+            at=retro_skip_space(bytes,end)
+            if at==end {continue}
+            while at<text.len && issue_tick(bytes[at]) {at+=1}
+        }
+        let name=retrospective_call(text,at)
+        if name.len>0 {names.push(name)}
+    }
+    names
+}
+
+// A multiline anchor can start after CR, LF or a Unicode line separator.
+// Non-line whitespace is represented by vertical tab in this view.
+fn retrospect_anchor(bytes:[u8],i:u64) -> bool {
+    i==0 || bytes[i-1]==10 || bytes[i-1]==13
+}
+
+fn retrospect_imports(text:str) -> Vec<str> {
+    let data:[u8]=text
+    let i=0u64
+    let names=Vec.new<str>()
+    while i<text.len {
+        if !retrospect_anchor(data,i) {i+=1;continue}
+        let start=retro_skip_space(data,i)
+        i=start+1
+        if !edit_at(text,start,"from") {continue}
+        let first=retro_skip_space(data,start+4)
+        if first==start+4 {continue}
+        let last=first
+        while last<text.len && (retro_word(data[last]) || data[last]==46) {last+=1}
+        let token=retro_skip_space(data,last)
+        if last==first || token==last || !edit_at(text,token,"import") {continue}
+        let name=retro_skip_space(data,token+6)
+        let end=retro_word_end(data,name)
+        if name>token+6 && end>name {names.push(text[name..end].clone());i=end}
+    }
+    names
+}
+
+// Only four uninterrupted words of a titled diagnostic identify its source.
+fn diagnostic_phrase(topic:str) -> str {
+    let data:[u8]=topic
+    let i=0u64
+    while i<topic.len {
+        if !retro_word(data[i]) {i+=1;continue}
+        let start=i
+        i=retro_word_end(data,start)
+        if !is_one_of(["warning","error","exception"],topic[start..i]) || i==topic.len || data[i]!=58 {continue}
+        let first=retro_skip_space(data,i+1)
+        if first==i+1 {continue}
+        let end=first
+        for word in 0..4 {
+            let pos=end
+            while end<topic.len && issue_letter(data[end]) {end+=1}
+            if end==pos {break}
+            if word==3 && (end==topic.len || !retro_word(data[end])) {return topic[first..end].clone()}
+            if end==topic.len || data[end]!=32 {break}
+            end+=1
+        }
+    }
+    ""
+}
+
+fn retrospect_issue(q:RetrospectIssue) -> str {
+    for view in [q.original.clone(),q.folded.clone()] {
+        let data:[u8]=view
+        for b in data {if b>127 {return "invalid-issue"}}
+    }
+    let title=q.lower[0..(q.lower.find_sub_in(0,q.lower.len,"\n") ?? q.lower.len)]
+    let goals=q.folded[0..std.num.min(q.folded.len,6000)]
+    priority_query(IssueFacts {lower:q.lower.clone(),head:q.head.clone(),tail:q.tail.clone(),
+        calls:requested_calls(q.original,false),goals:requested_calls(goals,true),imports:retrospect_imports(q.folded),
+        paths:q.paths.clone(),trace:q.trace,message:diagnostic_phrase(title),attribute:q.attribute.clone(),leading:q.leading.clone()})
+}
