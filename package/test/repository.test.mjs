@@ -1,9 +1,8 @@
 // Frank Sharpe · FMP · MIT
 import {contracts} from './contracts.mjs'
+import {worktree} from './worktree-fixture.mjs'
 import fs from 'node:fs'
 import {join} from 'node:path'
-import {tmpdir} from 'node:os'
-import {execFileSync} from 'node:child_process'
 import {sessionOperation,git,snapshot,workspace,compareInventory} from '../skills/fmp/scripts/dev-workspace.mjs'
 import {currentBranch,assertBranch,cleanHead} from '../skills/fmp/scripts/coordination.mjs'
 import {repositoryRoute} from '../skills/fmp/scripts/dev-session.mjs'
@@ -16,15 +15,10 @@ contracts(56,[
  "Every critical transition uses Git. Unknown operations stop."
 ],(t,i)=>{
  if(i>=4)return {compare:a=>compareInventory(...a),route:a=>repositoryRoute(...a)}
- const home=fs.mkdtempSync(join(tmpdir(),'fmp-git-check-'))
- const r=fs.realpathSync(home)
- t.after(()=>fs.rmSync(home,{recursive:true,force:true}))
- const command=(...args)=>execFileSync('git',['-c','user.name=Tester','-c','user.email=fixture@example.invalid','-c','core.hooksPath=/dev/null','-c','commit.gpgsign=false',...args],{cwd:r,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()
- const write=(name,value)=>fs.writeFileSync(join(r,name),value)
+ const {cwd:r,git:command,write,save}=worktree(t)
  const fast=body=>sessionOperation(body,true)
- command('init','-qb','work')
  write('code','000');write('.gitignore','.cache/\nignored\n')
- command('add','-A');command('commit','-qm','initial')
+ save('initial')
  const base=command('rev-parse','HEAD')
  return {
   info:()=>({r,base}),plain:()=>snapshot(r),session:()=>fast(()=>snapshot(r)),

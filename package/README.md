@@ -1,6 +1,6 @@
 # First Motion Protocol (FMP)
 
-**Created by Frank Sharpe · MIT · Version 0.8.0-rc.52.dev.22 · Blood development build**
+**Created by Frank Sharpe · MIT · Version 0.8.0-rc.52.dev.23 · Blood development build**
 
 ## Choose a task
 
@@ -129,7 +129,7 @@ A fresh installation has no active lessons. A null match means that FMP only sup
 
 ```sh
 npm install --offline --ignore-scripts --no-audit --no-fund \
-  ./franksharpe008-first-move-protocol-0.8.0-rc.52.dev.22.tgz
+  ./franksharpe008-first-move-protocol-0.8.0-rc.52.dev.23.tgz
 export PATH="$PWD/node_modules/.bin:$PATH"
 fmp --help
 ```

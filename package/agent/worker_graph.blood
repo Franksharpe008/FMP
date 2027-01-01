@@ -1,0 +1,222 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host supplies AST observations in parser order and an approved inventory.
+// Resolution returns only indexes into that inventory. Never open an import.
+namespace agent
+
+@derive(std.Json)
+struct GraphClass {name:str,bases:Vec<str>}
+@derive(std.Json)
+struct GraphMethods {selected:bool,overlap:u64,methods:Vec<str>}
+@derive(std.Json)
+struct GraphLinks {count:u64,classes:Vec<GraphClass>,symbols:Vec<str>,rows:Vec<GraphMethods>}
+@derive(std.Json)
+struct GraphMatch {index:u64,names:Vec<str> = []}
+
+fn graph_links(q:GraphLinks) -> str {
+    let roots=Set.new<str>()
+    for symbol in q.symbols {
+        for part in symbol.split(".") {if part!="" {roots.insert(part.clone())}}
+    }
+    for row in q.classes {
+        if roots.contains(row.name) {
+            for base in row.bases {if base!="object" {roots.insert(base.clone())}}
+        }
+    }
+    let choices=Vec.new<DispatchFile>()
+    let matches=Vec.new<GraphMatch>()
+    for i in 0..q.rows.len() {
+        let row=q.rows[i]
+        let methods=Vec.new<str>()
+        for name in row.methods {
+            if name.len<3 || !name.starts_with("_") {continue}
+            let at=name.find_sub_in(1,name.len,"_") ?? continue
+            if roots.contains(name[at+1..name.len]) && !methods.contains(name) {methods.push(name.clone())}
+        }
+        if methods.len()==0 {continue}
+        methods.sort()
+        choices.push(DispatchFile {index:matches.len(),overlap:row.overlap,selected:row.selected})
+        matches.push(GraphMatch {index:i,names:methods})
+    }
+    let hits=Vec.new<GraphMatch>()
+    for i in dispatch_links(DispatchFiles {count:q.count,choices}) {hits.push(matches[i].clone())}
+    std.json.encode(hits)
+}
+
+@derive(std.Json)
+struct GraphImport {file:str,level:u64,module:str,name:str,visible:str}
+@derive(std.Json)
+struct GraphImports {paths:Vec<str>,selected:Vec<str>,symbols:Vec<str>,imports:Vec<GraphImport>}
+struct BoundName {path:str,name:str}
+
+fn graph_module(row:GraphImport) -> Option<str> {
+    let parts=row.file.split("/")
+    if row.level>=parts.len() {return .None}
+    let module=Vec.new<str>()
+    if row.level>0 {
+        for i in 0..parts.len()-row.level {module.push(parts[i].clone())}
+    }
+    if row.module!="" {module.push(row.module.replace(".","/"))}
+    if module.len()==0 {return .None}
+    .Some(std.text.join(module,"/"))
+}
+
+// Resolve aliases before filtering for existing paths. An unapproved second
+// location still makes the visible binding ambiguous.
+fn graph_imports(q:GraphImports) -> str {
+    if q.selected.len()>=3 {return "[]"}
+    let requested=Set.new<str>()
+    for symbol in q.symbols {
+        let parts=symbol.split(".")
+        if parts.len()>0 {requested.insert(parts[parts.len()-1].clone())}
+    }
+    let bindings=Map.new<str,BoundName>()
+    let seen=Vec.new<str>()
+    let ambiguous=Set.new<str>()
+    for row in q.imports {
+        if row.name=="*" || !requested.contains(row.visible) || !q.selected.contains(row.file) {continue}
+        let path=graph_module(row) ?? continue
+        if bindings.get_view(row.visible) is Option.Some(old) {
+            if old.path!=path || old.name!=row.name {ambiguous.insert(row.visible.clone())}
+        } else {
+            bindings.insert(row.visible.clone(),BoundName {path,name:row.name.clone()})
+            seen.push(row.visible.clone())
+        }
+    }
+    let index=Map.new<str,u64>()
+    for i in 0..q.paths.len() {index.insert(q.paths[i].clone(),i)}
+    let positions=Map.new<str,u64>()
+    let hits=Vec.new<GraphMatch>()
+    for label in seen {
+        if ambiguous.contains(label) {continue}
+        let site=bindings.get(label) ?? continue
+        let module=site.path
+        let file="${module}.py"
+        let package_file="${module}/__init__.py"
+        let direct=index.get_view(file) is Option.Some
+        if direct==(index.get_view(package_file) is Option.Some) {continue}
+        let target=if direct {file} else {package_file}
+        if q.selected.contains(target) {continue}
+        let components=target.split("/")
+        if components.contains("test") || components.contains("tests") || components.contains(".git") || components.contains("..") {continue}
+        let id=index.get(target) ?? continue
+        if positions.get_view(target) is Option.Some(at) {
+            if !hits[at].names.contains(site.name) {hits[at].names.push(site.name.clone())}
+        } else {
+            positions.insert(target.clone(),hits.len())
+            hits.push(GraphMatch {index:id,names:[site.name.clone()]})
+        }
+    }
+    hits.sort_by {a,b => a.index.cmp(b.index)}
+    std.json.encode(hits)
+}
+
+@derive(std.Json)
+struct TopLevelNames {index:u64,names:Vec<str>,top:Vec<str>}
+@derive(std.Json)
+struct GraphBound {count:u64,hits:Vec<TopLevelNames>}
+
+fn graph_bound(q:GraphBound) -> str {
+    let hits=Vec.new<GraphMatch>()
+    for row in q.hits {
+        let names=Vec.new<str>()
+        for name in row.names {
+            let count=0u64
+            for definition in row.top {if name==definition {count+=1}}
+            if count==1 {names.push(name.clone())}
+        }
+        if names.len()==0 {continue}
+        names.sort()
+        hits.push(GraphMatch {index:row.index,names})
+    }
+    if q.count>=3 || hits.len()>3-q.count {return "[]"}
+    std.json.encode(hits)
+}
+
+@derive(std.Json)
+struct GraphDefinition {name:str,start:u64,end:u64,cls:bool}
+@derive(std.Json)
+struct GraphFrame {file:str,method:str,line:u64,nodes:Vec<GraphDefinition>}
+@derive(std.Json)
+struct GraphFrames {strict:bool,rows:Vec<GraphFrame>}
+@derive(std.Json)
+struct GraphOrigin {file:str,owner:str,method:str,line:u64,start:u64,end:u64}
+
+fn graph_frames(q:GraphFrames) -> str {
+    let results=Vec.new<GraphOrigin>()
+    for row in q.rows {
+        let classes=Vec.new<GraphDefinition>()
+        let start=0u64
+        let end=0u64
+        let count=0u64
+        for d in row.nodes {
+            if d.start>row.line || row.line>d.end {continue}
+            if d.cls {classes.push(d.clone());continue}
+            if q.strict || row.method==d.name {count+=1}
+            if row.method==d.name {start=d.start;end=d.end}
+        }
+        if count!=1 || start==0 {
+            return reject_board(if q.strict {"Trace origin does not identify one function"} else {"Frame mismatch"})
+        }
+        classes.sort_by {a,b => a.start.cmp(b.start)}
+        let parts=Vec.new<str>()
+        for c in classes {if c.start<start && start<=c.end {parts.push(c.name.clone())}}
+        parts.push(row.method.clone())
+        let owner=std.text.join(parts,".")
+        let duplicate=for old in results {
+            if old.file==row.file && old.owner==owner && old.line==row.line {break true}
+        } else {false}
+        // Continue validating later observations after the output cap.
+        if !duplicate && results.len()<3 {
+            results.push(GraphOrigin {file:row.file.clone(),owner,method:row.method.clone(),line:row.line,start,end})
+        }
+    }
+    std.json.encode(results)
+}
+
+@derive(std.Json)
+struct LoopFrame {key:u64,file:str,method:str,valid:bool}
+
+fn graph_loop(rows:Vec<LoopFrame>) -> str {
+    if rows.len()<3 || rows.len()>2048 {return reject_board("Outside bounded trace")}
+    let frames=Vec.new<RepeatedFrame>()
+    for row in rows {
+        let parts=row.file.split("/")
+        if !row.valid || row.file.starts_with("/") || !row.file.ends_with(".py") ||
+           parts.contains("..") || parts.contains("test") || parts.contains("tests") || parts.contains(".git") {
+            return reject_board("Unapproved frame")
+        }
+        frames.push(RepeatedFrame {key:row.key,method:row.method.clone()})
+    }
+    recurring_trace(frames)
+}
+
+fn worker_graph(action:i32,text:str) -> str {
+    try {
+        if action==355 {return graph_links(std.json.decode<GraphLinks>(text)?)}
+        if action==356 {return graph_imports(std.json.decode<GraphImports>(text)?)}
+        if action==357 {return graph_bound(std.json.decode<GraphBound>(text)?)}
+        if action==358 {return graph_frames(std.json.decode<GraphFrames>(text)?)}
+        graph_loop(std.json.decode<Vec<LoopFrame>>(text)?)
+    } catch {std.json.Bad {..}=>reject_board("Invalid source graph")}
+}
+
+test "a conflicting alias stays ambiguous even if only one path was approved" {
+    let first=GraphImport {file:"a/b/entry.py",level:2,module:"helper",name:"cost",visible:"estimate"}
+    let q=GraphImports {paths:["a/b/entry.py","a/helper.py"],selected:["a/b/entry.py"],symbols:["Price.estimate"],imports:[first.clone()]}
+    let hits=std.json.decode<Vec<GraphMatch>>(graph_imports(q))?
+    assert hits.len()==1 && hits[0].index==1 && hits[0].names==["cost"]
+    first.module="missing"
+    q.imports.push(first)
+    assert graph_imports(q)=="[]"
+}
+
+test "a strict trace refuses nested functions even when one name matches" {
+    let outer=GraphDefinition {name:"scan",start:2,end:6,cls:false}
+    let inner=GraphDefinition {name:"helper",start:3,end:5,cls:false}
+    let frame=GraphFrame {file:"a.py",method:"helper",line:4,nodes:[outer,inner]}
+    let q=GraphFrames {strict:true,rows:[frame]}
+    assert graph_frames(q).contains("does not identify one function")
+    q.strict=false
+    let out=std.json.decode<Vec<GraphOrigin>>(graph_frames(q))?
+    assert out.len()==1 && out[0].owner=="helper"
+}

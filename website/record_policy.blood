@@ -1,0 +1,89 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+@derive(std.Json)
+struct RecordRules {
+    stage:Vec<u64>,replace:Vec<u64>,jobs:Vec<Vec<u64>>,
+    issues:Vec<Vec<str>>,fixture:Vec<str>,
+}
+
+fn record_stage(mask:u64) -> u64 {
+    if mask&16!=0 {return 4} // pending file
+    if mask&8!=0 {return 6}  // checked result, possibly with findings
+    if mask&4!=0 {return 5}  // format error
+    mask&3
+}
+
+// Which actions can proceed without a confirmation? The paste action and
+// correction button recognize only the original unedited example.
+fn record_replace(mask:u64) -> u64 {
+    let empty=mask&1!=0
+    let example=mask&2!=0
+    let corrected=mask&4!=0
+    let file=mask&8!=0
+    if example && !file {return 7}
+    if empty || (corrected && !file) {return 3}
+    if corrected {return 1}
+    0
+}
+
+fn dock_example() -> Vec<str> {
+    let header="id,run,value"
+    let expected=Vec.new<str>()
+    let returned=Vec.new<str>()
+    let fixed=Vec.new<str>()
+    let rows=Vec.new<str>()
+    expected.push("${header},keep")
+    returned.push(header.clone())
+    fixed.push(header)
+    for dock in [3u64,4,2,5] {
+        let id=expected.len()
+        let row="00${id},R2,Dock ${dock}"
+        rows.push(row.clone())
+        expected.push(if id==2 {"${row},true"} else {"${row},false"})
+    }
+    // Show a stale run, a protected change, a duplicate and a missing row.
+    returned.push(rows[0].replace("R2","R1"))
+    returned.push(rows[1].replace("Dock 4","Dock 9"))
+    returned.push(rows[2].clone())
+    returned.push(rows[2].clone())
+    for i in [2u64,3,1,0] {fixed.push(rows[i].clone())}
+    [std.text.join(expected,"\n"),std.text.join(returned,"\n"),std.text.join(fixed,"\n")]
+}
+
+fn record_rules() -> RecordRules {
+    let stage=Vec.new<u64>()
+    for mask in 0..32 {stage.push(record_stage(mask))}
+    let replace=Vec.new<u64>()
+    for mask in 0..16 {
+        replace.push(record_replace(mask))
+    }
+    let jobs=Vec.new<Vec<u64>>()
+    for scene in 0..5 {
+        let slots=Vec.new<u64>()
+        for slot in 0..practice_job(scene.to_i32()).size {slots.push(slot)}
+        jobs.push(slots)
+    }
+    // The ordering is the counter order used by record_help.
+    RecordRules {stage:stage,replace:replace,jobs:jobs,fixture:dock_example(),issues:[
+        ["protected","A protected value changed. Review the exception."],
+        ["duplicate","Repeated return. Identify the valid result."],
+        ["unexpected","No expected ID. Check case and spelling."],
+        ["missing","No return. Check the original job."],
+        ["stale","Run does not match. Get the current result."],
+        ["wrong","Value changed. Check the expected value."],
+    ]}
+}
+
+test "file state overrides check state and correction never changes the expected records" {
+    let rules=record_rules()
+    for i in 0..4 {
+        assert rules.stage[i]==i && rules.stage[4+i]==5
+        assert rules.stage[8+i]==6 && rules.stage[12+i]==6
+    }
+    for i in 16..32 {assert rules.stage[i]==4}
+    assert rules.replace[2]==7 && rules.replace[4]==3
+    assert rules.replace[10]==0 && rules.replace[12]==1
+    for row in rules.fixture[2].split("\n") {assert rules.fixture[0].contains(row)}
+    assert rules.jobs[4].len()==6 && rules.jobs[0].len()==5
+}

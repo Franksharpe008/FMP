@@ -21,10 +21,9 @@ struct RepairModes {
     check:str="--check",
     permission:bool=false,
 }
-fn repair_modes(q:RepairOptions) -> str {
+fn fill_repair_modes(q:RepairOptions,mut mode:RepairModes) -> str {
     let invalid="Unknown local decision stage"
     let seen=Set.new<str>()
-    let mode=RepairModes {}
     for stage in q.stages {
         if seen.contains(stage) {return reject_board(invalid)}
         seen.insert(stage.clone())
@@ -37,7 +36,52 @@ fn repair_modes(q:RepairOptions) -> str {
         if q.remote {return reject_board("Use local workers for follow-up challenges")}
         if q.examples && !q.observations {return reject_board("Examples require separate withheld observations")}
     }
+    ""
+}
+
+fn repair_modes(q:RepairOptions) -> str {
+    let mode=RepairModes {}
+    let error=fill_repair_modes(q,mut mode)
+    if error!="" {return error}
     std.json.encode(mode)
+}
+
+@derive(std.Json)
+struct RepairStart {
+    issue:std.json.Value,goal:std.json.Value,owner:std.json.Value,
+    options:RepairOptions,
+}
+@derive(std.Json)
+struct RepairSession {
+    @std.Json(flatten:true) modes:RepairModes,goal:str,owner:str,
+}
+
+// Validate the opening in one read. A bad goal stays pending until the
+// host has checked the observation contract and test destination.
+fn repair_start(text:str) -> str {
+    try {
+        let q=std.json.decode<RepairStart>(text)?
+        if conductor_line(q.issue)==.None {return reject_board("Invalid evidence")}
+        let modes=RepairModes {}
+        let error=fill_repair_modes(q.options,mut modes)
+        if error!="" {return error}
+        std.json.encode(RepairSession {modes,goal:conductor_line(q.goal) ?? "",owner:conductor_line(q.owner) ?? ""})
+    } catch {std.json.Bad {..}=>reject_board("Unknown local decision stage")}
+}
+
+// Never send expected answers to the reviewer. Use the same grade and
+// the same ordered checks as the individual operations after it replies.
+fn repair_votes(text:str) -> str {
+    try {
+        let review=std.json.Value.parse(witness_request(186,text))?
+        if review.get_view("error")!=.None {return std.json.encode(review)}
+        let result=std.json.Value.parse(conductor_verdict(review))?
+        if result.get_view("error")!=.None {return std.json.encode(result)}
+        let out=std.json.object()
+        out.push("review",review)
+        out.push("checks",proof_field(result,"checks"))
+        std.json.encode(out.finish())
+    } catch {std.json.Bad {..}=>reject_board("Incomplete independent verdict")}
 }
 
 @derive(std.Json)
@@ -262,4 +306,14 @@ test "local repair stages cannot expand a challenge into another external call" 
     q.observations=true
     let plan=std.json.decode<RepairModes>(repair_modes(q))?
     assert plan.focus==["--rank"] && plan.check=="--screen" && !plan.permission
+}
+
+test "repair intake keeps observation privacy and checks the owner's intent" {
+    let start="{\"issue\":\"keep prices\",\"owner\":\"  owner \",\"goal\":\"fixed  total\",\"options\":{\"signal\":\"assert  17\",\"stages\":[\"diagnosis\"],\"challenge\":true,\"remote\":false,\"examples\":true,\"observations\":true}}"
+    let q=std.json.decode<RepairSession>(repair_start(start))?
+    assert q.owner=="owner" && q.goal=="fixed total" && q.modes.signal=="assert 17"
+    assert !q.modes.permission && q.modes.focus==["--rank"]
+    assert repair_start(start.replace("remote\":false","remote\":true")).contains("local workers")
+    assert repair_start(start.replace("observations\":true","observations\":false")).contains("withheld")
+    assert repair_votes("{}").contains("Incomplete independent verdict")
 }

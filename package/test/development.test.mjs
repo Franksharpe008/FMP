@@ -1,20 +1,14 @@
 import {contracts} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
+import {worktree,cli} from './worktree-fixture.mjs'
 function project(t){
- const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fmp-dev-')),root=path.join(dir,'project')
- t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
- fs.mkdirSync(root)
- const env={...process.env,FMP_HOME:path.join(dir,'memory'),FMP_PERSON:'tester',FMP_PROFILE:'writer',FMP_PROJECT:'test',GIT_CONFIG_GLOBAL:os.devNull,GIT_CONFIG_NOSYSTEM:'1'}
- const git=(...a)=>{const p=spawnSync('git',a,{cwd:root,env,encoding:'utf8'});assert.equal(p.status,0,p.stderr);return p.stdout.trim()}
- const write=(file,body)=>fs.writeFileSync(path.join(root,file),body)
- git('init','-q');write('sum.cjs','module.exports=(a,b)=>a-b');write('legacy.cjs',"require('node:assert').equal(require('./sum.cjs')(1,0),1)")
- git('add','-A');git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-qm','base')
+ const {git,write,save,opts:{cwd:root,env}}=worktree(t,'')
+ Object.assign(env,{FMP_PERSON:'tester',FMP_PROFILE:'writer',FMP_PROJECT:'test'})
+ write('sum.cjs','module.exports=(a,b)=>a-b');write('legacy.cjs',"require('node:assert').equal(require('./sum.cjs')(1,0),1)")
+ save('base')
  const roles={peer:{FMP_PROFILE:'peer'},receiver:{FMP_PROFILE:'next-agent'},person:{FMP_PERSON:'different'},project:{FMP_PROJECT:'another'}}
  function call({args,input,role,check}){
   if(args[0]==='run'){
@@ -34,7 +28,7 @@ function project(t){
  const example=label=>trial("require('node:assert').equal(require('./sum.cjs')(1,2),3,'"+label+"')")
  return {
   call,head:()=>git('rev-parse','HEAD'),changes:()=>git('status','--porcelain'),
-  present:dir=>fs.existsSync(path.join(dir,'sum.cjs')),
+  present:dir=>fs.existsSync(join(dir,'sum.cjs')),
   initial:example('addition mismatch'),regression:example('not a sum'),
   missing:trial("throw Error('missing feature')"),empty:trial(''),
   fixed:sum('module.exports=(a,b)=>a+b'),revised:sum('module.exports=(a,b)=>a + b'),

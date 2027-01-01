@@ -1,0 +1,67 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compile the same coaching and replacement decisions for file, offline and
+// hosted pages. The browser supplies only the observed flags at each action.
+namespace motion
+
+@derive(std.Json)
+struct LessonRules {
+    learn:u64,cases:Vec<str>,stage:Vec<u64>,help:Vec<Vec<str>>,
+    confirm:Vec<u64>,success:Vec<str>,refine:u64,
+}
+
+fn lesson_stage(mask:u64) -> u64 {
+    let complete=mask&1!=0
+    let feedback=mask&2!=0
+    let accepted=mask&4!=0
+    // A rejected refinement retains the last verified method.
+    if accepted {return 3}
+    if feedback {return 2}
+    if complete {return 1}
+    0
+}
+
+fn lesson_confirm(mask:u64) -> u64 {
+    let edited=mask&1!=0
+    let nonempty=mask&2!=0
+    let refined=mask&4!=0
+    // Replacing with the original example checks all edits. A new practice
+    // set may fill a blank slate but must preserve any refinement choices.
+    let flags=if edited {1u64} else {0u64}
+    if refined || (edited && nonempty) {flags+=2}
+    flags
+}
+
+fn lesson_rules(total:u64) -> LessonRules {
+    let learn=3u64
+    let cases=Vec.new<str>()
+    for i in 0..total {
+        cases.push(if i<learn {"Learn ${i+1}"} else {"Test ${i+1-learn}"})
+    }
+    let stage=Vec.new<u64>()
+    let confirm=Vec.new<u64>()
+    for mask in 0..8 {
+        stage.push(lesson_stage(mask))
+        confirm.push(lesson_confirm(mask))
+    }
+    // The review and pass summaries come from the checked result.
+    LessonRules {
+        learn:learn,cases:cases,stage:stage,confirm:confirm,refine:4,
+        help:[
+            ["Help me get started","Fill both columns for all five rows. Use | between items.",
+             "Give me a very simple example of removing repeated labels, showing one input list and expected list separated with | characters."],
+            ["Find & explain","Five pairs ready. Find the rule and check it on the last two.",
+             "How do these three learning pairs and two tests work?"],
+            ["Explain the failure","","Give one invented example word for testing a difference. Reply with just one plain word.","review"],
+            ["Explain my method","","Suggest one short name for a practice list. Reply with a single name only.","pass"],
+        ],
+        success:["The inputs already match. No change needed.","${learn} examples matched. Both fresh tests passed."," examples matched. Both original tests passed again."],
+    }
+}
+
+test "practice confirmation protects edits and choices and keeps a verified result" {
+    let policy=lesson_rules(5)
+    assert policy.cases[policy.learn]=="Test 1" && policy.cases[4]=="Test 2"
+    assert policy.confirm[1]==1 && policy.confirm[3]==3 && policy.confirm[4]==2
+    assert policy.stage[0]==0 && policy.stage[1]==1 && policy.stage[3]==2
+    for i in 4..8 {assert policy.stage[i]==3}
+}

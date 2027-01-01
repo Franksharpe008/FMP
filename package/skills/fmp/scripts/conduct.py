@@ -64,14 +64,15 @@ def conduct(job,log,scratch,cli):
     need(job['target']!=job['baseline'],'Distinct controls required')
     def policy(rule,data):return feedback.policy('repair-'+rule,data,cli[0])
     issue=job['issue']
-    policy('lines',[issue])
     extra=job.get('challenge') or {}
-    modes=policy('modes',dict(stages=job.get('retroPlus',[]),signal=job['signal'],challenge=bool(extra),remote='codex-once' in job['worker'],
-                              examples='examples' in extra,observations='observations' in extra))
+    options=dict(stages=job.get('retroPlus',[]),signal=job['signal'],challenge=bool(extra),remote='codex-once' in job['worker'],
+                              examples='examples' in extra,observations='observations' in extra)
+    modes=policy('start',dict(issue=issue,goal=job['goal'],owner=job['by'],options=options))
     if 'observations' in extra:appeal.validate(extra['observations'])
     name=job['testPath']
     need(re.fullmatch(r'[a-zA-Z][\w-]*\.(txt|json|py)',name) and name not in job['paths'],'Invalid test path')
-    goal,owner=policy('lines',[job['goal'],job['by']])
+    goal,owner=modes['goal'],modes['owner']
+    need(goal and owner,'Invalid evidence')
     env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','FMP_')) and k not in ('NODE_OPTIONS','PYTHONPATH','PYTHONHOME')}
     env.update(FMP_HOME=str(scratch/'state'),FMP_PERSON='conductor',FMP_PROFILE='repair',FMP_PROJECT='isolated',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_TERMINAL_PROMPT='0')
     root=scratch/'work';root.mkdir()
@@ -209,16 +210,11 @@ def conduct(job,log,scratch,cli):
     if step['stop']:
         log['stage']='context'
         raise ValueError(step['stop'])
-    proposal=src.apply(result,original)
+    proposal,updated=src.replacements(src.normalize(result,original),original)
     verdict=api('repair',dict(context=ctx,prior=prior,proposal=proposal),modes['check'])
     if 'screen' in verdict:
         log['preflight']={k:verdict[k] for k in ('screen','notes','proposal')}
     need(verdict['action']=='test','No verified replacement')
-    updated=original.copy()
-    for op in proposal['edits']:
-        file=op['file']
-        need(updated[file].count(op['before'])==1,'Unclear owner')
-        updated[file]=updated[file].replace(op['before'],op['after'],1)
     changes={k:src.digest(v) for k,v in updated.items() if v!=original[k]}
     need(changes=={x['file']:x['digest']for x in verdict['updated']} and changes,'Digest mismatch')
     need(any(ast.dump(ast.parse(original[k]))!=ast.dump(ast.parse(updated[k])) for k in changes),'No executable change')
@@ -273,8 +269,9 @@ def conduct(job,log,scratch,cli):
     review=request('review',**packet)
     if questions:
         log['predictions']=review
-        review=appeal.grade(review,extra['observations'])
-    votes=policy('votes',review)['checks']
+        graded=policy('assessment',dict(facts=appeal.facts(extra['observations']),reply=review))
+        review,votes=graded['review'],graded['checks']
+    else:votes=policy('votes',review)['checks']
     log['review']=review
     need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Work changed during review')
     for vote in votes:

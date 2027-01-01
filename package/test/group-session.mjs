@@ -1,47 +1,40 @@
 // Frank Sharpe · MIT · Real child processes with deterministic interruption points.
+import {worktree,cli} from './worktree-fixture.mjs'
 import assert from 'node:assert/strict'
 import {spawn,execFileSync} from 'node:child_process'
 import {createInterface} from 'node:readline'
-import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import fs from 'node:fs'
-import {tmpdir} from 'node:os'
 import {setTimeout as wait} from 'node:timers/promises'
 import {snapshot,sessionOperation} from '../skills/fmp/scripts/dev-workspace.mjs'
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
 const node=process.execPath
 const names=['price','shipping']
 export function groupSession(mode){return t=>{
  const race=mode==='baseline',stream=mode==='stream'
  assert(['normal','prestart','fast','stream','baseline'].includes(mode))
- const base=fs.realpathSync(fs.mkdtempSync(join(tmpdir(),'fmp-overlap-')))
- const cwd=join(base,'repo')
- fs.mkdirSync(cwd)
- const write=(file,data)=>fs.writeFileSync(join(cwd,file),data)
- const opts={cwd,env:{PATH:process.env.PATH,HOME:base,FMP_HOME:join(base,'home'),FMP_DEV_PROGRESS:'1',
-  FMP_FORCE_GIT_CLI:process.env.FMP_FORCE_GIT_CLI||'0',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'},encoding:'utf8'}
+ const {base,cwd,git,opts,write,save,after}=worktree(t,'work',true)
+ Object.assign(opts.env,{FMP_DEV_PROGRESS:'1',FMP_FORCE_GIT_CLI:process.env.FMP_FORCE_GIT_CLI||'0'})
  if(mode!=='normal')opts.env.FMP_PRESTART_NODE='1'
  if(stream||mode==='fast')opts.env.FMP_FAST_GROUPS='1'
  if(stream||mode==='fast'||race)opts.env.FMP_OVERLAP_CHECKS='1'
  if(stream)opts.env.FMP_STREAM_CHECKS='1'
- const git=(...args)=>execFileSync('git',args,opts)
- git('init','-qb','work')
  for(const name of names)write(name+'.cjs','module.exports=0')
  if(stream)for(let i=0;i<68;i++)write('keep-'+i,'z'.repeat(1024))
- if(race)write('base.cjs',`const fs=require('node:fs')
- fs.writeFileSync('../started','ok')
+ const gate=(suffix,signal='')=>`const fs=require('node:fs')
+ fs.writeFileSync('../started${suffix}','${signal}')
  const until=Date.now()+8000
  while(!fs.existsSync('../resume')){
   if(Date.now()>until)process.exit(2)
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5)
- }`)
- git('add','.')
- git('-c','user.name=QA','-c','user.email=test@example.invalid','commit','-qm','fixture')
+ };
+`
+ if(race)write('base.cjs',gate('','ok'))
+ save('fixture')
  const baseline=[node,race?'base.cjs':'--version']
  const readOnly=names.map(k=>[node,k+'-test.cjs'])
  const policy={commands:[baseline,...readOnly],readOnly,parallel:2}
  const proc=spawn(node,[cli,'dev','session',JSON.stringify(policy)],opts)
- t.after(()=>{proc.stdin.end();proc.kill();fs.rmSync(base,{recursive:true,force:true})})
+ after.push(()=>{proc.stdin.end();proc.kill()})
  const stdout=createInterface({input:proc.stdout})[Symbol.asyncIterator]()
  const progress=[]
  createInterface({input:proc.stderr}).on('line',v=>{if(v.startsWith('{'))progress.push(JSON.parse(v))})
@@ -70,8 +63,8 @@ export function groupSession(mode){return t=>{
    },
    scripts:paused=>{
     for(const k of names){
-     const gate=paused?"const fs=require('node:fs');fs.writeFileSync('../started-"+k+"','');const until=Date.now()+8000;while(!fs.existsSync('../resume')){if(Date.now()>until)process.exit(2);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5)};":""
-     write(k+'-test.cjs',gate+"require('node:assert/strict').equal(require('./"+k+".cjs'),1,'"+k+" failure')")
+     const start=paused?gate('-'+k):''
+     write(k+'-test.cjs',start+"require('node:assert/strict').equal(require('./"+k+".cjs'),1,'"+k+" failure')")
     }
     return true
    },
@@ -87,7 +80,7 @@ export function groupSession(mode){return t=>{
     return progress
    },
    park:input=>JSON.parse(execFileSync(node,[cli,'dev','park'],{...opts,input:JSON.stringify(input)})),
-   commit:message=>git('-c','user.name=QA','-c','user.email=test@example.invalid','commit','--allow-empty','-qm',message??'new head'),
+   commit:message=>git('commit','--allow-empty','-qm',message??'new head'),
    journal:owner=>{
     const dir=join(base,'home','development-v1')
     const file=join(dir,fs.readdirSync(dir).find(n=>n.endsWith('.json')))

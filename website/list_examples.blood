@@ -11,14 +11,16 @@ struct PracticeBank {
     order:Vec<str>,
     samples:Vec<Vec<str>>,
     custom:str,
+    lesson:LessonRules,records:RecordRules,
 }
 
 fn practice_bank() -> PracticeBank {
-    PracticeBank {
-        examples:[
+    let examples:Vec<Vec<str>> = [
             [" Red |RED|Blue","red|blue"],["   |GOLD| Teal ","gold|teal"],["lime|Slate|LIME ","lime|slate"],
             ["JADE | JADE|| SunSET  ","jade|sunset"],["Moss|oak| MOSS |  ","moss|oak"],
-        ],
+    ]
+    PracticeBank {
+        lesson:lesson_rules(examples.len()),records:record_rules(),examples:examples,
         labels:["Trim spaces","Condense spaces","Lowercase","Uppercase","Drop empty items","Remove repeats",
             "Keep filenames","Remove extensions","Sort","Reverse"],
         order:["trim","compact","basename","stem","lower","upper","nonempty","unique","sort","reverse"],

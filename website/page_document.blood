@@ -38,7 +38,7 @@ fn document_head() -> str {
         deferred("planner.js"),
         deferred("angles.js?v=studio5"),
         deferred("blood.js?v=dev20"),
-        deferred("site.js?v=dev13"),
+        deferred("site.js?v=dev23"),
         deferred("instrument.js?v=dev13"),
         deferred("detail.js"),
         deferred("studio.js?v=dev21"),

@@ -31,15 +31,17 @@ def qualify(src,old,new,owner):
     first=min([v.lineno]+[d.lineno for d in v.decorator_list])-1
     ranges.append(dict(start=offsets[first],stop=offsets[v.end_lineno]))
  return tuple(policy('anchor',dict(source=src,before=old,after=new,named=bool(owner),owners=ranges)))
-def prepare(proposal,original):
+def replacements(proposal,original):
  files=original.copy();edits=[]
  for op in proposal['edits']:
   k=op['file']
   if k not in files:raise ValueError('Unassigned file')
   a,b=qualify(files[k],op['before'],op['after'],op['owner'])
+  if files[k].count(a)!=1:raise ValueError('Unclear owner')
   files[k]=files[k].replace(a,b,1)
   edits.append(dict(file=k,before=a,after=b))
- return dict(proposal,edits=edits)
+ return dict(proposal,edits=edits),files
+def prepare(proposal,original):return replacements(proposal,original)[0]
 def resolve(source,owner):
  if not owner or '.' in owner:return owner
  names=[name for name,node in definitions(source) if node.name==owner]

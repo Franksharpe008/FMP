@@ -165,7 +165,7 @@ fn creative_plan(line:CommandLine) -> CommandPlan {
 }
 
 // Keep command, bridge and native reports tied to the compiled build.
-fn build_version() -> str { "0.8.0-rc.52.dev.22" }
+fn build_version() -> str { "0.8.0-rc.52.dev.23" }
 
 fn command_plan(line:CommandLine) -> CommandPlan {
     let args=line.args

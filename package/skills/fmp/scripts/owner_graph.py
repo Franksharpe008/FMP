@@ -1,27 +1,21 @@
 """FMP · static link hints for Python classes and dynamic visitor methods."""
 import ast,re
-from collections import defaultdict
 from feedback import policy
 # No imports from the scanned tree. Only the host-approved source inventory is searchable.
 def terms(s):
     return {i.lower() for i in re.findall(r'[a-zA-Z][a-zA-Z0-9]{2,}',s)}
 def inspect(corpus,files,symbols,query):
-    roots={part for s in symbols for part in s.split('.') if part}
-    for name in files:
-        try: tree=ast.parse(corpus[name])
+    classes=[]
+    for path in files:
+        try:tree=ast.parse(corpus[path])
         except (SyntaxError,ValueError):continue
-        for c in ast.walk(tree):
-            if isinstance(c,ast.ClassDef) and c.name in roots:
-                roots.update(b.id for b in c.bases if isinstance(b,ast.Name) and b.id!='object')
-    seen=defaultdict(list)
-    for f,s in corpus.items():
-        for m in re.finditer(r'(?m)^[ \t]*def\s+(_(?:print|visit|render|format|serialize|encode)_([A-Za-z0-9_]+))\s*\(',s):
-            if m[2] in roots:seen[f].append(m[1])
+        classes.extend(dict(name=c.name,bases=[b.id for b in c.bases if isinstance(b,ast.Name)]) for c in ast.walk(tree) if isinstance(c,ast.ClassDef))
+    visitor=r'(?m)^[ \t]*def\s+(_(?:print|visit|render|format|serialize|encode)_[A-Za-z0-9_]+)\s*\('
     words=terms(query)
-    names=sorted(seen)
-    rows=[dict(index=i,overlap=len(terms(f)&words),selected=f in files) for i,f in enumerate(names)]
-    selected=policy('links',dict(count=len(files),choices=rows))
-    return [(names[i],sorted(set(seen[names[i]]))) for i in selected]
+    paths=sorted(corpus)
+    rows=[dict(selected=p in files,overlap=len(terms(p)&words),methods=re.findall(visitor,corpus[p])) for p in paths]
+    hits=policy('graph-links',dict(classes=classes,symbols=symbols,rows=rows,count=len(files)))
+    return [(paths[h['index']],h['names']) for h in hits]
 
 def prioritize(source,symbols,query):
     tokens=re.findall(r'\b[A-Za-z_][A-Za-z0-9_]*\b',query)
@@ -58,37 +52,18 @@ def support(corpus,files,query,budget=6500):
 
 def imported_owners(corpus, files, symbols):
     """Resolve explicitly named bindings in the approved corpus. Never execute source."""
-    remaining=3-len(files)
-    if remaining<=0:return []
-    symbols={s.split('.')[-1] for s in symbols if isinstance(s,str)}
-    bindings=defaultdict(set)
+    if len(files)>=3:return []
+    imports=[]
     for f in files:
         try:tree=ast.parse(corpus[f])
         except (SyntaxError,ValueError,RecursionError):continue
-        for imp in ast.walk(tree):
-            if not isinstance(imp,ast.ImportFrom):continue
-            prefix=[]
-            if imp.level:
-                parts=f.split('/')[:-1]
-                if imp.level>len(parts):continue
-                prefix=parts[:len(parts)-imp.level+1]
-            module=prefix+(imp.module or '').split('.') if imp.module else prefix
-            if not module:continue
-            for alias in imp.names:
-                visible=alias.asname or alias.name
-                if visible not in symbols or alias.name=='*':continue
-                bindings[visible].add(('/'.join(module),alias.name))
-    found=defaultdict(set)
-    for name,locations in bindings.items():
-        if len(locations)!=1:continue
-        path,original=next(iter(locations))
-        alternatives=[p for p in (path+'.py',path+'/__init__.py') if p in corpus]
-        if len(alternatives)!=1:continue
-        target=alternatives[0]
-        if target in files or any(k in target.split('/')for k in ('test','tests','.git','..')):continue
-        try:top=ast.parse(corpus[target]).body
-        except (SyntaxError,ValueError,RecursionError):continue
-        if sum(isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))and node.name==original for node in top)==1:
-            found[target].add(original)
-    if len(found)>remaining:return []
-    return sorted((k,sorted(v)) for k,v in found.items())
+        for n in ast.walk(tree):
+            if isinstance(n,ast.ImportFrom):
+                imports.extend(dict(file=f,level=n.level,module=n.module or '',name=a.name,visible=a.asname or a.name) for a in n.names)
+    paths=sorted(corpus)
+    hits=policy('graph-imports',dict(paths=paths,selected=files,imports=imports,symbols=[s for s in symbols if isinstance(s,str)]))
+    for h in hits:
+        try:top=ast.parse(corpus[paths[h['index']]]).body
+        except (SyntaxError,ValueError,RecursionError):top=[]
+        h['top']=[n.name for n in top if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))]
+    return [(paths[h['index']],h['names']) for h in policy('graph-bound',dict(count=len(files),hits=hits))] if hits else []

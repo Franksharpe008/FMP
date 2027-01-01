@@ -5,6 +5,11 @@ from feedback import policy
 import re
 
 
+def observation(source,file,method,line):
+    nodes=[dict(name=n.name,start=n.lineno,end=n.end_lineno,cls=isinstance(n,ast.ClassDef))
+           for n in ast.walk(ast.parse(source)) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) and n.lineno<=line<=n.end_lineno]
+    return dict(file=file,method=method,line=line,nodes=nodes)
+
 def locate(frame, corpus):
     # Never use a model's path to open a file. Work on the approved bytes only.
     if not isinstance(frame, dict) or set(frame) != {'file', 'method', 'line', 'sha256'}:
@@ -15,15 +20,7 @@ def locate(frame, corpus):
         raise ValueError('Invalid trace origin')
     source = corpus[path]
     policy('origin',dict(file=path,current=hashlib.sha256(source.encode()).hexdigest()==frame['sha256']))
-    tree = ast.parse(source)
-    functions = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-                 and n.lineno <= line <= n.end_lineno]
-    if len(functions) != 1 or functions[0].name != method:
-        raise ValueError('Trace origin does not identify one function')
-    fn = functions[0]
-    same = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and n.lineno < fn.lineno <= n.end_lineno]
-    owner = '.'.join([n.name for n in sorted(same, key=lambda c:c.lineno)] + [method])
-    return dict(file=path, owner=owner, method=method, line=line, start=fn.lineno, end=fn.end_lineno)
+    return policy('graph-frame',dict(strict=True,rows=[observation(source,path,method,line)]))[0]
 
 
 def reserve(origin, files, cause):

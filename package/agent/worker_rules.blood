@@ -18,6 +18,9 @@ fn worker_rule(name:str) -> WorkerRule {
         "repair-discovery"=>301, "repair-reviewer"=>302, "predictions"=>303,
         "examples"=>304, "review-spans"=>305, "sites"=>315, "structural"=>316,
         "review-view"=>330, "review-answer"=>331, "focus-spans"=>332,
+        "graph-links"=>355, "graph-imports"=>356, "graph-bound"=>357,
+        "graph-frame"=>358, "graph-loop"=>359,
+        "repair-start"=>360, "repair-assessment"=>361,
         _=>0,
     }
     let wide=action==190 || action==192 || action==203 || action==205 || action>=240

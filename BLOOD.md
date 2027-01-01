@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.22` | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
+| `0.8.0-rc.52.dev.23` | [Repair intake](package/agent/repair_conductor.blood) and [source ownership](package/agent/worker_graph.blood). | Checks review evidence and follows calls to the relevant definitions. |
+| [`0.8.0-rc.52.dev.22`](https://github.com/Franksharpe008/FMP/tree/260a739a91495aeb787e70da5e634c21d8b7a471) | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
 | [`0.8.0-rc.52.dev.21`](https://github.com/Franksharpe008/FMP/tree/3ae5b75f2169cd71814c682db345d161e4deb2d8) | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
 | [`0.8.0-rc.52.dev.20`](https://github.com/Franksharpe008/FMP/tree/50a0239cb4eb87badb612e32a94eb6b67fb93a7c) | [Record validation](package/engine/batch.blood) and [offline website](website/browser.blood). | Checks field limits, duplicate IDs, stale records and offline delivery. |
 | [`0.8.0-rc.52.dev.19`](https://github.com/Franksharpe008/FMP/tree/e07c4961f87a1ace7af88ff31a71601b06022050) | [Assistant controls](website/guide.blood), [method checks](package/engine/methods.blood), [session checks](package/test/contracts/continuity_guards.blood) and [paired measurements](tools/verification/timing.blood). | Matched 2,586 method cases in each of two environments, 432 medians and all six measurement schedules. |
@@ -356,3 +357,13 @@ The [change reviewer](package/agent/retrospect_edit.blood) matched 5,799 compari
 All 384 original package tests, 228 agent checks, 50 engine checks, 38 website tests and 31 startup checks passed. The 296 command comparisons included the version change. The installer completed 26 test runs in disposable Mac home directories. Windows policy was checked without running a Windows install.
 
 The nine help panels matched 3,744 scripted browser observations across Chrome, Firefox and WebKit with and without WebAssembly. The Quick model completed a separate live chat, follow-up and draft, then revised a line while preserving locked text. Undo and stop worked. These results do not measure creative preference or a new comparison against Superpowers.
+
+## Development build 23
+
+The whole tree contains 1,735,310 Blood bytes out of 2,764,227 (62.78%). The other source fell by 5,302 bytes to 1,028,917. Blood source grew by 18,382 bytes. The compiled advisor grew by 106,018 bytes.
+
+[Repair intake](package/agent/repair_conductor.blood) combines the opening checks and grades a review against observations kept out of the reviewer’s request. [Source ownership](package/agent/worker_graph.blood) follows aliases, inheritance and traces. The host still parses source and applies exact replacements. Some paths need extra local calls, with a 16 MiB input boundary. The initial integration failed during edit preparation because normalization returned an extra value. After correction, all five scripted repair cases matched, including two verified changes, one veto and two withheld checks that prevented review. Another 59 source and trace comparisons matched. Workers were simulated.
+
+[Method coaching](website/list_policy.blood) and [record checks](website/record_policy.blood) now decide when to request confirmation, which problem to show first and what examples to offer. The browser script shrank by 2,517 bytes while the page grew by 1,726. The opening animation was unchanged. In Chromium, 4,624 observations and 16 downloaded files matched the previous build across phone and desktop, local files and HTTP. The checks included browsers with WebAssembly disabled. The live on-device session passed follow-up, draft handoff, locked text, undo and stop.
+
+The same 384 package tests passed after the fix, including the reorganized team and workspace fixtures. All 231 agent, 50 engine, 40 site, one decoder and 31 startup checks passed. All 296 command comparisons matched with the expected version change. Upgrade, rollback and reinstall passed in an isolated account. The public download stays at release candidate 51.
