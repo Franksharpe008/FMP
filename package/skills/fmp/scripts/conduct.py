@@ -30,7 +30,7 @@ def inventory(job):
         need(not set(Path(name).parts)&{'test','tests','testing','.git'} and not p.name.startswith('test_') and not p.name.endswith('_test.py'),'Tests cannot be edited')
         result[name]=p.read_bytes().decode('utf-8')
     return result
-def search(issue,corpus,enhanced=False):
+def search(issue,corpus,enhanced=False,node=None):
     title=src.terms(issue.splitlines()[0])
     words=title|set(list(dict.fromkeys(i.lower() for i in src.token.findall(issue[:5000]) if i.lower() not in src.stop))[:80])
     outputs=set(re.findall(r'\b(?:yield|returns?|produce|expect(?:ed)?|should give)\s+[\x60\'"]*([a-z_]\w{2,62})\s*\(',issue[:6000].lower())) if enhanced else set()
@@ -40,53 +40,19 @@ def search(issue,corpus,enhanced=False):
         subject=re.match(r'^(?:[\x60\'"]*([a-z_]\w{2,62})\s*\(|rewrite\s+([a-z_]\w+)\s+(?:as|to)\b)', issue.splitlines()[0].lower())
         if subject and not re.search(r'Traceback \(most recent call last\)|\.py\s+in\s+\w+\(|File\s+["\x27][^\n]+\.py["\x27],\s*line\s+\d+',issue):
             outputs.add(subject[1] or subject[2])
-    defs={k:('class '+k+'(', 'def '+k+'(') for k in sorted(outputs)[:5]}
-    # A missing short term also excludes every longer term containing it.
-    # Group substring dependencies once per query. This preserves each score.
-    terms=[]
-    if enhanced:
-        for t in sorted(words,key=lambda k:(len(k),k)):
-            requires=next((i for i in range(len(terms)-1,-1,-1) if terms[i][0] in t),None)
-            terms.append((t,5 if t in title else 1,requires,defs.get(t)))
-    outside=tuple(v for k,v in defs.items() if k not in words)
-    def declaration_score(low,forms):
-        # Locate the shared suffix once, then verify both possible prefixes.
-        suffix=forms[1][4:]
-        pos=low.find(suffix)
-        is_class=is_def=False
-        # Bound Python-level work for very common calls.
-        for _ in range(8):
-            if pos<0:break
-            is_class=is_class or low.endswith('class ',0,pos)
-            is_def=is_def or low.endswith('def ',0,pos)
-            if is_class and is_def:break
-            pos=low.find(suffix,pos+1)
-        if pos>=0 and not (is_class and is_def):
-            return 500*((forms[0] in low)+(forms[1] in low))
-        return 500*(is_class+is_def)
-    def rank(name):
-        low=corpus[name].lower()
-        parts=src.terms(name)
-        if enhanced:
-            # Keep all approved files and scoring terms. Check output definitions
-            # only when the user supplies an expected expression.
-            total=2000 if name in issue else 0
-            matched=[]
-            for term,weight,requires,forms in terms:
-                hit=(requires is None or matched[requires]) and term in low
-                matched.append(hit)
-                if hit:
-                    total+=weight*10 if term in parts else weight
-                    if forms:total+=declaration_score(low,forms)
-            for forms in outside:total+=declaration_score(low,forms)
-            return (-total,name)
-        return (-sum((5 if t in title else 1)*(10 if t in parts else 1)for t in words if t in low)-2000*(name in issue),name)
-    result=[]; size=0
-    for name in sorted(corpus,key=rank):
-        nb=len(corpus[name].encode())
-        if not corpus[name].strip() or size+nb>1550000:continue
-        result.append(dict(file=name,source=corpus[name]));size+=nb
-        if len(result)==50:break
+    forms=[kind+k+'(' for k in sorted(outputs)[:5] for kind in ('class ','def ')]
+    def observe(name):
+        text=corpus[name]
+        low=text.lower()
+        matches={t for t in words if t in low}
+        paths=matches & src.terms(name)
+        return dict(matches=len(matches),titles=len(matches & title),paths=len(paths),both=len(paths & title),
+                    declarations=sum(f in low for f in forms),mentioned=name in issue,
+                    size=len(text.encode()) if text.strip() else 0)
+    names=sorted(corpus)
+    chosen=feedback.policy('rank',[observe(name) for name in names],node)
+    need(type(chosen)==list and all(type(i)==int and 0<=i<len(names) for i in chosen),'Invalid source index')
+    result=[dict(file=names[i],source=corpus[names[i]]) for i in chosen]
     return dict(issue=issue,task='repair',sources=result)
 def anchors(nav,files):
     names=[s.split('.')[-1] for s in nav['symbols'] if re.fullmatch(r'[.\w]{2,100}',s)][:10]
@@ -161,7 +127,7 @@ def conduct(job,log,scratch,cli):
         origin=trace_origin.locate(job['traceOrigin'],corpus)
         log['traceOrigin']=origin
     ranked='diagnosis' in upgrades
-    mapping=search(issue,corpus,ranked)
+    mapping=search(issue,corpus,ranked,cli[0])
     tip=api('focus',mapping,'--rank') if ranked else api('focus',mapping)
     # Use approved paths only. Give the investigator context around exact hits.
     excerpts=[]
@@ -379,9 +345,10 @@ if __name__=='__main__':
             sys.exit(0)
         with tempfile.TemporaryDirectory()as t:conduct(job,log,Path(t).resolve(),sys.argv[1:3])
     except Exception as e:log['error']=str(e)[:240]
-    log['feedback']=feedback.classify(log)
+    outcome=feedback.decision(log,node=sys.argv[1])
+    log['feedback']=outcome['feedback']
     if 'contract' in locals().get('job',{}) and 'recovery' in (job.get('retroPlus') or []) and log['stage']!='manifest':
-        log['recovery']=feedback.route(log,log['feedback'])
+        log['recovery']=outcome['recovery']
     log['seconds']=time.monotonic()-start
     print(pack(log))
     sys.exit(0 if log['verified']else 2)

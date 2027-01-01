@@ -1,0 +1,62 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Local file indexes refer to the host's approved, path-sorted snapshot.
+// Only hit counts enter the policy. No project text crosses this boundary.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FileHits {
+    matches:u64, titles:u64, paths:u64, both:u64,
+    declarations:u64, mentioned:bool, size:u64,
+}
+struct RankedSource {index:u64, score:u64}
+
+fn repair_shortlist(files:Vec<FileHits>) -> str {
+    if files.len()>5000 {return reject_board("Excessive source set")}
+    let order=Vec.new<RankedSource>()
+    for i in 0..files.len() {
+        let row=files[i]
+        if row.size==0 || row.size>1550000 {continue}
+        if row.matches>4294967295 || row.titles>row.matches || row.paths>row.matches ||
+           row.both>row.titles || row.both>row.paths || row.declarations>10 {
+            return reject_board("Invalid source counts")
+        }
+        // Each matched term scores 1, 5 in the title. A path match multiplies
+        // that contribution by ten, including the title bonus.
+        let score=row.matches+4*row.titles+9*(row.paths+4*row.both)
+        score+=500*row.declarations
+        if row.mentioned {score+=2000}
+        order.push(RankedSource {index:i,score:score})
+    }
+    order.sort_by {a,b =>
+        if a.score>b.score {std.Ordering.Less}
+        else if a.score<b.score {std.Ordering.Greater}
+        else {a.index.cmp(b.index)}
+    }
+    let left=1550000u64
+    let result=Vec.new<u64>()
+    for next in order {
+        let size=files[next.index].size
+        if size>left {continue}
+        left-=size
+        result.push(next.index)
+        if result.len()==50 || left==0 {break}
+    }
+    std.json.encode(result)
+}
+
+fn repair_rank_request(text:str) -> str {
+    try {repair_shortlist(std.json.decode<Vec<FileHits>>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid repair sources")}
+}
+
+test "repair ranking respects the byte budget, path order and explicit requests" {
+    let hit=FileHits {matches:1,titles:1,paths:1,both:1,declarations:0,mentioned:false,size:1}
+    let named=hit.clone()
+    named.mentioned=true
+    named.size=1549998
+    let large=hit.clone()
+    large.declarations=2
+    large.size=3
+    assert repair_shortlist([hit.clone(),large,named,hit.clone(),hit])=="[2,0,3]"
+}

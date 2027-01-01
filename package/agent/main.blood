@@ -1,6 +1,9 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==183 {return repair_rank_request(text)}
+    if action==182 {return work_policy_request(text)}
+    if action==181 {return repair_feedback_request(text)}
     if action==180 {return settings_request(text)}
     if action>=175 && action<=176 {return development_request(action,text)}
     if action>=170 && action<=171 {return installation_request(action,text)}

@@ -1,0 +1,136 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only observations cross this boundary. A proposed next step grants no
+// permission to change the project, retry the task or mark a fix verified.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairReport {
+    stage:str="", error:str="", calls:bool=false, verified:bool=false,
+    staleRejected:bool=false, receipt:bool=false, veto:bool=false,
+    controls:Option<bool> = .None, empty:bool=false, hold:bool=false,
+    requested:bool=false, overrideState:Option<str> = .None,
+}
+
+@derive(std.Json)
+struct RepairFeedback {state:str,permission:bool=false,automaticRetry:bool=false}
+@derive(std.Json)
+struct RepairFollowUp {next:str,permission:bool=false,automaticRetry:bool=false,verified:bool=false}
+@derive(std.Json)
+struct RepairDecision {feedback:RepairFeedback,recovery:RepairFollowUp}
+
+fn feedback_state(q:RepairReport) -> str {
+    let s=q.stage
+    let err=q.error
+    if s=="verified" && q.verified && q.staleRejected && q.receipt && err.len==0 {return "verified"}
+    if s=="edit" && err=="Missing or excessive edits" && q.hold && q.requested {return "missing-context"}
+    let lower=std.text.lower(err)
+    for word in ["stale","unbound","changed","scope breach","wrong approval","unapproved"] {
+        if lower.contains(word) {return "stale"}
+    }
+    if s=="review" && err=="Review requested changes" && q.veto {return "review-blocked"}
+    if s=="context" && (err.starts_with("Editor requested context: ") || err=="Trace method exceeds context budget") {
+        return "missing-context"
+    }
+    if s=="target" && err=="Defect remained" {
+        if q.controls is Option.Some(ok) {return if ok {"wrong-behavior"} else {"regression"}}
+    }
+    if s=="regression" && (err=="Regression detected" || err=="Regression before review") {return "regression"}
+    if s=="edit" && (err=="Missing or excessive edits" || err=="No verified replacement" || err=="No executable change") {
+        return "ineffective"
+    }
+    if s=="selection" {
+        for reason in ["Trace disagrees with selected source. Recheck diagnosis.","Trace origin does not identify one function",
+            "Expected one complete trace origin","Invalid trace origin","Diagnosis lacks an existing definition",
+            "Invalid selection","Need one supported source owner"] {
+            if err==reason {return "selection"}
+        }
+    }
+    "interrupted"
+}
+
+fn worker_interrupted(err:str) -> bool {
+    if err.contains("'tool_use' not in u['events']") && err.contains("'error' not in u['events'] and msg") &&
+        err.contains("steps)") && err.contains("^^^^") {return true}
+    if err.contains("timed out after ") && (err.ends_with(" s") || err.ends_with(" seconds")) {
+        let parts=err.split("timed out after ")
+        let amount=parts[parts.len()-1].split(" ")[0].clone()
+        let bytes:[u8]=amount
+        let digits=0u64
+        let dot=false
+        for b in bytes {
+            if b==46 && !dot {dot=true}
+            else if issue_digit(b) {digits+=1}
+            else {return false}
+        }
+        return digits>0
+    }
+    err.ends_with("TimeoutError") || err.ends_with("no text")
+}
+
+fn recovery_action(q:RepairReport,state:str) -> str {
+    match state {
+        "wrong-behavior"=>"trace",
+        "regression"=>"protect",
+        "review-blocked"=>"objection",
+        "missing-context"=>"scope",
+        "selection"=>"scope",
+        "ineffective"=>"anchor",
+        "interrupted" if q.calls && (q.stage=="review" || q.stage=="selection" || q.stage=="edit")=>{
+            let err=q.error
+            if err.starts_with("Process failed:") {
+                if worker_interrupted(err) {"transport"} else {"hold"}
+            } else if (q.stage=="edit" && err=="'edits'" && q.empty) || err=="Unexpected diagnostic response" {"format"}
+            else if q.stage=="edit" && (err=="Missing precise owner" || err=="Ambiguous or missing owner" || err=="Source mismatch") {"anchor"}
+            else {"hold"}
+        },
+        _=>"hold",
+    }
+}
+
+fn repair_feedback(q:RepairReport) -> RepairDecision {
+    let state=feedback_state(q)
+    let selected=q.overrideState ?? state.clone()
+    let step=recovery_action(q,selected)
+    RepairDecision {feedback:RepairFeedback {state},recovery:RepairFollowUp {next:step}}
+}
+
+fn repair_feedback_request(text:str) -> str {
+    try {std.json.encode(repair_feedback(std.json.decode<RepairReport>(text)?))}
+    catch {std.json.Bad {..}=>reject_board("Invalid repair observation")}
+}
+
+test "a receipt and a stale challenge are both required for verification" {
+    let q=RepairReport {stage:"verified",verified:true,receipt:true}
+    assert feedback_state(q)=="interrupted"
+    q.staleRejected=true
+    let d=repair_feedback(q)
+    assert d.feedback.state=="verified" && !d.recovery.verified && !d.recovery.permission && !d.feedback.permission
+    q.error="Unapproved change"
+    q.overrideState=.Some("verified")
+    assert repair_feedback(q).feedback.state=="stale"
+    assert repair_feedback(q).recovery.next=="hold"
+}
+
+test "a failed target alone says nothing about the controls" {
+    let q=RepairReport {stage:"target",error:"Defect remained"}
+    assert feedback_state(q)=="interrupted"
+    q.controls=.Some(false)
+    assert repair_feedback(q).recovery.next=="protect"
+    q.controls=.Some(true)
+    assert repair_feedback(q).recovery.next=="trace"
+    assert !repair_feedback(q).recovery.automaticRetry
+}
+
+test "transport advice requires an attempted call and a supported failure" {
+    let q=RepairReport {stage:"review",error:"Process failed: timed out after 6.25 seconds"}
+    assert repair_feedback(q).recovery.next=="hold"
+    q.calls=true
+    assert repair_feedback(q).recovery.next=="transport"
+    q.error="Process failed: timed out after a few seconds"
+    assert repair_feedback(q).recovery.next=="hold"
+    q.error="Review requested changes"
+    assert feedback_state(q)=="interrupted"
+    q.veto=true
+    assert repair_feedback(q).recovery.next=="objection"
+}
