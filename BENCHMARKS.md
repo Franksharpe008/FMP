@@ -50,6 +50,27 @@ Every Superpowers completion reply began with “Using” instead of a verdict. 
 
 [Download the 40 plugin pairs](docs/downloads/guide-context.json) · [Inspect the 12 planner inputs and decisions](docs/downloads/team-plans.json) · [See the questions](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/host.blood)
 
+### Does answer order change the decision?
+
+We gave the same local model 20 fresh requests, two seeds, and each plugin’s startup text plus its matching guide. For team choices we put SERIAL first. For completion questions we put RECHECK first. The grading rules stayed the same. The questions changed too, so this checks whether the pattern repeats. It cannot isolate the effect of word order.
+
+| What we checked | FMP | Superpowers | Both passed | Median time ratio |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm a measurable experiment | 6/8 | 5/8 | 3 | 2.37× |
+| Choose whether to split work | 6/12 | 6/12 | 6 | 1.90× |
+| Lead with the right completion verdict | 10/12 | 2/12 | 0 | — |
+| Follow the exact silent storyboard format | 0/8 | 0/8 | 0 | — |
+
+FMP was quicker in all nine pairs that passed on both sides. Three pairs are a small basis for a brainstorming speed estimate. Two FMP replies missed a required word. Superpowers missed one required word and two response formats. These scores measure how well the instructions were followed. A person still needs to judge the ideas.
+
+**The team weakness repeated.** Both chose parallel work 12 times, including a task with no time savings and a task with conflicting writes. The six matches time replies recommending a split. No workers ran here. For simultaneous operations, use the six-worker timings above.
+
+**Two different completion errors.** FMP asked for two unnecessary rechecks. Six Superpowers replies led with a success claim where the task required a recheck. Four other replies started with “Using” and failed the first-word test. Neither workflow hit the exact storyboard format in this round. Ratios are withheld whenever there are no joint passes.
+
+[40 new pairs](docs/downloads/guide-holdout.json) · [Fresh questions and seeds](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/holdout.blood) · [Repeat the comparison](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
+
+We checked the request manifest before and after inference. Its SHA-256 is `7c58ed6105700f12844ad5f47bde9c446943b9aa0777204bd130d73e18a47f48`. Times use the median of Superpowers time divided by FMP time within passing pairs. Guidance length, caching, response length and other local work during this test can affect the ratio.
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
