@@ -153,7 +153,9 @@ fn results(data:Series, github:str) -> str {
     page.push("<p>Checking several schedule constraints together gave a 12.12× ratio on six reference schedules and 2.11× on a mixed set. These compare FMP versions on one machine.</p>")
     page.push("<p>We also timed a fresh start and a project scan. The native Blood command gave the same answer as the previous FMP command in all 48 trials. Median speed ratios were 11.46× for one folder and 13.61× for five. Startup is included. The portable version took about 5 ms longer for one folder.</p>")
     page.push("<a href=\"downloads/project-scans.csv\" download>Download all 48 FMP scan timings</a>")
-    page.push("</details></div>${guide}</section>")
+    page.push("</details>")
+    page.push("<details><summary>What changed at 30% Blood?</summary><p>A repair shop wants to try a new service and keep its price. Earlier FMP treated the whole idea as fixed. The new command suggests three ways to test it. When a draft offers 20% off, it flags the discount.</p><p>We also timed a separate animation brainstorm. Starting FMP and preparing three directions took 3.89 ms in native Blood, 59.06 ms in earlier FMP and 60.15 ms in the updated portable command. These medians include startup on one Mac. They measure planning before an AI writes, not the quality of its ideas.</p><p><a href=\"https://github.com/Franksharpe008/FMP/tree/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631\">See the tested build · 30.16% Blood</a></p><a href=\"downloads/command-starts.csv\" download>Download all 108 trials (CSV)</a></details>")
+    page.push("</div>${guide}</section>")
     page
 }
 

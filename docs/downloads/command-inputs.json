@@ -1,0 +1,38 @@
+[
+  [
+    "help dev repair",
+    ""
+  ],
+  [
+    "find invoice --json",
+    ""
+  ],
+  [
+    "inspire --brainstorm",
+    "I run a repair shop. How can I test a new service without changing the price?"
+  ],
+  [
+    "suggest --short",
+    "Brainstorm a story about a river."
+  ],
+  [
+    "prompt",
+    "What do you think of my creation FMP skill?"
+  ],
+  [
+    "team check",
+    "Two tasks take 18 minutes and 12 minutes. One task requires the first result."
+  ],
+  [
+    "inspire --check",
+    "{\"request\":\"Keep the price fixed. No discounts.\",\"reply\":\"Offer 20% off.\"}"
+  ],
+  [
+    "ready",
+    "[{\"id\":\"A\",\"state\":\"open\",\"requires\":[]}]"
+  ],
+  [
+    "inspire --brainstorm",
+    "Brainstorm a short silent animation about a river."
+  ]
+]
