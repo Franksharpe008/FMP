@@ -88,7 +88,7 @@ fn entry_inspiration(raw:str,t:str) -> str {
     options.push(tip.clone())
     let experiment=any_word(t,"experiment|experiments|test demand|pilot program|trial offer|test my business")
     if experiment && plan.domain!="motion" {
-        options.push(test_design(t))
+        options.push(test_design(raw,t))
     } else {
         options.push(plan.question.clone())
     }

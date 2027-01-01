@@ -18,7 +18,11 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             std.json.decode<Vec<GuidePair>>(std.sys.Fs.read_text("../docs/downloads/guide-fresh.json")?)?,
             std.json.decode<Vec<GuidePair>>(std.sys.Fs.read_text("../docs/downloads/order-first.json")?)?,
             std.json.decode<Vec<GuidePair>>(std.sys.Fs.read_text("../docs/downloads/order-replay.json")?)?)
-        let review=if unseen.len>0 && draft.len>0 && order.len>0 {"${order}${unseen}${draft}"} else {""}
+        let business=business_card(
+            std.json.decode<Vec<GuidePair>>(std.sys.Fs.read_text("../docs/downloads/guide-fresh.json")?)?,
+            std.json.decode<Vec<GuidePair>>(std.sys.Fs.read_text("../docs/downloads/business-replay.json")?)?,
+            std.sys.Fs.read_text("../docs/downloads/business-practice.csv")?)
+        let review=if unseen.len>0 && draft.len>0 && order.len>0 && business.len>0 {"${business}${order}${unseen}${draft}"} else {""}
         let guide = guide_table(GuideSeries {
             matched:std.sys.Fs.read_text("../docs/downloads/guide-matched.json")?,
             context:std.sys.Fs.read_text("../docs/downloads/guide-context.json")?,

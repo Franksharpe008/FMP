@@ -3,18 +3,102 @@
 // text, assigning an invented price or treating an estimate as a sale.
 namespace agent
 
-fn test_design(t:str) -> str {
+// Avoid implying a confirmed reservation when the service does not yet exist.
+fn initial_interest(t:str) -> bool {
+    any_word(t,"bookings|booking|reservations|appointments|reserve a spot") &&
+        any_word(t,"without leasing|before renting|before leasing|before buying equipment|without renting|before opening|proposed service|before i rent|before i lease|before i buy|before committing|before we open|pre launch|prelaunch") &&
+        any_word(t,"test|experiment|pilot|trial|validate|try out") &&
+        !any_word(t,"no interest list|no mailing list|no waitlist|no waiting list|without a list|without a waitlist|without a waiting list|do not collect|don t collect|avoid a waitlist|no sign ups|no signups|no contact details|already open|already operating|current customers|existing customers|renewals|paid reservations|paying customers|take a deposit|charge a deposit|paid pilot|preorders|currently offer|current bookings")
+}
+
+fn product_deposits(t:str) -> bool {
+    any_word(t,"deposit|deposits") && any_word(t,"selling|sell|sales|orders|preorders|pre orders|preorder|product|sales test") &&
+        !any_word(t,"no deposits|without deposits|no deposit|do not take deposits|bank deposit|direct deposit|security deposit")
+}
+
+fn repeat_visit(t:str) -> bool {
+    any_word(t,"return|returns|returning|come back|visit again|revisit|repeat visits|repeat attendance|second visit") &&
+        any_word(t,"regulars|clients|patrons|paying customers|customers|attendees|visitors|members|drop in class|participants|guests") &&
+        !any_word(t,"returns policy|return policy|refunds|return items|return the item|return an item|tax returns|stock returns|return on investment|retention of data")
+}
+
+fn ticket_sale(t:str) -> bool {
+    any_word(t,"tickets|ticket|admission|event passes") &&
+        any_word(t,"sell|sales|sold|presale|pre sale|selling|paid admission|sell out") &&
+        !any_word(t,"support tickets|support ticket|bug tickets|service tickets")
+}
+
+fn price_locked(t:str) -> bool {
+    any_word(t,"price fixed|prices fixed|fixed price|fixed prices|same price|same prices|price unchanged|prices unchanged|no price change|no price changes|no discount|no discounts|no coupons|without a discount|cannot offer coupons|prices stay|prices have to stay|price stays|must stay put|cannot cut prices|can t cut prices|without lowering|prices must stay|price must stay|cannot lower|do not lower|full price")
+}
+
+fn has_money(raw:str,t:str) -> bool {
+    raw.contains("$") || raw.contains("£") || raw.contains("€") || raw.contains("¥") || raw.contains("₹") ||
+        any_word(t,"usd|cad|eur|dollars|dollar|euros|pounds|bucks|gbp|yen|rupees")
+}
+
+fn stated_window(t:str) -> bool {
+    any_word(t,"hour|hours|day|days|weekend|weekends|week|weeks|weekdays|month|months|today|tomorrow|tonight|deadline|by noon|within|by the|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december")
+}
+
+fn test_design(raw:str,t:str) -> str {
     let steps=Vec.new<str>()
-    if any_word(t,"prices fixed|price fixed|same price|prices stay|price stays|stay put|no discount|no discounts|cannot cut prices|can t cut prices|cannot lower|do not lower|full price|without lowering") {
+    if price_locked(t) {
         steps.push("Keep the current price. No discounts or coupons.")
     }
     if any_word(t,"no budget|free to run|spend nothing|no money|without spending|zero budget|zero spend|spend zero|no spending") {
         steps.push("Use what is on hand. Spend zero.")
-    } else if any_word(t,"budget|spend|at most|under|cap|limit") {
+    } else if any_word(t,"budget|spend|spending|outlay") || has_money(raw,t) {
         steps.push("Keep total spend within the stated limit.")
     }
-    if any_word(t,"no ads|no advertising|without ads|without advertising|no paid traffic") {
+    if any_word(t,"no ads|no advertising|without ads|without advertising|no paid traffic|no online ads|no paid ads|without online ads") {
         steps.push("Use existing access to the audience. Skip ads.")
+    }
+    if repeat_visit(t) && !product_deposits(t) && !ticket_sale(t) {
+        let remote=any_word(t,"online|remote|virtual|digital only|webinars|webinar|online only|remote only|no in person|without in person|email only|zoom|video calls|website|web visits|site visits|app users")
+        let forbid_paper=any_word(t,"no print|no paper|no cards|paperless|without paper|no invitations|no invites|without invitations|no handouts|avoid paper")
+        if remote || forbid_paper || !any_word(t,"class|classes|workshop|workshops|session|sessions|lessons|lesson|course|courses") {
+            steps.push("Choose a change the audience can experience before leaving. Count distinct people who came back during the requested window. Use the same group for the decision. Explain what result would end the test.")
+            return std.text.join(steps," ")
+        }
+        steps.push("Try an in-person reminder: give regulars a scrap-paper invitation to the next session as they leave. No rewards. Use the sign-in log to count returns during the stated period. Stop if fewer than the chosen percentage of invited regulars actually attend again.")
+        return std.text.join(steps," ")
+    }
+    if product_deposits(t) {
+        let weekend=any_word(t,"weekend") && !any_word(t,"weekends|saturday|sunday|friday|by noon|before noon|one hour|hours|days|end of month|tonight")
+        let flexible=any_word(t,"numerical decision threshold|numeric cutoff|numerical cutoff|numeric target|give a threshold") &&
+            !any_word(t,"my target|our target|at least|at most one|fewer than|less than|minimum|already set|break even|break even point|limit of|only need|no more than|must sell|need to sell|maximum")
+        if any_word(t,"nonrefundable|non refundable|no refunds|cannot refund") {
+            steps.push("Set out the proposed terms before collecting deposits. Count distinct paying buyers. Keep the trial expense separate. Do not assume a refund is available.")
+        } else if weekend && flexible && !any_word(t,"online only|digital only|without paper|no paper|no in person|no samples|no sketches") {
+            steps.push("Show a sketch to potential buyers this weekend. Use existing paper for zero cost. Count unique paid preorder deposits by Sunday evening. For example, stop below 5 buyers and refund them all. Keep the spending cap separate from customer money.")
+        } else {
+            steps.push("Test one sample with refundable deposits. Keep spending separate from money collected. Count unique paying buyers. Use the requested time window and target. Stop and refund below the minimum.")
+        }
+        return std.text.join(steps," ")
+    }
+    if ticket_sale(t) && price_locked(t) {
+        let rule=Vec.new<str>()
+        if has_money(raw,t) {
+            rule.push("Preserve the stated amounts and distinguish promotion costs from the ticket price.")
+        } else {
+            rule.push("The price is unknown. Say ‘at the usual price’ in the first line. Never state a money amount.")
+        }
+        if any_word(t,"no links|no link|offline|in person only|no website|without a website|no online|no internet") {
+            rule.push("Try a personal invitation within the stated channel. Measure completed ticket purchases from that invitation.")
+        } else {
+            rule.push("Try a personal invitation from the host with a ticket link. Cost is time only. Measure completed ticket purchases through that link.")
+        }
+        let window=if stated_window(t) {"by the requested deadline"} else {"within a week"}
+        rule.push("Stop if fewer than the target sell ${window}.")
+        steps.push(std.text.join(rule," "))
+        return std.text.join(steps," ")
+    }
+    if initial_interest(t) {
+        let timed=stated_window(t)
+        let window=if timed {"by the requested deadline"} else {"within seven days"}
+        steps.push("Ask likely customers directly which future bookings they would request. Use a free interest list and count one dated request per person. End with a stop rule if fewer than the minimum join that list ${window}. No real reservations.")
+        return std.text.join(steps," ")
     }
     if any_word(t,"renewals|retain customers|membership renewal|renew|retention|repeat buyers") {
         steps.push("Count returning customers who pay again among those eligible.")
@@ -40,4 +124,68 @@ test "business trials honor fixed prices, time, reach and spending" {
     assert automatic("No FMP. ${question}")==""
     assert domain(words("Plan an experiment to renew neighborhood tool memberships."))=="business"
     assert brainstorm("Brainstorm an experiment for club memberships.").first=="retention"
+}
+
+test "a proposed booking service keeps a real deadline and separates requests from sales" {
+    let brief="Brainstorm a test for a proposed service before I lease a room. Count bookings. One experiment with a numerical threshold. Use exactly four short lines labeled Try, Cost, Measure and Stop."
+    let cue=automatic(brief)
+    assert cue.contains("interest list") && cue.contains("No real reservations") && cue.contains("seven days")
+    assert !cue.contains("lease a room") && cue.utf16_count()<=650
+    let deadline=automatic("${brief} We only have this weekend.")
+    assert !deadline.contains("seven days") && deadline.contains("requested deadline")
+    let forbidden=automatic("${brief} No waitlist.")
+    assert !forbidden.contains("interest list")
+    assert !initial_interest(words("${brief} We take a deposit."))
+    assert !initial_interest(words("Test an improvement to our current bookings."))
+    assert automatic("No FMP. ${brief}")==""
+}
+
+test "ticket experiments keep the price and distinguish words from money" {
+    let question="Brainstorm how to sell advance tickets to a talk. Keep the price fixed. One experiment. Use exactly four lines labeled Try, Cost, Measure and Stop. At most 60 words."
+    let cue=automatic(question)
+    assert cue.contains("inspire · business") && cue.contains("current price")
+    assert !cue.contains("total spend within")
+    assert !automatic("${question} Only this weekend.").contains("within a week")
+    assert !automatic("${question} Offline only.").contains("ticket link")
+    assert !automatic("${question} Price is $12.").contains("price is unknown")
+    assert automatic("${question} I have $8.").contains("total spend within")
+    let request=DraftRequest {request:question.clone(),reply:"Try: Sell tickets for $5 each.\nCost: $5 per ticket.\nMeasure: Track paid tickets.\nStop: Fewer than 6 in two days."}
+    assert reply_request(std.json.encode(request),false).contains("recheck")
+    request.reply="Try: Invite regulars at the usual price.\nCost: $5 to print flyers.\nMeasure: Count paid tickets.\nStop: Fewer than 6 in two days."
+    assert reply_request(std.json.encode(request),false).contains("no conflict flagged")
+    request.reply=request.reply.replace("usual price","discounted rate")
+    assert reply_request(std.json.encode(request),false).contains("recheck")
+    request.reply="Try: Ask fans at the usual price.\nCost: Time.\nMeasure: Track ticket sales by counting email sign-ups.\nStop: Under 6 sales after a week."
+    assert reply_request(std.json.encode(request),false).contains("recheck")
+    request.reply=request.reply.replace("by counting email sign-ups","and track email sign-ups separately")
+    assert reply_request(std.json.encode(request),false).contains("no conflict flagged")
+    assert domain(words("Help me triage support tickets."))!="business"
+}
+
+test "a weekend demand trial counts deposits separately from promotional expense" {
+    let request="Brainstorm an experiment selling handmade scarves this weekend. No online ads, budget $25, count deposits. Use four lines labeled Try, Cost, Measure and Stop."
+    let cue=automatic(request)
+    assert cue.contains("inspire · business") && cue.contains("Skip ads") && cue.contains("deposits")
+    let open="${request} Give a numerical decision threshold."
+    assert automatic(open).contains("Sunday evening")
+    assert !automatic("${open} My target is four.").contains("5 buyers")
+    assert !automatic("${open} No refunds.").contains("refund them")
+    assert !automatic(open.replace("this weekend","by Friday")).contains("Sunday evening")
+    let item=DraftRequest {request:request.clone(),reply:"Try: Take a $12 deposit per $8 item.\nCost: $30 for flyers.\nMeasure: Count deposits.\nStop: Fewer than 4 by Sunday."}
+    let check=reply_request(std.json.encode(item),false)
+    assert check.contains("recheck") && check.contains("budget")
+    item.reply="Try: Show one sketch in person.\nCost: $9 for prints.\nMeasure: Count paid deposits.\nStop: Fewer than 4 by Sunday."
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    item.reply=item.reply.replace("Count paid deposits","Count social likes and clicks")
+    assert reply_request(std.json.encode(item),false).contains("recheck")
+}
+
+test "a repeat visit needs a time window and a matching attendance measure" {
+    let q="Brainstorm one experiment to increase repeat visits from regulars in a weaving workshop within two weeks. Use lines labeled Try, Cost, Measure and Stop."
+    let cue=automatic(q)
+    assert cue.contains("sign-in log") && cue.contains("actually attend") && !cue.contains("seven days")
+    assert !automatic("${q} Online only.").contains("paper invitation")
+    assert !automatic("${q} No handouts.").contains("paper invitation")
+    assert !automatic(q.replace("weaving workshop","restaurant")).contains("next session")
+    assert automatic("Skip FMP. ${q}")==""
 }

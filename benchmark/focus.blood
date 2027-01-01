@@ -1,0 +1,63 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A single failure can be replayed without querying the other 19 tasks.
+// Keep both original seeds, original order, prompts and result checks.
+namespace contest
+
+fn focus_index(id:str) -> Option<u64> {
+    let panel=fresh_cases()
+    for i in 0..panel.len() {
+        if panel[i].id==id {return .Some(i)}
+    }
+    .None
+}
+
+fn focused_rows(id:str,raw:str) -> Option<Vec<PairResult>> {
+    let tasks=fresh_cases()
+    let index=focus_index(id) ?? return .None
+    let lines=raw.trim().split("\n")
+    if lines.len()!=4 {return .None}
+    let task=tasks[index]
+    let ids:Map<str,str> = Map.new()
+    let pairs=Vec.new<PairResult>()
+    try {
+        for round in 0..2 {
+            let a=std.json.decode<Record>(lines[round*2])?
+            let b=std.json.decode<Record>(lines[round*2+1])?
+            let position=round*tasks.len()+index
+            if !verified(a,task,position,0,Draw.Fresh) || !verified(b,task,position,1,Draw.Fresh) {return .None}
+            if a.guide_id==b.guide_id {return .None}
+            for row in [a.clone(),b.clone()] {
+                if !hex_digest(row.guide_id) {return .None}
+                let prior=ids.get(row.arm) ?? ""
+                if prior.len>0 && row.guide_id!=prior {return .None}
+                ids.insert(row.arm.clone(),row.guide_id.clone())
+            }
+            pairs.push(pair(a,b))
+        }
+    } catch {std.json.Bad { .. } => {return .None}}
+    .Some(pairs)
+}
+
+fn focus_report(id:str) needs {std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let bytes=std.sys.Stdio.read_all_bytes(1048576)?
+    let text=std.text.from_utf8_slice(bytes.view_of())?
+    match focused_rows(id,text) {
+        .Some(rows) => {
+            std.sys.Stdio.write_out("${std.json.encode(rows)}\n")?
+            std.sys.Stdio.write_err_bytes("${std.json.encode(summary(rows,rows[0].field))}\n")?
+        },
+        .None => {
+            std.sys.Stdio.write_err_bytes("Single-question replay needs four verified replies from the same question and edition.\n")?
+            std.sys.Process.exit(1)
+        },
+    }
+}
+
+test "a focused run cannot substitute a neighboring case or one lucky seed" {
+    assert focus_index("B22")==.Some(1)
+    assert focus_index("D33")==.Some(10)
+    assert focus_index("") is Option.None
+    assert focus_index("B2") is Option.None
+    assert focused_rows("B21","{}\n{}") is Option.None
+    assert focused_rows("B21","{}\n{}\n{}\n{}") is Option.None
+}

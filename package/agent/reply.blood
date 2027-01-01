@@ -152,8 +152,62 @@ fn literal_parts(parts:Vec<str>,answer:str,positive:bool,mut report:DraftCheck) 
     true
 }
 
-fn offer_checks(t:str,answer:str,mut report:DraftCheck) {
-    if any_word(t,"fixed price|same price|no discount|no discounts|no coupons|without a discount|cannot offer coupons|price unchanged|prices stay|prices have to stay|price stays|cannot cut prices|can t cut prices|without lowering|must stay put|cannot lower|full price") {
+fn offer_checks(raw:str,t:str,answer:str,lines:Vec<str>,mut report:DraftCheck) {
+    if repeat_visit(t) {
+        for line in lines {
+            let body=words(line)
+            let decision=begins(body,"stop|decision|cutoff")
+            if !decision && !begins(body,"measure|signal|proof") {continue}
+            report.checked.push(if decision {"return visit cutoff"} else {"observed return visits"})
+            let intention=any_word(body,"bookings|booked|sign ups|signups|clicks|interest|promises|reservations|registrations|rsvps|link visits|page visits|site visits|replies|respond|responded|responses|rescheduling|reschedule|registered|click logs|email opens|submissions|projects submitted|submitted projects|completed projects|completed tasks|report returning")
+            let record=any_word(body,"attendance|attended|attends|sign in log|sign in logs|sign in sheet|sign in sheets|sign ins|at the door|in person|check ins|showed up|completed sessions")
+            let claimed=any_word(body,"came back|come back|actual returns|visits|returned")
+            let proxy=any_word(body,"as returns|as visits|as attendance|by counting|from clicks|from replies|via email|via click logs|via registration|using replies|through clicks|link visits|page visits|site visits")
+            let separate=any_word(body,"separately|exclude|excluding|never count|do not count|ignore|excluding replies|not replies|not clicks")
+            let substitute=any_word(body,"or attendance|or attended|or registrations|or sign ups|count as visits|count as returns|as attendance")
+            let observed=separate || (!substitute && (record || (claimed && !proxy)))
+            if intention && !observed {
+                report.issues.push("Count people who attended again within the time limit. Use that same count for the decision.")
+            }
+            // A trial may stop early because it succeeded. Ask what that
+            // means only if the draft gives no interpretation for a high rate.
+            if begins(body,"stop") && any_word(t,"more|increase|improve|boost|raise|encourage|grow") &&
+                any_word(body,"return rate|attendance|attend|returns|return|visits|repeat visitors|came back") {
+                let high=any_word(body,"exceed|exceeds|exceeded|above|more than|at least|reaches|reach|hits|or more") || line.contains("≥") || line.contains(">")
+                let clear=any_word(body,"success|succeeded|successful|adopt|expand|roll out|scale up|continue|keep|proceed|confirm demand|confirmed demand|capacity|full|sold out|no seats|limit reached|goal met|target met|move forward")
+                let inverse=any_word(body,"did not|do not|don t|fail to|failed to|no more than|not enough|fewer than|less than|below|absent|missed|not attend|not return|failures")
+                if high && !clear && !inverse {
+                    report.issues.push("A higher return rate is the goal. Explain whether reaching the cutoff means success or a reason to drop the idea.")
+                }
+            }
+        }
+    }
+    if price_locked(t) {
+        if ticket_sale(t) {
+            for line in lines {
+                let body=words(line)
+                let passive=any_word(body,"sign ups|signups|clicks|link visits|page views|opens|email addresses|scans|likes|form submissions")
+                let outcome=any_word(body,"sales|sold|purchases|tickets|payments|paid orders")
+                let equated=any_word(body,"as sales|as purchases|as tickets|by counting|from the number of|sales via|sales by|sold by counting")
+                if begins(body,"measure|signal|proof") && passive && outcome && equated &&
+                   !any_word(body,"separately|do not count|exclude|excluding|never count") {
+                    report.issues.push("Count completed ticket purchases. Track interest separately from payment.")
+                    break
+                }
+            }
+        }
+        if ticket_sale(t) && !has_money(raw,t) {
+            report.checked.push("new admission amounts")
+            for line in lines {
+                let body=words(line)
+                if !has_money(line,body) {continue}
+                let named=any_word(body,"per ticket|per admission|per seat|ticket price|per person|tickets at|tickets for|tickets priced|ticket for|ticket at|priced at|admission fee|tickets cost|price per|early bird|ticket costs|ticket prices")
+                if named && !any_word(body,"no extra cost per ticket|processing fee|printing cost") {
+                    report.issues.push("The ticket price was fixed but no amount was supplied. Use the current price and show only the extra cost of the test.")
+                    break
+                }
+            }
+        }
         report.checked.push("protected price")
         let lower=any_word(answer,"off the price|price cut|price cuts|lower prices|lower the price|reduced price|half price|offer a discount|give a discount|coupon code|price reduction|discounted price|discounted rate|percent off|discount for|discount to|discount on|money off")
         let mentions=any_word(answer,"discount|discounts|coupons|coupon|markdown|markdowns")
@@ -164,6 +218,33 @@ fn offer_checks(t:str,answer:str,mut report:DraftCheck) {
         report.checked.push("advertising restriction")
         if any_word(answer,"buy ads|purchase ads|run ads|buy advertising|launch ads|run a paid|promoted posts|paid campaign|buy an ad|sponsored post") {
             report.issues.push("Check the proposed promotion against the restriction on ads.")
+        }
+    }
+}
+
+// In a prelaunch test, a request, a view and a completed reservation
+// have different meanings. Limit the check to labeled measures and rules.
+// The owner still needs to verify feasibility and what each person agreed to.
+fn prelaunch_checks(lines:Vec<str>,mut report:DraftCheck) {
+    for raw in lines {
+        let line=words(raw)
+        let fields=line.split_whitespace()
+        if fields.len()<2 {continue}
+        let field=fields[0]
+        if field=="measure" || field=="signal" || field=="proof" {
+            report.checked.push("what counts as demand")
+            let interest=any_word(line,"requests|requested|dated|request|inquiries|inquiry|interested|waitlist|waiting list|sign ups|signup|signups|intent|interest|reservations requested|tentative")
+            let passive=any_word(line,"clicks|scans|visits|views|impressions|likes|traffic|pageviews")
+            let overstated=any_word(line,"count completed reservations|count confirmed bookings|count paid reservations|count completed bookings|track completed reservations|track confirmed bookings|bookings completed|bookings paid|visits as bookings|views as bookings|scans as bookings|clicks as bookings|sign ups as sales")
+            if overstated || (passive && !interest) {
+                report.issues.push("Separate interest from sales. Count a specific request for a future date and leave views, clicks and confirmed sales separate.")
+            }
+        }
+        if field=="stop" || field=="decision" || field=="measure" {
+            if any_word(line,"below zero|less than zero|fewer than zero|below 0|fewer than 0|less than 0") &&
+               any_word(line,"requests|bookings|reservations|inquiries|appointments|sign ups|signups") {
+                report.issues.push("A count of people or requests cannot go below zero. Choose a reachable stopping point.")
+            }
         }
     }
 }
@@ -189,7 +270,9 @@ fn review_answer(input:DraftRequest,team:bool) -> Option<DraftCheck> {
     if team {check_team_answer(input.request,t,answer,lines,mut report)}
     else {
         if brief_outline(t) is Option.Some(shape) {check_fields(shape,lines,mut report)}
-        offer_checks(t,answer,mut report)
+        offer_checks(input.request,t,answer,lines,mut report)
+        pilot_cost_check(input.request,t,lines,mut report)
+        if initial_interest(t) {prelaunch_checks(lines,mut report)}
         explicit_checks(t,answer,lines,mut report)
     }
     if input.wordLimit>0 {
@@ -355,4 +438,50 @@ test "a split recommendation needs the requested layout and a consistent reason"
     assert reply_request(std.json.encode(item),true).contains("no conflict flagged")
     item.reply="PARALLEL\nThe two reports are independent, with enough overlap to cover the handoff."
     assert reply_request(std.json.encode(item),true).contains("no conflict flagged")
+}
+
+test "prelaunch interest is separate from confirmed demand" {
+    let task="Test bookings before leasing a room. Use four lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold."
+    let value="Try: Offer a waitlist for a future date.\nCost: $0 using paper.\nMeasure: Count dated requests for future bookings.\nStop: Pause below five requests in 7 days."
+    let item=DraftRequest {request:task,reply:value.clone()}
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    for line in ["Count completed reservations.","Count page views as bookings.","Count unique clicks."] {
+        item.reply=value.replace("Count dated requests for future bookings.",line)
+        assert reply_request(std.json.encode(item),false).contains("recheck")
+    }
+    item.reply=value.replace("below five requests","if requests drop below zero")
+    assert reply_request(std.json.encode(item),false).contains("recheck")
+    item.request="Our existing customers can book appointments. Test bookings next weekend. Include a numerical decision threshold."
+    item.reply=value.replace("Count dated requests for future bookings.","Count completed reservations.")
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+}
+
+test "repeat visits need attendance rather than a signup count" {
+    let request="Test whether regulars return to a workshop this week. No discounts."
+    let item=DraftRequest {request:request,reply:"Measure: Track sign-ups on a form."}
+    assert reply_request(std.json.encode(item),false).contains("recheck")
+    item.reply="Measure: Count distinct repeat visits from the attendance log."
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    for proxy in ["Track replies and returns via email open/click logs.","Track completed projects submitted and count as returns.","Count link visits."] {
+        item.reply="Measure: ${proxy}"
+        assert reply_request(std.json.encode(item),false).contains("recheck")
+    }
+    for rule in ["Stop if fewer than 20% re-registered.","Stop when most invitees report returning.","Measure: Count registrations or attendance."] {
+        item.reply=rule.clone()
+        assert reply_request(std.json.encode(item),false).contains("recheck")
+    }
+    item.reply="Measure: Compare repeat attendance at the door against registrations."
+    assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    assert !repeat_visit(words("Explain our return policy to customers."))
+    assert !repeat_visit(words("Track repeat tax returns from clients."))
+}
+
+
+test "a rising visit rate needs a clear interpretation when it ends a pilot" {
+    let item=DraftRequest {request:"Try to increase repeat visits among customers.",reply:"Stop if returns exceed 30%."}
+    assert reply_request(std.json.encode(item),false).contains("recheck")
+    for valid in ["Stop if fewer than 30% return.","Stop when visits reach capacity.","Stop at 20% or more returns and adopt the plan.","Stop if more than half fail to return."] {
+        item.reply=valid.clone()
+        assert reply_request(std.json.encode(item),false).contains("no conflict flagged")
+    }
 }

@@ -12,8 +12,8 @@ fn hex_digest(s:str) -> bool {
     true
 }
 
-fn practice_rows(attempt:u64,raw:str,inputs:str) -> Option<str> {
-    let cases=inventory_probe()
+fn practice_rows(attempt:u64,raw:str,inputs:str,draw:Draw) -> Option<str> {
+    let cases=panel_for(draw)
     let rows=raw.trim().split("\n")
     let keys=inputs.trim().split("\n")
     if rows.len()!=2 || keys.len()!=2 {return .None}
@@ -33,7 +33,7 @@ fn practice_rows(attempt:u64,raw:str,inputs:str) -> Option<str> {
             if row.task!=same || row.guide_id!=advice || row.arm!="FMP" {return .None}
             let index=cases.len()
             for k in 0..cases.len() {if cases[k].id==row.task {index=k}}
-            if index==cases.len() || !verified(row,cases[index],index+i*cases.len(),row.order,Draw.Inventory) {
+            if index==cases.len() || !verified(row,cases[index],index+i*cases.len(),row.order,draw) {
                 return .None
             }
             let decision=decision_label(row)
@@ -45,7 +45,7 @@ fn practice_rows(attempt:u64,raw:str,inputs:str) -> Option<str> {
     .Some(text)
 }
 
-fn practice_export(files:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+fn practice_export(files:Vec<str>,draw:Draw) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
     let output="attempt,case,seed,decision,decision_correct,request_sha256,reply_sha256\n"
     let seen:Map<str,bool> = Map.new()
     for i in 1..files.len() {
@@ -58,7 +58,7 @@ fn practice_export(files:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Proce
         seen.insert(f.clone(),true)
         let raw=std.sys.Fs.read_regular_bounded("${f}.jsonl",131072)?
         let inputs=std.sys.Fs.read_regular_bounded("${f}.inputs",4096)?
-        let entry=practice_rows(i,std.text.from_utf8_slice(raw.view_of())?,std.text.from_utf8_slice(inputs.view_of())?)
+        let entry=practice_rows(i,std.text.from_utf8_slice(raw.view_of())?,std.text.from_utf8_slice(inputs.view_of())?,draw)
         match entry {
             .Some(text) => output.push(text),
             .None => {
@@ -72,7 +72,7 @@ fn practice_export(files:Vec<str>) needs {std.sys.Fs,std.sys.Stdio,std.sys.Proce
 }
 
 test "an incomplete practice pair cannot enter the public record" {
-    assert practice_rows(1,"{}","") is Option.None
-    assert practice_rows(2,"{}\n{}","D33 1 FMP x\nD33 2 FMP y") is Option.None
+    assert practice_rows(1,"{}","",Draw.Inventory) is Option.None
+    assert practice_rows(2,"{}\n{}","D33 1 FMP x\nD33 2 FMP y",Draw.Inventory) is Option.None
     assert !hex_digest("a") && hex_digest(digest("local"))
 }

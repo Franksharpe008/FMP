@@ -1,0 +1,117 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A proposal can mention a budget, the product price, money received and
+// the cost of running a trial. Only compare an unambiguous cost with a cap.
+// Store whole cents so decimal roundoff cannot change the boundary.
+namespace agent
+
+fn single_dollar(raw:str) -> Option<u64> {
+    let parts=raw.split("$")
+    if parts.len()!=2 || parts[0].trim().ends_with("-") {return .None}
+    let amount=parts[1].trim()
+    let digits:[u8]=amount
+    let whole=0u64
+    let i=0u64
+    while i<amount.len && digits[i]>=48 && digits[i]<=57 {
+        if i>=8 {return .None}
+        whole=whole*10+(digits[i]-48).to_u64()
+        i+=1
+    }
+    if i==0 {return .None}
+    let cents=whole*100
+    if i+1<amount.len && digits[i]==46 && digits[i+1]>=48 && digits[i+1]<=57 {
+        i+=1
+        cents+=(digits[i]-48).to_u64()*10
+        i+=1
+        if i<amount.len && digits[i]>=48 && digits[i]<=57 {
+            cents+=(digits[i]-48).to_u64()
+            i+=1
+        }
+    }
+    if i<amount.len {
+        let c=digits[i]
+        if c==44 && i+1<amount.len && digits[i+1]>=48 && digits[i+1]<=57 {return .None}
+        if c!=32 && c!=10 && c!=13 && c!=9 && c!=46 && c!=44 && c!=41 && c!=59 && c!=58 {return .None}
+    }
+    .Some(cents)
+}
+
+// Treat a clearly labeled total as one figure even when a breakdown or
+// comparison follows. Do not sum line items or count the same total twice.
+fn stated_cost(raw:str) -> Option<u64> {
+    let line=std.text.lower(raw)
+    let prefix=line.split("(")[0].split(";")[0]
+    let text=words(prefix)
+    if any_word(text,"per deposit|per item|per unit|per hour|per order|each|deposit|deposits|refundable|either|or") {
+        return .None
+    }
+    if has(text,"total") && !any_word(text,"subtotal|plus|additional|separate|extra") {
+        return single_dollar(prefix)
+    }
+    if prefix!=line && line.split("$").len()>2 {return .None}
+    single_dollar(raw)
+}
+
+// A lone dollar figure immediately followed by a payment term can be
+// money coming in from customers, even without "per person" or "each".
+fn payment_amount(brief:str) -> bool {
+    let parts=brief.split("$")
+    if parts.len()!=2 {return false}
+    let tail=words(parts[1]).split_whitespace()
+    for word in tail {
+        if byte_count(word) is Option.Some(_) {continue}
+        return has(" deposit deposits refundable nonrefundable price fee payment payments preorder preorders ",word)
+    }
+    false
+}
+
+fn pilot_cost_check(brief:str,t:str,lines:Vec<str>,mut result:DraftCheck) {
+    if !product_deposits(t) {return}
+    let budget=any_word(t,"budget|i have|test with|spend up to|spend at most|spending limit|with") &&
+        !any_word(t,"each|per item|per unit|per bag|per deposit|per order|deposit per|deposit of|priced at|price is|deposit amount|price of|costs|worth|sales goal")
+    let ceiling:Option<u64> = if budget && !payment_amount(brief) {single_dollar(brief)} else {.None}
+    result.checked.push("deposits versus expenses")
+    for raw in lines {
+        let line=words(raw)
+        if begins(line,"measure|signal|proof") {
+            if any_word(line,"clicks|sign ups|page views|email signups|likes|interest|impressions") &&
+               !any_word(line,"paid|paying|payments|deposits|deposit|preorders") {
+                result.issues.push("Measure how many people put money down. Interest alone leaves demand untested.")
+            }
+        }
+        if !begins(line,"cost|expense|budget") {continue}
+        if any_word(line,"per deposit|deposit fee only|deposit total|total deposits|cost is the deposit|cost deposits|deposits collected") &&
+           !any_word(line,"separate|excluded|exclude|excluding|not counted|processing|transaction") {
+            result.issues.push("Describe what the trial costs to run. Money collected from buyers belongs in the measure.")
+        }
+        if ceiling is Option.Some(limit) {
+            if stated_cost(raw) is Option.Some(cost) {
+                result.checked.push("stated dollar cost against the trial budget")
+                if cost>limit {result.issues.push("The stated cost exceeds the trial budget. Check the cap before offering this test.")}
+            }
+        }
+    }
+}
+
+test "a trial budget uses exact cents and skips ambiguous amounts" {
+    assert single_dollar("Cost $10.01 for printing.")==.Some(1001)
+    assert single_dollar("Spent $0.5.")==.Some(50)
+    assert single_dollar("Budget $0")==.Some(0)
+    for text in ["$10.234","$40000000000001","-$5","$1,500","$20k","$20-$30","$10 and $15","no price","$"] {
+        assert single_dollar(text) is Option.None
+    }
+}
+
+test "an explicit total cannot hide behind a smaller number in the breakdown" {
+    let item=DraftRequest {
+        request:"Test selling totes with $20 this weekend. Count deposits.",
+        reply:"Try: Sell samples.\nCost is $50 total (10 deposits × $5), well under $20 limit.\nMeasure paid deposits.\nStop below ten."
+    }
+    assert reply_request(std.json.encode(item),false).contains("exceeds")
+    item.reply="Cost: $12 total ($8 plus $4).\nMeasure: Paid deposits."
+    assert !reply_request(std.json.encode(item),false).contains("exceeds")
+    item.request="Test selling totes with a $10.50 deposit. Count deposits."
+    assert !reply_request(std.json.encode(item),false).contains("exceeds")
+    item.request="Test selling totes with a $30 deposit per item. Count deposits."
+    item.reply="Cost: $40 total.\nMeasure: Paid deposits."
+    assert !reply_request(std.json.encode(item),false).contains("exceeds")
+}

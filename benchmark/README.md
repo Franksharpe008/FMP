@@ -98,3 +98,14 @@ This is a practice set. Keep the original unseen results in place. The order dec
 Use the same model, two skill roots and plugin bridge as in the fresh draw. Write the questions with `inventory-probes`, capture context with `context.mjs`, then call `inventory-inputs` with the FMP root, pinned Superpowers root and capture. Freeze the input list before running `inventory` with those arguments. Pass the complete log to `report-inventory` on standard input. The final input list SHA-256 was `265dd9081bd5d417c24e6bdf63e80e52217312b13fc8d69ba22de59ec67b1959`. Keep the two decisions for a single question separate from evidence on independent tasks.
 
 To export the tuning history, run `inventory-practice` with the ordered file stems of the single-arm attempts. Each stem requires a two-line .inputs capture and a matching two-row .jsonl record. The command rechecks the task, order, model, seed and original decision grades. It exports a decision and fingerprints for each reply. It cannot verify the contents of a prompt from its fingerprint alone.
+
+## Replay one failure
+
+Choose one ID from the original fresh draw. Keep its original two seeds and which workflow answers first on each seed. Save the original answers. Keep every attempt in a separate file.
+
+1. Capture both plugin contexts with the original question file. Run `focus-inputs` with the FMP root, pinned Superpowers root, context file and one question ID. Require the two Superpowers request fingerprints to match the original draw exactly.
+2. Use `focus` with the same four arguments. Record all four replies. Execution filters the original draw in place so removing earlier questions cannot change the order. The local model may still give different answers for the same input.
+3. Send that four-row log to `report-focus` with the question ID. The report rejects an incomplete pair, mixed question IDs, inconsistent guide fingerprints across a pair of seeds, swapped ordering and altered grades. A passing score covers the mechanical brief. Review the actual plan for feasibility before leaving the case.
+4. Use `focus-practice` with the ordered stems of paired FMP-only development runs to make a separate history. Each stem identifies a two-row .inputs capture and a two-row .jsonl file. The export preserves the original grade. A later fix never replaces the initial result.
+
+The short replays change prompt-cache history. Treat their timings as diagnostic. A claim about overall speed or creative quality needs new problems and independent review.

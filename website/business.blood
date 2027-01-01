@@ -1,0 +1,116 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Keep the first draw and the tuned replay side by side. This is a
+// format score. A later review never upgrades or downgrades the result.
+namespace motion
+
+fn business_id(id:str) -> bool {
+    id=="B21" || id=="B22" || id=="B23" || id=="B24"
+}
+
+fn business_draw(raw:Vec<GuidePair>,replay:bool) -> Option<Rate> {
+    let rows=Vec.new<GuidePair>()
+    for item in raw {
+        if !business_id(item.task) {
+            if replay || item.field=="brainstorming" {return .None}
+            continue
+        }
+        if item.field!="brainstorming" {return .None}
+        let even=item.task=="B21" || item.task=="B23"
+        if (item.first=="FMP")!=(even==(item.seed==53117)) {return .None}
+        rows.push(item.clone())
+    }
+    if !paired_rows(rows,53117,61861,8) {return .None}
+    .Some(guide_rate(rows,"brainstorming"))
+}
+
+@derive(Copy)
+struct BusinessPractice {
+    answers:u64,
+    passed:u64,
+    flagged_pass:u64,
+    flagged_miss:u64,
+}
+
+fn review_tally(csv:str) -> Option<BusinessPractice> {
+    let rows=csv.trim().split("\n")
+    if rows.len()<9 || rows.len()%2!=1 || rows[0]!="attempt,case,seed,format_pass,review,request_sha256,reply_sha256" {return .None}
+    let counts=BusinessPractice {answers:0,passed:0,flagged_pass:0,flagged_miss:0}
+    let seen:Map<str,bool> = Map.new()
+    let previous=""
+    for i in 1..rows.len() {
+        let cols=rows[i].trim().split(",")
+        let second=i%2==0
+        let seed=if second {"61861"} else {"53117"}
+        if cols.len()!=7 || decimal(cols[0])!=(i+1)/2 || !business_id(cols[1]) ||
+            (second && cols[1]!=previous) || cols[2]!=seed {return .None}
+        previous=cols[1].clone()
+        seen.insert(previous.clone(),true)
+        if cols[3]!="yes" && cols[3]!="no" || cols[4]!="recheck" && cols[4]!="no conflict flagged" {return .None}
+        for idx in 5..7 {
+            let data:[u8]=cols[idx]
+            if data.len()!=64 {return .None}
+            for c in data {if (c<48 || c>57) && (c<97 || c>102) {return .None}}
+        }
+        counts.answers+=1
+        if cols[3]=="yes" {
+            counts.passed+=1
+            if cols[4]=="recheck" {counts.flagged_pass+=1}
+        } else if cols[4]=="recheck" {counts.flagged_miss+=1}
+    }
+    for key in ["B21","B22","B23","B24"] {
+        if !seen.contains(key) {return .None}
+    }
+    .Some(counts)
+}
+
+fn business_card(initial:Vec<GuidePair>,replay:Vec<GuidePair>,practice:str) -> str {
+    let first=business_draw(initial,false) ?? return ""
+    let last=business_draw(replay,true) ?? return ""
+    let log=review_tally(practice) ?? return ""
+    let out="<details class=\"checks\"><summary>Would you spend $50 on a $20 budget?</summary>"
+    out.push("<p>One practice answer added up ten customer deposits and called the $50 total an affordable expense. It had all four requested lines. It still got the money wrong.</p>")
+    out.push("<p>FMP’s new draft check flagged the budget conflict and a second mistake. The owner wanted paid deposits. The plan counted sign-ups. The revised test uses paper orders, counts paying buyers and refunds them if the batch falls short.</p>")
+    out.push("<p>We asked four business questions twice each. Here’s how often each answer followed the requested format.</p><ul>")
+    out.push("<li>First try · FMP ${first.fmp}/8 · Superpowers ${first.peer}/8</li>")
+    out.push("<li>After practice · FMP ${last.fmp}/8 · Superpowers ${last.peer}/8</li></ul>")
+    out.push("<p>Only FMP was tuned. We kept all ${log.answers} practice answers. The separate check flagged ${log.flagged_miss} of ${log.answers-log.passed} format misses and asked for another look at ${log.flagged_pass} of ${log.passed} that passed. A flag is a question for the owner. These scores measure neither creativity nor actual sales.</p>")
+    out.push("<a href=\"downloads/guide-fresh.json\" download>Original scores</a><br><a href=\"downloads/business-replay.json\" download>Business replay</a><br><a href=\"downloads/business-practice.csv\" download>Practice and checks</a></details>")
+    out
+}
+
+test "business replay requires both orders and rejects an unrelated field" {
+    let rows=Vec.new<GuidePair>()
+    for id in ["B21","B22","B23","B24"] {
+        for seed in [53117u64,61861u64] {
+            let first=if (seed==53117)==(id=="B21" || id=="B23") {"FMP"} else {"Superpowers"}
+            rows.push(GuidePair {task:id.clone(),field:"brainstorming",seed:seed,first:first.clone(),fmp_pass:true,peer_pass:true,
+                fmp_ns:1,peer_ns:2,fmp_tokens:3,peer_tokens:4,fmp_misses:[],peer_misses:[],fmp_cached:0,peer_cached:0})
+        }
+    }
+    assert business_draw(rows,true) is Option.Some(_)
+    rows[0].first="Superpowers"
+    rows[1].first="FMP"
+    assert business_draw(rows,true) is Option.None
+    rows[0].first="FMP"
+    rows[1].first="Superpowers"
+    rows[1].task="C21"
+    assert business_draw(rows,true) is Option.None
+}
+
+test "practice keeps failed formats even if a review misses them" {
+    let csv="attempt,case,seed,format_pass,review,request_sha256,reply_sha256\n"
+    let key="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    for n in 1..5 {
+        csv.push("${n},B2${n},53117,yes,recheck,${key},${key}\n")
+        csv.push("${n},B2${n},61861,no,no conflict flagged,${key},${key}\n")
+    }
+    let result=review_tally(csv)
+    assert result is Option.Some(_)
+    if result is Option.Some(t) {
+        assert t.answers==8 && t.passed==4 && t.flagged_pass==4 && t.flagged_miss==0
+    }
+    assert review_tally(csv.replace("61861","53117")) is Option.None
+    assert review_tally(csv.replace("B22","C22")) is Option.None
+    assert review_tally(csv.replace("no conflict flagged","approved")) is Option.None
+    assert review_tally(csv.replace(key,"123")) is Option.None
+}

@@ -73,6 +73,7 @@ fn domain(input: str) -> str {
     if any_word(input,"audio|sound|sonic|soundscape|soundscapes|music|song|songs") { return "sound" }
     if any_word(input,"logo|logos|illustration|illustrations|poster|posters|brand|artwork|visual|photograph|cover|identity|graphic|image") { return "visual" }
     if any_word(input,"app|website|websites|homepage|homepages|landing page|landing pages|site|interface|page|ui|dashboard|experience|layout|product") { return "interface" }
+    if ticket_sale(input) || product_deposits(input) || repeat_visit(input) {return "business"}
     if any_word(input,"memberships|membership renewals|renewals|first paying customer|test demand|paid orders|test my business|market demand|buy inventory|customer retention") ||
         (any_word(input,"people pay|will pay|would pay|willing to pay|new customers|customer|clients|before buying") &&
          any_word(input,"experiment|orders|renewals|preorders|sales|price|cost|budget|spend")) {return "business"}
