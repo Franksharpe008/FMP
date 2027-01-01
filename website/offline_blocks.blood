@@ -1,0 +1,144 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Static site builds can afford a deeper search than a streaming encoder.
+// Keep the normal raw LZ4 wire format and the existing in-browser decoder.
+namespace motion
+
+fn spill(n:u64) -> u64 { (n+240)/255 }
+
+fn append_size(mut out:Vec<u8>,n:u64) {
+    if n<15 {return}
+    for _ in 0..(n-15)/255 {out.push(255)}
+    out.push(((n-15)%255).to_u8())
+}
+
+// Chain positions with the same four-byte fingerprint. Hash collisions
+// only shorten the search. Every proposed match is compared byte by byte.
+fn predecessors(data:[u8]) -> Vec<u64> {
+    let head=Vec.filled<u64>(65536,0)
+    let prev=Vec.filled<u64>(data.len(),0)
+    for i in 0..data.len()-11 {
+        let low=data[i].to_u64()+data[i+1].to_u64()*256
+        let high=data[i+2].to_u64()+data[i+3].to_u64()*256
+        let key=((low+high*65536)*2654435761/65536)%65536
+        prev[i]=head[key]
+        head[key]=i+1
+    }
+    prev
+}
+
+@derive(Copy)
+struct BackRef {distance:u64=0,count:u64=0}
+
+fn longest(data:[u8],prev:[u64],at:u64) -> BackRef {
+    let best=BackRef {}
+    let link=prev[at]
+    let cap=std.num.min(1024u64,data.len()-at-5)
+    for _ in 0..64 {
+        if link==0 || at+1-link>65535 {break}
+        let pos=link-1
+        let length=0u64
+        while length<cap && data[pos+length]==data[at+length] {length+=1}
+        if length>best.count {
+            best=BackRef {distance:at-pos,count:length}
+            if length==cap {break}
+        }
+        link=prev[pos]
+    }
+    best
+}
+
+// Find the shortest path over the available back-references. A shorter
+// match can open a much better one at the next position. Literal lengths
+// fit in four bits, then need one more byte for each group of 255.
+fn site_block(data:[u8],move fast:Vec<u8>) -> Vec<u8> {
+    let n=data.len()
+    if n<16 || n>131072 {return fast}
+    let prev=predecessors(data)
+    let refs=Vec.filled<BackRef>(n,BackRef {})
+    let used=Vec.filled<u64>(n+1,0)
+    let price=Vec.filled<u64>(n+1,4*n)
+    let next=Vec.filled<u64>(n+1,n)
+    let wide=Vec.filled<u64>(n+1,n)
+    price[n]=n
+    used[n]=1
+    for step in 0..n {
+        let i=n-step-1
+        if n-i>=12 {
+            let best=longest(data,prev.view_of(),i)
+            if best.count>=4 {
+                for k in 4..best.count+1 {
+                    let cost=i+2+spill(k-4)+used[i+k]
+                    if cost<price[i] {
+                        price[i]=cost
+                        refs[i]=BackRef {distance:best.distance,count:k}
+                    }
+                }
+            }
+        }
+        // price[j] already includes j, so a literal prefix costs j-i.
+        let stop=std.num.min(n+1,i+255)
+        let choice=i
+        for j in i+1..stop {if price[j]<price[choice] {choice=j}}
+        let first=choice
+        if i+255<=n {
+            let far=wide[i+255]
+            if price[far]+(far-i)/255<price[first] {first=far}
+        }
+        wide[i]=first
+        let pick=i
+        for j in i+1..std.num.min(i+15,n+1) {if price[j]<price[pick] {pick=j}}
+        if i+15<=n {
+            let far=wide[i+15]
+            if price[far]+spill(far-i)<price[pick] {pick=far}
+        }
+        next[i]=pick
+        used[i]=1+price[pick]-i+spill(pick-i)
+    }
+    if used[0]>=fast.len() {return fast}
+    let out=Vec.new<u8>()
+    let pos=0u64
+    while pos<n {
+        let hit=next[pos]
+        let literals=hit-pos
+        let size=if hit==n {0u64} else {refs[hit].count-4}
+        out.push((std.num.min(15u64,literals)*16+std.num.min(15u64,size)).to_u8())
+        append_size(mut out,literals)
+        for k in pos..hit {out.push(data[k])}
+        if hit==n {break}
+        let delta=refs[hit].distance
+        out.push((delta%256).to_u8())
+        out.push((delta/256).to_u8())
+        append_size(mut out,size)
+        pos=hit+size+4
+    }
+    out
+}
+
+test "offline blocks keep the final literals and round trip repeated and irregular data" {
+    for size in [9u64,16,19,31,255,270,797,1149,4360] {
+        let sample=Vec.zeroed_u8(size)
+        for i in 0..size {sample[i]=if i%71<40 {35u8} else {(i%251).to_u8()}}
+        let fast=lz4.compress_block(sample.view_of())?
+        let limit=fast.len()
+        let best=site_block(sample.view_of(),move fast)
+        assert best.len()<=limit
+        let out=Vec.zeroed_u8(size)
+        assert lz4.decompress_block_slice(best.view_of(),mut out.view_of_mut())?==size
+        assert sample==out
+    }
+}
+
+test "length escapes and distant matches stay within the offline loader window" {
+    assert spill(14)==0 && spill(15)==1 && spill(269)==1 && spill(270)==2
+    let data=Vec.zeroed_u8(66571)
+    for i in 0..1024 {
+        let v=((i*31+i/7)%251).to_u8()
+        data[i]=v
+        data[65535+i]=v
+    }
+    let fast=lz4.compress_block(data.view_of())?
+    let size=fast.len()
+    let block=site_block(data.view_of(),move fast)
+    let restored=lz4.decompress_block(block.view_of(),data.len())?
+    assert data==restored && block.len()<=size
+}

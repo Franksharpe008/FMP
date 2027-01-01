@@ -32,6 +32,7 @@ struct StudioCatalog {
     letter:str,
     bakery:str,
     lists:PracticeBank,
+    studio:StudioRules,
 }
 
 fn complete_steps(rows:Vec<Vec<str>>,width:u64) -> bool {
@@ -101,7 +102,7 @@ fn studio_catalog(takes:Vec<Example>,cards:Vec<Scene>,formats:Vec<DraftFormat>,t
         ids_seen.insert(f.id.clone())
     }
     .Some(StudioCatalog {starters:starters,scenes:scenes,chat:chat,formats:formats.clone(),
-        topics:helpers,fields:fields,follow:follow_ups(),names:lenses(),methods:lens_methods(),letter:letter,bakery:bakery,lists:practice_bank()})
+        topics:helpers,fields:fields,follow:follow_ups(),names:lenses(),methods:lens_methods(),letter:letter,bakery:bakery,lists:practice_bank(),studio:studio_rules()})
 }
 
 // Use an inert data block so the same page works from disk. In particular,

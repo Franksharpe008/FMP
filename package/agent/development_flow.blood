@@ -1,0 +1,216 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan one journal mutation. Only observations made by the controller may
+// satisfy a review, an approval snapshot or a closing tree check.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DevelopmentChange {
+    action:str,
+    revision:u64,
+    input:std.json.Value,
+    phase:Option<str> = .None,
+    goal:Option<str> = .None,
+    decision:Option<str> = .None,
+    verified:Option<str> = .None,
+    observed:Option<str> = .None,
+    board:Option<BoardRequest> = .None,
+    key:str="",
+    submitted:str="",
+    marks:Vec<Option<str>> = [],
+    files:str="",
+    token:str="",
+}
+
+@derive(std.Json)
+struct ProjectMutation {
+    change:WorkUpdate,
+    fields:std.json.Value,
+    fresh:bool,
+    team:bool,
+    fold:bool,
+    approval:bool,
+    close:bool,
+    permission:bool=false,
+}
+
+fn development_change(q:DevelopmentChange) -> str {
+    let route=development_route(q.action)
+    if route.kind=="edit" {
+        let board=q.board ?? return "invalid-development-board"
+        return development_edit(DevelopmentEdit {action:q.action.clone(),board:board.clone(),revision:q.revision,input:q.input.clone(),
+            key:q.key.clone(),submitted:q.submitted.clone(),marks:q.marks.clone(),
+            files:q.files.clone(),token:q.token.clone()})
+    }
+    if route.kind!="project" {return reject_board("Unknown development action")}
+    let fresh=q.action=="design"
+    let close=q.action=="finish"
+    let step=ProjectStep {action:q.action.clone(),phase:(q.phase ?? "").clone(),revision:q.revision}
+    if q.phase is Option.Some {
+        step.prior=true
+        if fresh {
+            let old=std.json.object()
+            if q.goal is Option.Some(goal) {old.push("goal",probe_text(goal))}
+            if q.decision is Option.Some(value) {old.push("decision",probe_text(value))}
+            if q.verified is Option.Some(tree) {old.push("verified",probe_text(tree))}
+            step.previous=.Some(old.finish())
+        }
+    } else if !fresh {return reject_board("Start a development design first")}
+    if close && step.phase=="finish" {
+        if q.verified is Option.Some(expected) {
+            if q.observed is Option.Some(tree) {step.current=expected==tree}
+        }
+    }
+    if route.field=="" {step.input=q.input.clone()}
+    else if q.input.get_view(route.field) is Option.Some(value) {step.input=value.to_owned()}
+    else {step.missing=true}
+    let raw=project_step(step)
+    let edit=try {std.json.decode<ProjectEdit>(raw)?} catch {std.json.Bad {..} => {return raw}}
+    let change=WorkUpdate {project:edit.project,branch:std.json.object().finish(),tasks:[],capture:false}
+    std.json.encode(ProjectMutation {change,fields:edit.fields,fresh,team:edit.team,
+        fold:q.action=="plan",approval:q.action=="approve",close})
+}
+
+fn development_flow(action:i32,text:str) -> str {
+    try {
+        if action==366 {return development_change(std.json.decode<DevelopmentChange>(text)?)}
+        if action==367 {return admit_session(std.json.decode<SessionAdmission>(text)?)}
+        if action==368 {return std.json.encode(finish_session(std.json.decode<SessionCompletion>(text)?))}
+        if action==369 {return reserved_observation(std.json.decode<ProcessObservation>(text)?)}
+        if action==370 {return workspace_key(std.json.decode<WorkspaceKey>(text)?)}
+        "invalid-development-flow"
+    } catch {std.json.Bad {..} => "invalid-development-flow"}
+}
+
+// The process host checks absolute paths and exact allowlist membership.
+// Counts are present only for lists whose every entry passed inspection.
+// Never send command arguments, environment values or output to the agent.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SessionAdmission {
+    grouped:bool,
+    keys:str="",
+    parallel:std.json.Value= .Null,
+    commands:Option<u64> = .None,
+    readOnly:Option<u64> = .None,
+    prestart:bool,
+    overlap:bool,
+    fast:bool,
+    stream:bool,
+}
+
+@derive(Copy,std.Json)
+struct SessionModes {
+    grouped:bool,
+    pool:bool,
+    early:bool,
+    fast:bool,
+    stream:bool,
+    permission:bool=false,
+}
+
+fn admit_session(q:SessionAdmission) -> str {
+    if q.grouped {
+        let n=q.parallel.as_i64() ?? 0
+        if q.keys!="commands parallel readOnly" || n<1 || n>8 || (q.readOnly ?? 65)>64 {
+            return reject_board("Explicit read-only task checks required")
+        }
+    }
+    if (q.commands ?? 65)>64 {return reject_board("Supply a list of trusted absolute test commands")}
+    let pool=q.grouped && q.prestart
+    let early=pool && q.overlap
+    std.json.encode(SessionModes {grouped:q.grouped,pool,early,fast:early && q.fast,stream:pool && q.stream})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SessionCompletion {
+    options:SessionModes,
+    step:SessionStep,
+    slot:bool,
+    failed:bool,
+    exit:bool,
+}
+
+@derive(std.Json)
+struct SessionFollowup {
+    state:str,
+    remember:bool=false,
+    close:bool=false,
+    fill:bool=false,
+    suite:bool=false,
+    permission:bool=false,
+}
+
+fn finish_session(q:SessionCompletion) -> SessionFollowup {
+    let grouped=q.step.route=="group"
+    let failed=if grouped {q.failed} else {q.exit && !q.step.red}
+    let next=SessionFollowup {state:if failed {"failed"} else {"recorded"}}
+    if grouped {
+        next.remember=q.options.stream && !failed && q.step.red
+        if q.options.pool {
+            next.close=!q.options.fast || failed
+            next.fill=!failed && !q.step.confirm
+            next.suite=q.options.early && !failed && q.step.confirm
+        }
+    } else if q.step.baseline {
+        next.close=!q.slot || q.exit
+        next.fill=!q.exit
+    }
+    next
+}
+
+// Exit 113 is reserved by the prestarted runtime, even when a runtime
+// failure could otherwise be mistaken for a valid failing test.
+fn reserved_observation(q:ProcessObservation) -> str {
+    if !q.child || q.interrupted || (q.failed && ((q.code ?? 0)<1 || q.code==.Some(113))) {
+        return reject_board("Reserved runtime stopped")
+    }
+    workspace_exit(q)
+}
+
+@derive(std.Json)
+struct WorkspaceKey {path:bool,value:str}
+
+fn workspace_key(q:WorkspaceKey) -> str {
+    if q.path {
+        if !project_path(q.value) {return reject_board("Expected a safe relative path")}
+    } else if !short_id(q.value) {return reject_board("Expected a short ID")}
+    checkpoint_ok("checked")
+}
+
+test "sealed revisions expose only the previous project summary" {
+    let input=std.json.Value.parse("{\"goal\":\"Build\",\"accept\":[\"One\"],\"alternatives\":[\"A\",\"B\"],\"scope\":\"small\",\"choice\":0,\"previous\":\"forged\"}")?
+    let q=DevelopmentChange {action:"design",revision:7,phase:.Some("closed"),goal:.Some("Old"),input,
+        decision:.Some("keep"),verified:.Some("original")}
+    let result=std.json.decode<ProjectMutation>(development_change(q))?
+    let old=proof_field(result.fields,"previous")
+    assert !result.permission && result.fresh && proof_string(old,"verified")=="original"
+    q.phase=.Some("build")
+    assert development_change(q).contains("already open")
+}
+
+test "group admission requires an explicit read-only subset and bounded parallelism" {
+    let q=SessionAdmission {grouped:true,keys:"commands parallel readOnly",parallel:std.json.Value.from_i64(2),
+        prestart:true,overlap:true,fast:true,stream:true,commands:.Some(2)}
+    assert admit_session(q).contains("read-only")
+    q.readOnly=.Some(1)
+    let modes=std.json.decode<SessionModes>(admit_session(q))?
+    assert modes.pool && modes.fast && modes.stream && !modes.permission
+    q.parallel=std.json.Value.from_i64(9)
+    assert admit_session(q).contains("read-only")
+    let step=SessionStep {route:"group",confirm:true}
+    let completion=SessionCompletion {options:modes,step,slot:false,failed:false,exit:false}
+    assert finish_session(completion).suite
+    completion.failed=true
+    let stopped=finish_session(completion)
+    assert stopped.close && !stopped.fill && !stopped.suite && stopped.state=="failed"
+}
+
+test "the reserved launcher cannot claim a test failure for the gate exit" {
+    let q=ProcessObservation {child:true,failed:true,interrupted:false,code:.Some(113)}
+    assert reserved_observation(q).contains("Reserved runtime stopped")
+    q.code=.Some(1)
+    let result=std.json.decode<ObservedExit>(reserved_observation(q))?
+    assert result.exit==1 && !result.permission
+}

@@ -1,0 +1,120 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The editor must work before AI starts, including from disk. Compile its
+// choices for each combination of observations, never any visitor text.
+namespace motion
+
+@derive(std.Json)
+struct StudioRules {
+    disable:Map<str,u64>,hide:Map<str,u64>,
+    action:Vec<u64>,actions:Vec<str>,weight:Vec<u64>,weights:Vec<str>,
+    replace:Vec<u64>,ask:Vec<str>,submit:Vec<u64>,problems:Vec<str>,
+    preview:Vec<u64>,advice:Vec<str>,launch:Vec<u64>,prompts:Vec<str>,
+}
+
+// An unchanged starter may be replaced without asking. A supplied take
+// replaces the manuscript even when it belongs to the current brief.
+fn studio_replace(state:u64) -> u64 {
+    let active=state&1!=0
+    let different=state&2!=0
+    let supplied=state&4!=0
+    let edited=state&8!=0
+    if active && (different || supplied) {return if edited {2} else {1}}
+    if !active && different && edited {return 3}
+    0
+}
+
+fn studio_submit(state:u64) -> u64 {
+    if state&1!=0 {return 2} // reply in progress
+    if state&2!=0 {return 1} // writing or fully locked
+    if state&4!=0 {return 3} // missing brief
+    if state&8!=0 {return 4} // invalid section
+    0
+}
+
+// An editable example can swap directions without inference. A supplied
+// or generated take requires an explicit rewrite of the unlocked parts.
+fn studio_preview(state:u64) -> u64 {
+    let active=state&1!=0
+    let starter=state&2!=0
+    let ready=state&4!=0
+    let current=state&8!=0
+    if !active {return if ready {1} else {0}}
+    if !starter || !ready {return 2}
+    if current {3} else {4}
+}
+
+fn studio_rules() -> StudioRules {
+    let action=Vec.new<u64>()
+    let weight=Vec.new<u64>()
+    let launch=Vec.new<u64>()
+    let disable=Map.new<str,u64>()
+    let hide=Map.new<str,u64>()
+    // One byte describes a control over all eight active / writing / chat
+    // combinations. Only writing freezes the draft itself.
+    let active=0u64
+    let writing=0u64
+    let reserved=0u64
+    for state in 0..8u64 {
+        let bit=1u64<<state
+        if state&1!=0 {active|=bit}
+        if state&2!=0 {writing|=bit}
+        if state&6!=0 {reserved|=bit}
+        let locked=state&4!=0
+        let editing=state&2!=0
+        let available=state&1!=0
+        action.push(if locked {3} else if editing {2} else if available {1} else {0})
+        let loaded=state&4!=0
+        let cached=state&2!=0
+        let detailed=state&1!=0
+        weight.push(if loaded {3} else if cached {2} else if detailed {1} else {0})
+    }
+    disable.insert("model-size",reserved)
+    disable.insert("erase",reserved)
+    disable.insert("format",active|writing)
+    disable.insert("nudge",writing)
+    hide.insert("make",writing)
+    hide.insert("stop",255-writing)
+    hide.insert("studio-example",active)
+    hide.insert("change-line",255-active)
+    let replace=Vec.new<u64>()
+    let submit=Vec.new<u64>()
+    let preview=Vec.new<u64>()
+    for state in 0..16u64 {
+        replace.push(studio_replace(state))
+        submit.push(studio_submit(state))
+        preview.push(studio_preview(state))
+        let asking=state&1!=0
+        let automatic=state&2!=0
+        let worker=state&4!=0
+        let available=state&8!=0
+        launch.push(if asking {2} else if available || (automatic && worker) {0} else {1})
+    }
+    StudioRules {
+        disable,hide,action,weight,replace,submit,preview,launch,
+        actions:["Load AI & draft","Draft with AI","Rewrite unlocked","All parts locked"],
+        weights:["240–247 MB on first use","741–748 MB on first use","Model saved in this browser","Ready on this device"],
+        ask:["","","Replace the current draft and its earlier takes? Cancel to keep your work.","Replace the current brief in the draft editor?"],
+        problems:["","","Finish or stop the current reply in Ask FMP first.","Add a short brief first.","Give each part a few words before rewriting."],
+        advice:["Unlock a part to use this direction.","This version is in the editor. Choose another to switch unlocked parts.","Choose Rewrite unlocked to apply it. Your locked lines stay put."],
+        prompts:["","Your outline is ready. Use the draft button below to load AI and write all three parts.","Finish the current reply, then choose Draft with AI."],
+    }
+}
+
+test "an edited manuscript or custom brief requires confirmation before replacing it" {
+    let rules=studio_rules()
+    assert rules.replace[9]==0 && rules.replace[13]==2
+    assert rules.replace[3]==1 && rules.replace[11]==2 && rules.replace[10]==3
+    assert rules.preview[4]==1 && rules.preview[5]==2 && rules.preview[7]==4 && rules.preview[15]==3
+}
+
+test "draft submission protects locked sections and gives an active reply priority" {
+    let rules=studio_rules()
+    for state in 0..16u64 {
+        if state&1!=0 {assert rules.launch[state]==2 && rules.submit[state]==2}
+        else if state&2!=0 {assert rules.submit[state]==1}
+    }
+    assert rules.submit[12]==3 && rules.submit[8]==4 && rules.submit[0]==0
+    assert rules.launch[4]==1 && rules.launch[6]==0 && rules.launch[8]==0
+    assert rules.action[7]==3 && rules.weight[7]==3
+    assert rules.disable.get("model-size")?==252u64
+}

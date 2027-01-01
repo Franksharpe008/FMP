@@ -1,6 +1,8 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==362 || action==363 {return roll_request(action,text)}
+    if action>=366 && action<=370 {return development_flow(action,text)}
     if action==360 {return repair_start(text)}
     if action==361 {return repair_votes(text)}
     if action>=355 && action<=359 {return worker_graph(action,text)}

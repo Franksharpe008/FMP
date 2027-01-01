@@ -126,20 +126,29 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  const rev=x.revision,model=profile(process.env.FMP_PROFILE||'default')
  const event={action:op,model,at:new Date().toISOString()}
  let prepared,assigned
- if(kind==='project'){
-  const input=field?x[field]:x
-  const {project,fields,team}=worktree(175,{action:op,phase:s?.phase,revision:rev,prior:!!s,input,missing:input===undefined,
-   previous:op==='design'&&s?{goal:s.design.goal,decision:s.decision,verified:s.final?.snapshot}:undefined,
-   current:op==='finish'&&s.phase==='finish'&&stamp(preliminary(root,s))===s.final?.snapshot},4194560)
-  if(op==='design'){
-   s={...project,history:s?.history??[]}
+ if(kind==='edit'||kind==='project'){
+  let token,files
+  if(op==='branch-review'){
+   need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
+   token=branchPacket(root,s).token
+  }else if(op==='review'){
+   const t=task(s,x.id)
+   files=subset(reviewSnapshot(s,t,root,session?.lastGroup),[...t.files,...t.tests])
+   if(s.team)token=ticket(s,t)
+  }
+  const facts=kind==='edit'?{board:boardFacts(s),token,files,key:text(x.id),submitted:text(x.token),marks:s.tasks.map(t=>text(t.green?.files))}:
+   {phase:s?.phase,goal:s?.design?.goal,decision:s?.decision,verified:s?.final?.snapshot,
+    observed:op==='finish'&&s.phase==='finish'?stamp(preliminary(root,s)):undefined}
+  const {change,fields,fresh,team,fold,approval,close}=worktree(366,{action:op,revision:rev,input:field?{[field]:x[field]}:x,...facts},kind==='edit'?32768:4194560)
+  if(fresh){
+   s={...change.project,history:s?.history??[]}
    if(team)s.team=createTeam(root)
   }else{
    // Check the host Unicode fold as well as the native one.
-   if(op==='plan')worktree(214,project.tasks.flatMap(t=>[...t.files,...t.tests].map(f=>f.toLowerCase())))
-   if(op==='approve'){project.approvedSnapshot=stamp(snapshot(root));event.plan=stamp([s.design,s.tasks])}
-   if(op==='finish')approvedBranch(root,s)
-   Object.assign(s,project)
+   if(fold)worktree(214,change.project.tasks.flatMap(t=>[...t.files,...t.tests].map(f=>f.toLowerCase())))
+   if(approval){change.project.approvedSnapshot=stamp(snapshot(root));event.plan=stamp([s.design,s.tasks])}
+   if(close)approvedBranch(root,s)
+   applyChange(s,change)
   }
   Object.assign(event,fields)
  }else if(op==='run'){
@@ -170,20 +179,6 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   return record(runCheck(s,root,prepared))
  }else if(kind==='dispatch'){
   assigned=assign(s,x.assignments,event)
- }else if(kind==='edit'){
-  let token,files
-  if(op==='branch-review'){
-   need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
-   token=branchPacket(root,s).token
-  }else if(op==='review'){
-   const t=task(s,x.id)
-   files=subset(reviewSnapshot(s,t,root,session?.lastGroup),[...t.files,...t.tests])
-   if(s.team)token=ticket(s,t)
-  }
-  const {change,fields}=worktree(212,{action:op,board:boardFacts(s),revision:rev,input:x,
-   key:text(x.id),submitted:text(x.token),token,files,marks:s.tasks.map(t=>text(t.green?.files))},32768)
-  Object.assign(event,fields)
-  applyChange(s,change)
  }else throw Error('Unknown development action')
  return record()
  function record(observation){

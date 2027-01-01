@@ -9,7 +9,8 @@ fn check_module(module:[u8]) -> bool {
 
 fn module_data(bytes:[u8]) -> str fails {std.Malformed} {
     if !check_module(bytes) {fail std.Malformed {at:0}}
-    let packed=try {lz4.compress_block(bytes)?} catch {_=>fail std.Malformed {at:1}}
+    let fast=try {lz4.compress_block(bytes)?} catch {_=>fail std.Malformed {at:1}}
+    let packed=site_block(bytes,move fast)
     let decoded=Vec.zeroed_u8(bytes.len())
     let actual=try {lz4.decompress_block_slice(packed.view_of(),mut decoded.view_of_mut())?}
         catch {_=>fail std.Malformed {at:2}}

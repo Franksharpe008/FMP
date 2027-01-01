@@ -3,7 +3,7 @@
 import {execFile} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {realpathSync} from 'node:fs'
-import {worktree} from './dev-workspace.mjs'
+import {worktree,testOptions,observation} from './dev-workspace.mjs'
 const gate=fileURLToPath(new URL('./dev-gate.cjs',import.meta.url))
 export function reserveOne(root,argv){
  if(process.env.NODE_OPTIONS||process.env.NODE_PATH||argv.length!==2||
@@ -13,7 +13,7 @@ export function reserveOne(root,argv){
  let child,spent=false,finished=false
  const ready=performance.now()
  const done=new Promise(resolve=>{
-  child=execFile(argv[0],['--require',gate,argv[1]],{cwd,shell:false,encoding:'utf8',maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'},(err,out,log)=>{
+  child=execFile(argv[0],['--require',gate,argv[1]],testOptions(cwd),(err,out,log)=>{
    finished=true
    resolve({err,out,log})
   })
@@ -27,9 +27,8 @@ export function reserveOne(root,argv){
   }
   spent=true
   child.stdin.end(Buffer.of(1))
-  const {err,out,log}=await done
-  if(err&&(err.signal||err.killed||!Number.isInteger(err.code)||err.code<1||err.code===113))throw Error('Reserved runtime stopped')
-  return {exit:err?.code??0,log:out+'\n'+log,elapsedMs:Math.round(performance.now()-ready),launcher:'single-use'}
+  const {err:error,out:stdout,log:stderr}=await done
+  return {...observation(ready,{error,stdout,stderr,status:error?.code},true,true),launcher:'single-use'}
  }}
 }
 export function reservationPool(policy){

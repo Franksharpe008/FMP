@@ -21,6 +21,7 @@ fn worker_rule(name:str) -> WorkerRule {
         "graph-links"=>355, "graph-imports"=>356, "graph-bound"=>357,
         "graph-frame"=>358, "graph-loop"=>359,
         "repair-start"=>360, "repair-assessment"=>361,
+        "roll-call"=>362, "roll-table"=>363,
         _=>0,
     }
     let wide=action==190 || action==192 || action==203 || action==205 || action>=240

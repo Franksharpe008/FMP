@@ -9,22 +9,22 @@ import {digest} from './engine.mjs'
 import {advise} from './advisor.mjs'
 
 export function need(ok,msg){if(!ok)throw Error(msg)}
-export function id(x){need(typeof x==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(x),'Expected a short ID');return x}
 export function worktree(action,input,capacity=16384){
  const decision=advise(action,JSON.stringify(input),capacity)
  need(!decision.error&&decision.permission===false,decision.error||'Check the repository observations')
  return decision
 }
-export function rel(x){
- need(typeof x==='string'&&x.length<240,'Expected a safe relative path')
- worktree(79,{paths:[x]})
+function key(x,path){
+ worktree(370,{path,value:typeof x==='string'&&x.length<240?x:''})
  return x
 }
+export const id=x=>key(x,false)
+export const rel=x=>key(x,true)
 // Only load a library explicitly built beside this trusted install. Neither the
 // current worktree nor session messages are searched for a native module.
 export const fastGroups=()=>process.env.FMP_FAST_GROUPS==='1'
 const overlapEnabled=()=>process.env.FMP_OVERLAP_CHECKS==='1'
-const readerFlags=()=>({fast:fastGroups(),overlap:overlapEnabled(),stream:process.env.FMP_STREAM_CHECKS==='1'})
+export const readerFlags=()=>({fast:fastGroups(),overlap:overlapEnabled(),stream:process.env.FMP_STREAM_CHECKS==='1'})
 export const groupControls=(phase,pool)=>worktree(253,{phase,pool:!!pool,fast:fastGroups(),overlap:overlapEnabled()})
 let reader=null, nativePaths=false, gitCommand
 const localRequire=createRequire(import.meta.url)
@@ -267,9 +267,9 @@ export function snapshot(root){
 export const stamp=rows=>digest(JSON.stringify(rows))
 export const subset=(rows,files)=>stamp(files.map(file=>[file,rows[file]??null]))
 export const testOptions=cwd=>({cwd,encoding:'utf8',shell:false,maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'})
-export function observation(start,{stdout,stderr,error,signal,status},child=false){
+export function observation(start,{stdout,stderr,error,signal,status},child=false,reserved=false){
  const elapsedMs=Math.round(performance.now()-start)
- const {exit}=worktree(252,{child,failed:!!error,interrupted:!!(signal||error?.signal||error?.killed),code:Number.isInteger(status)?status:null})
+ const {exit}=worktree(reserved?369:252,{child,failed:!!error,interrupted:!!(signal||error?.signal||error?.killed),code:Number.isInteger(status)?status:null})
  return {exit,log:stdout+'\n'+stderr,elapsedMs}
 }
 export function receipt(argv,tree,{exit,log,elapsedMs,launcher},group=false){

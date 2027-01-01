@@ -83,7 +83,7 @@ Start in the repository root with the same compiler and linker. Edit the shared 
 
 The [offline loader](website/decoder/main.blood) uses Anomaly’s Blood LZ4 package. The initial build fetches the pinned dependency for the page and decoder. Both lockfiles identify the same source. For offline rebuilds, run these fetches once while connected, then set `BLOOD_OFFLINE=1`. Open the page with its own matching assets. The comparison script uses the loader initialized by the opening animation, even if the visitor skips the animation.
 
-The bundler checks each compressed WebAssembly module against the original bytes before writing the page. Visitors receive those two modules in the existing scripts. The browser checks the decoded size and header before instantiating each one.
+For compiled modules between 16 and 131,072 bytes, the [site packer](website/offline_blocks.blood) also tries a bounded search for a smaller LZ4 block. It keeps the standard encoding if the alternative would be as large or larger. The bundler checks each compressed WebAssembly module against the original bytes before writing the page. Visitors receive those two modules in the existing scripts. The browser checks the decoded size and header before instantiating each one.
 
 ```sh
 export BLOOD="$(command -v blood)"
@@ -120,6 +120,14 @@ printf '%s' '[]' | "$work/fmp-agent" worker-rule sites
 git ls-tree -rlz HEAD | "$work/fmp-agent" measure
 "$work/fmp-agent" --help
 ```
+
+Roll Call also works in a detached folder with only Python for text and CSV. After editing [its decisions](package/agent/roll_call.blood), rebuild the agent, then check that the embedded lookup matches exactly.
+
+```sh
+printf 'null' | "$work/fmp-agent" worker-rule roll-table | python3 -c 'import json,sys,pathlib; body=pathlib.Path("package/skills/fmp/companions/roll-call/scripts/roll_call.py").read_text(); table=json.load(sys.stdin); sys.exit(0 if table and body.count(table)==1 else "Regenerate the Roll Call lookup")'
+```
+
+To refresh it, decode the JSON string printed by `worker-rule roll-table` and replace the block from the generated comment through `VERDICTS` in [the standalone checker](package/skills/fmp/companions/roll-call/scripts/roll_call.py). Rebuild the runtime manifest and repeat the check.
 
 The plain text commands take a short task on standard input. The other commands read structured records. See the tests for [queue selection](package/agent/queue.blood), [team decisions](package/agent/team.blood), [matching](package/agent/partners.blood) and [receiving evidence](package/agent/assessment.blood). The separate fmp-blood executable checks paired runs.
 

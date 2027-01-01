@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.23` | [Repair intake](package/agent/repair_conductor.blood) and [source ownership](package/agent/worker_graph.blood). | Checks review evidence and follows calls to the relevant definitions. |
+| `0.8.0-rc.52.dev.24` | [Offline delivery](website/offline_blocks.blood). | Rechecks both modules against their original bytes. |
+| [`0.8.0-rc.52.dev.23`](https://github.com/Franksharpe008/FMP/tree/c16a2fabd19c45d6b4f2fce5072080dccedf4f0f) | [Repair intake](package/agent/repair_conductor.blood) and [source ownership](package/agent/worker_graph.blood). | Checks review evidence and follows calls to the relevant definitions. |
 | [`0.8.0-rc.52.dev.22`](https://github.com/Franksharpe008/FMP/tree/260a739a91495aeb787e70da5e634c21d8b7a471) | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
 | [`0.8.0-rc.52.dev.21`](https://github.com/Franksharpe008/FMP/tree/3ae5b75f2169cd71814c682db345d161e4deb2d8) | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
 | [`0.8.0-rc.52.dev.20`](https://github.com/Franksharpe008/FMP/tree/50a0239cb4eb87badb612e32a94eb6b67fb93a7c) | [Record validation](package/engine/batch.blood) and [offline website](website/browser.blood). | Checks field limits, duplicate IDs, stale records and offline delivery. |
@@ -367,3 +368,15 @@ The whole tree contains 1,735,310 Blood bytes out of 2,764,227 (62.78%). The oth
 [Method coaching](website/list_policy.blood) and [record checks](website/record_policy.blood) now decide when to request confirmation, which problem to show first and what examples to offer. The browser script shrank by 2,517 bytes while the page grew by 1,726. The opening animation was unchanged. In Chromium, 4,624 observations and 16 downloaded files matched the previous build across phone and desktop, local files and HTTP. The checks included browsers with WebAssembly disabled. The live on-device session passed follow-up, draft handoff, locked text, undo and stop.
 
 The same 384 package tests passed after the fix, including the reorganized team and workspace fixtures. All 231 agent, 50 engine, 40 site, one decoder and 31 startup checks passed. All 296 command comparisons matched with the expected version change. Upgrade, rollback and reinstall passed in an isolated account. The public download stays at release candidate 51.
+
+## Development build 24
+
+The whole tree measures 1,759,029 Blood bytes out of 2,778,733 (63.30%). Other source shrank by 9,213 bytes to 1,019,704. Blood source grew by 23,719 bytes. The compiled advisor grew by 49,468 bytes.
+
+Most of the reduction came from [packing the offline website](website/offline_blocks.blood). The opening and comparison scripts fell from 78,855 to 71,415 bytes. Both decoded modules and the loader matched the previous build byte for byte. Those 7,440 bytes are a delivery saving. The remaining 1,773 came from changes to the project, Roll Call and Studio, including the generated page and standalone lookup.
+
+- [Project and session decisions](package/agent/development_flow.blood) matched the previous build on 33 command scenarios, 27 session configurations and 58 ID and path observations. File, command and Git checks stay in the host.
+- [Roll Call](package/agent/roll_call.blood) matched on 33 comparisons across the previous, detached and integrated commands. The generated lookup matched 1,024 cases. The integrated check handled 400,000 observations and refused oversize input. It adds one local adapter call. The detached text and CSV path still needs only Python.
+- [Studio](website/studio_rules.blood) matched 600 observations using scripted replies, including failures, locked text, stale replies, cancellation and undo. The live on-device session passed chat, follow-up, a three-part draft, locked revision, undo and stop. The opening and draft controls worked in Chromium, Firefox and WebKit on local files at phone and desktop widths. The first Firefox automation run failed with a mismatched browser driver. Retesting with the matching driver passed.
+
+All 384 existing package tests, 236 agent checks, 50 engine checks, 44 website checks, the decoder test and 31 startup checks passed. The 296 command comparisons included the expected version change. Upgrade, rollback and reinstall passed in a temporary account. This build measures delivery size and compatibility. The previous speed and Superpowers results still apply only to their original experiments.

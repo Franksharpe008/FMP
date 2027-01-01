@@ -82,6 +82,23 @@ fn draft_form() -> str {
     ])
 }
 
+// Keep one inert row on the page. Each section gets its own linked label
+// and controls when the editor attaches the three manuscript fields.
+fn draft_section() -> str {
+    let art=node("div",[("class","print"),("aria-hidden","true")],[
+        node("svg",[("viewBox","0 0 80 80")],[])
+    ])
+    let words=group("words",[
+        node("label",[],[]),node("p",[],[]),
+        node("textarea",[("rows","2"),("maxlength","300"),("hidden","")],[])
+    ])
+    let lock=node("button",[("type","button"),("class","pin"),("aria-pressed","false"),("hidden","")],[
+        symbol_ref("unlock"),caption("span","Lock")
+    ])
+    let rethink=node("button",[("type","button"),("class","remix"),("hidden","")],["↻ Rethink"])
+    node("template",[],[node("section",[("class","beat")],[art,words,lock,rethink])])
+}
+
 fn studio_panel() -> str {
     group("bench",[
             draft_form(),
@@ -94,7 +111,7 @@ fn studio_panel() -> str {
                     "Write a brief or try an example. Each part can be edited and locked separately."
                 ]),
                 node("p",[("id","detail-result"),("role","status"),("hidden","")],[]),
-                identified("div","paper",[]),
+                identified("div","paper",[draft_section()]),
                 node("div",[("id","preview-tools"),("hidden","")],[
                     node("button",[("class","button dark small"),("id","edit-take"),("type","button")],[
                         "Edit this version"
