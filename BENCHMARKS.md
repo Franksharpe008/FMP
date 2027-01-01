@@ -212,6 +212,32 @@ The new checks compare a stated trial cost with a single clear dollar cap, keep 
 
 [Original draw](docs/downloads/guide-fresh.json) · [Eight paired replays](docs/downloads/business-replay.json) · [All practice grades and later checks](docs/downloads/business-practice.csv) · [Replay method](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
 
+### What happens when a customer fixes the price?
+
+An owner wanted to try a new service without changing the price. The old FMP planner treated this as a request to preserve everything. The [Blood development build](https://github.com/Franksharpe008/FMP/tree/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631) offered three approaches, including giving a customer two appointment options with the quote. A separate review now catches a discount written as “20% off” when the owner asked to keep the price fixed. Both changes are covered by tests. Neither earns a speed claim because the result changed.
+
+This checkpoint reached 30.16% Blood across the project. The [source measurement and checks](https://github.com/Franksharpe008/FMP/blob/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631/BLOOD.md) refer to this exact revision. The public ZIP remains release candidate 51.
+
+#### How quickly can FMP prepare a brainstorm?
+
+For a silent animation about a river, the previous command and both new paths returned the same structured plan. The native command took a median **3.89 ms** to start and return it. The portable update took **60.15 ms**, about a millisecond longer than the earlier command. No model wrote an answer during these measurements. A faster start says nothing about which idea people prefer.
+
+| Task in the data | Previous FMP | Portable update | Native Blood | Median paired ratio, previous / native |
+| --- | ---: | ---: | ---: | ---: |
+| 0 · Look up repair help | 57.27 ms | 58.97 ms | 3.77 ms | 14.97× |
+| 1 · Find the invoice method | 56.49 ms | 59.96 ms | 3.99 ms | 14.34× |
+| 3 · Choose a guide | 66.81 ms | 66.98 ms | 4.04 ms | 16.46× |
+| 4 · Suggest a first step | 62.41 ms | 64.35 ms | 4.35 ms | 14.28× |
+| 5 · Check two jobs for dependencies | 58.71 ms | 57.99 ms | 4.05 ms | 14.76× |
+| 7 · Check which job can start | 59.37 ms | 60.94 ms | 3.68 ms | 16.42× |
+| 8 · Prepare three animation directions | 59.06 ms | 60.15 ms | 3.89 ms | 15.25× |
+
+The native executable starts the compiled checks directly. The portable command also starts its host and loads the adapter and compiled module. Startup is included in every trial. We did not isolate those costs. Portable medians were slower on six of seven comparable tasks. These measurements compare FMP builds only. The separate comparison with Superpowers measures coordination.
+
+**How to repeat it.** On one Apple silicon Mac, we used the [previous build](https://github.com/Franksharpe008/FMP/tree/391290ff85d01fef7351d78f412f5045ce64b8bb) and the [new build](https://github.com/Franksharpe008/FMP/tree/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631) with Node 24.21.0 and Blood 0.0.30. For each [command and input pair](docs/downloads/command-inputs.json), supply the second string on standard input. Run the command after `node package/skills/fmp/scripts/fmp.mjs` on both revisions and after `fmp-agent fmp` on the [native build](https://github.com/Franksharpe008/FMP/blob/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631/BUILD.md#run-a-portable-command-directly-in-blood). Start a fresh process for each invocation. The recorder reused one empty working directory and home across these read-only calls. Measure from just before launching the child through collecting its output. Use all six orders twice per task.
+
+[Download all 108 trials](docs/downloads/command-starts.csv). Task numbers are zero-based. The candidate column is the portable update. Each digest covers the exit status, parsed output (trimmed for plain text) and error output as a compact JSON array. Both new paths agreed in all 108 trials. All three agreed in 84, with native finishing first against the previous command in all 84. The 12 service trials (task 2) and 12 discount checks (task 6) remain visible and are excluded from ratios. For each other task, take the median of the 12 individual time ratios.
+
 ### Finding the right first check in a project
 
 We compared three FMP commands on one Apple silicon Mac. Each looked at file names and directory entries to identify the stack, testing and benchmark signals, and a suggested first check. Every timed result matched the old command after parsing. We rejected partial scans. No model was involved.
