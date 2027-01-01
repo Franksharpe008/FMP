@@ -1,6 +1,6 @@
 # From source to a working copy
 
-The installer and local examples use the included WebAssembly files. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [compiler commands](package/engine/build.mjs) and the [optional native repository helper](package/engine/native/repository.c).
+The installer and local examples use the included WebAssembly files. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [Blood build driver](package/forge/main.blood) and the [optional native repository helper](package/engine/native/repository.c).
 
 ## Run the software tests
 
@@ -18,7 +18,18 @@ npm run build
 npm test
 ```
 
-If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The build tests both Blood packages and refreshes engine.wasm and advisor.wasm under package/skills/fmp/scripts. For a modified build, refresh the local runtime file list with `node tools/manifest.mjs` from the repository root after reviewing the changes. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
+If you already have a compatible wasm-ld, set BLOOD_WASM_LD to that executable instead. The driver checks and tests the engine and agent, then compiles the checker, advisor and scheduler in a private temporary directory. It waits for all three compiles before replacing engine.wasm, advisor.wasm and shop.wasm in package/skills/fmp/scripts. The package includes the sources needed for all three. For a modified build, review your changes before refreshing the local runtime file list with `node tools/manifest.mjs` from the repository root. This maintainer command also needs the compiler. Leave the downloaded manifest untouched when verifying an original release. The manifest checks for accidental differences, not publisher identity.
+
+### Direct Blood commands
+
+Start at the repository root. With the same compiler and linker settings, these commands rebuild the runtime and regenerate the list of file hashes. The installer and ordinary users still use the bundled runtime.
+
+```sh
+(cd package/forge && "$BLOOD" check && "$BLOOD" test && "$BLOOD" run forge.main -- build)
+(cd package/forge && "$BLOOD" run forge.main -- manifest)
+```
+
+The [manifest builder](package/forge/manifest.blood) rejects links, special files and forbidden extensions. It writes the replacement only after it reads the entire file list. A failed compile leaves earlier modules available. A failure while copying individual completed files can require a rebuild.
 
 The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
 
@@ -36,7 +47,7 @@ Expect `{"stale":[false,true]}`. A malformed or empty batch should exit with an 
 
 ## Update the browser comparison
 
-After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js` and copies the shared CSV parser into `docs/assets/batch.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
+After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. The direct equivalent is `(cd website && "$BLOOD" run motion.main -- compare)`. The [Blood assembly step](website/comparison.blood) uses the [browser binding](website/comparison.js) and stops if an expected section is missing. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js` and copies the shared CSV parser into `docs/assets/batch.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
 
 ## Rebuild the page and animation
 

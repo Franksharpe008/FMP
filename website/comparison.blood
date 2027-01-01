@@ -1,0 +1,68 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Build the same offline adapter for local files and for the hosted page.
+namespace motion
+
+fn embedded(wasm:[u8]) -> str fails {std.Malformed} {
+    let n = std.enc.base64_encoded_len(wasm.len(),.Standard)
+    let out = Vec.filled<u8>(n,0)
+    let _count = std.enc.base64_encode_into(wasm,.Standard,mut out)
+    std.text.from_utf8_slice(out)?
+}
+
+fn fragment(src:str,start:str,stop:str) -> str fails {std.Malformed} {
+    let bytes:[u8]=src
+    let a=std.bytes.find(bytes,0,src.len,start)
+    let b=std.bytes.find(bytes,a,src.len,stop)
+    if a==src.len || b==src.len || b<=a {fail std.Malformed {at:a}}
+    src[a..b].clone().replace("export ","")
+}
+
+// A marker must occur once. A missing or ambiguous slice is a build error.
+fn fill_once(src:str,key:str,value:str) -> str fails {std.Malformed} {
+    if key.len==0 || src.split(key).len()!=2 || value.contains(key) {fail std.Malformed {at:0}}
+    src.replace(key,value)
+}
+
+fn bindings(host:str,creative:str,engine:str) -> str fails {std.Malformed} {
+    let fields=fragment(creative,"const need=","// The host provides")?
+    let terms=fragment(creative,"const words=s=>","// A comparison session")?
+    let memory=fragment(engine,"const view =","function key(")?
+    let review=fragment(engine,"export function creativeReview","export function studioGate")?
+    let allocator=fill_once(memory,"core.blood_alloc","ready().blood_alloc")?
+    let gate=fill_once(review,"core.creative_review","ready().creative_review")?
+    let prepared=fill_once(host,"/*__FIELDS__*/",fields)?
+    let blocks=fill_once(prepared,"/*__MEMORY__*/",allocator)?
+    let normalized=fill_once(blocks,"/*__TERMS__*/",terms)?
+    fill_once(normalized,"/*__REVIEW__*/",gate)?
+}
+
+fn compare_bundle() needs {std.sys.Fs} fails {std.sys.IoError,std.Malformed} {
+    let scripts="../package/skills/fmp/scripts"
+    let host=std.sys.Fs.read_text("comparison.js")?
+    let creative=std.sys.Fs.read_text("${scripts}/creative.mjs")?
+    let engine=std.sys.Fs.read_text("${scripts}/engine.mjs")?
+    let wasm=std.sys.Fs.read("${scripts}/engine.wasm")?
+    let batch=std.sys.Fs.read_text("${scripts}/batch.cjs")?
+    let binding=bindings(host,creative,engine)?
+    let script=fill_once(binding,"__BLOOD_MODULE__",embedded(wasm)?)?
+    std.sys.Fs.write_atomic("../docs/assets/blood.js",script)?
+    std.sys.Fs.write_atomic("../docs/assets/batch.js",batch)?
+}
+
+test "offline comparison reuses the intended exported section only" {
+    assert fragment("end!start export a b end!later","start","end!")?=="start a b "
+    assert fill_once("a @ b","@","image")?=="a image b"
+}
+
+test "stop publication if the CLI boundary or browser slot changes" {
+    for value in ["no marker","one one"] {
+        let bad=try {let _s=fill_once(value,"one","image")?;false}
+            catch {std.Malformed {..} => true}
+        assert bad
+    }
+    for src in ["a","b","ba",""] {
+        let bad=try {let _s=fragment(src,"a","b")?;false}
+            catch {std.Malformed {..} => true}
+        assert bad
+    }
+}

@@ -1,0 +1,89 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace forge
+
+fn allowed(path:str) -> bool {
+    for suffix in [".node",".log",".pyc",".blood",".c",".env",".key",".pem"] {
+        if path.ends_with(suffix) {return false}
+    }
+    true
+}
+
+// Match the original UTF-16 filename order. Supplementary characters fall
+// between the ranges ending at U+D7FF and starting at U+E000.
+fn path_order(a:str,b:str) -> std.Ordering {
+    let left:[u8]=a
+    let right:[u8]=b
+    for i in 0..std.num.min(left.len(),right.len()) {
+        let x=left[i]
+        let y=right[i]
+        if x==y {continue}
+        if x>=240 && y>=238 && y<240 {return .Less}
+        if y>=240 && x>=238 && x<240 {return .Greater}
+        return if x<y {.Less} else {.Greater}
+    }
+    std.Ord.cmp(left.len(),right.len())
+}
+
+// Sort each directory independently. Flattening and sorting whole paths would
+// change the relative order of a folder and a sibling with the same prefix.
+fn inventory(root:str,path:str,mut lines:Vec<str>)
+    needs {std.sys.Fs} fails {std.sys.IoError} {
+    let src=std.path.join(root,path)
+    let info=std.sys.Fs.stat(src)?
+    if info.kind==std.sys.FileKind.Dir {
+        let items=std.sys.Fs.list_lossless(src)?
+        if items.invalid.len()>0 {fail std.sys.io(std.sys.IoKind.Invalid,src)}
+        let names:Vec<str>=[]
+        for entry in items.entries {names.push(entry.name.clone())}
+        names.sort_by(path_order)
+        for name in names {inventory(root,"${path}/${name}",mut lines)?}
+        return
+    }
+    if info.kind!=std.sys.FileKind.File || !allowed(path) {
+        fail std.sys.io(std.sys.IoKind.Invalid,"Unexpected runtime file ${path}")
+    }
+    let data=std.sys.Fs.read_regular_bounded_nofollow(src,info.len)?
+    if data.len()!=info.len {fail std.sys.io(std.sys.IoKind.Invalid,src)}
+    let hex=std.enc.hex_str(std.crypto.sha256(data.view_of()))
+    let key=std.json.encode(path)
+    lines.push("  ${key}: \"${hex}\"")
+}
+
+fn manifest(root:str) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let lines:Vec<str>=[]
+    for path in ["launch.mjs","package/LICENSE","package/NOTICE","package/THIRD-PARTY",
+        "package/package.json","package/skills/fmp"] {
+        inventory(root,path,mut lines)?
+    }
+    let rows=std.text.join(lines,",\n")
+    std.sys.Fs.write_atomic("${root}/runtime.json","{\n${rows}\n}\n")?
+}
+
+test "keep build files and keys out of the agent download" {
+    for path in ["a.node","x.log","cache.pyc","bridge.blood","pin.c",".env","cert.key","keys/z.pem"] {
+        assert !allowed(path)
+    }
+    assert allowed("scripts/engine.wasm") && allowed("refs/guide.md")
+}
+
+test "runtime paths remain relative and file hashes are stable" {
+    provide {std.sys.Host} {
+        let temp=std.test.TempDir.new()?
+        let root=temp.path()
+        defer temp.close_quiet()
+        std.sys.Fs.make_dir_all("${root}/bin/data")?
+        std.sys.write_text("${root}/bin/data-z","other")?
+        std.sys.write_text("${root}/bin/data/a","abc")?
+        let lines:Vec<str>=[]
+        inventory(root,"bin",mut lines)?
+        assert lines.len()==2
+        assert lines[0]=="  \"bin/data/a\": \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""
+        assert lines[1].starts_with("  \"bin/data-z\": ")
+    }
+}
+
+test "sorting a supplementary character stays compatible with the installer" {
+    let names=["","🎬","a2","a","Ā"]
+    names.sort_by(path_order)
+    assert names==["a","a2","Ā","🎬",""]
+}

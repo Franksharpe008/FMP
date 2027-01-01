@@ -2,11 +2,24 @@
 namespace motion
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
+        let args=std.os.args()
+        if args.len()==1 && args[0]=="compare" {
+            try {compare_bundle()?} catch {
+                std.Malformed {at} => {
+                    std.sys.Stdio.write_err_bytes("Check the comparison binding, module and CLI source boundaries.\n")?
+                    fail std.Malformed {at}
+                },
+                _ => ?,
+            }
+            return
+        }
+        if args.len()>0 {
+            std.sys.Stdio.write_err_bytes("Use compare for the offline comparison or no arguments for the main page.\n")?
+            std.sys.Process.exit(2)
+            return
+        }
         let wasm = std.sys.Fs.read("motion.wasm")?
-        let n = std.enc.base64_encoded_len(wasm.len(),.Standard)
-        let out = Vec.filled<u8>(n,0)
-        let _count = std.enc.base64_encode_into(wasm,.Standard,mut out)
-        let b64 = std.text.from_utf8_slice(out)?
+        let b64 = embedded(wasm)?
         let host = std.sys.Fs.read_text("canvas.js")?
         let result = host.replace("__BLOOD_MODULE__",b64)
         let csv = std.sys.Fs.read_text("../docs/downloads/coordination.csv")?
