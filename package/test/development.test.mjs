@@ -36,14 +36,4 @@ function project(t){
   extra:()=>{write('new-file','unreviewed');return true}
  }
 }
-contracts(15,[
- "all fifteen reference skills are accessible as data without launching an external hook",
- "development entry stays off before opt-in, resumes across models and rejects stale writers",
- "isolated start makes a new git worktree without altering the original",
- "new branch workflow runs red and green, two reviews and the original full suite before completion",
- "different checks, unexpected failures, changed tests and stale review cannot pass",
- "feedback blocks the next step and requires a checked revision",
- "independent work can be handed off while conflicting paths and dependencies wait",
- "receiver verifies the actual tree and invalidates altered receipts and edits",
- "failed repair persists and requires diagnosis, then re-evaluation and an independent reviewer"
-],project)
+contracts(15,project)

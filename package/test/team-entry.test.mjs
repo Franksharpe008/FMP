@@ -1,7 +1,7 @@
 // Frank Sharpe · MIT
 import {contracts} from './contracts.mjs'
 import connector,{sessionStart} from '../skills/fmp/scripts/team-host.mjs'
-contracts(61,['coordinator hook reaches each event once and does not redirect a child'],()=>{
+contracts(61,()=>{
  const hooks={},skills=[]
  const ctx={skill:{transform:fn=>fn({add:s=>skills.push(s)})},session:{
   get:async({sessionID:id})=>id==='missing'?null:{id,parentID:id==='worker'?'parent':null},

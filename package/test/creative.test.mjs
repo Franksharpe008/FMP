@@ -8,14 +8,7 @@ import {join} from 'node:path'
 import {inspire,originality,creativeContext} from '../skills/fmp/scripts/creative.mjs'
 import {creativeReview} from '../skills/fmp/scripts/engine.mjs'
 const example=fileURLToPath(new URL('../examples/originality.json',import.meta.url))
-contracts(9,[
- "creative exploration is seeded, variable and domain-aware",
- "leave maintenance, fixed style and unrelated work alone",
- "a surface change is flagged and fresh concepts stay separate",
- "a repeated excerpt and a duplicated alternative both surface",
- "required structure is preserved and unknowns never become proof",
- "CLI and prompt hook add guidance without saving creative briefs"
-],t=>{
+contracts(9,t=>{
  let cwd
  const cli=(args,input)=>runCLI(args,input,{cwd,env:{...process.env,FMP_HOME:join(cwd,'memory')}})
  return {

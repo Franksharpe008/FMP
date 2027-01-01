@@ -7,11 +7,7 @@ const {examples,holdout}=JSON.parse(readFileSync(new URL('../examples/discovery/
 const page=make(JSON.stringify)
 const cli=make(x=>digest(stableJSON(x)))
 const search=([rows,blocked,prior])=>cli.search(rows,new Set(blocked),prior,Infinity)
-contracts(67,[
- "browser and CLI derive the same method without showing it the reserved labels",
- "an exact prior method is tried once and still faces new constraints",
- "an already correct input needs no operations and ambiguous evidence is visible"
-],{
+contracts(67,{
  labels:()=>[examples,holdout],page:a=>page.propose(...a),cli:a=>cli.propose(...a),
  search,absent:a=>search(a).program===undefined,transform:a=>page.transform(...a)
 })

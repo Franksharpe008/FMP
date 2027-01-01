@@ -5,19 +5,7 @@ import {readFileSync} from 'node:fs'
 import {canReuse} from '../skills/fmp/scripts/engine.mjs'
 import {createWorkflow,plan,choosePath} from '../skills/fmp/scripts/workflow.mjs'
 const amount=(i,d)=>i.n+Object.values(d).reduce((n,v)=>n+v.n,0)
-contracts(6,[
- "Blood requires check, scope match and cost headroom",
- "plan compares revisions without executing file content",
- "reuse requires fresh checks, with private cache and transitive invalidation",
- "changing profile, environment or project and effect dependencies force rebuilds",
- "invalid saved value invalidates its descendants and a failed rebuild cannot pass",
- "reject malformed plans before any build, including circular dependencies",
- "no cross-session sharing or concurrent cache mutation",
- "explicit immutable mode protects nested results across edits",
- "only matching measured routes can displace the current path",
- "a faster average cannot hide an expensive case",
- "route through the CLI is read only and accepts a real record"
-],()=>{
+contracts(6,()=>{
  let spec,run,pending,last,checks=0
  return {
   reuse:a=>canReuse(...a),nonfinite:a=>canReuse(...a,Infinity,0),

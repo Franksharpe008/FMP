@@ -9,14 +9,7 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 const cwd=fileURLToPath(new URL('../skills/fmp/scripts/',import.meta.url))
 const py=execFileSync('python3',['-c','import sys;print(sys.executable)'],{encoding:'utf8'}).trim()
-repairs(41,[
-  "keep three files even when the diagnosed owner was omitted",
-  "reject stale files, wrong owners, missing and invalid line numbers",
-  "trace never broadens the approved inventory",
-  "do not infer agreement from partial names or a different path",
-  "nested frames must be unambiguous",
-  "do not truncate a traced method"
-])
+repairs(41)
 function throughCli(t,mode) {
  const dir=realpathSync(mkdtempSync(join(tmpdir(),'fmp-frame-')))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -46,8 +39,4 @@ print(json.dumps(dict(role=p['role'],answer=a,token=p['token'])))`)
  assert.equal(readFileSync(join(dir,'total.py'),'utf8'),body)
  return r
 }
-contracts(50,[
- "start to finish includes the omitted file and checks the final handoff",
- "trace does not override a review veto",
- ...["tamper","stale"].map(x=>"invalid trace stops before any agent call "+x)
-],t=>({run:mode=>throughCli(t,mode)}))
+contracts(50,t=>({run:mode=>throughCli(t,mode)}))

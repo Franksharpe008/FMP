@@ -28,12 +28,4 @@ function fixture(t){
   race:body=>Promise.all([attempt(body),attempt(body)])
  }
 }
-contracts(36,[
- "fresh process resumes and stale commands cannot overwrite a round",
- "hold partial evidence or wrong order and separate recoveries",
- "a verified winner becomes the floor and reserved cases cannot be reused",
- "unverified changes only inform a new trial",
- "halt and retain prior work after interrupted",
- "halt and retain prior work after stale",
- "two concurrent writers cannot both record"
-],fixture)
+contracts(36,fixture)

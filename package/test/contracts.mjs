@@ -14,11 +14,21 @@ export function runCLI(args,input='',{cwd,env,promptEntry=false}={}){
  assert.notEqual(p.status,null)
  return {status:p.status,stdout:p.stdout,stderr:p.stderr}
 }
-export function contracts(suite,titles,setup,commands={}){
- assert(titles.length>0)
- const inventory=new WebAssembly.Instance(binary,{env:{fmp_call(){throw Error("inventory is read only")}}}).exports
- inventory.__wasm_call_ctors?.()
- assert.equal(inventory.case_count(suite),titles.length,"incomplete suite")
+export function caseNames(suite){
+ const core=new WebAssembly.Instance(binary,{env:{fmp_call(){throw Error("inventory is read only")}}}).exports
+ core.__wasm_call_ctors?.()
+ const cap=16384,p=core.blood_alloc(cap,16)>>>0
+ assert(p,'test inventory buffer')
+ try{
+   const n=core.case_list(suite,p,cap)
+   assert(n>0&&n<=cap,'missing suite '+suite)
+   const titles=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(new Uint8Array(core.memory.buffer,p,n)))
+   assert(Array.isArray(titles)&&titles.length===core.case_count(suite),'incomplete suite '+suite)
+   return titles
+ }finally{core.blood_free(p,cap)}
+}
+export function contracts(suite,setup,commands={}){
+ const titles=caseNames(suite)
  const encode=new TextEncoder(),decode=new TextDecoder('utf8',{fatal:true})
  for(const [i,title] of titles.entries())test(title,t=>{
    // An async fixture owns a short transcript per case. Resume in fresh Wasm,

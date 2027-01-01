@@ -36,9 +36,4 @@ function prepare(t){
   inspect:write("require('node:assert/strict').equal(global.x,undefined);console.log(process.pid)")
  }
 }
-contracts(40,[
- "The reserved process reads the final script only on release and is single use",
- "Unused slots close without executing the script",
- "No other command may claim a waiting process",
- "Consecutive reserved processes have separate globals, modules and exit evidence"
-],prepare)
+contracts(40,prepare)

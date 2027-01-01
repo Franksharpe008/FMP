@@ -5,12 +5,7 @@ import {readFileSync} from 'node:fs'
 import {entry,recommend} from '../skills/fmp/scripts/task-entry.mjs'
 import {annotate} from '../skills/fmp/scripts/opencode-entry.mjs'
 import {creativeContext} from '../skills/fmp/scripts/creative.mjs'
-contracts(11,[
- "natural entry decisions, explicit opt-outs, multi-intent and follow-up boundaries",
- "agent gets a review path, sandbox limits and a short core index",
- "one-line local routing result does not imply host delivery or leak private text",
- "a separate check after a creative request preserves both choices and permissions"
-],()=>{
+contracts(11,()=>{
  let event,parts
  return {
   entry,recommend,creativeContext,

@@ -8,19 +8,7 @@ function stream(rows,...args){
  const {status,stdout}=runCLI(['exchange','--stream',...args],rows.map(x=>JSON.stringify(x)).join('\n')+'\n')
  return {status,rows:stdout.trim().split('\n').map(x=>JSON.parse(x))}
 }
-contracts(12,[
- "verified current receipt works across fresh CLI calls without key order dependence",
- "blocked receipt remains blocked on replay, edits cannot bless it",
- "the host binds task identity, revision and current content even when outcome is unchanged",
- "unknown, unbounded or malformed requests never pass",
- "creative review never silently clears a hold in live or single checks",
- "creative choices need a person even with clean comparison results",
- "narrow edits preserve direction and next step",
- "batch digest matches reference, independent of input key order",
- "a malformed record in a stream cannot authorize the next job",
- "host destination policy is separate from proposed actions",
- "route is usable at the agent entry point, combined with stream and separate from verify"
-],{
+contracts(12,{
  exchange,verify,route,creativeContext,
  live:q=>JSON.parse(createLive()(JSON.stringify(q))),
  referenceDigest:q=>digest(stableJSON(q)),

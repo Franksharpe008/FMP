@@ -2,15 +2,7 @@
 import {contracts} from './contracts.mjs'
 import {completion,digest,restartFlags} from '../skills/fmp/scripts/engine.mjs'
 import {focus,resolveTask} from '../skills/fmp/scripts/agent.mjs'
-contracts(51,[
- "Blood checks a fresh observation and an independently verified result",
- "recover automatically while isolating input, then stop immediately on success",
- "stale proofs, unverified statements and a throwing adapter never satisfy a task",
- "cancellation prevents callbacks and late results are refused",
- "short guidance is limited by model and check count",
- "paired restart flags from the command line preserve identifiers exactly",
- "all combinations of exact labels match an independent tuple comparison"
-],()=>{
+contracts(51,()=>{
  let event,calls=0,reason
  const done=req=>({...req,status:'completed'})
  const run={

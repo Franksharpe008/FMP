@@ -198,6 +198,7 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
 
 @export("exercise")
 pub fn exercise(suite:i32,id:i32) -> i32 {
+    if id<0 || id>=case_count(suite) {return 12}
     provide {Api} {
         try {if run_case(suite,id)? {0} else {10}}
         catch {std.Malformed {at} => at.to_i32(),std.json.Bad {..} => 11}

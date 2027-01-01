@@ -4,13 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {current,freshness,sourceURL} from '../skills/fmp/scripts/current.mjs'
-contracts(7,[
- "checks are opt-in, cached, conditional and fail closed when the source is unreachable",
- "only public metadata endpoints are allowed",
- "a candidate must earn a verified gain on the registered inputs before selection",
- "entry refresh checks at most one watch, skips fresh data and backs off on failures",
- "new release invalidates a previously registered test plan"
-],(t,id)=>{
+contracts(7,(t,id)=>{
  if(id===1)return {url:a=>sourceURL(...a)}
  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'fmp-watch-'))
  const root=path.join(tmp,'repo'),before=process.env.FMP_HOME

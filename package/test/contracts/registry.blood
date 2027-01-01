@@ -1,0 +1,542 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The same (suite, index) pair selects a public name and a test in run_case.
+// Inventory discovery has no Api capability. Keep the independent size check
+// in main.blood so a shortened registration cannot strand an existing case.
+namespace checks
+
+fn case_names(suite:i32) -> Vec<str> {
+    if suite==1 {return [ // shop.test.mjs
+        "multi-stage shop finds a verifiable tight lower bound",
+        "a feasible incumbent survives a tie unchanged",
+        "strict improvement on avoidable idle time",
+        "no silently ignored constraints or malformed job entries",
+        "reject conflicts and missing measurements in a submitted plan",
+        "current request alone determines the recheck",
+        "ordered zero-duration milestones are checked, including machine occupancy",
+        "clean CLI receiver rejects stale work",
+        "a new duration invalidates the old starts, new starts work and carry no permissions",
+        "stop on changed machine order, missing trust context or partially executed orders",
+        "even equal finish times require current evidence",
+        "a milestone becoming work preserves original machine order",
+        "revision CLI rechecks changed work in a fresh process and denies tampered evidence",
+        "review keeps a strong alternative on ties and shows completion times for each choice",
+        "review does not conceal an invalid alternative or assume a missing plan",
+        "the CLI receiver detects a changed alternative",
+    ]}
+    if suite==2 {return [ // shift.test.mjs
+        "Blood refuses any missing, malformed or expired clearance",
+        "independent Blood validation catches closures, deadlines, overlap and prerequisites",
+        "six independently solved factories, wrong holds and changed inputs",
+        "missing inputs or incomplete search never become a proven hold",
+        "new CLI processes must reject revoked and substituted shift receipts",
+    ]}
+    if suite==3 {return [ // gains.test.mjs
+        "an equal-quality 2x gain must hold in every declared pair",
+        "ties, slowdowns and failed controls cannot hide behind faster rows",
+        "no acceleration for a wrong baseline and no credit for slower repairs",
+        "missing trials stay in the denominator and stop a combined cycle",
+        "duplicate inputs and changed or missing evidence fail closed",
+        "Blood enforces the 15% floor, quality and conservative timer bounds",
+        "batch preserves each original check and unresolved job across the CLI",
+        "batch rejects invalid IDs, unknown jobs, state changes and partial returns",
+        "a majority win cannot certify an all-input win through the normal cycle",
+    ]}
+    if suite==4 {return [ // rates.test.mjs
+        "caller changes cannot mutate an open book or its answers",
+        "review errors do not consume a revision or permit accidental term changes",
+        "public in-process price API matches the older independent checker on unseen edits",
+        "bad IDs, input schema, amounts and duplicate prices are rejected",
+    ]}
+    if suite==5 {return [ // resolve.test.mjs
+        "a repair keeps the correct parts and does not edit the proposal",
+        "correct, partial, extra and unreadable answers are distinguishable",
+        "unrecognized scopes and ambiguous references stop the check",
+        "the current run and version must both match exactly",
+        "direct and repaired outputs match independent labels on novel mixed records",
+        "the packaged command accepts a document or stdin and rejects unsafe assumptions",
+    ]}
+    if suite==6 {return [ // workflow.test.mjs
+        "Blood requires check, scope match and cost headroom",
+        "plan compares revisions without executing file content",
+        "reuse requires fresh checks, with private cache and transitive invalidation",
+        "changing profile, environment or project and effect dependencies force rebuilds",
+        "invalid saved value invalidates its descendants and a failed rebuild cannot pass",
+        "reject malformed plans before any build, including circular dependencies",
+        "no cross-session sharing or concurrent cache mutation",
+        "explicit immutable mode protects nested results across edits",
+        "only matching measured routes can displace the current path",
+        "a faster average cannot hide an expensive case",
+        "route through the CLI is read only and accepts a real record",
+    ]}
+    if suite==7 {return [ // current.test.mjs
+        "checks are opt-in, cached, conditional and fail closed when the source is unreachable",
+        "only public metadata endpoints are allowed",
+        "a candidate must earn a verified gain on the registered inputs before selection",
+        "entry refresh checks at most one watch, skips fresh data and backs off on failures",
+        "new release invalidates a previously registered test plan",
+    ]}
+    if suite==8 {return [ // readiness.test.mjs
+        "Blood checks exact evidence and distinguishes review from failed checks",
+        "dependency order is irrelevant and holds transitively block later work",
+        "malformed or ambiguous evidence is refused",
+        "receiver refuses stale, modified and permission-bearing receipts",
+        "routing preserves correct proposals, records corrections and holds malformed proposals",
+        "model snapshot is pinned to an explicit local workspace and never contains raw evidence",
+        "one bad message cannot grant the next job permission or reuse the prior result",
+        "duplicate proof fields fail instead of overriding a failed check",
+    ]}
+    if suite==9 {return [ // creative.test.mjs
+        "creative exploration is seeded, variable and domain-aware",
+        "leave maintenance, fixed style and unrelated work alone",
+        "a surface change is flagged and fresh concepts stay separate",
+        "a repeated excerpt and a duplicated alternative both surface",
+        "required structure is preserved and unknowns never become proof",
+        "CLI and prompt hook add guidance without saving creative briefs",
+    ]}
+    if suite==10 {return [ // creative-adoption.test.mjs
+        "a file boundary does not freeze a new design or weaken a design lock",
+        "original requests use one plan and a follow-up cannot refresh its evidence",
+        "prompt submission is bounded and read only",
+        "skill coordination gives reasons, avoids false certainty and never spawns",
+        "keep shared files, dependencies, short tasks and workers with one owner",
+        "Blood checks the current handoff before a parallel proposal",
+        "local bridge, skill and text hosts agree without returning supplied skill labels",
+    ]}
+    if suite==11 {return [ // natural-entry.test.mjs
+        "natural entry decisions, explicit opt-outs, multi-intent and follow-up boundaries",
+        "agent gets a review path, sandbox limits and a short core index",
+        "one-line local routing result does not imply host delivery or leak private text",
+        "a separate check after a creative request preserves both choices and permissions",
+    ]}
+    if suite==12 {return [ // exchange.test.mjs
+        "verified current receipt works across fresh CLI calls without key order dependence",
+        "blocked receipt remains blocked on replay, edits cannot bless it",
+        "the host binds task identity, revision and current content even when outcome is unchanged",
+        "unknown, unbounded or malformed requests never pass",
+        "creative review never silently clears a hold in live or single checks",
+        "creative choices need a person even with clean comparison results",
+        "narrow edits preserve direction and next step",
+        "batch digest matches reference, independent of input key order",
+        "a malformed record in a stream cannot authorize the next job",
+        "host destination policy is separate from proposed actions",
+        "route is usable at the agent entry point, combined with stream and separate from verify",
+    ]}
+    if suite==13 {return [ // session.test.mjs
+        "a trusted session allows only locally declared tests and rejects stale writes",
+    ]}
+    if suite==14 {return [ // team.test.mjs
+        "team mode protects the original branch and rejects a change of branch",
+        "dispatch is atomic, disjoint and respects prerequisites",
+        "whole branch requires independent review bound to current commits and files",
+        "isolated team connectors export without changing existing settings",
+        "parallel proposal collector binds each reply to its assigned task without applying results",
+        "failed branch review blocks dependent work, preserves unrelated approval and requires a real change",
+    ]}
+    if suite==15 {return [ // development.test.mjs
+        "all fifteen reference skills are accessible as data without launching an external hook",
+        "development entry stays off before opt-in, resumes across models and rejects stale writers",
+        "isolated start makes a new git worktree without altering the original",
+        "new branch workflow runs red and green, two reviews and the original full suite before completion",
+        "different checks, unexpected failures, changed tests and stale review cannot pass",
+        "feedback blocks the next step and requires a checked revision",
+        "independent work can be handed off while conflicting paths and dependencies wait",
+        "receiver verifies the actual tree and invalidates altered receipts and edits",
+        "failed repair persists and requires diagnosis, then re-evaluation and an independent reviewer",
+    ]}
+    if suite==16 {return [ // groups.test.mjs
+        "An opt-in group rejects unexpected jobs and stores each actual result once",
+        "Failed check in a valid group never becomes an approval",
+        "Overlapping checks discard outdated evidence after a concurrent stop",
+        "Overlapping checks discard outdated evidence after a concurrent file",
+        "Overlapping checks discard outdated evidence after a concurrent commit",
+    ]}
+    if suite==17 {return [ // prestart.test.mjs
+        "Early start · An opt-in group rejects unexpected jobs and stores each actual result once",
+        "Early start · Failed check in a valid group never becomes an approval",
+        "Early start · Overlapping checks discard outdated evidence after a concurrent stop",
+        "Early start · Overlapping checks discard outdated evidence after a concurrent file",
+        "Early start · Overlapping checks discard outdated evidence after a concurrent commit",
+    ]}
+    if suite==18 {return [ // stream.test.mjs
+        "Streamed check refuses a concurrent permission change",
+        "Streamed check refuses a concurrent replacement change",
+        "Streamed check refuses a concurrent head change",
+        "Streamed check refuses a concurrent same-revision approval change",
+        "Streamed check refuses a concurrent symlink change",
+    ]}
+    if suite==19 {return [ // fast-groups.test.mjs
+        "Pipelined checks reject new file during a live group",
+        "Pipelined checks reject same-revision approval during a live group",
+        "Pipelined checks reject replaced file during a live group",
+        "Pipelined checks reject stop during a live group",
+    ]}
+    if suite==20 {return [ // overlap.test.mjs
+        "Overlapped baseline · none",
+        "Overlapped baseline · file",
+        "Overlapped baseline · stop",
+        "Overlapped baseline · approval",
+        "Overlapped baseline · branch",
+        "Overlapped baseline · head",
+    ]}
+    if suite==21 {return [ // fmp.test.mjs
+        "business paired score and fourth input",
+        "animation paired score and fourth input",
+        "coding paired score and fourth input",
+        "no match across profiles or unrelated tasks",
+        "unsupported, incomplete and duplicate evidence stays out",
+        "same accuracy needs repeated speed gains; one lost case always vetoes",
+        "object field order ignored, array order and string types preserved",
+        "fresh hook process reloads approved project only, retains no prompts or case data",
+        "only an explicit shared alias carries an approved check across directories",
+        "mutated files cannot be approved with an earlier review",
+        "stable under repeated invocations and fresh strings",
+        "webinar wording transfers across singular and plural without double-counting",
+        "reserved inputs can veto a gain but cannot inflate the base score",
+    ]}
+    if suite==22 {return [ // continuity.test.mjs
+        "separate clients and projects share only the intended context",
+        "manual context, opt-in prompt context, no handoff to a tool hook",
+        "minimal pending context carries the next step and keeps closed work closed",
+        "new process starts with the verified correction and isolates project and person",
+        "route preference is conditional, rechecked and invalidated after a miss",
+        "pending-only attachment requires matching workspace and stays out of other projects",
+        "restore exact missed work from current revision and refuse stale context",
+    ]}
+    if suite==23 {return [ // discovery.test.mjs
+        "synthesize a method, find an open edge case after success and seed a later revision",
+        "no arbitrary operations, repeated inputs, holdout leakage or property violations",
+        "a passing but redundant baseline can be simplified without a speed claim",
+        "independent profile trial, no automatic trust, immediate retirement on a fresh miss",
+        "revised confirmed preferences invalidate reuse and constrain new search",
+        "an unseen correction withdraws the old program and relearns with new controls",
+        "an explicit prior can guide normal discovery without running a second comparison",
+        "a fresh counterexample on the original stops its imported copy",
+        "an imported method pauses when its source disappears, even across a new CLI process",
+        "a missing transfer source is reported before invalid property names",
+    ]}
+    if suite==24 {return [ // batch.test.mjs
+        "CLI keeps count ties and exceptions visible and accepts corrected, reordered data",
+        "declared cases agree with two implementations and the labels",
+        "IDs are case sensitive, preserve zeroes and can be object keys",
+        "stale beats a wrong value, and ambiguous duplicates are never auto-selected",
+        "quoted CSV preserves escapes, literal spaces, commas and embedded line endings",
+        "ambiguous and malformed records fail closed",
+        "failed agent check changes the first method for matching work only",
+        "a malformed or duplicate model result is rejected and clean work can stay clean",
+    ]}
+    if suite==25 {return [ // evidence.test.mjs
+        "Orbit • 72 export timings, four MP4 hashes and 24 conservative pairs reconcile",
+        "Blender • both FAST-to-bulk reviews match the captured timing arrays and controls",
+        "Forge • independent drawing and two-path export records remain distinct",
+        "Ollama • keep the CSV regression and failed cases, recall only the matching profile",
+    ]}
+    if suite==26 {return [ // architecture.test.mjs
+        "20 primary references can all inform real guidance",
+        "the same subject receives different practices for different creative goals",
+        "every decision survives a clean rerun after an edit or reordered inputs",
+        "process-level sequence runs preserve file order",
+        "one screen separates content, appearance and transfer and never auto-approves",
+        "same name cannot revive old project, attempt, environment, constraints or model evidence",
+        "only affected artifact loses its prior evidence",
+        "malformed, duplicate and incomplete observations cannot force a pass",
+        "real observed clips improve twice and the losing route never advances",
+        "reject a changed ruler, stale baseline and failed transfer",
+    ]}
+    if suite==31 {return [ // entry.test.mjs
+        "offline catalog covers all entries with real guides and local links",
+        "read-only search covers creative, business, agent and code work",
+        "the research error preserves failure and explains the appropriate command",
+        "router handles ambiguous and negative requests with no automatic action",
+        "normal entry preserves context and returns only advice",
+        "portable client handshake and all advertised tools are read-only",
+        "malformed, oversized, unknown and state-changing calls fail closed and the connection recovers",
+    ]}
+    if suite==32 {return [ // suite.test.mjs
+        "explicit source changes the lookup hint in a language-aware review",
+        "unknown language has no guessed rule and no automatic editing",
+        "source-bound evidence uses Blood and rejects stale or mismatched programs",
+        "a lost correct result on a reserved input vetoes a speed win",
+        "a single timing, absent controls or an unknown input is not proof",
+        "combined cycle checks the work and identifies the next opportunity after success",
+        "saving is explicit, crosses processes, and blocks stale work",
+        "a batch error survives a successful field repair and keeps review open",
+        "creative overlap and an unmeasured source change stay unresolved",
+        "a real sequence is compared to its retained baseline, including a weak round",
+    ]}
+    if suite==33 {return [ // kaizen.test.mjs
+        "landmark rises after verified outcomes, speed follows perfection",
+        "switch tactics immediately but retain the incumbent",
+        "no duplicate case, hidden feedback or wrong scope",
+        "candidate must beat last verified version on new data",
+        "stop invalid comparison missing",
+        "stop invalid comparison corrupt",
+        "stop invalid comparison duplicate",
+        "stop invalid comparison model",
+        "stop invalid comparison stale",
+        "stop invalid comparison time",
+        "stop invalid comparison version",
+        "stop invalid comparison fresh",
+        "stop invalid comparison no-holdout",
+    ]}
+    if suite==34 {return [ // focus.test.mjs
+        "find definitions and return no authority",
+        "hold changed task",
+        "hold changed issue",
+        "hold changed unrelated",
+        "hold changed candidate",
+        "hold changed authority",
+        "deny duplicates, absolute names, test directories and extra fields",
+    ]}
+    if suite==35 {return [ // live.test.mjs
+        "exact snapshot, one change, same ID, reorder, removal and audit",
+        "stale branches, cross-worker revisions and broken batches do not commit",
+        "outstanding review stays open across reuse, unchanged work receives a full periodic check",
+        "changed constraints, candidate, goal and exceptions invalidate protected corrections",
+        "sparse replacements keep unresolved rows, force a full audit and rollback failed edits",
+    ]}
+    if suite==36 {return [ // campaign.test.mjs
+        "fresh process resumes and stale commands cannot overwrite a round",
+        "hold partial evidence or wrong order and separate recoveries",
+        "a verified winner becomes the floor and reserved cases cannot be reused",
+        "unverified changes only inform a new trial",
+        "halt and retain prior work after interrupted",
+        "halt and retain prior work after stale",
+        "two concurrent writers cannot both record",
+    ]}
+    if suite==37 {return [ // cycle.test.mjs
+        "learn from every miss, preserve successes and first-pass denominator",
+        "no retries before batch completion",
+        "hold on stale",
+        "hold on interrupted",
+        "reject wrong evidence scope",
+        "reject wrong evidence case",
+        "reject wrong evidence revision",
+        "reject wrong evidence repeat",
+        "reject wrong evidence extra",
+        "a verified gain raises next target",
+        "first pass floor and complete coverage",
+        "promotion refuses missing, slower or substituted results",
+        "protect quality at the ceiling",
+    ]}
+    if suite==38 {return [ // task-evidence.test.mjs
+        "Team receipts recheck task evidence through Blood after closure",
+        "Blood checks reject missing or contradictory task facts",
+    ]}
+    if suite==39 {return [ // ready.test.mjs
+        "honor constraints and verify coverage, collisions, prerequisites and order",
+        "closed queue and invalid dependencies fail safely",
+    ]}
+    if suite==40 {return [ // reserve.test.mjs
+        "The reserved process reads the final script only on release and is single use",
+        "Unused slots close without executing the script",
+        "No other command may claim a waiting process",
+        "Consecutive reserved processes have separate globals, modules and exit evidence",
+    ]}
+    if suite==41 {return [ // trace-origin.test.mjs
+        "keep three files even when the diagnosed owner was omitted",
+        "reject stale files, wrong owners, missing and invalid line numbers",
+        "trace never broadens the approved inventory",
+        "do not infer agreement from partial names or a different path",
+        "nested frames must be unambiguous",
+        "do not truncate a traced method",
+    ]}
+    if suite==42 {return [ // trace-route.test.mjs
+        "trace diagnosis selects the observed file after menu order changes",
+        "reject missing, ambiguous and unchanged observations",
+    ]}
+    if suite==43 {return [ // owner-graph.test.mjs
+        "links an inherited dispatch method in an approved file",
+        "holds ambiguous cross-file destinations",
+        "never expands beyond the three-file cap",
+        "keeps dynamically built method names in context",
+    ]}
+    if suite==44 {return [ // repair-imports.test.mjs
+        "import navigation follows aliases, including relative and function-local bindings",
+        "ambiguous, external and unapproved imports cannot expand repair scope",
+    ]}
+    if suite==45 {return [ // repair-losses.test.mjs
+        "independent review uses withheld observations and explicit decisions",
+        "incomplete, contradictory and type-confused evidence fails closed",
+    ]}
+    if suite==46 {return [ // repair-feedback.test.mjs
+        "typed feedback cannot turn a hold, a stale reply or incomplete evidence into success",
+        "read-only visitor hints are bounded and exclude editable files",
+        "same method in many classes selects the one tied to the report",
+    ]}
+    if suite==47 {return [ // repair-context.test.mjs
+        "show whole edited functions without neighboring routines or ambiguous deletions",
+        "reject ambiguous prompts, incomplete witness runs and duplicate example text",
+    ]}
+    if suite==48 {return [ // repair-preflight.test.mjs
+        "complete scope at boundaries and explicit selection for larger jobs",
+        "receipt matches the exact reconstructed bytes but never grants permission",
+        "holds and incomplete responses",
+        "approval expires on task",
+        "approval expires on issue",
+        "approval expires on outside",
+        "approval expires on scope",
+        "approval expires on permission",
+        "approval expires on snapshot",
+        "approval expires on file-list",
+        "avoid broad, ambiguous or unauthorized replacements",
+        "unique title, declaration and in-scope frame agree",
+        "unrelated or ambiguous frame falls back to navigation",
+        "a redundant line beside an effective change keeps only the real change",
+    ]}
+    if suite==49 {return [ // conduct.test.mjs
+        "independent review, real tests, short owner, isolated patch and Blood receipt",
+        "stop on scope",
+        "stop on replace",
+        "stop on invented",
+        "stop on outside",
+        "stop on stale",
+        "stop on wrong-red",
+        "stop on reject",
+        "stop on risk",
+        "stop on miss",
+    ]}
+    if suite==50 {return [ // trace-origin.test.mjs
+        "start to finish includes the omitted file and checks the final handoff",
+        "trace does not override a review veto",
+        "invalid trace stops before any agent call tamper",
+        "invalid trace stops before any agent call stale",
+    ]}
+    if suite==51 {return [ // agent.test.mjs
+        "Blood checks a fresh observation and an independently verified result",
+        "recover automatically while isolating input, then stop immediately on success",
+        "stale proofs, unverified statements and a throwing adapter never satisfy a task",
+        "cancellation prevents callbacks and late results are refused",
+        "short guidance is limited by model and check count",
+        "paired restart flags from the command line preserve identifiers exactly",
+        "all combinations of exact labels match an independent tuple comparison",
+    ]}
+    if suite==52 {return [ // pilot.test.mjs
+        "stop automatically after a verified gain beyond 10x, retaining evidence",
+        "never claim acceleration against an invalid baseline or repeat an exhausted strategy",
+        "one square, fixed baseline, measured floor and no automatic authorization",
+        "no stale reuse across studio restarts, environments, projects or evaluators",
+        "email scope keeps tag and branch apart, ambiguity stays unresolved",
+        "keep partial scans visible and preserve ordering",
+        "limited intent rules suppress wrong domain and wrong model",
+    ]}
+    if suite==53 {return [ // fmp.test.mjs
+        "the packaged Blood engine is offline with no host imports",
+        "hook installation preserves all existing settings and detaches only an exact match",
+        "user setup and tool context stay advisory, changed vault notes stop firing",
+        "repository hints expose only recognized file types",
+    ]}
+    if suite==54 {return [ // onboard.test.mjs
+        "proposals contain headers only and require a deliberate map before checking original exports",
+        "ambiguous fields, reused columns, changed layouts and duplicate headers never auto-pass",
+        "ready proposals do not count as clean and the approved map preserves all existing validation",
+        "offline walkthrough rejects changed evidence and preserves calling folder",
+        "a new map can be saved once without exposing row values or overwriting a file",
+    ]}
+    if suite==55 {return [ // auto-entry.test.mjs
+        "both original misses trigger real inspiration checks with a verification cue",
+        "Antigravity initial invocation only, no access to transcript or task paths",
+        "OpenCode attaches once to the current user input and preserves all other parts",
+        "abstain on unrelated or opt-out prompts and no duplicate hidden work",
+        "independent routes, preserved constraints and no automatic execution",
+        "standalone host guidance points at the offline list and applies to short requests",
+    ]}
+    if suite==56 {return [ // repository.test.mjs
+        "Session and ordinary snapshots match on tracked, ignored, untracked, staged and removed paths",
+        "Session reads fresh evidence after changes to file contents, mode and branch",
+        "Foreign history fails the ancestor check and nested paths cannot stand in for the root",
+        "Session failure cannot replace the ordinary Git path or discard later modifications",
+        "Wrong or missing paths never pass the inventory check",
+        "Every critical transition uses Git. Unknown operations stop.",
+    ]}
+    if suite==57 {return [ // lessons.test.mjs
+        "fresh process recovers four distinct rules from checked misses and recomputes new values",
+        "profiles, models, project, environment and withdrawn shortcuts stay separate",
+        "success also probes without inventing a missing correction, corrupt evidence blocks reuse",
+        "low-precision shortlisting followed by exact rescoring preserves the chosen checks",
+    ]}
+    if suite==58 {return [ // fast-groups.test.mjs
+        "Session review checks current replacement even immediately after green",
+        "Session review checks current mode even immediately after green",
+        "Session review checks current symlink even immediately after green",
+        "A group can hand off to a single approved check without reusing a process",
+    ]}
+    if suite==59 {return [ // stream.test.mjs
+        "Retried task requires a real fix and a separately released authorized test",
+        "Streamed worktree contents agree with Git and the ordinary reader",
+    ]}
+    if suite==60 {return [ // overlap.test.mjs
+        "Journal refuses replacement at unchanged revision and leaves no lock",
+        "Fast and standard file lists agree across byte and mode changes and fallbacks",
+        "Fresh lineage observes a branch change at the same commit",
+    ]}
+    if suite==61 {return [ // team-entry.test.mjs
+        "coordinator hook reaches each event once and does not redirect a child",
+    ]}
+    if suite==63 {return [ // repair-feedback.test.mjs
+        "missing implementation and reviewer veto lead to different, bounded recovery paths",
+        "review block prevents promotion despite other qualifying fresh improvements",
+        "conductor preserves inherited dispatch and patch context on hold",
+        "conductor preserves inherited dispatch and patch context on veto",
+        "conductor preserves inherited dispatch and patch context on good",
+    ]}
+    if suite==64 {return [ // array-scan.test.mjs
+        "shape handling separates child pairs from flat values, even with a generator",
+        "shape recovery needs a reproduced failure and a unique preserved structure",
+    ]}
+    if suite==65 {return [ // repair-losses.test.mjs
+        "tag changes cover both option paths without matching longer words",
+        "directory fix preserves normal packages and detects ambiguous scopes",
+        "unrelated reports do not trigger a structural repair",
+    ]}
+    if suite==66 {return [ // repair-imports.test.mjs
+        "directory recovery also follows the shared import root, retaining ordinary packages",
+    ]}
+    if suite==67 {return [ // methods.test.mjs
+        "browser and CLI derive the same method without showing it the reserved labels",
+        "an exact prior method is tried once and still faces new constraints",
+        "an already correct input needs no operations and ambiguous evidence is visible",
+    ]}
+    if suite==68 {return [ // suite.test.mjs
+        "Roll Call identifies a missing, duplicate and changed run, then accepts corrected input",
+        "Scratch That checks a protected customer and distinguishes a corrected subtotal",
+    ]}
+    if suite==69 {return [ // batch.test.mjs
+        "CLI rejects malformed UTF-8 and extra arguments without emitting a clean report",
+        "installed checkup uses fresh processes without writing to the user store",
+    ]}
+    if suite==70 {return [ // examples.test.mjs
+        "Only selected bodies and decorators are included without import or authorization",
+        "Example verification stops on changed source",
+        "Example verification stops on changed task",
+        "Example verification stops on changed scope",
+        "Example verification stops on changed replacement",
+        "Example verification stops on changed authority",
+        "Example verification stops on changed allowlist",
+        "Links, repeated fields, ambiguity and unapproved paths stop selection",
+    ]}
+    if suite==71 {return [ // scan-deadline.test.mjs
+        "an explicit scan tolerates a short scheduler pause and still stops when over budget",
+    ]}
+    if suite==72 {return [ // discovery.test.mjs
+        "bounded background discovery, challenge and closed-project stop",
+    ]}
+    if suite==73 {return [ // continuity.test.mjs
+        "race admits exactly one writer",
+        "private storage, invalid fields, old installs and corrupt records",
+        "OpenCode attaches once for a bound model and root with an active prompt",
+    ]}
+    []
+}
+
+@export("case_list")
+pub fn case_list(suite:i32,mut out:[u8]) -> i32 {
+    let count=case_count(suite)
+    if count==0 {return -1}
+    let names=case_names(suite)
+    if names.len()!=count.to_u64() {return -2}
+    let data=std.json.encode(names)
+    let bytes:[u8]=data
+    if bytes.len()>out.len() {return -3}
+    for i in 0..bytes.len() {out[i]=bytes[i]}
+    bytes.len().to_i32()
+}

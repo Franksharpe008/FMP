@@ -5,14 +5,7 @@ import {fileURLToPath} from 'node:url'
 import oc,{annotate} from '../skills/fmp/scripts/opencode-entry.mjs'
 import {entry} from '../skills/fmp/scripts/task-entry.mjs'
 const agy=fileURLToPath(new URL('../skills/fmp/scripts/antigravity-entry.mjs',import.meta.url))
-contracts(55,[
- "both original misses trigger real inspiration checks with a verification cue",
- "Antigravity initial invocation only, no access to transcript or task paths",
- "OpenCode attaches once to the current user input and preserves all other parts",
- "abstain on unrelated or opt-out prompts and no duplicate hidden work",
- "independent routes, preserved constraints and no automatic execution",
- "standalone host guidance points at the offline list and applies to short requests"
-],()=>{
+contracts(55,()=>{
  const hooks=new Map()
  let event,user
  return {

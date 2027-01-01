@@ -19,11 +19,7 @@ function fixture(t){
   }
   return {run,cwd,env,home}
 }
-contracts(73,[
- 'race admits exactly one writer',
- 'private storage, invalid fields, old installs and corrupt records',
- 'OpenCode attaches once for a bound model and root with an active prompt'
-],(t,id)=>{
+contracts(73,(t,id)=>{
  const {run,cwd,env,home}=fixture(t)
  const io={run:args=>run(...args),data:()=>data}
  if(id===0)return {...io,submit:items=>Promise.all(items.map(body=>new Promise(resolve=>{
@@ -62,15 +58,7 @@ contracts(73,[
  }
 })
 
-contracts(22,[
- "separate clients and projects share only the intended context",
- "manual context, opt-in prompt context, no handoff to a tool hook",
- "minimal pending context carries the next step and keeps closed work closed",
- "new process starts with the verified correction and isolates project and person",
- "route preference is conditional, rechecked and invalidated after a miss",
- "pending-only attachment requires matching workspace and stays out of other projects",
- "restore exact missed work from current revision and refuse stale context"
-],(t,id)=>{
+contracts(22,(t,id)=>{
  const {run,cwd,env}=fixture(t)
  if(id===4){
   const old=process.env.FMP_HOME

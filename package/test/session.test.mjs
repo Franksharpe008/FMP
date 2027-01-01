@@ -3,9 +3,7 @@ import {join} from 'node:path'
 import {existsSync} from 'node:fs'
 import {worktree} from './worktree-fixture.mjs'
 
-contracts(13,[
- "a trusted session allows only locally declared tests and rejects stale writes"
-],t=>{
+contracts(13,t=>{
  const {cwd,opts,write,save}=worktree(t,'work',true)
  write('.gitignore','private/\n')
  save('test')

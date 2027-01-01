@@ -8,11 +8,7 @@ import {adapt} from '../skills/fmp/scripts/dev-cycle.mjs'
 import {stamp} from '../skills/fmp/scripts/dev-workspace.mjs'
 const cwd=fileURLToPath(new URL('../skills/fmp/scripts/',import.meta.url))
 const run=body=>execFileSync('python3',['-B','-c',body],{cwd,encoding:'utf8'}).trim()
-repairs(46,[
-  "typed feedback cannot turn a hold, a stale reply or incomplete evidence into success",
-  "read-only visitor hints are bounded and exclude editable files",
-  "same method in many classes selects the one tied to the report"
-])
+repairs(46)
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -47,8 +43,4 @@ print(json.dumps(dict(role=j['role'],answer=a,token=j['token'])))`)
  assert.equal(readFileSync(join(root,'viewer.py'),'utf8'),original)
  return r
 }
-contracts(63,[
- "missing implementation and reviewer veto lead to different, bounded recovery paths",
- "review block prevents promotion despite other qualifying fresh improvements",
- ...["hold","veto","good"].map(x=>"conductor preserves inherited dispatch and patch context on "+x)
-],t=>({evolve,adapt,compareTrial,stamp,run:mode=>isolated(t,mode)}))
+contracts(63,t=>({evolve,adapt,compareTrial,stamp,run:mode=>isolated(t,mode)}))

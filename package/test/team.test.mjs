@@ -36,11 +36,4 @@ function fixture(t){
   worker:q=>gather(['gather','--',process.execPath],q,root)
  }
 }
-contracts(14,[
- "team mode protects the original branch and rejects a change of branch",
- "dispatch is atomic, disjoint and respects prerequisites",
- "whole branch requires independent review bound to current commits and files",
- "isolated team connectors export without changing existing settings",
- "parallel proposal collector binds each reply to its assigned task without applying results",
- "failed branch review blocks dependent work, preserves unrelated approval and requires a real change"
-],fixture)
+contracts(14,fixture)

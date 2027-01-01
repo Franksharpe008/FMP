@@ -19,18 +19,7 @@ const run=(...args)=>{
  assert.equal(r.status,0,r.stderr)
  return JSON.parse(r.stdout)
 }
-contracts(26,[
- "20 primary references can all inform real guidance",
- "the same subject receives different practices for different creative goals",
- "every decision survives a clean rerun after an edit or reordered inputs",
- "process-level sequence runs preserve file order",
- "one screen separates content, appearance and transfer and never auto-approves",
- "same name cannot revive old project, attempt, environment, constraints or model evidence",
- "only affected artifact loses its prior evidence",
- "malformed, duplicate and incomplete observations cannot force a pass",
- "real observed clips improve twice and the losing route never advances",
- "reject a changed ruler, stale baseline and failed transfer"
-],()=>{
+contracts(26,()=>{
  const compare=comparator()
  return {
   cli:([op,...names])=>run(op,...names.map(source)),read:load,guide:([signals,domain])=>guide(signals.join(' '),domain),

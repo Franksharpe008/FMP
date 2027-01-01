@@ -1,5 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
+import {contracts,caseNames} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {realpathSync,mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -29,12 +29,7 @@ function lab(t){
   }
   return {base,project,store,save,run:([args,input='',opts={}])=>run(args,input,{...opts,cwd:opts.other?other:project})}
 }
-contracts(53,[
- "the packaged Blood engine is offline with no host imports",
- "hook installation preserves all existing settings and detaches only an exact match",
- "user setup and tool context stay advisory, changed vault notes stop firing",
- "repository hints expose only recognized file types"
-],(t,i)=>{
+contracts(53,(t,i)=>{
  if(!i)return {imports:()=>WebAssembly.Module.imports(new WebAssembly.Module(readFileSync(new URL('../skills/fmp/scripts/engine.wasm',import.meta.url))))}
  const {base,project,store,run}=lab(t)
  const local=file=>{assert(resolve(file).startsWith(base+sep));return file}
@@ -51,19 +46,8 @@ contracts(53,[
   }}
 })
 
-contracts(21,[
- ...Object.keys(domains).map(name=>name+' paired score and fourth input'),
- "no match across profiles or unrelated tasks",
- "unsupported, incomplete and duplicate evidence stays out",
- "same accuracy needs repeated speed gains; one lost case always vetoes",
- "object field order ignored, array order and string types preserved",
- "fresh hook process reloads approved project only, retains no prompts or case data",
- "only an explicit shared alias carries an approved check across directories",
- "mutated files cannot be approved with an earlier review",
- "stable under repeated invocations and fresh strings",
- "webinar wording transfers across singular and plural without double-counting",
- "reserved inputs can veto a gain but cannot inflate the base score"
-],(t,i)=>{
+assert.deepEqual(caseNames(21).slice(0,3),Object.keys(domains).map(name=>name+' paired score and fourth input'))
+contracts(21,(t,i)=>{
  const api={assess,fixture,name:i=>Object.keys(domains)[i],select:a=>select(...a),brief,
   domain:n=>({ask:domains[n].ask,fourth:domains[n].inputs[3]}),
   before:([n,x])=>domains[n].before(x),after:([n,x])=>domains[n].after(x)}

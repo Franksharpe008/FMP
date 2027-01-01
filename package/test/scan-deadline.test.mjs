@@ -2,9 +2,7 @@
 import {contracts} from './contracts.mjs'
 import {inspect} from '../skills/fmp/scripts/nav.mjs'
 import {fileURLToPath} from 'node:url'
-contracts(71,[
- "an explicit scan tolerates a short scheduler pause and still stops when over budget"
-],t=>{
+contracts(71,t=>{
  const dir=fileURLToPath(new URL('../skills/fmp',import.meta.url))
  const desc=Object.getOwnPropertyDescriptor(performance,'now')
  let ms=0

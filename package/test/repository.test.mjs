@@ -6,14 +6,7 @@ import {join} from 'node:path'
 import {sessionOperation,git,snapshot,workspace,compareInventory} from '../skills/fmp/scripts/dev-workspace.mjs'
 import {currentBranch,assertBranch,cleanHead} from '../skills/fmp/scripts/coordination.mjs'
 import {repositoryRoute} from '../skills/fmp/scripts/dev-session.mjs'
-contracts(56,[
- "Session and ordinary snapshots match on tracked, ignored, untracked, staged and removed paths",
- "Session reads fresh evidence after changes to file contents, mode and branch",
- "Foreign history fails the ancestor check and nested paths cannot stand in for the root",
- "Session failure cannot replace the ordinary Git path or discard later modifications",
- "Wrong or missing paths never pass the inventory check",
- "Every critical transition uses Git. Unknown operations stop."
-],(t,i)=>{
+contracts(56,(t,i)=>{
  if(i>=4)return {compare:a=>compareInventory(...a),route:a=>repositoryRoute(...a)}
  const {cwd:r,git:command,write,save}=worktree(t)
  const fast=body=>sessionOperation(body,true)

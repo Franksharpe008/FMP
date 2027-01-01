@@ -1,6 +1,6 @@
 // FMP · Frank Sharpe · MIT
 import test from 'node:test'
-import {contracts} from './contracts.mjs'
+import {contracts,caseNames} from './contracts.mjs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -21,18 +21,7 @@ function observe(dir,args,input,profile='one'){
  return {status:p.status,body:p.stdout?JSON.parse(p.stdout):null,stderr:p.stderr}
 }
 
-contracts(32,[
- "explicit source changes the lookup hint in a language-aware review",
- "unknown language has no guessed rule and no automatic editing",
- "source-bound evidence uses Blood and rejects stale or mismatched programs",
- "a lost correct result on a reserved input vetoes a speed win",
- "a single timing, absent controls or an unknown input is not proof",
- "combined cycle checks the work and identifies the next opportunity after success",
- "saving is explicit, crosses processes, and blocks stale work",
- "a batch error survives a successful field repair and keeps review open",
- "creative overlap and an unmeasured source change stay unresolved",
- "a real sequence is compared to its retained baseline, including a weak round"
-],(t,i)=>{
+contracts(32,(t,i)=>{
  const dir=i>=5&&i<=7?temp(t):null
  return {
   adapt,cycle,job:()=>job,example:()=>example,
@@ -45,12 +34,8 @@ contracts(32,[
 
 // These companion checks are conditional on a working Python executable.
 const python=spawnSync(process.env.FMP_PYTHON||'python3',['-V']).status===0
-const companions=[
- "Roll Call identifies a missing, duplicate and changed run, then accepts corrected input",
- "Scratch That checks a protected customer and distinguishes a corrected subtotal"
-]
-if(!python)for(const title of companions)test.skip(title,()=>{})
-else contracts(68,companions,(t,i)=>{
+if(!python)for(const title of caseNames(68))test.skip(title,()=>{})
+else contracts(68,(t,i)=>{
  const d=temp(t)
  if(i===1)cpSync(join(root,'skills/fmp/companions/scratch-that/assets/two-customers'),d,{recursive:true})
  return {

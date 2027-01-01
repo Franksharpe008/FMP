@@ -8,15 +8,7 @@ import {refine,headroom} from '../skills/fmp/scripts/refine.mjs'
 import {improve} from '../skills/fmp/scripts/improve.mjs'
 import {inspire} from '../skills/fmp/scripts/creative.mjs'
 import {recall} from '../skills/fmp/scripts/intent.mjs'
-contracts(52,[
- "stop automatically after a verified gain beyond 10x, retaining evidence",
- "never claim acceleration against an invalid baseline or repeat an exhausted strategy",
- "one square, fixed baseline, measured floor and no automatic authorization",
- "no stale reuse across studio restarts, environments, projects or evaluators",
- "email scope keeps tag and branch apart, ambiguity stays unresolved",
- "keep partial scans visible and preserve ordering",
- "limited intent rules suppress wrong domain and wrong model"
-],()=>({
+contracts(52,()=>({
  audit,headroom,improve,inspire,
  cli:args=>JSON.parse(execFileSync(process.execPath,['skills/fmp/scripts/fmp.mjs',...args],{cwd:new URL('../',import.meta.url)})),
  round:n=>JSON.parse(readFileSync(new URL('../examples/rounds/'+n+'.json',import.meta.url))),

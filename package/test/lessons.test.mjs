@@ -6,12 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import {makeIndex,catalog} from '../skills/fmp/scripts/retrieval.mjs'
 const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
-contracts(57,[
- "fresh process recovers four distinct rules from checked misses and recomputes new values",
- "profiles, models, project, environment and withdrawn shortcuts stay separate",
- "success also probes without inventing a missing correction, corrupt evidence blocks reuse",
- "low-precision shortlisting followed by exact rescoring preserves the chosen checks"
-],(t,i)=>{
+contracts(57,(t,i)=>{
  if(i===3){
   const items=catalog(),db=makeIndex(items)
   return {index:()=>({items,stats:db.stats}),query:args=>db.query(...args)}

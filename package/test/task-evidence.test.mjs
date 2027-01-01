@@ -27,7 +27,4 @@ function fixture(t,i){
   restore:()=>{writeFileSync(file,raw);return true}
  }
 }
-contracts(38,[
- "Team receipts recheck task evidence through Blood after closure",
- "Blood checks reject missing or contradictory task facts"
-],fixture)
+contracts(38,fixture)

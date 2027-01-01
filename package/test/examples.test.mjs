@@ -24,11 +24,7 @@ function setup(t){
   return {status:res.status,stdout:res.stdout}
  }}
 }
-contracts(70,[
- "Only selected bodies and decorators are included without import or authorization",
- ...['source','task','scope','replacement','authority','allowlist'].map(c=>'Example verification stops on changed '+c),
- "Links, repeated fields, ambiguity and unapproved paths stop selection"
-],t=>{
+contracts(70,t=>{
  const {run,file}=setup(t)
  return {
   select:x=>run(x),verify:x=>run(x,true),other:x=>setup(t).run(x,true),

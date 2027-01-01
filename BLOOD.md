@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.24` | [Offline delivery](website/offline_blocks.blood). | Rechecks both modules against their original bytes. |
+| `0.8.0-rc.52.dev.25` | [Test registration](package/test/contracts/registry.blood). | Check names and positions against build 24. |
+| [`0.8.0-rc.52.dev.24`](https://github.com/Franksharpe008/FMP/tree/ad657a7afd453efaa54f5cb8d5764cd7b89789f4) | [Offline delivery](website/offline_blocks.blood). | Rechecks both modules against their original bytes. |
 | [`0.8.0-rc.52.dev.23`](https://github.com/Franksharpe008/FMP/tree/c16a2fabd19c45d6b4f2fce5072080dccedf4f0f) | [Repair intake](package/agent/repair_conductor.blood) and [source ownership](package/agent/worker_graph.blood). | Checks review evidence and follows calls to the relevant definitions. |
 | [`0.8.0-rc.52.dev.22`](https://github.com/Franksharpe008/FMP/tree/260a739a91495aeb787e70da5e634c21d8b7a471) | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
 | [`0.8.0-rc.52.dev.21`](https://github.com/Franksharpe008/FMP/tree/3ae5b75f2169cd71814c682db345d161e4deb2d8) | [Repair reviews](package/agent/conductor_flow.blood), [workspace checks](package/agent/workspace_checks.blood) and [Studio](website/editor/). | Checks what goes to a reviewer, where private records go and what stays locked in a draft. |
@@ -380,3 +381,11 @@ Most of the reduction came from [packing the offline website](website/offline_bl
 - [Studio](website/studio_rules.blood) matched 600 observations using scripted replies, including failures, locked text, stale replies, cancellation and undo. The live on-device session passed chat, follow-up, a three-part draft, locked revision, undo and stop. The opening and draft controls worked in Chromium, Firefox and WebKit on local files at phone and desktop widths. The first Firefox automation run failed with a mismatched browser driver. Retesting with the matching driver passed.
 
 All 384 existing package tests, 236 agent checks, 50 engine checks, 44 website checks, the decoder test and 31 startup checks passed. The 296 command comparisons included the expected version change. Upgrade, rollback and reinstall passed in a temporary account. This build measures delivery size and compatibility. The previous speed and Superpowers results still apply only to their original experiments.
+
+## Development build 25
+
+The entire tree measures 1,791,753 Blood bytes out of 2,786,880 (64.29%). Other source fell by 24,577 bytes to 995,127. Blood source grew by 32,724 bytes. The test module grew by 48,305 compiled bytes.
+
+This change covers test registration. The [Blood registry](package/test/contracts/registry.blood) now supplies the ordered names in 68 suites to the test host. The independent case counts remain in place. All 384 names and positions matched build 24 across 56 test files. A deliberately shortened suite was refused before calling any host operation. Its neighbor still loaded. Restoring the registration reproduced the test module byte for byte. A separate run without the optional interpreter skipped exactly the two companion checks as intended.
+
+All 384 package tests passed with their normal dependencies. The agent passed 236 checks and the engine passed 50. All 31 startup checks and 296 command comparisons passed with the expected version update. Upgrade, rollback and reinstall passed in a temporary account. The test module is separate from the installed runtime. The change makes no new claim about speed or creative quality.

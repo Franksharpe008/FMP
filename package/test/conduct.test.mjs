@@ -39,7 +39,4 @@ print(json.dumps(dict(token=p['token']if mode!='stale'else 'bad',role=p['role'],
  assert.equal(readFileSync(input,'utf8'),original+(mode==='replace'?'# Changed\n':''))
  return result
 }
-contracts(49,[
- "independent review, real tests, short owner, isolated patch and Blood receipt",
- ...["scope","replace","invented","outside","stale","wrong-red","reject","risk","miss"].map(x=>"stop on "+x)
-],t=>({run:mode=>run(t,mode)}))
+contracts(49,t=>({run:mode=>run(t,mode)}))

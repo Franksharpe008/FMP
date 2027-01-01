@@ -26,10 +26,7 @@ function privateHome(t){
   })
   return home
 }
-contracts(69,[
- "CLI rejects malformed UTF-8 and extra arguments without emitting a clean report",
- "installed checkup uses fresh processes without writing to the user store"
-],t=>{
+contracts(69,t=>{
  const home=privateHome(t)
  const result=({status,stdout})=>({status,stdout})
  return {
@@ -45,16 +42,7 @@ contracts(69,[
  }
 })
 
-contracts(24,[
- "CLI keeps count ties and exceptions visible and accepts corrected, reordered data",
- "declared cases agree with two implementations and the labels",
- "IDs are case sensitive, preserve zeroes and can be object keys",
- "stale beats a wrong value, and ambiguous duplicates are never auto-selected",
- "quoted CSV preserves escapes, literal spaces, commas and embedded line endings",
- "ambiguous and malformed records fail closed",
- "failed agent check changes the first method for matching work only",
- "a malformed or duplicate model result is rejected and clean work can stay clean"
-],(t,id)=>{
+contracts(24,(t,id)=>{
  const home=id>=6?privateHome(t):null
  return {
   sample:()=>sample,plan:()=>plan,cases:a=>casesFor(...a),reconcile,

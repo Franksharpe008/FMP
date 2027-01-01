@@ -4,22 +4,11 @@ import {groupSession} from './group-session.mjs'
 import {join} from 'node:path'
 import {worktree} from './worktree-fixture.mjs'
 import fs from 'node:fs'
-contracts(20,[
- "Overlapped baseline · none",
- "Overlapped baseline · file",
- "Overlapped baseline · stop",
- "Overlapped baseline · approval",
- "Overlapped baseline · branch",
- "Overlapped baseline · head"
-],groupSession('baseline'))
+contracts(20,groupSession('baseline'))
 import {snapshot,sessionOperation,load,commit} from '../skills/fmp/scripts/dev-workspace.mjs'
 import {assertBranch} from '../skills/fmp/scripts/coordination.mjs'
 
-contracts(60,[
- 'Journal refuses replacement at unchanged revision and leaves no lock',
- 'Fast and standard file lists agree across byte and mode changes and fallbacks',
- 'Fresh lineage observes a branch change at the same commit'
-],(t,i)=>{
+contracts(60,(t,i)=>{
  const {cwd:root,git,write,save}=worktree(t,[false,'dev-tests','first'][i])
  const old=process.env.FMP_OVERLAP_CHECKS
  process.env.FMP_OVERLAP_CHECKS='1'

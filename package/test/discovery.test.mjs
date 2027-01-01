@@ -25,9 +25,7 @@ function session(t){
  }
  return {run,root}
 }
-contracts(72,[
- "bounded background discovery, challenge and closed-project stop"
-],t=>{
+contracts(72,t=>{
  const {run}=session(t)
  return {
   spec:()=>spec,sample:()=>sample,run:a=>run(...a),
@@ -35,18 +33,7 @@ contracts(72,[
  }
 })
 
-contracts(23,[
- "synthesize a method, find an open edge case after success and seed a later revision",
- "no arbitrary operations, repeated inputs, holdout leakage or property violations",
- "a passing but redundant baseline can be simplified without a speed claim",
- "independent profile trial, no automatic trust, immediate retirement on a fresh miss",
- "revised confirmed preferences invalidate reuse and constrain new search",
- "an unseen correction withdraws the old program and relearns with new controls",
- "an explicit prior can guide normal discovery without running a second comparison",
- "a fresh counterexample on the original stops its imported copy",
- "an imported method pauses when its source disappears, even across a new CLI process",
- "a missing transfer source is reported before invalid property names"
-],t=>{
+contracts(23,t=>{
  const {run,root}=session(t)
  const files=()=>readdirSync(root,{recursive:true}).filter(x=>x.endsWith('.json'))
  let original
