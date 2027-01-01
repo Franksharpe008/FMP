@@ -1,0 +1,82 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Select the shortest unique source context for an edit. The host supplies
+// parser-verified owner boundaries in bytes. The search radii are characters.
+namespace agent
+
+@derive(Copy,std.Json)
+struct OwnerSpan {start:u64,stop:u64}
+@derive(std.Json)
+struct AnchorSearch {
+    source:str, before:str, after:str, named:bool, owners:Vec<OwnerSpan>,
+}
+
+fn utf8_tail(byte:u8) -> bool {byte>=128 && byte<192}
+
+fn qualify_anchor(q:AnchorSearch) -> str {
+    let src:[u8]=q.source
+    let old:[u8]=q.before
+    if old.len()==0 || q.before.contains("\x00") || q.after.contains("\x00") {return reject_board("Invalid anchor")}
+    let first=std.bytes.find(src,0,src.len(),old)
+    if first==src.len() {return reject_board("Source mismatch")}
+    if !q.named {
+        if std.bytes.find(src,first+1,src.len(),old)<src.len() {return reject_board("Missing precise owner")}
+        let result:Vec<str> = [q.before.clone(),q.after.clone()]
+        return std.json.encode(result)
+    }
+    if q.owners.len()!=1 {return reject_board("Missing or duplicate owner")}
+    let owner=q.owners[0]
+    if owner.start>=owner.stop || owner.stop>src.len() {return reject_board("Owner conflict")}
+    let body=src[owner.start..owner.stop]
+    let at=std.bytes.find(body,0,body.len(),old)
+    // A repeated anchor can overlap the previous one, as with "aa" in "aaa".
+    if at==body.len() || std.bytes.find(body,at+1,body.len(),old)<body.len() {return reject_board("Owner conflict")}
+    let pos=owner.start+at
+    let end=pos+old.len()
+    let begin=pos
+    let stop=end
+    let covered=0u64
+    let widths:[u64;7]=[0,48,180,768,3000,12000,24000]
+    for width in widths {
+        while covered<width && (begin>0 || stop<src.len()) {
+            if begin>0 {
+                begin-=1
+                while begin>0 && utf8_tail(src[begin]) {begin-=1}
+            }
+            if stop<src.len() {
+                stop+=1
+                while stop<src.len() && utf8_tail(src[stop]) {stop+=1}
+            }
+            covered+=1
+        }
+        if stop-begin>65536 || pos-begin+q.after.len+(stop-end)>65536 {break}
+        let anchor=src[begin..stop]
+        if std.bytes.find(src,0,src.len(),anchor)==begin && std.bytes.find(src,begin+1,src.len(),anchor)==src.len() {
+            let change=q.source[begin..pos].clone()
+            change.push(q.after)
+            change.push(q.source[end..stop])
+            let result:Vec<str> = [q.source[begin..stop].clone(),change]
+            return std.json.encode(result)
+        }
+    }
+    reject_board("No unique bounded context")
+}
+
+fn anchor_request(text:str) -> str {
+    try {qualify_anchor(std.json.decode<AnchorSearch>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid anchor")}
+}
+
+test "an owner supplies only enough neighboring text to distinguish a repeated edit" {
+    let q=AnchorSearch {source:"α💡Aα💡B",before:"💡",after:"ok",named:true,owners:[OwnerSpan {start:7,stop:14}]}
+    let choice=std.json.decode<Vec<str>>(qualify_anchor(q))?
+    assert choice[0]==q.source && choice[1]=="α💡AαokB"
+    q.named=false
+    assert qualify_anchor(q).contains("Missing precise owner")
+    q.before="α💡A"
+    assert qualify_anchor(q)=="[\"α💡A\",\"ok\"]"
+    q.before="aa"
+    q.source="aaa"
+    q.named=true
+    q.owners=[OwnerSpan {start:0,stop:3}]
+    assert qualify_anchor(q).contains("Owner conflict")
+}

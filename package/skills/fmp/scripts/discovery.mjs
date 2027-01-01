@@ -57,11 +57,11 @@ export function auditMethod(root,spec){
  return policy(66,{checks,results:probe(ctx.active.program,checks)})
 }
 function evaluate(program,baseline,train,fresh){
- const trial=({input,expected},id)=>({id,input,expected,runs:[{before:transform(input,baseline),after:transform(input,program)}]})
- const held=fresh.map(r=>trial(r,'reserved'))
- const vote=assess({id:'local-synthesis',profile:'local',tags:['typed','transform'],lesson:'Validate a bounded sequence against exact examples.',
-  cases:train.map((r,i)=>trial(r,'trial-'+i)),fresh:held[0]})
- return {vote,program:program.length,baseline:baseline.length,held:held.map(r=>same(r.runs[0].after,r.expected))}
+ const ids=new Map()
+ const id=x=>{const key=JSON.stringify(x);if(!ids.has(key))ids.set(key,ids.size);return ids.get(key)}
+ const row=({input,expected})=>[input,expected,transform(input,baseline),transform(input,program)].map(id)
+ const {trial,held}=policy(234,{reserved:fresh.map(row),training:train.map(row)})
+ return {vote:assess(trial),program:program.length,baseline:baseline.length,held}
 }
 export function discover(root,spec){
  const t=performance.now(),deadline=t+1200

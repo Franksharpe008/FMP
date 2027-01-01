@@ -80,7 +80,9 @@ fn unsafe_windows_hook(command:str,prompt:bool) -> bool {
         (prompt && (command.contains("\x60") || command.contains("$")))
 }
 
-fn install_clients(q:InstallPaths) -> str {
+fn install_clients(q:InstallPaths) -> str {std.json.encode(client_config(q))}
+
+fn client_config(q:InstallPaths) -> InstallClients {
     let invocation=hook_command(q.node,q.invocation,q.windows)
     let prompt=hook_command(q.node,q.prompt,q.windows)
     let submit=HookSet {hooks:[HookLaunch {command:prompt.clone()}]}
@@ -90,7 +92,7 @@ fn install_clients(q:InstallPaths) -> str {
         legacy.push("${shell_word(q.node)} ${shell_word(script)} hook")
     }
     let fmp=LocalBridge {command:q.node.clone(),args:[q.launcher.clone(),"bridge"]}
-    std.json.encode(InstallClients {
+    InstallClients {
         shebang:install_shebang(q.node,q.windows),
         cmd:installed_command(q.node,q.launcher,q.windows),
         plugin:OpenCodePlugin {},
@@ -100,7 +102,7 @@ fn install_clients(q:InstallPaths) -> str {
         skipPrompt:q.windows && unsafe_windows_hook(prompt,true),
         legacy,
         bridge:LocalConnection {mcpServers:LocalServers {fmp}},
-    })
+    }
 }
 
 // Only the classified outcome of each registration is needed to describe

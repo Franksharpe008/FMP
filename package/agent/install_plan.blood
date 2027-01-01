@@ -1,0 +1,147 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Called after the staged runtime passes the independent command checks.
+// Select only fixed local slots. No user instructions or settings are sent.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct InstallSelection {paths:InstallPaths,detected:Vec<str>,custom:Vec<bool>}
+
+@derive(std.Json)
+struct PromptTarget {
+    slot:u64,
+    name:str,
+    @std.Json(omit_empty:true) manual:Option<InstallEvent> = .None,
+    command:str="",
+    legacy:str="",
+}
+
+@derive(std.Json)
+struct ClientPlan {
+    cmd:str,
+    shebang:str,
+    guide:GuidanceBlocks,
+    @std.Json(omit_empty:true) plugin:Option<OpenCodePlugin> = .None,
+    @std.Json(omit_empty:true) entry:Option<InvocationHandler> = .None,
+    key:str,
+    @std.Json(omit_empty:true) insertion:str="",
+    skipInvocation:bool,
+    targets:Vec<PromptTarget> = [],
+    prompt:PromptFile,
+    @std.Json(omit_empty:true) bridge:Option<LocalConnection> = .None,
+}
+
+fn adapter_event(q:HostSetup) -> InstallEvent {
+    let answer=setup_adapter(q)
+    InstallEvent {name:q.name.clone(),change:answer.change,message:answer.message}
+}
+
+fn select_clients(q:InstallSelection) -> str {
+    if q.custom.len()!=2 {return "invalid-custom-homes"}
+    let c=client_config(q.paths)
+    let plan=ClientPlan {cmd:c.cmd.clone(),shebang:c.shebang.clone(),guide:setup_guidance(),
+        key:c.key.clone(),skipInvocation:c.skipInvocation,prompt:c.prompt.clone()}
+    if q.detected.contains("OpenCode") {plan.plugin=.Some(c.plugin)}
+    if q.detected.contains("Antigravity") {
+        let key=std.json.encode(c.key)
+        let handler=std.json.encode(c.invocation)
+        plan.insertion="\n  ${key}: ${handler}\n"
+        plan.entry=.Some(c.invocation)
+    }
+    if q.detected.contains("LM Studio") {plan.bridge=.Some(c.bridge)}
+    let names=["Codex","Claude Code"]
+    for i in 0..names.len() {
+        let name=names[i]
+        if !q.detected.contains(name) {continue}
+        let t=PromptTarget {slot:i,name:name.clone()}
+        if q.custom[i] || c.skipPrompt {
+            t.manual=.Some(adapter_event(HostSetup {name:name.clone(),exists:false,ours:false,
+                available:false,custom_home:q.custom[i],unsupported:c.skipPrompt}))
+        } else {
+            t.command=c.prompt.hooks.UserPromptSubmit[0].hooks[0].command.clone()
+            t.legacy=c.legacy[i].clone()
+        }
+        plan.targets.push(t)
+    }
+    std.json.encode(plan)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct NoteSnapshot {
+    name:str,
+    regular:bool,
+    starts:u64=0,
+    stops:u64=0,
+    current:bool=false,
+    known:bool=false,
+    branded:bool=false,
+    binary:bool=false,
+    empty:bool=false,
+}
+
+@derive(std.Json)
+struct NoteEdit {
+    event:InstallEvent,
+    @std.Json(omit_empty:true) fragment:str="",
+}
+
+fn guidance_edit(q:NoteSnapshot) -> str {
+    if q.starts>2 || q.stops>2 {return "invalid-markers"}
+    let event=InstallEvent {name:q.name.clone(),note:true,change:"custom"}
+    if !q.regular {return std.json.encode(NoteEdit {event})}
+    let answer=setup_choose_note(SetupNote {name:q.name.clone(),starts:q.starts,stops:q.stops,
+        current:q.current,known:q.known,branded:q.branded,binary:q.binary})
+    event.change=answer.change.clone()
+    event.message=answer.message.clone()
+    let fragment=match answer.change {
+        "append" => {
+            let gap=if q.empty {""} else {"\n\n"}
+            let body=setup_guidance().current
+            "${gap}${body}\n"
+        },
+        "replace" => setup_guidance().current,
+        "present" | "keep" => "",
+        _ => return "invalid-guidance",
+    }
+    std.json.encode(NoteEdit {event,fragment})
+}
+
+fn install_plan_request(action:i32,text:str) -> str {
+    try {
+        if action==220 {return select_clients(std.json.decode<InstallSelection>(text)?)}
+        if action==221 {return guidance_edit(std.json.decode<NoteSnapshot>(text)?)}
+        if action==222 {return std.json.encode(adapter_event(std.json.decode<HostSetup>(text)?))}
+        "invalid-install-plan"
+    } catch {std.json.Bad {..} => "invalid-install-plan"}
+}
+
+test "install plan respects custom homes, disabled hosts and platform-specific prompt restrictions" {
+    let paths=InstallPaths {node:"node",launcher:"local",windows:true,prompt:"a%b",invocation:"a!b",codex:"old",claude:"legacy"}
+    let request=InstallSelection {paths,detected:["Claude Code","Codex"],custom:[true,false]}
+    let plan=std.json.decode<ClientPlan>(select_clients(request))?
+    assert plan.targets.len()==2 && plan.targets[0].name=="Codex" && plan.targets[1].slot==1
+    assert std.json.encode(plan.targets[0]).contains("custom settings directory")
+    assert std.json.encode(plan.targets[1]).contains("manual hook setup")
+    assert plan.plugin is Option.None && plan.bridge is Option.None && plan.entry is Option.None
+    request.paths.windows=false
+    request.detected=["Antigravity","Claude Code"]
+    let enabled=std.json.decode<ClientPlan>(select_clients(request))?
+    assert enabled.targets.len()==1 && enabled.targets[0].legacy=="'node' 'legacy' hook"
+    assert enabled.insertion.contains("PreInvocation") && !enabled.skipInvocation
+}
+
+test "install plan emits only the modified managed fragment when an edit is safe" {
+    let q=NoteSnapshot {name:"Claude Code",regular:true}
+    let guide=setup_guidance()
+    let appended=std.json.decode<NoteEdit>(guidance_edit(q))?
+    assert appended.fragment.starts_with("\n\n") && appended.fragment.ends_with("\n")
+    q.starts=1
+    q.stops=1
+    q.known=true
+    assert std.json.decode<NoteEdit>(guidance_edit(q))?.fragment==guide.current
+    q.starts=2
+    assert std.json.decode<NoteEdit>(guidance_edit(q))?.fragment==""
+    q.regular=false
+    assert std.json.decode<NoteEdit>(guidance_edit(q))?.event.change=="custom"
+}

@@ -1,5 +1,5 @@
 // Local Ollama opt-in trial. Each request is synthetic. There is no host setup.
-import {casesFor,request,plan} from './cases.mjs'
+import {casesFor,plan,trialRows,message,grade} from './cases.mjs'
 import {stableJSON} from '../../skills/fmp/scripts/engine.mjs'
 import {reconcileWithAgent,reconcile} from '../../skills/fmp/scripts/reconcile.mjs'
 import {spawnSync} from 'node:child_process'
@@ -9,23 +9,18 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
-const schema={type:'object',properties:{findings:{type:'array',items:{type:'string'}}},required:['findings'],additionalProperties:false}
 const base='http://127.0.0.1:11434/api'
 const hash=obj=>createHash('sha256').update(JSON.stringify(obj)).digest('hex')
-const same=(answer,labels)=>Array.isArray(answer)&&JSON.stringify(answer.slice().sort())===JSON.stringify(labels.slice().sort())
-const tasks=[['shipping',25],['sound',26],['publishing',28],['sound',31],['shipping',34],['publishing',37],['shipping',39],['sound',43]]
-async function evaluate(which,idx,rep,mode){
-  const model=plan.models[which]
-  const [kind,n]=tasks[idx]
-  const {batch,issues}=casesFor(kind,n,730191+rep*935)
+const same=(answer,labels)=>Array.isArray(answer)&&grade(labels,answer.map(pair=>pair.join('|'))).correct
+async function evaluate(model,{kind,n,seed},mode){
+  const {batch,issues}=casesFor(kind,n,seed)
   let calls=0,raw=null,transport=false,malformed=false
   const ask=async input=>{
     calls++
     try{
-      const content=request+'\n'+stableJSON(input)
+      const request=message(model,'transfer',stableJSON(input))
       const resp=await fetch(base+'/chat',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
-        headers:{'content-type':'application/json'},body:JSON.stringify({model,messages:[{role:'user',content}],
-        format:schema,stream:false,think:false,options:{temperature:0,num_ctx:4096,num_predict:180,seed:17},keep_alive:'3m'})})
+        headers:{'content-type':'application/json'},body:JSON.stringify(request)})
       const json=await resp.json()
       if(!resp.ok||!json.done||json.model!==model)throw Error('Local request incomplete')
       try{
@@ -51,8 +46,9 @@ async function evaluate(which,idx,rep,mode){
 if(process.argv[2]==='child'){
   const [which,idx,rep]=process.argv.slice(3,6).map(Number)
   const mode=process.argv[6]
+  const tasks=trialRows('transfer',+(which===1),+(rep===1))
   assert.ok([0,1].includes(which)&&tasks[idx]&&[0,1].includes(rep)&&['model','local','adaptive'].includes(mode))
-  console.log(JSON.stringify(await evaluate(which,idx,rep,mode)))
+  console.log(JSON.stringify(await evaluate(plan.models[which],tasks[idx],mode)))
 }else{
   if(process.argv[2]!=='--local-models')throw Error('Run with --local-models to test the two installed local models')
   const installed=(await (await fetch(base+'/tags',{redirect:'error',signal:AbortSignal.timeout(3000)})).json()).models
@@ -62,8 +58,7 @@ if(process.argv[2]==='child'){
     try{
       for(const [which,model] of plan.models.entries()){
         const modelDigest=installed.find(m=>m.name===model).digest
-        for(const [idx,[kind,n]] of tasks.entries()){
-          const order=(idx+rep+which)%2?['model','local','adaptive']:['adaptive','local','model']
+        for(const [idx,{kind,n,order}] of trialRows('transfer',which,rep).entries()){
           const row={rep,idx,profile:model,modelDigest,kind,n,order}
           for(const mode of order){
             const begin=performance.now()

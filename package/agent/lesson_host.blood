@@ -1,0 +1,195 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host owns the journal. Only field names, sample digests, timestamps
+// and comparison outcomes enter these learning decisions.
+namespace agent
+
+@derive(std.Json)
+struct FieldSample {id:str,sample:str,at:u64}
+
+@derive(std.Json)
+struct ObservedWork {repaired:Vec<str>,samples:Vec<FieldSample>}
+
+@derive(std.Json)
+struct JournalBatch {
+    cards:Map<str,SavedLesson>,now:u64,
+    first:bool=false,keys:Option<Vec<str>> = .None,
+    jobs:Vec<Vec<str>> = [],records:Vec<ObservedWork> = [],
+}
+
+fn journal_batch(q:JournalBatch) -> str {
+    let rules=Vec.new<LessonRule>()
+    let supported=Vec.new<str>()
+    for item in builtin_rules() {
+        rules.push(LessonRule {id:item.id.clone(),check:item.check.clone()})
+        supported.push(item.id.clone())
+    }
+    let keys=Vec.new<str>()
+    let valid=true
+    if q.first {
+        if q.keys is Option.Some(names) {
+            for name in names {if !supported.contains(name) {valid=false}}
+            if valid {keys=names.clone()}
+        } else {valid=false}
+    } else {
+        // A reused job still requests its fields, but supplies no new evidence.
+        for job in q.jobs {
+            for key in job {if !keys.contains(key) {keys.push(key.clone())}}
+        }
+    }
+    let events=Vec.new<LessonObservation>()
+    for record in q.records {
+        for item in record.samples {
+            events.push(LessonObservation {id:item.id.clone(),sample:item.sample.clone(),
+                repaired:record.repaired.contains(item.id),at:item.at})
+        }
+    }
+    let result=lesson_plan(LessonRequest {cards:q.cards.clone(),now:q.now,rules,keys,events})
+    if !q.first {return result}
+    // An invalid saved record must still stop recall before a field name error.
+    let plan=try {std.json.decode<LessonPlan>(result)?} catch {std.json.Bad {..} => {return result}}
+    if !valid {return reject_board("Use explicit supported rules")}
+    std.json.encode(FirstRecall {retrieved:plan.retrieved.clone(),remaining:plan.remaining.clone(),state:plan.state.clone()})
+}
+
+@derive(std.Json)
+struct FirstRecall {
+    retrieved:Vec<RecalledLesson>,remaining:Vec<str>,state:str,
+    limit:str="Only supplied rule fields were checked. Source suggestions are advisory. Verify any surrounding goal separately.",
+}
+
+@derive(std.Json)
+struct Withdrawal {
+    retired:str,limit:str="The learned shortcut is retired. Explicit local verification still works.",
+}
+
+fn withdraw_lesson(id:str) -> str {
+    for rule in builtin_rules() {
+        if id==rule.id {return std.json.encode(Withdrawal {retired:id.clone()})}
+    }
+    reject_board("Unknown rule")
+}
+
+@derive(std.Json)
+struct ReadingSuggestion {id:str,source:str,check:str}
+
+fn reading_suggestions(hits:Vec<ReadingSuggestion>) -> str {
+    let rules=builtin_rules()
+    let suggestions=Vec.new<ReadingSuggestion>()
+    for hit in hits {
+        let local=for rule in rules {if rule.id==hit.id {break true}} else {false}
+        if !local {suggestions.push(hit.clone())}
+        if suggestions.len()==2 {break}
+    }
+    std.json.encode(suggestions)
+}
+
+// Keep exact JavaScript equality and the original values on the host.
+@derive(std.Json)
+struct WorkAgreement {
+    supplied:bool,keys:Vec<str>,proposed:Option<Vec<str>> = .None,matches:Vec<str>,
+}
+
+@derive(std.Json)
+struct Resolution {
+    state:str="checked",source:str="local",kept:Vec<str> = [],repaired:Vec<str> = [],discarded:bool=false,
+}
+
+fn decide_resolution(q:WorkAgreement) -> Resolution {
+    let result=Resolution {}
+    if !q.supplied {return result}
+    if q.proposed is Option.Some(names) {
+        for key in names {if !q.keys.contains(key) {result.discarded=true;break}}
+    } else {result.discarded=true}
+    for key in q.keys {
+        if q.matches.contains(key) {result.kept.push(key.clone())}
+        else {result.repaired.push(key.clone())}
+    }
+    result.source=if result.discarded || result.repaired.len()>0 {"recovery"} else {"agreed"}
+    result
+}
+
+fn lesson_host(action:i32,text:str) -> str {
+    try {
+        if action==230 {return journal_batch(std.json.decode<JournalBatch>(text)?)}
+        if action==231 {return withdraw_lesson(std.json.decode<str>(text)?)}
+        if action==232 {return reading_suggestions(std.json.decode<Vec<ReadingSuggestion>>(text)?)}
+        if action==233 {return std.json.encode(decide_resolution(std.json.decode<WorkAgreement>(text)?))}
+        if action==234 {return assemble_method(std.json.decode<DiscoveryRows>(text)?)}
+        "invalid-lesson"
+    } catch {
+        std.json.Bad {..} => if action==230 {reject_board("Invalid lesson record")} else {"invalid-lesson"},
+    }
+}
+
+// Each integer is a local identity for one exact list. The normal independent
+// assessor receives all training pairs and the first reserved pair. Every
+// reserved result must also pass the separate method acceptance gate.
+@derive(std.Json)
+struct DiscoveryRows {training:Vec<Vec<u64>>,reserved:Vec<Vec<u64>>}
+
+@derive(Copy,std.Json)
+struct MethodPair {before:u64,after:u64}
+
+@derive(std.Json)
+struct EvidenceCase {id:str,input:u64,expected:u64,runs:Vec<MethodPair>}
+
+@derive(std.Json)
+struct LocalAssessment {
+    id:str="local-synthesis",profile:str="local",tags:Vec<str> = ["typed","transform"],
+    lesson:str="Validate a bounded sequence against exact examples.",
+    cases:Vec<EvidenceCase>,fresh:EvidenceCase,
+}
+
+@derive(std.Json)
+struct TrialAssembly {trial:LocalAssessment,held:Vec<bool>}
+
+fn method_case(id:str,row:Vec<u64>) -> EvidenceCase {
+    EvidenceCase {id:id.clone(),input:row[0],expected:row[1],runs:[MethodPair {before:row[2],after:row[3]}]}
+}
+
+fn assemble_method(q:DiscoveryRows) -> str {
+    let invalid="Missing or excessive evidence"
+    if q.training.len()<3 || q.training.len()>12 || q.reserved.len()<2 || q.reserved.len()>12 {return reject_board(invalid)}
+    let cases=Vec.new<EvidenceCase>()
+    let held=Vec.new<bool>()
+    for i in 0..q.training.len() {
+        if q.training[i].len()!=4 {return reject_board(invalid)}
+        cases.push(method_case("trial-${i}",q.training[i]))
+    }
+    for row in q.reserved {
+        if row.len()!=4 {return reject_board(invalid)}
+        held.push(row[1]==row[3])
+    }
+    let trial=LocalAssessment {cases,fresh:method_case("reserved",q.reserved[0])}
+    std.json.encode(TrialAssembly {trial,held})
+}
+
+test "a reserved miss never becomes training evidence" {
+    let rows=DiscoveryRows {training:[[1,2,1,2],[3,4,3,4],[5,6,5,6]],reserved:[[7,8,7,8],[9,10,9,9]]}
+    let decision=std.json.decode<TrialAssembly>(assemble_method(rows))?
+    assert decision.trial.cases.len()==3 && decision.trial.fresh.input==7
+    assert decision.held==[true,false]
+}
+test "an unreadable proposal and a proposal with extra keys both require recovery" {
+    let q=WorkAgreement {supplied:true,keys:["files","prices"],matches:["prices"],proposed:.None}
+    let result=decide_resolution(q)
+    assert result.source=="recovery" && result.discarded && result.repaired==["files"]
+    q.proposed=.Some(["prices","files","other"])
+    q.matches=["files","prices"]
+    assert decide_resolution(q).discarded
+    q.proposed=.Some(q.matches.clone())
+    assert decide_resolution(q).source=="agreed"
+}
+
+test "a reused job requests its field while only repaired observations are learned" {
+    let sample="123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+    let fields=[FieldSample {id:"frames",sample:sample.clone(),at:7},FieldSample {id:"files",sample,at:8}]
+    let record=ObservedWork {repaired:["files"],samples:[fields[0].clone(),fields[1].clone()]}
+    let request=JournalBatch {cards:Map.new(),now:6,jobs:[["stale","files"],["frames","files"]],records:[record]}
+    let plan=std.json.decode<LessonPlan>(journal_batch(request))?
+    assert plan.remaining==["stale","files","frames"] && plan.probed==["frames","files"]
+    assert plan.learned==["files"] && plan.staged.len()==1
+    request.first=true
+    request.keys=.Some(["unknown"])
+    assert journal_batch(request).contains("Use explicit supported rules")
+}

@@ -48,8 +48,8 @@ const hosts=[
 ]
 const mcp=hp('.lmstudio/mcp.json'),shared=join(base,'skill')
 const agy=hp('.gemini/config/hooks.json'),oc=hp('.config/opencode/plugins/fmp-entry')
-const submitTargets=[['Codex',hp('.codex/hooks.json')],['Claude Code',hp('.claude/settings.json')]]
-const safePaths=new Set([...submitTargets.map(x=>x[1]),agy,oc,mcp,current,bin,manifest,shared,...locations.map(hp),...hosts.filter(x=>x[4]).map(x=>hp(x[4]))])
+const submitTargets=[hp('.codex/hooks.json'),hp('.claude/settings.json')]
+const safePaths=new Set([...submitTargets,agy,oc,mcp,current,bin,manifest,shared,...locations.map(hp),...hosts.filter(x=>x[4]).map(x=>hp(x[4]))])
 function safe(p){
   need(safePaths.has(p)||dirname(p)===join(base,'releases')&&/^\d+\.\d+\.\d+[-a-z.0-9]*$/.test(p.slice(dirname(p).length+1)),'Unrecognized FMP location')
   for(let q=dirname(p);q!==home;q=dirname(q)){
@@ -169,10 +169,11 @@ function install(){
     // independent launch checks. Only trusted runtime paths enter this plan.
     const scripts=join(current,'package/skills/fmp/scripts')
     const decide=(action,data)=>advise(action,JSON.stringify(data),1048576)
-    const clients=decide(170,{node,launcher,windows:win,prompt:join(scripts,'prompt-entry.mjs'),
+    const paths={node,launcher,windows:win,prompt:join(scripts,'prompt-entry.mjs'),
       invocation:join(scripts,'antigravity-entry.mjs'),codex:hp(locations[0]+'/scripts/fmp.mjs'),
-      claude:hp(locations[2]+'/scripts/fmp.mjs')})
-    const {cmd,shebang}=clients
+      claude:hp(locations[2]+'/scripts/fmp.mjs')}
+    const custom=[process.env.CODEX_HOME,process.env.CLAUDE_CONFIG_DIR].map((p,i)=>!!p&&resolve(p)!==dirname(submitTargets[i]))
+    const {cmd,shebang,guide,plugin,entry,key,insertion,skipInvocation,targets:prompts,prompt,bridge}=decide(220,{paths,custom,detected:detected.map(h=>h[0])})
     fs.writeFileSync(proxy,shebang+'\n// All installed FMP clients share this local runtime.\nimport '+JSON.stringify(pathToFileURL(launcher).href)+'\n')
     fs.chmodSync(proxy,0o700)
     for(const p of [...targets,shared])prepare(p,t=>fs.cpSync(copy,t,{recursive:true}))
@@ -184,41 +185,35 @@ function install(){
     }
     // Decode only the managed guidance after verifying the staged runtime.
     // Unrelated instructions, hooks, and settings never enter the decision payload.
-    const {begin,end,current:header,previous}=advise(82,'guidance')
-    const events=[],enabled=new Set(detected.map(([name])=>name))
-    function plan(action,observed){
-      const decision=advise(action,JSON.stringify(observed))
-      events.push({name:observed.name,note:action===83,...decision})
-      return decision.change
+    const {begin,end,current:header,previous}=guide,events=[]
+    function adapter(name,exists,ours,available=true,unsupported=false){
+      const event=decide(222,{name,exists,ours,available,unsupported})
+      events.push(event)
+      return event.change
     }
-    const adapter=(name,exists,ours,available=true,flags={})=>plan(84,{name,exists,ours,available,...flags})
     for(const [name,,,,note] of detected){
       if(!note)continue
-      const p=hp(note)
-      if(stat(p)&&!stat(p).isFile()){events.push({name,note:true,change:'custom'});continue}
-      const text=stat(p)?read(p):''
+      const p=hp(note),found=stat(p),regular=!found||found.isFile()
+      const text=found&&regular?read(p):''
       const count=marker=>Math.min(2,text.split(marker,3).length-1)
       const old=previous.find(block=>text.includes(block))
-      const change=plan(83,{name,starts:count(begin),stops:count(end),current:text.includes(header),
+      const {event,fragment}=decide(221,{name,regular,empty:!text,starts:count(begin),stops:count(end),current:text.includes(header),
         known:!!old,branded:/First (?:Move|Motion) Protocol/.test(text),binary:/[\uFFFD\0]/.test(text)})
-      if(change==='keep')continue
-      if(change==='replace'&&old)file(p,text.replace(old,header))
-      else if(change==='append')file(p,text+(text?'\n\n':'')+header+'\n')
-      else need(change==='present','Check managed startup guidance')
+      events.push(event)
+      if(fragment)file(p,old?text.replace(old,fragment):text+fragment)
     }
-    if(enabled.has('OpenCode')){
+    if(plugin){
       safe(oc)
       const target=pathToFileURL(join(scripts,'opencode-entry.mjs')).href
-      const spec=pretty(clients.plugin)
+      const spec=pretty(plugin)
       const js='export {default} from '+JSON.stringify(target)+'\n'
       const installed=stat(oc)
       const ours=!!installed?.isDirectory()&&equal(tree(oc),{'package.json':hash(spec),'index.js':hash(js)})
       const change=adapter('OpenCode',!!installed,ours)
       if(change==='create'&&!installed)prepare(oc,t=>{dir(t);fs.writeFileSync(join(t,'package.json'),spec);fs.writeFileSync(join(t,'index.js'),js)})
     }
-    if(enabled.has('Antigravity')){
+    if(entry){
       safe(agy)
-      const {key,invocation:handler}=clients
       let existing=null,raw='{}'
       try{
         if(stat(agy))raw=stat(agy).isFile()?read(agy):''
@@ -226,37 +221,33 @@ function install(){
       }catch{}
       const valid=!!existing&&typeof existing==='object'&&!Array.isArray(existing)
       const taken=valid&&Object.hasOwn(existing,key)
-      const change=adapter('Antigravity',taken,taken&&equal(existing[key],handler),valid,{unsupported:clients.skipInvocation})
+      const change=adapter('Antigravity',taken,taken&&equal(existing[key],entry),valid,skipInvocation)
       if(change==='insert'&&valid&&!taken){
         const pos=raw.lastIndexOf('}')
-        const add=(Object.keys(existing).length?',':'')+'\n  '+JSON.stringify(key)+': '+JSON.stringify(handler)+'\n'
+        const add=(Object.keys(existing).length?',':'')+insertion
         file(agy,raw.slice(0,pos)+add+raw.slice(pos))
       }
     }
     // A clean host only needs a read-only task cue. Never overwrite or grant trust to a custom hook.
-    for(const [i,[name,p]] of submitTargets.entries()){
-      if(!enabled.has(name))continue
-      const homeOverride=name==='Codex'?process.env.CODEX_HOME:process.env.CLAUDE_CONFIG_DIR
-      if(homeOverride&&resolve(homeOverride)!==dirname(p)){adapter(name,false,false,false,{custom_home:true});continue}
-      safe(p)
-      if(clients.skipPrompt){adapter(name,false,false,false,{unsupported:true});continue}
-      const config=clients.prompt
-      const command=config.hooks.UserPromptSubmit[0].hooks[0].command
+    for(const {name,slot,manual,command,legacy} of prompts){
+      const p=submitTargets[slot]
+      if(!custom[slot])safe(p)
+      if(custom[slot]||manual){events.push(manual);continue}
       const found=stat(p)
       let saved
       try {if(found?.isFile())saved=strictRecord(read(p))}catch{}
       const hs=saved?.hooks?.UserPromptSubmit
-      const ours=Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===clients.legacy[i])))
+      const ours=Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===legacy)))
       const change=adapter(name,!!found,ours)
-      if(change==='create'&&!found)file(p,pretty(config))
+      if(change==='create'&&!found)file(p,pretty(prompt))
     }
-    if(enabled.has('LM Studio')){
+    if(bridge){
       let doc
       try{doc=stat(mcp)?stat(mcp).isFile()?JSON.parse(read(mcp)):null:{mcpServers:{}}}catch{}
       const servers=doc?.mcpServers
       const empty=!!servers&&typeof servers==='object'&&!Array.isArray(servers)&&!Object.keys(servers).length&&Object.keys(doc).length===1
-      const change=adapter('LM Studio',!!stat(mcp),equal(servers?.fmp,clients.bridge.mcpServers.fmp),empty)
-      if(change==='create'&&empty)file(mcp,pretty(clients.bridge))
+      const change=adapter('LM Studio',!!stat(mcp),equal(servers?.fmp,bridge.mcpServers.fmp),empty)
+      if(change==='create'&&empty)file(mcp,pretty(bridge))
     }
     const onPath=(process.env.PATH||'').split(delimiter).some(d=>resolve(d)===dirname(bin))
     if(entries.length)file(manifest,pretty({version:ver,locations:[...targets],backup:old?.backup,undo:backup,commandHash:stat(bin)?.isSymbolicLink()?stamp(bin):'file:'+hash(cmd),files:tree(copy),release:releaseFiles}))

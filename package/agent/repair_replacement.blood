@@ -1,0 +1,94 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Produce a bounded replacement for the selected syntax span. The runner
+// must still check the unchanged snapshot, parse and test the edited file.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SourceSpan {
+    kind:str, file:str, lines:Vec<str>, pad:str, names:Vec<str>,
+    boundaries:Vec<u64> = [], occurrences:u64,
+}
+@derive(std.Json)
+struct SourceChange {file:str,before:str,after:str,owner:str=""}
+
+fn replacement(span:SourceSpan) -> str {
+    if span.lines.len()==0 || span.file=="" {return reject_board("Missing source span")}
+    let pad=span.pad
+    if pad.trim().len!=0 {return reject_board("Ambiguous indentation")}
+    let before=std.text.join(span.lines,"")
+    let names=span.names
+    let after=""
+    match span.kind {
+        "empty-sequence"=>{
+            if names.len()!=4 || span.lines.len()!=1 || !before.starts_with("${pad}${names[2]}") || before.contains("#") || before.contains(";") {
+                return reject_board("Unsupported sequence unpack")
+            }
+            // Consume an iterator once. Keep its child pairs separate from
+            // the flat accumulator so an empty axis has a real zero length.
+            after="${pad}scanned_items = ${names[0]}\n${pad}if not scanned_items:\n"
+            after.push("${pad}    return ${names[1]}, (0,)\n")
+            after.push("${pad}${names[2]}, ${names[3]} = zip(*scanned_items)\n")
+        },
+        "tag-boundary"=>{
+            // Replace only the trailing boundary in each option arm. Keep
+            // any earlier boundaries and the original line terminators.
+            if span.boundaries.len()!=2 || span.boundaries[0]>=span.boundaries[1] || span.boundaries[1]>=span.lines.len() {
+                return reject_board("Unsupported pattern ending")
+            }
+            for i in 0..span.lines.len() {
+                let line=span.lines[i]
+                if !span.boundaries.contains(i) {after.push(line);continue}
+                let trimmed=line.trim()
+                if !trimmed.ends_with("\\b'") && !trimmed.ends_with("\\b\"") {
+                    return reject_board("Unsupported pattern ending")
+                }
+                let bytes:[u8]=line
+                let pos=line.len
+                while pos>0 && bytes[pos-1]!=34 && bytes[pos-1]!=39 {pos-=1}
+                if pos<3 {return reject_board("Unsupported pattern ending")}
+                after.push(line[0..pos-3])
+                after.push("(?!\\w)")
+                after.push(line[pos-1..line.len])
+            }
+        },
+        "directory-resolution"=>{
+            if names.len()!=3 || !before.starts_with("${pad}if ") {return reject_board("Ambiguous indentation")}
+            after="${pad}if os.path.isdir(${names[0]}) and not os.path.isfile(${names[1]}):\n${pad}    ${names[2]} = True\n"
+            after.push(before)
+        },
+        "import-root"=>{
+            if names.len()!=1 || span.occurrences!=1 || !before.ends_with("\n") {return reject_board("Ambiguous directory path helper")}
+            let name=names[0]
+            after=before.clone()
+            after.push("${pad}elif (\n${pad}    not os.path.isfile(os.path.join(${name}, \"__init__.py\"))\n")
+            after.push("${pad}    and os.path.isfile(os.path.join(${name}, os.path.basename(${name}) + \".py\"))\n")
+            after.push("${pad}):\n${pad}    # The child file would shadow its containing namespace on the import path.\n")
+            after.push("${pad}    ${name} = os.path.dirname(${name})\n")
+        },
+        _=>return reject_board("Unknown edit family"),
+    }
+    if span.occurrences!=1 || before==after {return reject_board("Ambiguous or unchanged edit")}
+    std.json.encode(SourceChange {file:span.file.clone(),before:before,after:after})
+}
+
+fn replacement_request(text:str) -> str {
+    try {replacement(std.json.decode<SourceSpan>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid source span")}
+}
+
+test "both pattern arms must end cleanly and earlier boundaries must survive" {
+    let q=SourceSpan {file:"a.py",kind:"tag-boundary",lines:["a = '\\bα\\b'  \r\n","else:\r\n","b = \"β\\b\"\r\n"],pad:"",names:[],boundaries:[0,2],occurrences:1}
+    let change=std.json.decode<SourceChange>(replacement(q))?
+    assert change.after=="a = '\\bα(?!\\w)'  \r\nelse:\r\nb = \"β(?!\\w)\"\r\n"
+    q.boundaries=[0,0]
+    assert replacement(q).contains("Unsupported pattern ending")
+}
+
+test "duplicate sequence unpack sites or inline comments cannot be overwritten" {
+    let q=SourceSpan {file:"items.py",kind:"empty-sequence",lines:["    pair, dims = zip(*items)\n"],pad:"    ",names:["items","result","pair","dims"],occurrences:2}
+    assert replacement(q).contains("Ambiguous or unchanged edit")
+    q.occurrences=1
+    q.lines=["    pair, dims = zip(*items) # preserve\n"]
+    assert replacement(q).contains("Unsupported sequence unpack")
+}

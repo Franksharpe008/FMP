@@ -22,11 +22,15 @@ export function rel(x){
 }
 // Only load a library explicitly built beside this trusted install. Neither the
 // current worktree nor session messages are searched for a native module.
+export const fastGroups=()=>process.env.FMP_FAST_GROUPS==='1'
+const overlapEnabled=()=>process.env.FMP_OVERLAP_CHECKS==='1'
+const readerFlags=()=>({fast:fastGroups(),overlap:overlapEnabled(),stream:process.env.FMP_STREAM_CHECKS==='1'})
+export const groupControls=(phase,pool)=>worktree(253,{phase,pool:!!pool,fast:fastGroups(),overlap:overlapEnabled()})
 let reader=null, nativePaths=false, gitCommand
 const localRequire=createRequire(import.meta.url)
 const binary=new URL('./repository.node',import.meta.url)
 export function sessionOperation(run,paths=false){
- if(!fs.existsSync(binary)||process.env.FMP_FORCE_GIT_CLI==='1')return run()
+ if(!useReader())return run()
  const previous=reader,oldPaths=nativePaths
  try{
   checkPrivate(fs.lstatSync(binary),'reader')
@@ -56,8 +60,7 @@ function decline(){
 }
 function route(args){
  if(!reader||disabled)return {}
- return worktree(134,{args,paths:nativePaths,mac:process.platform==='darwin',fast:process.env.FMP_FAST_GROUPS==='1',
-  overlap:process.env.FMP_OVERLAP_CHECKS==='1',stream:process.env.FMP_STREAM_CHECKS==='1'})
+ return worktree(134,{args,paths:nativePaths,mac:process.platform==='darwin',...readerFlags()})
 }
 export function git(root,...args){
  const {read}=route(args)
@@ -163,12 +166,13 @@ export function journal(root,write=false){
 // Keep the exact bytes read for one local transaction. A concurrent writer
 // cannot be hidden by changing a record without advancing its revision.
 const originalBytes=new WeakMap()
+const rev=n=>Number.isSafeInteger(n)?n:null
 export function load(file){
  const raw=readBytes(file)
  if(raw===null)return null
  const s=JSON.parse(raw.toString('utf8'))
- if(process.env.FMP_OVERLAP_CHECKS==='1')originalBytes.set(s,raw)
- need(s.schema===1&&Number.isSafeInteger(s.revision)&&Array.isArray(s.tasks),'Bad development record')
+ if(overlapEnabled())originalBytes.set(s,raw)
+ worktree(251,{op:'load',schema:s.schema===1,revision:rev(s.revision),tasks:Array.isArray(s.tasks)})
  return s
 }
 export function unchangedRecord(file,revision,s){
@@ -180,11 +184,11 @@ export function commit(file,revision,s){
  try{fs.mkdirSync(lock,{mode:0o700})}catch{throw Error('Concurrent update. Recheck status.')}
  try{
   const prior=originalBytes.get(s)
-  if(prior)need(unchangedRecord(file,revision,s),'Stale workflow revision. Refresh status.')
-  else need((load(file)?.revision??0)===revision,'Stale workflow revision. Refresh status.')
+  worktree(251,prior?{op:'commit',exact:unchangedRecord(file,revision,s)}:
+   {op:'commit',revision:rev(revision),current:load(file)?.revision??0})
   s.revision=revision+1;s.updated=new Date().toISOString()
   const data=JSON.stringify(s)
-  need(Buffer.byteLength(data)<=4194304,'Workflow record limit reached')
+  worktree(251,{op:'write',bytes:Buffer.byteLength(data)})
   fs.writeFileSync(tmp,data,{flag:'wx',mode:0o600})
   fs.renameSync(tmp,file)
   if(prior)originalBytes.set(s,Buffer.from(data))
@@ -255,17 +259,24 @@ export function snapshot(root){
 }
 export const stamp=rows=>digest(JSON.stringify(rows))
 export const subset=(rows,files)=>stamp(files.map(file=>[file,rows[file]??null]))
+export const testOptions=cwd=>({cwd,encoding:'utf8',shell:false,maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'})
+export function observation(start,{stdout,stderr,error,signal,status},child=false){
+ const elapsedMs=Math.round(performance.now()-start)
+ const {exit}=worktree(252,{child,failed:!!error,interrupted:!!(signal||error?.signal||error?.killed),code:Number.isInteger(status)?status:null})
+ return {exit,log:stdout+'\n'+stderr,elapsedMs}
+}
+export function receipt(argv,tree,{exit,log,elapsedMs,launcher},group=false){
+ const {proof}=worktree(255,{command:stamp(argv),tree,exit,output:digest(log),elapsedMs,launcher,group,at:new Date().toISOString()})
+ return {log,proof}
+}
 export function trial(root,argv){
  need(Array.isArray(argv)&&argv.length>0&&argv.every(s=>typeof s==='string'&&s.length<=2048),'Provide an explicit test command after --')
  const before=snapshot(root),start=performance.now()
- const r=spawnSync(argv[0],argv.slice(1),{cwd:root,stdio:['ignore','pipe','pipe'],encoding:'utf8',shell:false,maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'})
- const ms=performance.now()-start
- need(!r.error&&!r.signal&&Number.isInteger(r.status),'Test unavailable, interrupted or timed out')
- const log=r.stdout+'\n'+r.stderr
- need(stamp(snapshot(root))===stamp(before),'Test changed workspace files. Review changes before rerunning.')
- return {before,log,proof:{command:stamp(argv),snapshot:stamp(before),exit:r.status,output:digest(log),elapsedMs:Math.round(ms),at:new Date().toISOString()}}
+ const result=observation(start,spawnSync(argv[0],argv.slice(1),{...testOptions(root),stdio:['ignore','pipe','pipe']}))
+ const tree=stamp(before)
+ need(stamp(snapshot(root))===tree,'Test changed workspace files. Review changes before rerunning.')
+ return {before,...receipt(argv,tree,result)}
 }
-
 // Blood plans read-only observations for a single controller turn. Use
 // each result once with the exact root and arguments. Never keep a sample
 // across another request or await, even if an observation fails.
@@ -289,8 +300,7 @@ export async function overlapReview(action,run,reportOnly=false){
  const root=fs.realpathSync(process.cwd())
  const state=load(journal(root)),team=state?.team
  const {queries,vetoCheck}=worktree(77,{action,team:!!team,base:team?.base,head:team?.testedHead,finalRun:!!state?.final,
-  fast:process.env.FMP_FAST_GROUPS==='1',stream:process.env.FMP_STREAM_CHECKS==='1',
-  overlap:process.env.FMP_OVERLAP_CHECKS==='1',report:reportOnly})
+  ...readerFlags(),report:reportOnly})
  if(!queries.length)return run()
  // A negative observation can stop a delivery. Positive evidence must
  // still pass the independent Git review and live byte-for-byte check.

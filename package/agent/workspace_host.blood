@@ -1,0 +1,161 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Never decode or copy journal contents here. When the host retained the
+// original bytes, equality of revision numbers alone cannot certify a write.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct JournalFacts {
+    op:str,
+    revision:Option<i64> = .None,
+    current:Option<i64> = .None,
+    exact:Option<bool> = .None,
+    schema:bool=false,
+    tasks:bool=false,
+    bytes:u64=0,
+}
+
+fn workspace_journal(q:JournalFacts) -> str {
+    if q.op=="load" {
+        let invalid="Bad development record"
+        let rev=q.revision ?? return reject_board(invalid)
+        if !q.schema || !q.tasks || rev< -9007199254740991 || rev>9007199254740991 {return reject_board(invalid)}
+    } else if q.op=="commit" {
+        let same=q.exact ?? (q.revision is Option.Some && q.current==q.revision)
+        if !same {return reject_board("Stale workflow revision. Refresh status.")}
+    } else if q.op=="write" {
+        if q.bytes>4194304 {return reject_board("Workflow record limit reached")}
+    } else {return "invalid-journal"}
+    checkpoint_ok(q.op)
+}
+
+@derive(Copy,std.Json)
+@std.Json(deny_unknown_fields)
+struct ProcessObservation {
+    child:bool,
+    failed:bool,
+    interrupted:bool,
+    code:Option<i64> = .None,
+}
+
+@derive(Copy,std.Json)
+struct ObservedExit {exit:i64,permission:bool=false}
+
+fn workspace_exit(q:ProcessObservation) -> str {
+    if q.child {
+        if !q.failed {return std.json.encode(ObservedExit {exit:0})}
+        if q.interrupted || (q.code ?? 0)<1 {return reject_board("Test process interrupted")}
+    } else if q.failed || q.interrupted || q.code is Option.None {
+        return reject_board("Test unavailable, interrupted or timed out")
+    }
+    std.json.encode(ObservedExit {exit:q.code ?? 0})
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GroupController {phase:str,fast:bool,overlap:bool,pool:bool}
+
+@derive(Copy,std.Json)
+struct GroupDispatch {consistent:bool,pipeline:bool,suite:bool,permission:bool=false}
+
+fn workspace_group(q:GroupController) -> str {
+    std.json.encode(GroupDispatch {consistent:q.fast,pipeline:q.fast && q.overlap && q.pool,suite:q.phase=="confirm"})
+}
+
+fn workspace_host(action:i32,text:str) -> str {
+    try {
+        if action==251 {return workspace_journal(std.json.decode<JournalFacts>(text)?)}
+        if action==252 {return workspace_exit(std.json.decode<ProcessObservation>(text)?)}
+        if action==253 {return workspace_group(std.json.decode<GroupController>(text)?)}
+        if action==254 {return workspace_boundary(std.json.decode<WorkspaceBoundary>(text)?)}
+        if action==255 {return workspace_receipt(std.json.decode<WorkspaceReceipt>(text)?)}
+        "invalid-workspace"
+    } catch {std.json.Bad {..} => "invalid-workspace"}
+}
+
+@derive(Copy,std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkspaceBoundary {
+    start:bool,
+    suite:bool,
+    same:bool,
+    current:bool,
+}
+
+fn workspace_boundary(q:WorkspaceBoundary) -> str {
+    if q.start {
+        if !q.suite && (!q.same || !q.current) {return reject_board("Stale individual test")}
+        if !q.same {return reject_board("Changed input at launch")}
+        if !q.current {return reject_board("Superseded check")}
+    } else if q.suite {
+        if !q.same {return reject_board("Workspace changed during check")}
+    } else if !q.same || !q.current {return reject_board("Workspace changed during individual test")}
+    checkpoint_ok("observed")
+}
+
+// Existing journal digests depend on the member order, including the
+// position of 'launcher' for individual and grouped reservations.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkspaceReceipt {
+    command:str,
+    tree:str,
+    exit:i64,
+    output:str,
+    elapsedMs:u64,
+    at:str,
+    launcher:Option<str> = .None,
+    group:bool=false,
+}
+
+@derive(std.Json)
+struct TestObservation {proof:std.json.Value,permission:bool=false}
+
+fn workspace_receipt(q:WorkspaceReceipt) -> str {
+    let proof=std.json.object()
+    proof.push("command",.Str {value:q.command.clone()})
+    proof.push("snapshot",.Str {value:q.tree.clone()})
+    proof.push("exit",std.json.Value.from_i64(q.exit))
+    proof.push("output",.Str {value:q.output.clone()})
+    proof.push("elapsedMs",std.json.Value.from_u64(q.elapsedMs))
+    if q.group {proof.push("at",.Str {value:q.at.clone()})}
+    if q.launcher is Option.Some(name) {
+        if name.len>0 || !q.group {proof.push("launcher",.Str {value:name.clone()})}
+    }
+    if !q.group {proof.push("at",.Str {value:q.at.clone()})}
+    std.json.encode(TestObservation {proof:proof.finish()})
+}
+
+test "workspace journal bytes take precedence over equal revision numbers" {
+    let q=JournalFacts {op:"commit",revision:.Some(4),current:.Some(4)}
+    assert workspace_journal(q)==checkpoint_ok("commit")
+    q.exact=.Some(false)
+    assert workspace_journal(q).contains("Stale workflow revision")
+    q.op="write"
+    q.bytes=4194305
+    assert workspace_journal(q).contains("record limit")
+}
+
+test "workspace observations preserve launch priority and reject interrupted tests" {
+    let check=WorkspaceBoundary {start:true,suite:true,same:false,current:false}
+    assert workspace_boundary(check).contains("Changed input")
+    check.same=true
+    assert workspace_boundary(check).contains("Superseded")
+    check.suite=false
+    assert workspace_boundary(check).contains("Stale individual")
+    let q=ProcessObservation {child:true,failed:true,interrupted:true,code:.Some(1)}
+    assert workspace_exit(q).contains("interrupted")
+    q.interrupted=false
+    assert std.json.decode<ObservedExit>(workspace_exit(q))?.exit==1
+    q.code=.Some(3221225477)
+    assert std.json.decode<ObservedExit>(workspace_exit(q))?.exit==3221225477
+}
+
+test "workspace receipts keep the recorded launcher in its original digest position" {
+    let q=WorkspaceReceipt {command:"call",tree:"base",exit:0,output:"log",elapsedMs:1,at:"now",launcher:.Some("single-use")}
+    assert workspace_receipt(q).contains("\"launcher\":\"single-use\",\"at\":\"now\"")
+    q.group=true
+    assert workspace_receipt(q).contains("\"at\":\"now\",\"launcher\":\"single-use\"")
+    q.launcher=.None
+    assert !workspace_receipt(q).contains("launcher")
+}

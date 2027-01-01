@@ -12,6 +12,8 @@ const word=x=>typeof x==='string'&&x.trim().length>0&&x.length<=512&&!/[\p{Cc}\p
 const amount=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e12?x:1e12+1
 const list=x=>Array.isArray(x)&&x.length<=10000&&Object.keys(x).length===x.length
 const fields={files:['names','extension'],stale:['rows','run','version'],prices:['rows','old','new','region','protected'],frames:['first','last','step']}
+const width=Object.keys(fields).length+1
+export const ruleNames=x=>dict(x)?Object.keys(x).slice(0,width).map(k=>has(fields,k)?k:''):null
 function compute(kind,d){
  shape(d,fields[kind])
  const read=data=>{
@@ -50,13 +52,13 @@ export function resolveWork(request){
  shape(request,supplied?['input','candidate']:['input'])
  const {input,candidate}=request
  need(dict(input)&&Object.keys(input).length&&Object.keys(input).every(k=>has(fields,k)),'Unsupported input. Use files, stale, prices or frames.')
- const answer={},kept=[],repaired=[]
- const discarded=supplied&&(!dict(candidate)||Object.keys(candidate).some(k=>!has(input,k)))
+ const answer={},matches=[]
  for(const [key,value] of Object.entries(input)){
   const computed=compute(key,value)
   const agrees=dict(candidate)&&has(candidate,key)&&isDeepStrictEqual(candidate[key],computed)
-  if(supplied)(agrees?kept:repaired).push(key)
+  if(agrees)matches.push(key)
   answer[key]=agrees?candidate[key]:computed
  }
- return {state:'checked',source:!supplied?'local':repaired.length||discarded?'recovery':'agreed',kept,repaired,discarded,answer}
+ const facts={supplied,keys:Object.keys(input),proposed:ruleNames(candidate),matches}
+ return {...advise(233,JSON.stringify(facts)),answer}
 }

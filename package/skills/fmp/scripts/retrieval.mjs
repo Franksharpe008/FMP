@@ -39,5 +39,5 @@ export function catalog(){
 let index
 export function related(goal,mode='exact'){
  index??=makeIndex(catalog())
- return index.query(goal,3,mode).filter(d=>!Object.hasOwn(rules,d.id)).slice(0,2).map(({id,source,check})=>({id,source,check}))
+ return check(232,index.query(goal,3,mode))
 }

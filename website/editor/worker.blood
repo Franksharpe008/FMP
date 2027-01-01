@@ -1,0 +1,134 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace editor
+
+// Token counts belong to the selected model. Drop whole exchanges, but
+// keep all user instructions when checking a reply for invented details.
+@derive(std.Json)
+struct ChatInput {
+    context:str,
+    turns:Vec<Turn>,
+    question:str,
+    original:str,
+    drop:u64=0,
+    tokens:Option<u64> = .None,
+}
+
+@derive(std.Json)
+struct ChatStep {
+    state:str,
+    drop:u64=0,
+    messages:Vec<Turn> = [],
+    @std.Json(omit_empty:true) instructions:Vec<str> = [],
+}
+
+fn chat_step(q:ChatInput) -> ChatStep {
+    let drop=q.drop
+    let measure=true
+    if q.tokens is Option.Some(tokens) {
+        if tokens>=1610 && drop==q.turns.len() {return ChatStep {state:"long-question"}}
+        measure=tokens>=1610 && drop+2<=q.turns.len()
+        if measure {drop+=2}
+    }
+    let messages=conversation(Question {context:q.context.clone(),question:q.question.clone(),turns:q.turns.clone(),drop})
+    if messages.len()==0 {return ChatStep {state:"runtime"}}
+    if measure {return ChatStep {state:"measure",drop,messages}}
+    let instructions=Vec.new<str>()
+    for turn in q.turns {if turn.role=="user" {instructions.push(turn.content.clone())}}
+    instructions.push(q.original.clone())
+    if !check_schedule(instructions) {return ChatStep {state:"ready",messages}}
+    ChatStep {state:"ready",messages,instructions}
+}
+
+// The host has already stripped model control tokens and collapsed spaces.
+// Use the browser's UTF-16 limit, including when an emoji spans the cutoff.
+@derive(std.Json)
+struct GeneratedLine {text:str,limit:bool}
+
+fn finish_line(q:GeneratedLine) -> Option<str> {
+    let s=q.text
+    let start=0u64
+    let bytes:[u8]=s
+    while start+2<=bytes.len() && bytes[start+1]==32 && (bytes[start]==45 || bytes[start]==42 || bytes[start]==35) {
+        start+=2
+    }
+    let text=s[start..s.len].clone().replace("**","")
+    if !q.limit && text.utf16_count()<=300 {return .Some(text)}
+    let units=0u64
+    let line=""
+    let end=0u64
+    let mark=false
+    for c:u32 in text.chars() {
+        if units>=300 {break}
+        if mark && c==32 {end=line.len}
+        units+=if c>65535 {2} else {1}
+        mark=c==46 || c==33 || c==63 || c==0x3002 || c==0xFF01 || c==0xFF1F
+        if units<=300 {line.push_char(std.text.Char(c))}
+    }
+    if mark && units<=300 {end=line.len}
+    if end==0 {return .None}
+    .Some(line[0..end].clone())
+}
+
+test "token overflow drops an exchange without losing an earlier event instruction" {
+    let q=ChatInput {context:"",turns:[Turn {role:"user",content:"Write a workshop invitation."},
+        Turn {role:"assistant",content:"The workshop"}],question:"Shorter",original:"Shorter"}
+    assert chat_step(q).messages.len()==4
+    q.tokens=.Some(1610)
+    let reduced=chat_step(q)
+    assert reduced.drop==2 && reduced.messages.len()==2
+    q.drop=2
+    assert chat_step(q).state=="long-question"
+    q.tokens=.Some(1609)
+    let answer=chat_step(q)
+    assert answer.state=="ready" && answer.instructions.len()==2
+}
+
+test "truncated generations end at the last complete thought" {
+    assert finish_line(GeneratedLine {text:"# * **Rain**. 雪！ still going",limit:true})==.Some("Rain. 雪！")
+    assert finish_line(GeneratedLine {text:"No stop",limit:true}) is Option.None
+    assert finish_line(GeneratedLine {text:"**Only one**",limit:false})==.Some("Only one")
+}
+
+// The page still verifies the exact locked bytes and compares the two
+// takes with its offline engine. Its shared axes fill in the label list.
+@derive(std.Json)
+struct DraftFeedback {
+    prior:bool,
+    selected:Option<str> = .None,
+    locks:Vec<bool>,
+    normalized:Vec<str>,
+}
+@derive(std.Json)
+struct DraftNotice {duplicate:bool,text:str,lead:str="",tail:str=""}
+
+fn draft_notice(q:DraftFeedback) -> DraftNotice {
+    let unique=Set.new<str>()
+    for part in q.normalized {unique.insert(part.clone())}
+    let duplicate=unique.len()<3
+    let count=0u64
+    for locked in q.locks {if locked {count+=1}}
+    if q.selected is Option.Some(label) {
+        let warning=if duplicate {" Check repeated wording."} else {""}
+        return DraftNotice {duplicate,text:"Only ${label} selected. Both other parts stayed exactly as written.${warning}"}
+    }
+    let prefix=if count==0 {""} else if count==1 {"1 locked section kept exactly. "}
+        else {"${count} locked sections kept exactly. "}
+    if duplicate {
+        return DraftNotice {duplicate,text:"${prefix}Two sections have identical wording. Unlock one and try a new direction."}
+    }
+    if !q.prior {
+        return DraftNotice {duplicate,text:"${prefix}First take. Blood will compare wording when you rewrite."}
+    }
+    let result=if count>=2 {"One new section. Blood needs two unlocked sections to compare patterns."}
+        else {"Blood found no repeated pair among the unlocked sections."}
+    DraftNotice {duplicate,text:"${prefix}${result}",lead:"${prefix}Blood flagged similar wording in ",tail:". Try another direction."}
+}
+
+test "a selected section keeps its own note, including duplicate warnings" {
+    let q=DraftFeedback {prior:true,selected:.Some("setup"),locks:[false,true,true],normalized:["a","b","a"]}
+    let flagged=draft_notice(q)
+    assert flagged.duplicate && flagged.lead=="" && flagged.text.ends_with(" Check repeated wording.")
+    q.selected=.None
+    q.normalized[2]="c"
+    assert draft_notice(q).text.starts_with("2 locked sections kept exactly. One new section.")
+}

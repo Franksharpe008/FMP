@@ -20,8 +20,8 @@ struct ShotPlan {
     parts:Vec<str> = [],
 }
 
-fn scene(q:Scene) -> str {
-    if q.index>1 {return ""}
+fn shot_plan(q:Scene) -> Option<ShotPlan> {
+    if q.index>1 {return .None}
     let first=q.index==0
     let caption=if first {"Idea A"} else {"Idea B"}
     let direction=if first {"Open on a tiny detail. End with a physical transformation."}
@@ -49,7 +49,12 @@ fn scene(q:Scene) -> str {
             work.jobs.push("${focus} Continue from this moment: ${q.shots} What is the final image? Stay with the same subject and tone. One short sentence.")
             work.parts=["",q.shots.clone(),""]
         }
-    } else {return ""}
+    } else {return .None}
+    .Some(work)
+}
+
+fn scene(q:Scene) -> str {
+    let work=shot_plan(q) ?? return ""
     std.json.encode(work)
 }
 
@@ -69,4 +74,77 @@ test "the right shot is repaired and the two scenes use independent seeds" {
     assert full.jobs.len()==0 && full.parts[2]=="Three. Four."
     s.index=2
     assert scene(s)==""
+}
+
+// Only completed inference results are supplied again. Replaying at most
+// six observations yields the next request without restarting inference.
+@derive(std.Json)
+struct SceneAnswer {text:str,parts:Vec<str>}
+@derive(std.Json)
+struct Comparison {brief:str,subjects:Vec<str>,seed:u64,answers:Vec<SceneAnswer>}
+@derive(std.Json)
+struct SceneResult {
+    text:str="",
+    @std.Json(omit_empty:true) cells:Vec<str> = [],
+    cut:bool=false,
+}
+@derive(std.Json)
+struct SceneStep {
+    messages:Vec<Turn> = [],
+    seed:u64=0,
+    preview:str="",
+    @std.Json(omit_empty:true) output:Option<SceneResult> = .None,
+}
+
+fn next_shot(plan:ShotPlan,index:u64,seed:u64,preview:str) -> SceneStep {
+    SceneStep {seed:seed+plan.offset+index,preview:preview.clone(),messages:[
+        Turn {role:"system",content:plan.system.clone()},Turn {role:"user",content:plan.jobs[index].clone()}]}
+}
+
+fn scene_step(q:Comparison) -> SceneStep {
+    let lines=Vec.new<str>()
+    let cells=Vec.new<str>()
+    let next=0u64
+    let empty=SceneStep {output:.Some(SceneResult {})}
+    for index in 0..2 {
+        let subject=if q.subjects.len()==2 {q.subjects[index].clone()} else {q.brief.clone()}
+        let scene=Scene {index,subject}
+        let first=shot_plan(scene) ?? return empty
+        if next==q.answers.len() {
+            lines.push("${first.caption} · Sketching the scene…")
+            return next_shot(first,0,q.seed,std.text.join(lines,"\n\n"))
+        }
+        let answer=q.answers[next]
+        next+=1
+        scene.stage="repair"
+        scene.shots=answer.text.clone()
+        scene.parts=answer.parts.clone()
+        let repair=shot_plan(scene) ?? return empty
+        for i in 0..repair.jobs.len() {
+            if next==q.answers.len() {return next_shot(repair,i,q.seed,"")}
+            let slot=if repair.jobs.len()==1 {1} else {i*2}
+            repair.parts[slot]=q.answers[next].text.clone()
+            next+=1
+        }
+        for part in repair.parts {
+            if part.len==0 || part.utf16_count()>300 {return empty}
+            cells.push(part.clone())
+        }
+        let shots=std.text.join(repair.parts," → ")
+        lines.push("${first.caption} · ${shots}")
+    }
+    SceneStep {output:.Some(SceneResult {text:std.text.join(lines,"\n\n"),cells})}
+}
+
+test "a scene pair preserves the first idea through repairs to the second" {
+    let q=Comparison {brief:"full",subjects:["dawn","dusk"],seed:19,answers:[]}
+    assert scene_step(q).messages[1].content.contains("dawn")
+    q.answers.push(SceneAnswer {text:"Open. End.",parts:["Open.","End."]})
+    assert scene_step(q).seed==20
+    q.answers.push(SceneAnswer {text:"Cross.",parts:[]})
+    let b=scene_step(q)
+    assert b.seed==24 && b.preview.contains("Open. → Cross. → End.") && b.messages[1].content.contains("dusk")
+    q.answers.push(SceneAnswer {text:"One. Two. Three.",parts:["One.","Two.","Three."]})
+    let done=scene_step(q).output ?? {assert false;return}
+    assert done.cells==["Open.","Cross.","End.","One.","Two.","Three."] && !done.cut
 }

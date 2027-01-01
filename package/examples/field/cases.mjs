@@ -33,5 +33,11 @@ export function factory(seed){
   return result
  }
 }
-export const request='Check a batch against expected records. Use exact case-sensitive IDs. For each missing expected ID flag missing. For an extra ID flag unexpected. Flag duplicate on repeated IDs. A single matched row with a different run is stale. For the same run but different value report protected if keep is true, otherwise wrong. Return JSON with a findings array of strings in the form code|id, one per problem. Empty array if clean.'
-export const advice='Reconcile IDs in both directions first. Then compare run before value. Inspect held values separately. Check your list for omissions and extra findings.'
+export const {request,advice,codes}=sample(8,null)
+export const trialRows=(phase,model,rep=0)=>sample(10,{phase,model,rep,presets:plan.presets,seed:plan.seed,draws:plan.stages[phase]})
+export const message=(model,mode,input,ids)=>sample(8,{model,mode,input,ids})
+export function grade(issues,list){
+ const target=issues.map(x=>x.join('|')),freq=new Map(target.map(k=>[k,0]))
+ for(const key of list)if(freq.has(key))freq.set(key,freq.get(key)+1)
+ return sample(9,{target,hits:target.map(k=>freq.get(k)),received:list.length})
+}

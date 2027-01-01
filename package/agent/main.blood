@@ -1,6 +1,12 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=251 && action<=255 {return workspace_host(action,text)}
+    if action==242 {return anchor_request(text)}
+    if action==241 {return replacement_request(text)}
+    if action==240 {return syntax_request(text)}
+    if action>=230 && action<=234 {return lesson_host(action,text)}
+    if action>=220 && action<=222 {return install_plan_request(action,text)}
     if action>=210 && action<=214 {return development_host(action,text)}
     if action>=201 && action<=207 {return conductor_request(action,text)}
     if action>=193 && action<=195 {return repair_trace_request(action,text)}

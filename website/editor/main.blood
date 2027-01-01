@@ -26,6 +26,10 @@ fn conversation(q:Question) -> Vec<Turn> {
 }
 
 fn respond(action:i32,text:str) -> str fails {std.json.Bad} {
+    if action==12 {return std.json.encode(draft_notice(std.json.decode<DraftFeedback>(text)?))}
+    if action==11 {return std.json.encode(scene_step(std.json.decode<Comparison>(text)?))}
+    if action==9 {return std.json.encode(chat_step(std.json.decode<ChatInput>(text)?))}
+    if action==10 {return std.json.encode(finish_line(std.json.decode<GeneratedLine>(text)?))}
     if action==8 {return std.json.encode(draft_step(std.json.decode<DraftCycle>(text)?))}
     if action==7 {return std.json.encode(check_schedule(std.json.decode<Vec<str>>(text)?))}
     if action==6 {return std.json.encode(assistant_request(std.json.decode<PageRequest>(text)?))}

@@ -78,7 +78,7 @@ async function load(size){
 let editor
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true})
 async function openEditor(){
-  const asset=await fetch(new URL('./studio.wasm?v=16',import.meta.url))
+  const asset=await fetch(new URL('./studio.wasm?v=17',import.meta.url))
   if(!asset.ok)throw Error('network')
   const {instance}=await WebAssembly.instantiate(await asset.arrayBuffer(),{})
   editor=instance.exports
@@ -97,8 +97,9 @@ function decide(action,data){
   }finally{editor.blood_free(ptr,n)}
 }
 const clean=s=>s.replace(/<\|[^|]{0,50}\|>/g,' ').replace(/\s+/g,' ').trim()
+const count=async messages=>(await engine.tokenize(messages.map(x=>x.content).join('\n'))).length
 async function write(messages,i,seed){
-  if((await engine.tokenize(messages.map(x=>x.content).join('\n'))).length>1830)throw Error('length')
+  if(await count(messages)>1830)throw Error('length')
   let text='',limit=false
   await engine.createChatCompletion({
     messages,temperature:model===large?0.46:0.54,top_k:50,top_p:0.93,penalty_repeat:1.11,
@@ -110,19 +111,14 @@ async function write(messages,i,seed){
       if(i!==null)notify('words',{i,text:clean(text).slice(0,300)})
     }
   })
-  text=clean(text).replace(/^(?:[-*#]\s+)+/,'').replace(/\*\*/g,'')
-  if(limit||text.length>300){
-    const complete=text.slice(0,300).match(/^.*[.!?。！？](?=\s|$)/u)
-    if(!complete)throw Error('short')
-    text=complete[0]
-  }
+  text=decide(10,{text:clean(text),limit})
+  if(text===null)throw Error('short')
   if(!/[\p{N}\p{L}]/u.test(text))throw Error('empty')
   return text
 }
 const words=s=>s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]
-const pair=(system,content)=>[{role:'system',content:system},{role:'user',content}]
 const seedForTurn=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>2
-async function draft({brief,detail='',parts,locks,aims,labels,domain='',angle,change=''}){
+async function draft({brief,detail='',parts,locks,aims,labels,domain='',angle,change='',feedback}){
  const written=parts.slice(),seed=seedForTurn()
  const common={brief:clean(brief),detail:clean(detail),locks,aims,labels,domain,angle:clean(angle),change:clean(change),seed}
  const subject=brief.toLowerCase().match(/[a-z]{4,}/g)||[],phrase=words(common.detail).join('')
@@ -146,51 +142,42 @@ async function draft({brief,detail='',parts,locks,aims,labels,domain='',angle,ch
      job.attempts.push({text,lower:text.toLowerCase(),words:words(text),found:has(text)})
    }
  }
- notify('complete',{parts:written})
+ const complete={parts:written}
+ if(feedback)complete.notice=decide(12,{...feedback,locks,normalized:written.map(s=>words(s).join(''))})
+ notify('complete',complete)
 }
 async function compareIdeas(brief){
- const seed=seedForTurn(),cells=[],lines=[]
+ const seed=seedForTurn(),answers=[]
  const split=brief.split(/(?:\s+v(?:ersu)?s\.?\s+|\n+|\bidea b:\s*)/i).map(s=>s.trim().replace(/^idea a:\s*/i,'')).filter(Boolean)
- const valid=s=>s&&s.length<=300&&/[\p{N}\p{L}]/u.test(s)
- for(let index=0;index<2;index++){
-   const input={index,subject:clean(split.length===2?split[index]:brief)}
-   const first=decide(4,input)
-   const ask=async (p,i=0)=>{
-     try{return await write(pair(p.system,p.jobs[i]),null,seed+p.offset+i)}
-     catch(e){if(['empty','short','length'].includes(e.message))return '';throw e}
-   }
-   notify('reply',{text:lines.concat(first.caption+' · Sketching the scene…').join('\n\n')})
-   const shots=await ask(first)
-   const p=decide(4,{...input,stage:'repair',shots,parts:shots.split(/(?<=[.!?。！？])\s+|[|;]/u).map(s=>s.trim()).filter(valid)})
-   for(let j=0;j<p.jobs.length;j++)p.parts[p.jobs.length===1?1:j*2]=await ask(p,j)
-   if(!p.parts.every(valid))return notify('answered',{text:'',cut:false})
-   cells.push(...p.parts)
-   lines.push(first.caption+' · '+p.parts.join(' → '))
+ const input={seed,answers,brief:clean(brief),subjects:split.map(clean)}
+ for(;;){
+   const step=decide(11,input)
+   if(step.output)return notify('answered',step.output)
+   if(step.preview)notify('reply',{text:step.preview})
+   let text=''
+   try{text=await write(step.messages,null,step.seed)}
+   catch(e){if(!['empty','short','length'].includes(e.message))throw e}
+   const parts=text.split(/(?<=[.!?。！？])\s+|[|;]/u).map(s=>s.trim()).filter(s=>/[\p{N}\p{L}]/u.test(s))
+   answers.push({text,parts})
  }
- notify('answered',{text:lines.join('\n\n'),cells,cut:false})
 }
 async function answer({question,context='',turns=[],buildPair,page}){
  if(buildPair)return compareIdeas(question)
  if(page)({question,context,turns}=decide(6,{...page,question}))
- const input={context,turns,question:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
- let messages
- for(let drop=0;drop<=turns.length;drop+=2){
-   messages=decide(1,{...input,drop})
-   if(!messages.length)throw Error('runtime')
-   if((await engine.tokenize(messages.map(x=>x.content).join('\n'))).length<1610)break
-   if(drop===turns.length){notify('long-question');return}
- }
- // Keep unverified event details out of previews and follow-up history.
- const instructions=[...turns.filter(t=>t.role==='user').map(t=>t.content),question]
- const checkEvent=decide(7,instructions)
+ const input={context,turns,original:question,question:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
+ let step=decide(9,input)
+ while(step.state==='measure')step=decide(9,{...input,drop:step.drop,tokens:await count(step.messages)})
+ if(step.state==='long-question')return notify('long-question')
+ if(step.state!=='ready')throw Error('runtime')
+ const {messages,instructions}=step
  let text='',cut=false
  await engine.createChatCompletion({messages,max_tokens:260,temperature:.47,top_p:.9,top_k:45,penalty_repeat:1.09,
    seed:seedForTurn(),stream:true,onData:c=>{
     const piece=c.choices?.[0]
     if(piece?.finish_reason==='length')cut=true
-    if(piece?.delta?.content){text+=piece.delta.content;if(!checkEvent)notify('reply',{text})}
+    if(piece?.delta?.content){text+=piece.delta.content;if(!instructions)notify('reply',{text})}
  }})
- if(checkEvent){
+ if(instructions){
    text=decide(5,{instructions,answer:text})
    notify('reply',{text})
  }

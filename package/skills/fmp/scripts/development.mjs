@@ -3,8 +3,8 @@
 import fs from 'node:fs'
 import {execFile} from 'node:child_process'
 import {git,matchesTree,unchangedRecord,sessionOperation,overlapReview,groupBoundary,checkLiveHead} from './dev-workspace.mjs'
-import {worktree,need,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
-import {digest,handoffGate,profile} from './engine.mjs'
+import {worktree,need,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial,testOptions,observation,receipt,fastGroups,groupControls} from './dev-workspace.mjs'
+import {handoffGate,profile} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,boardFacts,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
 const catalogURL=new URL('../references/fmp-guides.json',import.meta.url)
@@ -106,12 +106,12 @@ function recordChecks(s,tasks,results,{model,at},expected){
  return report
 }
 function reviewSnapshot(s,t,root,lastGroup){
- if(process.env.FMP_FAST_GROUPS==='1'&&lastGroup?.root===root&&lastGroup.tree===t.green?.snapshot&&
+ if(fastGroups()&&lastGroup?.root===root&&lastGroup.tree===t.green?.snapshot&&
      matchesTree(root,lastGroup.rows,lastGroup.tree))return lastGroup.rows
  return snapshot(root)
 }
 function preliminary(root,s){
- return s.team&&process.env.FMP_FAST_GROUPS==='1'?sessionOperation(()=>snapshot(root),true):snapshot(root)
+ return s.team&&fastGroups()?sessionOperation(()=>snapshot(root),true):snapshot(root)
 }
 export function development(args,x={},cwd=process.cwd(),parallelReport=false,slot=null,session=null){
  const op=args[0]||'status',{kind,write,field}=worktree(210,text(op))
@@ -133,7 +133,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   need(s.final&&['finish','closed'].includes(s.phase)&&stamp(preliminary(root,s))===s.final.snapshot,'Missing or stale final evidence')
   const packet={protocol:'fmp/dev/1',revision:s.revision,scope:stamp(file),plan:stamp([s.design,s.tasks]),baseline:s.baseline.snapshot,tree:s.final.snapshot,proof:stamp(s.final)}
   if(s.team)packet.branchEvidence=approvedBranch(root,s)
-  if(process.env.FMP_FAST_GROUPS==='1')need(unchangedRecord(file,s.revision,s),'Assignment changed during verification')
+  if(fastGroups())need(unchangedRecord(file,s.revision,s),'Assignment changed during verification')
   if(op==='handoff')return packet
   const current=isDeepStrictEqual(x,packet)
   const decision=s.team?handoffGate(current,Boolean(packet.branchEvidence),false):undefined
@@ -163,23 +163,24 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  }else if(op==='run'){
   prepared=prepare(s,root,args,x,snapshot(root))
   const {head,rows,argv}=prepared
-  if(slot&&s.team&&(head||process.env.FMP_FAST_GROUPS==='1')){
+  if(slot&&s.team&&(head||fastGroups())){
    const tree=stamp(rows),initial=head||git(root,'rev-parse','HEAD')
-   if(head){
-    need(stamp(probe(()=>snapshot(root)))===tree,'Changed input at launch')
-    need(unchangedRecord(file,rev,s),'Superseded check')
-   }else need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Stale individual test')
-   return slot.run(root,argv).then(({exit,log,elapsedMs,launcher})=>{
+   const boundary=(start,live=true)=>{
+    const same=live&&stamp(start&&head?probe(()=>snapshot(root)):snapshot(root))===tree
+    worktree(254,{start,suite:!!head,same,current:same&&(start||!head)&&unchangedRecord(file,rev,s)})
+   }
+   boundary(true)
+   return slot.run(root,argv).then(result=>{
     const finish=()=>{
      assertBranch(root,s)
      if(head){
-      need(cleanHead(root,s.team.branch)===head&&stamp(snapshot(root))===tree,'Workspace changed during check')
+      boundary(false,cleanHead(root,s.team.branch)===head)
       probe(()=>{checkLiveHead(root,head);need(currentBranch(root)===s.team.branch,'Branch changed during check')})
      }else{
       checkLiveHead(root,initial)
-      need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Workspace changed during individual test')
+      boundary(false)
      }
-     return record({proof:{command:stamp(argv),snapshot:tree,exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log})
+     return record(receipt(argv,tree,result))
     }
     return head?overlapReview('run',()=>sessionOperation(finish)):probe(finish)
    })
@@ -230,9 +231,8 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
 function runChild(root,argv){
  return new Promise((resolve,reject)=>{
   const start=performance.now()
-  const child=execFile(argv[0],argv.slice(1),{cwd:root,encoding:'utf8',shell:false,maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'},(err,stdout,stderr)=>{
-   if(err&&(err.killed||err.signal||!Number.isInteger(err.code)||err.code<1))return reject(Error('Test process interrupted'))
-   resolve({exit:err?.code??0,log:stdout+'\n'+stderr,elapsedMs:Math.round(performance.now()-start)})
+  const child=execFile(argv[0],argv.slice(1),testOptions(root),(error,stdout,stderr)=>{
+   try{resolve(observation(start,{error,stdout,stderr,status:error?.code},true))}catch(e){reject(e)}
   })
   child.stdin?.end()
  })
@@ -251,7 +251,7 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
  inspectBoard(s,{group:ids})
  // All jobs have the same immutable starting snapshot. This includes checks
  // of every completed task, all unclaimed sources and every unplanned file.
- const consistentGroup=process.env.FMP_FAST_GROUPS==='1'
+ const {consistent:consistentGroup,pipeline,suite}=groupControls(phase,pool)
  if(consistentGroup)consistent(s,rows)
  const tasks=jobs.map(j=>prepare(s,root,['run',phase,j.id,'--',...j.argv],j,rows,consistentGroup))
  const verify=()=>{
@@ -259,7 +259,6 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
   probe(()=>need(matchesTree(root,rows,tree),'Changed working files'))
  }
  const results=new Array(tasks.length)
- const pipeline=pool&&process.env.FMP_FAST_GROUPS==='1'&&process.env.FMP_OVERLAP_CHECKS==='1'
  if(pipeline)await pool.align(tasks.map(t=>t.argv))
  let next=0,problem,observations=0
  notify(0)
@@ -269,16 +268,14 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
    try{
     verify()
     const slot=pool?.take(argv)
-    const {exit,log,elapsedMs,launcher}=await (slot?slot.run(root,argv):runChild(root,argv))
+    const result=await (slot?slot.run(root,argv):runChild(root,argv))
     verify()
-    const proof={command:stamp(argv),snapshot:tree,exit,output:digest(log),elapsedMs,at:new Date().toISOString()}
-    if(launcher)proof.launcher=launcher
-    results[i]={proof,log}
+    results[i]=receipt(argv,tree,result,true)
     notify(++observations)
     // Only after all jobs have been assigned can a child slot be used to
     // warm a different phase. No code from that phase can run yet.
     if(pipeline&&!problem&&next===tasks.length){
-     if(phase==='confirm')pool.prepareSuite()
+     if(suite)pool.prepareSuite()
      else pool.fill(tasks.length-observations)
     }
    }catch(error){problem=error}

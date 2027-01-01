@@ -19,6 +19,16 @@ fn eval_trial(action:i32,src:str) -> str fails {std.json.Bad} {
     }
     if action==6 {return std.json.encode(label_plan(std.json.decode<LabelSpec>(src)?))}
     if action==7 {return question(std.json.decode<Question>(src)?)}
+    if action==8 {
+        if src=="null" {return std.json.encode(FieldGuide {})}
+        return field_question(std.json.decode<FieldPrompt>(src)?)
+    }
+    if action==9 {
+        if score_findings(std.json.decode<AnswerCounts>(src)?) is Option.Some(result) {return std.json.encode(result)}
+    }
+    if action==10 {
+        if schedule_rows(std.json.decode<FieldRun>(src)?) is Option.Some(rows) {return std.json.encode(rows)}
+    }
     ""
 }
 

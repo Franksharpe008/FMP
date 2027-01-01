@@ -343,26 +343,19 @@ $('erase').onclick=async()=>{
  catch{report('AI unloaded. This browser does not allow access to the model cache.',true)}
  updateButtons()
 }
-function compare(prior,parts,flags){
- const total=flags.filter(Boolean).length
- const normalized=parts.map(x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,''))
- const duplicate=new Set(normalized).size<3
+function compare(prior,parts,flags,notice){
  if(prior&&flags.some((keep,i)=>keep&&parts[i]!==prior[i]))throw Error('lock')
  const row=window.reviewFmpDraft(prior,parts,flags)
  const repeated=row.issues[0]?.shared.map(k=>formats[domain][axes.indexOf(k)][0].toLowerCase())
- const summary=duplicate?'Two sections have identical wording. Unlock one and try a new direction.':!prior?'First take. Blood will compare wording when you rewrite.':
-   repeated?.length?'Blood flagged similar wording in '+repeated.join(' and ')+'. Try another direction.':
-   total>=2?'One new section. Blood needs two unlocked sections to compare patterns.':
-   'Blood found no repeated pair among the unlocked sections.'
- note.textContent=reviseOnly!==null?'Only '+formats[domain][reviseOnly][0].toLowerCase()+' selected. Both other parts stayed exactly as written.'+(duplicate?' Check repeated wording.':''):(total?total+(total===1?' locked section kept exactly. ':' locked sections kept exactly. '):'')+summary
- note.classList.toggle('flagged',duplicate||!!repeated?.length);note.hidden=false
+ note.textContent=notice.lead&&repeated?.length?notice.lead+repeated.join(' and ')+notice.tail:notice.text
+ note.classList.toggle('flagged',notice.duplicate||!!repeated?.length);note.hidden=false
 }
 function startWorker(){
  if(worker)return
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=dev16',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=dev17',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
@@ -386,6 +379,7 @@ function run(){
  power('thinking',100,'Drafting')
  $('progress').removeAttribute('value')
  worker.postMessage({type:'draft',parts:active?.parts||['','',''],locks:keep(),
+   feedback:{prior:!!active,selected:reviseOnly===null?null:formats[domain][reviseOnly][0].toLowerCase()},
    brief:field.value.trim(),detail:detail.value.trim(),labels:formats[domain].map(x=>x[0]),aims:formats[domain].map(x=>x[2]),
    domain,angle:route?.angle||$('lens-text').textContent,change:active?$('change').value.trim():''})
 }
@@ -432,7 +426,7 @@ function receive({data:d}){
    const flags=locks()
    try{
      if(!d.parts.every(valid))throw Error()
-     compare(active?.parts,d.parts,keep())
+     compare(active?.parts,d.parts,keep(),d.notice)
    }catch{return rollback('The draft could not be verified. Your previous work is unchanged. Try again.',true)}
    if(active){history.push(active);if(history.length>10)history.shift()}
    active={parts:d.parts,locks:flags,number:(active?.number||0)+1,brief:field.value,detail:detail.value,domain,lens}

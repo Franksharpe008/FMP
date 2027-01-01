@@ -1,0 +1,144 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Generate runs independently of the saved-record validator in replay.blood.
+namespace fixtures
+
+@derive(std.Json)
+struct FieldRun {phase:str,model:u64,rep:u64,presets:Vec<str>,seed:u64,draws:Vec<u64> = []}
+
+@derive(std.Json)
+struct FieldCase {kind:str,n:u64,seed:u64,order:Vec<str>}
+
+fn schedule_rows(q:FieldRun) -> Option<Vec<FieldCase>> {
+    if q.model>1 || q.rep>1 || q.presets.len()!=3 {return .None}
+    let rows=Vec.new<FieldCase>()
+    let kinds=q.presets
+    if q.phase=="transfer" {
+        let draws=[(0u64,25u64),(1,26),(2,28),(1,31),(0,34),(2,37),(0,39),(1,43)]
+        for i in 0..draws.len() {
+            let (kind,n)=draws[i]
+            let order:Vec<str> = if (i+q.model+q.rep)%2==1 {["model","local","adaptive"]} else {["adaptive","local","model"]}
+            rows.push(FieldCase {kind:kinds[kind].clone(),n,seed:730191+q.rep*935,order})
+        }
+    } else if q.phase=="format" {
+        for n in 48..64 {
+            let order:Vec<str> = if (n+q.model)%2==1 {["object","string"]} else {["string","object"]}
+            rows.push(FieldCase {kind:kinds[n%3].clone(),n,seed:1417293,order})
+        }
+    } else {
+        if q.draws.len()==0 || q.draws.len()>12 {return .None}
+        for n in q.draws {
+            if n>=24 {return .None}
+            for i in 0..kinds.len() {
+                let order:Vec<str> = if (i+n+q.model+q.rep)%2==1 {["guided","plain"]} else {["plain","guided"]}
+                rows.push(FieldCase {kind:kinds[i].clone(),n,seed:q.seed,order})
+            }
+        }
+    }
+    .Some(rows)
+}
+
+@derive(std.Json)
+struct FieldGuide {
+    request:str="Check a batch against expected records. Use exact case-sensitive IDs. For each missing expected ID flag missing. For an extra ID flag unexpected. Flag duplicate on repeated IDs. A single matched row with a different run is stale. For the same run but different value report protected if keep is true, otherwise wrong. Return JSON with a findings array of strings in the form code|id, one per problem. Empty array if clean.",
+    advice:str="Reconcile IDs in both directions first. Then compare run before value. Inspect held values separately. Check your list for omissions and extra findings.",
+    codes:Vec<str> = ["missing","unexpected","duplicate","stale","protected","wrong"],
+}
+
+@derive(std.Json)
+struct FieldPrompt {mode:str,model:str,input:str,ids:Vec<str> = []}
+
+@derive(Copy,std.Json)
+struct Sampling {temperature:u64=0,num_ctx:u64=4096,num_predict:u64,seed:u64=17}
+
+@derive(std.Json)
+struct FieldChat {
+    model:str,messages:Vec<Message>,format:AnswerSchema,stream:bool=false,think:bool=false,
+    options:Sampling,keep_alive:str="3m",
+}
+
+fn text_choices(values:Vec<str>) -> std.json.Value {
+    let entries=Vec.new<std.json.Value>()
+    for value in values {entries.push(.Str {value:value.clone()})}
+    let item=std.json.object()
+    item.push("type",.Str {value:"string"})
+    item.push("enum",.List {items:entries.items})
+    item.finish()
+}
+
+fn finding_shape(codes:Vec<str>,ids:Vec<str>) -> std.json.Value {
+    let properties=std.json.object()
+    properties.push("code",text_choices(codes))
+    properties.push("id",text_choices(ids))
+    let object=std.json.object()
+    object.push("type",.Str {value:"object"})
+    object.push("properties",properties.finish())
+    let keys:Vec<std.json.Value> = [.Str {value:"code"},.Str {value:"id"}]
+    object.push("required",.List {items:keys.items})
+    object.push("additionalProperties",.Bool {value:false})
+    object.finish()
+}
+
+fn field_question(q:FieldPrompt) -> str {
+    let guide=FieldGuide {}
+    let typed=q.mode=="object"
+    let prompt=if typed {guide.request.replace("strings in the form code|id","objects with code and id fields")} else {guide.request.clone()}
+    if q.mode=="guided" {prompt.push("\n${guide.advice}")}
+    let messages:Vec<Message> = [Message {content:"${prompt}\n${q.input}"}]
+    let findings=std.json.object()
+    findings.push("type",.Str {value:"array"})
+    findings.push("items",if typed {finding_shape(guide.codes,q.ids)} else {scalar("string")})
+    let properties=std.json.object()
+    properties.push("findings",findings.finish())
+    let format=AnswerSchema {properties:properties.finish(),required:["findings"]}
+    let options=Sampling {num_predict:if typed || q.mode=="string" {360} else {180}}
+    std.json.encode(FieldChat {model:q.model.clone(),messages,format,options})
+}
+
+// Raw model output stays on the host. Each count comes from an exact string
+// lookup, including duplicates. Missing and extra measure membership, while
+// correctness also requires an exact match of every multiplicity.
+@derive(std.Json)
+struct AnswerCounts {target:Vec<str>,hits:Vec<u64>,received:u64}
+
+@derive(Copy,std.Json)
+struct FindingScore {correct:bool,empty:bool,received:u64,count:u64,missing:u64,extra:u64}
+
+fn score_findings(q:AnswerCounts) -> Option<FindingScore> {
+    let count=q.target.len()
+    if count!=q.hits.len() {return .None}
+    let score=FindingScore {correct:q.received==count,empty:q.received==0,received:q.received,count,missing:0,extra:q.received}
+    let seen=Set.new<str>()
+    for i in 0..count {
+        let label=q.target[i]
+        let found=q.hits[i]
+        if found==0 {score.missing+=1}
+        if seen.contains(label) {continue}
+        seen.insert(label.clone())
+        if found>score.extra {return .None}
+        score.extra-=found
+        let needed=0u64
+        for key in q.target {if key==label {needed+=1}}
+        if found!=needed {score.correct=false}
+    }
+    .Some(score)
+}
+
+test "a duplicate expected finding does not count as an extra, but cannot replace another finding" {
+    let q=AnswerCounts {target:["one","two"],hits:[2,0],received:2}
+    if score_findings(q) is Option.Some(s) {
+        assert !s.correct && s.missing==1 && s.extra==0
+    } else {assert false}
+    q.target=["one","one"]
+    q.hits=[2,2]
+    if score_findings(q) is Option.Some(s) {assert s.correct} else {assert false}
+}
+
+test "transfer keeps its history order and alternates the first method" {
+    let q=FieldRun {phase:"transfer",model:0,rep:0,presets:["shipping","sound","publishing"],seed:642173}
+    let first=schedule_rows(q) ?? []
+    assert first.len()==8 && first[0].n==25 && first[7].n==43
+    assert first[0].order[0]=="adaptive" && first[1].order[0]=="model"
+    q.rep=1
+    let second=schedule_rows(q) ?? []
+    assert second[0].order[0]=="model" && second[0].seed-first[0].seed==935
+}

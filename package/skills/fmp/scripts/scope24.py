@@ -14,34 +14,23 @@ def select(files,prior,ids):
  if prior!=ticket(files)or prior.get('permission')is not False:raise ValueError('Stale file list or changed source')
  if type(ids)is not list or not 1<=len(ids)<=3 or not all(type(i)is int and 1<=i<=len(prior['files'])for i in ids)or len(set(ids))!=len(ids):raise ValueError('Invalid selection')
  return [prior['files'][i-1]for i in ids]
-def qualify(src,old,new,owner):
- if not old or '\0'in old or '\0'in new:raise ValueError('Invalid anchor')
- i=src.find(old)
- if i<0:raise ValueError('Source mismatch')
- if not owner:
-  if src.find(old,i+1)>=0:raise ValueError('Missing precise owner')
-  return old,new
- lines=src.splitlines(keepends=True)
- owners=[]
+def definitions(source):
  def visit(v,path):
   if isinstance(v,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):
    path=path+[v.name]
-   if '.'.join(path)==owner:
+   yield '.'.join(path),v
+  for child in ast.iter_child_nodes(v):yield from visit(child,path)
+ yield from visit(ast.parse(source),[])
+def qualify(src,old,new,owner):
+ ranges=[]
+ if owner and old and old in src and '\0' not in old+new:
+  offsets=[0]
+  for line in src.splitlines(keepends=True):offsets.append(offsets[-1]+len(line.encode()))
+  for name,v in definitions(src):
+   if name==owner:
     first=min([v.lineno]+[d.lineno for d in v.decorator_list])-1
-    owners.append((sum(map(len,lines[:first])),sum(map(len,lines[:v.end_lineno]))))
-  for child in ast.iter_child_nodes(v):visit(child,path)
- visit(ast.parse(src),[])
- if len(owners)!=1:raise ValueError('Missing or duplicate owner')
- a,b=owners[0]
- pos=src.find(old,a,b)
- if pos<0 or src.find(old,pos+1,b)>=0:raise ValueError('Owner conflict')
- end=pos+len(old)
- for distance in (0,48,180,768,3000,12000,24000):
-  left=src[max(0,pos-distance):pos];right=src[end:end+distance]
-  key=left+old+right
-  if src.find(key)==src.rfind(key) and len(key.encode())<=65536 and len((left+new+right).encode())<=65536:
-   return key,left+new+right
- raise ValueError('No unique bounded context')
+    ranges.append(dict(start=offsets[first],stop=offsets[v.end_lineno]))
+ return tuple(policy('anchor',dict(source=src,before=old,after=new,named=bool(owner),owners=ranges)))
 def prepare(proposal,original):
  files=original.copy();edits=[]
  for op in proposal['edits']:
@@ -53,13 +42,7 @@ def prepare(proposal,original):
  return dict(proposal,edits=edits)
 def resolve(source,owner):
  if not owner or '.' in owner:return owner
- names=[]
- def visit(node,scope):
-  if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
-   scope=scope+[node.name]
-   if owner==node.name:names.append('.'.join(scope))
-  for child in ast.iter_child_nodes(node):visit(child,scope)
- visit(ast.parse(source),[])
+ names=[name for name,node in definitions(source) if node.name==owner]
  if len(names)!=1:raise ValueError('Ambiguous or missing owner')
  return names[0]
 def normalize(proposal,original):

@@ -1,0 +1,234 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The parser returns numbered syntax nodes in traversal order. A match
+// identifies a place to inspect in those nodes. It cannot name a file.
+namespace agent
+
+@derive(std.Json)
+struct SyntaxNode {
+    op:str, line:u64=0, end:u64=0, word:str="", left:u64=0, right:u64=0,
+    body:Vec<u64> = [], other:bool=false, uses:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct SyntaxScope {tree:Vec<SyntaxNode>,kinds:Vec<str>,wrap:u64}
+@derive(std.Json)
+struct SyntaxHit {scope:u64,kind:str,idx:u64,names:Vec<str> = []}
+
+fn syntax_name(node:SyntaxNode) -> str {
+    if node.op=="Name" {node.word.clone()} else {""}
+}
+
+fn syntax_owned(tree:Vec<SyntaxNode>,line:u64) -> bool {
+    let count:u64=0
+    for n in tree {
+        if (n.op=="FunctionDef" || n.op=="AsyncFunctionDef") && n.line<=line && n.end>=line {
+            count+=1
+            if count>1 {return false}
+        }
+    }
+    count==1
+}
+
+// Both option paths must end in the same boundary, use the same target,
+// and reach a later compile call. A string ending alone is insufficient.
+fn marker_target(t:Vec<SyntaxNode>,at:u64) -> str {
+    let assign=t[at]
+    if assign.op!="Assign" {return ""}
+    let expr=t[assign.right]
+    let tail=t[expr.right]
+    if expr.op!="JoinedStr" || tail.op!="Constant" || !tail.word.ends_with("\\b") {return ""}
+    syntax_name(t[assign.left])
+}
+
+fn locate_marker(t:Vec<SyntaxNode>,scope:u64,mut hits:Vec<SyntaxHit>) {
+    let escaped=false
+    let compiled:Map<str,u64> = Map.new()
+    for n in t {
+        if n.op!="Call" {continue}
+        if n.word=="re.escape" {escaped=true}
+        if n.word=="re.compile" && n.body.len()>0 {
+            let name=syntax_name(t[n.body[0]])
+            if name=="" {continue}
+            if compiled.get_view(name) is Option.Some(old) {
+                if old>=n.line {continue}
+            }
+            compiled.insert(name.clone(),n.line)
+        }
+    }
+    if !escaped {return}
+    for i in 1..t.len() {
+        let branch=t[i]
+        if branch.op!="If" || branch.body.len()!=1 || branch.right==0 {continue}
+        let name=marker_target(t,branch.body[0])
+        if name=="" || marker_target(t,branch.right)!=name {continue}
+        if compiled.get_view(name) is Option.Some(last) {
+            if last>branch.end && syntax_owned(t,branch.line) {
+                hits.push(SyntaxHit {scope:scope,kind:"tag-boundary",idx:i})
+            }
+        }
+    }
+}
+
+// A directory can have a same-named child. Follow its initializer path,
+// namespace flag and later use in that order. Never propose an extra guard
+// where the path already has an explicit file check.
+fn locate_directory(t:Vec<SyntaxNode>,scope:u64,mut hits:Vec<SyntaxHit>) {
+    let checked=Set.new<str>()
+    let flags=Vec.new<u64>()
+    let gates=Vec.new<u64>()
+    let keys=Vec.new<u64>()
+    for i in 1..t.len() {
+        let n=t[i]
+        if n.op=="Call" && n.word=="os.path.isfile" && n.body.len()>0 {
+            checked.insert(syntax_name(t[n.body[0]]))
+        }
+        if n.op=="Assign" && t[n.right].op=="Call" && t[n.right].word.ends_with(".is_namespace") {flags.push(i)}
+        if n.op=="If" && n.word.starts_with("not ") {gates.push(i)}
+        if n.op=="keyword" {keys.push(i)}
+    }
+    if flags.len()==0 || gates.len()==0 || keys.len()==0 {return}
+    for branch in t {
+        if branch.op!="If" || branch.body.len()!=1 {continue}
+        let test_call=t[branch.left]
+        if test_call.op!="Call" || test_call.word!="os.path.isdir" || test_call.body.len()!=1 {continue}
+        let folder=syntax_name(t[test_call.body[0]])
+        let row=t[branch.body[0]]
+        if folder=="" || row.op!="Assign" {continue}
+        let path=syntax_name(t[row.left])
+        let join=t[row.right]
+        if path=="" || checked.contains(path) || join.op!="Call" || join.word!="os.path.join" || join.body.len()!=2 {continue}
+        let leaf=t[join.body[1]]
+        if syntax_name(t[join.body[0]])!=folder || leaf.op!="Constant" || leaf.word!="__init__.py" {continue}
+        for index in flags {
+            let assigned=t[index]
+            if assigned.line<=row.line {continue}
+            let flag=syntax_name(t[assigned.left])
+            if flag=="" {continue}
+            for at in gates {
+                let gate=t[at]
+                if gate.line<=assigned.line || gate.word!="not ${flag}" || !gate.uses.contains(path) {continue}
+                for k in keys {
+                    if t[k].line<=gate.line || syntax_name(t[t[k].right])!=flag {continue}
+                    if syntax_owned(t,gate.line) {
+                        hits.push(SyntaxHit {scope:scope,kind:"directory-resolution",idx:at,names:[folder.clone(),path.clone(),flag.clone()]})
+                    }
+                    break
+                }
+            }
+        }
+    }
+}
+
+// Only a recursive pair-producing scanner with its own empty collector,
+// a scalar base case and a rectangularity guard has this contract.
+fn locate_fold(t:Vec<SyntaxNode>,scope:u64,mut hits:Vec<SyntaxHit>) {
+    let root=t[1]
+    if root.op!="FunctionDef" || root.body.len()!=6 || t[root.left].op!="arg" {return}
+    let name=root.word
+    let arg=t[root.left].word
+    let base=t[root.body[0]]
+    let init=t[root.body[1]]
+    let unpack=t[root.body[2]]
+    let guard=t[root.body[3]]
+    let loop_node=t[root.body[4]]
+    let end=t[root.body[5]]
+    if base.op!="If" || base.other || base.body.len()!=1 || base.word!="not isinstance(${arg}, Iterable)" {return}
+    let scalar=t[base.body[0]]
+    if scalar.op!="Return" || scalar.word!="return ([${arg}], ())" {return}
+    let collect=syntax_name(t[init.left])
+    if init.op!="Assign" || collect=="" || t[init.right].op!="List" || t[init.right].word!="[]" {return}
+    if init.line+1!=unpack.line || unpack.op!="Assign" || unpack.line!=unpack.end {return}
+    let pair=t[unpack.left]
+    if pair.op!="Tuple" || pair.body.len()!=2 {return}
+    let flat=syntax_name(t[pair.body[0]])
+    let shapes=syntax_name(t[pair.body[1]])
+    let unique=Set.new<str>()
+    for s in [name.clone(),arg.clone(),collect.clone(),flat.clone(),shapes.clone()] {
+        if s=="" || unique.contains(s) {return}
+        unique.insert(s.clone())
+    }
+    let zip=t[unpack.right]
+    if zip.op!="Call" || zip.word!="zip" || zip.other || zip.body.len()!=1 {return}
+    let spread=t[zip.body[0]]
+    let pairs=t[spread.right]
+    if spread.op!="Starred" || pairs.op!="ListComp" || t[pairs.left].op!="comprehension" {return}
+    let item=syntax_name(t[t[pairs.left].left])
+    if item=="" || pairs.word!="[${name}(${item}) for ${item} in ${arg}]" {return}
+    if guard.op!="If" || guard.other || guard.body.len()!=1 || t[guard.body[0]].op!="Raise" {return}
+    if guard.word!="len(set(${shapes})) != 1" {return}
+    let x=syntax_name(t[loop_node.left])
+    if loop_node.op!="For" || x=="" || loop_node.word!=flat || loop_node.other || loop_node.body.len()!=1 {return}
+    let append=t[loop_node.body[0]]
+    if append.op!="Expr" || append.word!="${collect}.extend(${x})" {return}
+    if end.op!="Return" || end.word!="return (${collect}, (len(${shapes}),) + ${shapes}[0])" {return}
+    if syntax_owned(t,unpack.line) {
+        hits.push(SyntaxHit {scope:scope,kind:"empty-sequence",idx:root.body[2],names:[pairs.word.clone(),collect.clone(),flat.clone(),shapes.clone()]})
+    }
+}
+
+// Check whether the same module also goes through a shared path resolver.
+// An arbitrary helper with a similar name must not become an edit site.
+fn unary_path(t:Vec<SyntaxNode>,at:u64,method:str) -> u64 {
+    let call=t[at]
+    if call.op!="Call" || call.word!=method || call.other || call.body.len()!=1 {return 0}
+    call.body[0]
+}
+
+fn locate_root(t:Vec<SyntaxNode>,scope:u64,mut hits:Vec<SyntaxHit>) {
+    let root=t[1]
+    if root.op!="FunctionDef" || t[root.left].op!="arg" {return}
+    let statements=Vec.new<u64>()
+    for index in root.body {
+        let row=t[index]
+        if row.op=="Expr" && t[row.right].op=="Constant" {continue}
+        statements.push(index)
+    }
+    if statements.len()!=3 {return}
+    let first=t[statements[0]]
+    let branch=t[statements[1]]
+    let walk=t[statements[2]]
+    let path=syntax_name(t[first.left])
+    if first.op!="Assign" || path=="" || branch.op!="If" || branch.other || branch.body.len()!=1 {return}
+    let expand=unary_path(t,first.right,"os.path.realpath")
+    let arg=unary_path(t,expand,"os.path.expanduser")
+    if syntax_name(t[arg])!=t[root.left].word || branch.word!="not os.path.isdir(${path})" {return}
+    let parent=t[branch.body[0]]
+    if parent.op!="Assign" || syntax_name(t[parent.left])!=path {return}
+    let folder=unary_path(t,parent.right,"os.path.dirname")
+    if syntax_name(t[folder])!=path || walk.op!="While" || !walk.word.contains("__init__.py") {return}
+    hits.push(SyntaxHit {scope:scope,kind:"import-root",idx:statements[1],names:[path.clone()]})
+}
+
+fn syntax_request(text:str) -> str {
+    try {
+        let batch=std.json.decode<Vec<SyntaxScope>>(text)?
+        let hits=Vec.new<SyntaxHit>()
+        for i in 0..batch.len() {
+            let q=batch[i]
+            let t=q.tree
+            if t.len()<2 || t[0].op!="NoneType" {return reject_board("Invalid syntax table")}
+            for n in t {
+                if n.left>=t.len() || n.right>=t.len() {return reject_board("Invalid syntax reference")}
+                for ref in n.body {
+                    if ref==0 || ref>=t.len() {return reject_board("Invalid syntax reference")}
+                }
+            }
+            for kind in q.kinds {
+                match kind {
+                    "import-root"=>locate_root(t,i,mut hits),
+                    "tag-boundary"=>locate_marker(t,i,mut hits),
+                    "directory-resolution"=>locate_directory(t,i,mut hits),
+                    "empty-sequence"=>{if q.wrap==1 {locate_fold(t,i,mut hits)}},
+                    _=>return reject_board("Unknown structural check"),
+                }
+            }
+        }
+        std.json.encode(hits)
+    } catch {std.json.Bad {..}=>reject_board("Invalid syntax request")}
+}
+
+test "structural recognition rejects broken syntax references before following them" {
+    let q=SyntaxScope {tree:[SyntaxNode {op:"NoneType"},SyntaxNode {op:"FunctionDef",left:3}],wrap:0,kinds:["tag-boundary"]}
+    let batch:Vec<SyntaxScope> = [q]
+    assert syntax_request(std.json.encode(batch)).contains("Invalid syntax reference")
+}
