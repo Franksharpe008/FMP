@@ -1,0 +1,103 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// These draws have no dependency on either implementation under test.
+namespace verification
+
+// Match the unsigned low 32 bits of the original seeded generator. The
+// engine scales a draw to a range and the agent takes the remainder.
+fn advance(mut seed:u64) -> u64 {
+    seed=(seed*1664525+1013904223)%4294967296
+    seed
+}
+
+fn sample(mut seed:u64,n:u64) -> u64 {
+    (advance(mut seed)*n)/4294967296
+}
+
+fn pick(mut seed:u64,n:u64) -> u64 {
+    advance(mut seed)%n
+}
+
+fn repeated(text:str,count:u64) -> str {
+    let out=""
+    for i in 0..count {out.push(text)}
+    out
+}
+
+fn string(s:str) -> std.json.Value { .Str {value:s.clone()} }
+
+fn generate(mode:i32,data:str) -> str fails {std.json.Bad} {
+    if mode==1 {return std.json.encode(shift_cases())}
+    if mode==2 {return std.json.encode(workshop_cases())}
+    if mode==3 {return std.json.encode(creative_cases())}
+    if mode==4 {return std.json.encode(record_cases())}
+    if mode==5 {return std.json.encode(receipt_inputs())}
+    if mode==6 {return std.json.encode(agent_cases(std.json.decode<Vec<CatalogEntry>>(data)?))}
+    ""
+}
+
+@export("draw")
+pub fn draw(mode:i32,raw:[u8],mut output:[u8]) -> i32 {
+    if raw.len()>1048576 {return -1}
+    try {
+        let data=std.text.from_utf8_slice(raw)?
+        let answer=generate(mode,data)?
+        if answer.len==0 || answer.len>output.len() {return -2}
+        let bytes:[u8]=answer
+        for i in 0..bytes.len() {output[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.Malformed { .. } => -3, std.json.Bad { .. } => -4}
+}
+
+test "seeded shifts are followed by the exact word boundary probes" {
+    let cases=shift_cases()
+    assert cases.len()==3035 && cases[0].closed.A==[3] && cases[2999].closed.C==[10,7,0,12]
+    assert cases[3034].closed.A==[63,63] && std.json.encode(cases[3034].jobs)=="[[\"ABC\",0,64,64,[]]]"
+}
+
+test "workshop revisions reuse the original machine order" {
+    let cases=workshop_cases()
+    assert cases.len()==400 && cases[0].request.jobs[0][0]==[2,100000]
+    let jobs=cases[399].revision.jobs
+    let last=jobs[jobs.len()-1]
+    assert cases[1].revision.jobs[0][0]==[27,4] && last[last.len()-1]==[4,3]
+    for trial in cases {
+        for i in 0..trial.request.jobs.len() {
+            let row=trial.request.jobs[i]
+            for j in 0..row.len() {assert row[j][0]==trial.revision.jobs[i][j][0]}
+        }
+    }
+}
+
+test "creative edits revisit each object before reversing directions" {
+    let trials=creative_cases()
+    assert trials.len()==610 && trials[0].request.directions.len()==3
+    let count=0u64
+    let kept=0u64
+    for trial in trials {
+        for change in trial.changes {
+            count+=1
+            if change.retain {kept+=1}
+        }
+    }
+    assert count==2419 && kept==150
+    assert trials[608].changes[1].excerpts[0].len==4079 && trials[609].request.directions.len()==12
+}
+
+test "record draws include prototype-like labels and the all-unknown batch" {
+    let batches=record_cases()
+    assert batches.len()==1001 && batches[0].returned[0].id=="toString#3718"
+    assert batches[0].returned[0].run=="__proto__" && batches[999].returned[batches[999].returned.len()-1].id=="rhythm#4"
+    assert batches[1000].returned.len()==10000 && batches[1000].returned[9999].id=="z9999"
+    let cases=receipt_inputs()
+    assert cases.len()==23 && cases[20].len==1150001 && cases[21].len==1300027
+    assert cases[22].len==2097153+cases[0].len
+}
+
+test "catalog terms preserve first occurrence and both agent draws share one seed" {
+    let catalog:Vec<CatalogEntry> =[CatalogEntry {name:"one",purpose:"A-a 123."},CatalogEntry {name:"two",purpose:"123 Bb"}]
+    let cases=agent_cases(catalog)
+    assert cases.queries==["one","two","a","123","bb","fmp one","fmp two"]
+    assert cases.briefs.len()==47 && cases.brainstorm.len()==5
+    assert cases.queues.len()==800 && cases.queues[0].len()==7 && cases.queues[799].len()==10
+    assert cases.reviews.len()==500 && cases.reviews[499].current.items[12].needs==["item8"]
+}

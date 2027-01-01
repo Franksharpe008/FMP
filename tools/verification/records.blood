@@ -1,0 +1,72 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace verification
+
+@derive(std.Json)
+struct Expected {id:str,run:str,value:str,keep:bool}
+
+@derive(std.Json)
+struct Returned {id:str,run:str,value:str}
+
+@derive(std.Json)
+struct Batch {expected:Vec<Expected>,returned:Vec<Returned>}
+
+fn make_batch(mut seed:u64,count:u64) -> Batch {
+    let batch=Batch {expected:[],returned:[]}
+    for i in 0..count {
+        let key=token(mut seed,true)
+        let run=token(mut seed,true)
+        let value=token(mut seed,true)
+        batch.expected.push(Expected {id:"${key}#${i}",run,value,keep:sample(mut seed,2)!=0})
+    }
+    for i in 0..count {
+        let original=batch.expected[sample(mut seed,count)]
+        let id=if sample(mut seed,10)!=0 {original.id.clone()} else {
+            let unknown=sample(mut seed,5)
+            "unknown${unknown}"
+        }
+        let run=if sample(mut seed,3)!=0 {original.run.clone()} else {token(mut seed,true)}
+        let value=if sample(mut seed,2)!=0 {original.value.clone()} else {token(mut seed,true)}
+        batch.returned.push(Returned {id,run,value})
+    }
+    batch
+}
+
+fn record_cases() -> Vec<Batch> {
+    let seed=27u64
+    let batches=Vec.new<Batch>()
+    for i in 0..1000 {
+        let n=if i==0 {10000u64} else {1+sample(mut seed,49)}
+        batches.push(make_batch(mut seed,n))
+    }
+    let stress=make_batch(mut seed,10000)
+    for i in 0..stress.returned.len() {stress.returned[i].id="z${i}"}
+    batches.push(stress)
+    batches
+}
+
+fn receipt_inputs() -> Vec<str> {
+    let base:Vec<Vec<str>> =[["name","02","name","02"],["name","02","name","2"],
+        ["\u{00a0}a","x","a","x"],["é","a","e\u{0301}","a"]]
+    let rows=std.json.encode(base)
+    let inputs:Vec<str> =[rows.clone(),"[]","[[\"a\",\"b\",\"c\"]]","[[null,null,null,null]]","3","{}","[[","{}{}"]
+    for value in [" ","\u{feff}","\u{0085}","\u{2028}","\u{200b}","\u{3000}","é","０",
+        repeated("🦉",256),repeated("🦉",257),repeated("x",512),repeated("x",513)] {
+        let single:Vec<Vec<str>> =[[value.clone(),"a",value.clone(),"b"]]
+        inputs.push(std.json.encode(single))
+    }
+    for count in [50000u64,50001] {
+        let expanded="["
+        let examples=Vec.new<str>()
+        for row in base {examples.push(std.json.encode(row))}
+        for i in 0..count {
+            if i>0 {expanded.push(",")}
+            expanded.push(examples[if count==50000 {i%4} else {0}])
+        }
+        expanded.push("]")
+        inputs.push(expanded)
+    }
+    let oversized=repeated(" ",2097153)
+    oversized.push(rows)
+    inputs.push(oversized)
+    inputs
+}

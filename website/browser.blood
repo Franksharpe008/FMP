@@ -4,7 +4,7 @@
 namespace motion
 
 fn page_exports() -> Vec<str> {
-    ["csv_fields","creative_review","creative_pair","draft_comparison","batch_index",
+    ["csv_fields","batch_csv","batch_call","creative_review","creative_pair","draft_comparison","batch_index",
      "method_words","method_step","method_variant"]
 }
 

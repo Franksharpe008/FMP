@@ -114,7 +114,7 @@ function install(){
   }
   for(const p of [...targets,shared])if(stat(p))need(old&&equal(tree(p),old.files),'Existing FMP has local changes. Kept '+p)
   const stage=fs.mkdtempSync(join(src===base?home:homedir(),'.fmp-setup-'))
-  const backup=join(backupRoot,ver+'-'+randomUUID()),entries=[],warnings=[]
+  const backup=join(backupRoot,ver+'-'+randomUUID()),entries=[]
   const planned=new Set()
   function prepare(path,build){
     safe(path);need(!planned.has(path),'Duplicate target')
@@ -165,12 +165,17 @@ function install(){
     const copy=join(stage,'skill')
     fs.cpSync(join(runtime,'package/skills/fmp'),copy,{recursive:true})
     const proxy=join(copy,'scripts/fmp.mjs')
-    const shebang=win||/\s/.test(node)||node.length>110?'#!/usr/bin/env node':'#!'+node
+    // No installer policy runs until the staged package has passed all
+    // independent launch checks. Only trusted runtime paths enter this plan.
+    const scripts=join(current,'package/skills/fmp/scripts')
+    const decide=(action,data)=>advise(action,JSON.stringify(data),1048576)
+    const clients=decide(170,{node,launcher,windows:win,prompt:join(scripts,'prompt-entry.mjs'),
+      invocation:join(scripts,'antigravity-entry.mjs'),codex:hp(locations[0]+'/scripts/fmp.mjs'),
+      claude:hp(locations[2]+'/scripts/fmp.mjs')})
+    const {cmd,shebang}=clients
     fs.writeFileSync(proxy,shebang+'\n// All installed FMP clients share this local runtime.\nimport '+JSON.stringify(pathToFileURL(launcher).href)+'\n')
     fs.chmodSync(proxy,0o700)
     for(const p of [...targets,shared])prepare(p,t=>fs.cpSync(copy,t,{recursive:true}))
-    const quote=s=>"'"+s.replaceAll("'","'\\''")+"'"
-    const cmd=win?'@echo off\r\n"'+node.replaceAll('%','%%')+'" "'+launcher.replaceAll('%','%%')+'" %*\r\n':'#!/bin/sh\nexec '+quote(node)+' '+quote(launcher)+' "$@"\n'
     if(stat(bin)?.isSymbolicLink()){
       need([...targets].some(p=>fs.realpathSync(bin)===join(p,'scripts/fmp.mjs')),'Another command owns '+bin)
     }else{
@@ -180,46 +185,40 @@ function install(){
     // Decode only the managed guidance after verifying the staged runtime.
     // Unrelated instructions, hooks, and settings never enter the decision payload.
     const {begin,end,current:header,previous}=advise(82,'guidance')
-    const notes=[],taskHooks=[]
+    const events=[],enabled=new Set(detected.map(([name])=>name))
     function plan(action,observed){
       const decision=advise(action,JSON.stringify(observed))
-      if(decision.change==='keep')warnings.push(decision.message)
-      return decision
+      events.push({name:observed.name,note:action===83,...decision})
+      return decision.change
     }
     const adapter=(name,exists,ours,available=true,flags={})=>plan(84,{name,exists,ours,available,...flags})
     for(const [name,,,,note] of detected){
       if(!note)continue
       const p=hp(note)
-      if(stat(p)&&!stat(p).isFile()){warnings.push(name+' has custom instructions. Kept them.');continue}
+      if(stat(p)&&!stat(p).isFile()){events.push({name,note:true,change:'custom'});continue}
       const text=stat(p)?read(p):''
       const count=marker=>Math.min(2,text.split(marker,3).length-1)
       const old=previous.find(block=>text.includes(block))
-      const {change}=plan(83,{name,starts:count(begin),stops:count(end),current:text.includes(header),
+      const change=plan(83,{name,starts:count(begin),stops:count(end),current:text.includes(header),
         known:!!old,branded:/First (?:Move|Motion) Protocol/.test(text),binary:/[\uFFFD\0]/.test(text)})
       if(change==='keep')continue
       if(change==='replace'&&old)file(p,text.replace(old,header))
       else if(change==='append')file(p,text+(text?'\n\n':'')+header+'\n')
       else need(change==='present','Check managed startup guidance')
-      notes.push(name)
     }
-    const scripts=join(current,'package/skills/fmp/scripts')
-    if(detected.some(x=>x[0]==='OpenCode')){
+    if(enabled.has('OpenCode')){
       safe(oc)
       const target=pathToFileURL(join(scripts,'opencode-entry.mjs')).href
-      const spec=pretty({name:'fmp-entry',type:'module',main:'index.js',exports:'./index.js'})
+      const spec=pretty(clients.plugin)
       const js='export {default} from '+JSON.stringify(target)+'\n'
       const installed=stat(oc)
       const ours=!!installed?.isDirectory()&&equal(tree(oc),{'package.json':hash(spec),'index.js':hash(js)})
-      const {change}=adapter('OpenCode',!!installed,ours)
+      const change=adapter('OpenCode',!!installed,ours)
       if(change==='create'&&!installed)prepare(oc,t=>{dir(t);fs.writeFileSync(join(t,'package.json'),spec);fs.writeFileSync(join(t,'index.js'),js)})
-      if(change==='create'||change==='present')taskHooks.push('OpenCode v2')
     }
-    if(detected.some(x=>x[0]==='Antigravity')){
+    if(enabled.has('Antigravity')){
       safe(agy)
-      const script=join(scripts,'antigravity-entry.mjs')
-      const command=win?'"'+node+'" "'+script+'"':quote(node)+' '+quote(script)
-      const handler={PreInvocation:[{type:'command',command,timeout:3}]}
-      const key='fmp-entry'
+      const {key,invocation:handler}=clients
       let existing=null,raw='{}'
       try{
         if(stat(agy))raw=stat(agy).isFile()?read(agy):''
@@ -227,52 +226,43 @@ function install(){
       }catch{}
       const valid=!!existing&&typeof existing==='object'&&!Array.isArray(existing)
       const taken=valid&&Object.hasOwn(existing,key)
-      const {change}=adapter('Antigravity',taken,taken&&equal(existing[key],handler),valid,{unsupported:win&&/[%!]/.test(command)})
+      const change=adapter('Antigravity',taken,taken&&equal(existing[key],handler),valid,{unsupported:clients.skipInvocation})
       if(change==='insert'&&valid&&!taken){
         const pos=raw.lastIndexOf('}')
         const add=(Object.keys(existing).length?',':'')+'\n  '+JSON.stringify(key)+': '+JSON.stringify(handler)+'\n'
         file(agy,raw.slice(0,pos)+add+raw.slice(pos))
       }
-      if(change==='insert'||change==='present')taskHooks.push('Antigravity')
     }
     // A clean host only needs a read-only task cue. Never overwrite or grant trust to a custom hook.
-    for(const [name,p] of submitTargets){
-      if(!detected.some(x=>x[0]===name))continue
+    for(const [i,[name,p]] of submitTargets.entries()){
+      if(!enabled.has(name))continue
       const homeOverride=name==='Codex'?process.env.CODEX_HOME:process.env.CLAUDE_CONFIG_DIR
       if(homeOverride&&resolve(homeOverride)!==dirname(p)){adapter(name,false,false,false,{custom_home:true});continue}
       safe(p)
-      const script=join(scripts,'prompt-entry.mjs')
-      const command=win?'"'+node+'" "'+script+'"':quote(node)+' '+quote(script)
-      if(win&&/[%!`$]/.test(command)){adapter(name,false,false,false,{unsupported:true});continue}
-      const handler={type:'command',command,timeout:3}
-      const config={hooks:{UserPromptSubmit:[{hooks:[handler]}]}}
+      if(clients.skipPrompt){adapter(name,false,false,false,{unsupported:true});continue}
+      const config=clients.prompt
+      const command=config.hooks.UserPromptSubmit[0].hooks[0].command
       const found=stat(p)
       let saved
       try {if(found?.isFile())saved=strictRecord(read(p))}catch{}
       const hs=saved?.hooks?.UserPromptSubmit
-      const cli=hp(locations[name==='Codex'?0:2]+'/scripts/fmp.mjs')
-      const legacyCmd=quote(node)+' '+quote(cli)+' hook'
-      const ours=Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===legacyCmd)))
-      const {change}=adapter(name,!!found,ours)
+      const ours=Array.isArray(hs)&&hs.some(slot=>Array.isArray(slot?.hooks)&&slot.hooks.some(h=>h?.type==='command'&&(h.command===command||h.command===clients.legacy[i])))
+      const change=adapter(name,!!found,ours)
       if(change==='create'&&!found)file(p,pretty(config))
-      if(change==='create'||change==='present')taskHooks.push(name)
     }
-    const client={command:node,args:[launcher,'bridge']}
-    let lm='Use fmp connect for other MCP clients.'
-    if(detected.some(x=>x[0]==='LM Studio')){
+    if(enabled.has('LM Studio')){
       let doc
       try{doc=stat(mcp)?stat(mcp).isFile()?JSON.parse(read(mcp)):null:{mcpServers:{}}}catch{}
       const servers=doc?.mcpServers
       const empty=!!servers&&typeof servers==='object'&&!Array.isArray(servers)&&!Object.keys(servers).length&&Object.keys(doc).length===1
-      const choice=adapter('LM Studio',!!stat(mcp),equal(servers?.fmp,client),empty)
-      if(choice.change==='create'&&empty)file(mcp,pretty({mcpServers:{fmp:client}}))
-      if(choice.change!=='keep')lm=choice.message
+      const change=adapter('LM Studio',!!stat(mcp),equal(servers?.fmp,clients.bridge.mcpServers.fmp),empty)
+      if(change==='create'&&empty)file(mcp,pretty(clients.bridge))
     }
-    if(!(process.env.PATH||'').split(delimiter).some(d=>resolve(d)===dirname(bin)))warnings.push('Command folder is outside PATH. Use '+bin)
-    const info={version:ver,command:bin,skills:[...targets,...aliases],startupGuidance:notes,taskHooks,localTools:lm,manual:warnings}
-    if(!entries.length){console.log(pretty({...info,result:'Already installed'}));return}
-    file(manifest,pretty({version:ver,locations:[...targets],backup:old?.backup,undo:backup,commandHash:stat(bin)?.isSymbolicLink()?stamp(bin):'file:'+hash(cmd),files:tree(copy),release:releaseFiles}))
-    if(mode==='--plan'){console.log(pretty({...info,result:'Preview only',changes:entries.map(e=>e.path)}));return}
+    const onPath=(process.env.PATH||'').split(delimiter).some(d=>resolve(d)===dirname(bin))
+    if(entries.length)file(manifest,pretty({version:ver,locations:[...targets],backup:old?.backup,undo:backup,commandHash:stat(bin)?.isSymbolicLink()?stamp(bin):'file:'+hash(cmd),files:tree(copy),release:releaseFiles}))
+    const info=decide(171,{version:ver,command:bin,skills:[...targets,...aliases],events,onPath,
+      preview:mode==='--plan',changes:entries.map(e=>e.path)})
+    if(!entries.length||mode==='--plan'){console.log(pretty(info));return}
     dir(backup)
     fs.writeFileSync(join(backup,'changes.json'),pretty(entries))
     const undo=[]
@@ -292,7 +282,7 @@ function install(){
         need(equal(tree(fs.realpathSync(p)),tree(copy)),'Skill copy differs at '+p)
       }
     }catch(e){for(const [a,b] of undo)move(a,b);throw e}
-    console.log(pretty({...info,result:'Installed and verified',rollback:'node install.mjs --rollback'}))
+    console.log(pretty(info))
   }finally{fs.rmSync(stage,{recursive:true,force:true})}
 }
 try{install()}catch(e){console.error('FMP setup stopped. '+e.message);process.exitCode=1}

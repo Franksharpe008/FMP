@@ -362,7 +362,7 @@ function startWorker(){
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=56',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=dev12',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}

@@ -33,7 +33,8 @@ fn bindings(host:str,creative:str,engine:str) -> str fails {std.Malformed} {
     let prepared=fill_once(host,"/*__FIELDS__*/",fields)?
     let blocks=fill_once(prepared,"/*__MEMORY__*/",allocator)?
     let normalized=fill_once(blocks,"/*__TERMS__*/",terms)?
-    fill_once(normalized,"/*__REVIEW__*/",gate)?
+    let shared=fill_once(gate,"batchChecks.indexed","window.FMPBatch.indexed")?
+    fill_once(normalized,"/*__REVIEW__*/",shared)?
 }
 
 fn compare_bundle() needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Stdio} fails {std.sys.IoError,std.Malformed,std.sys.Nonzero} {

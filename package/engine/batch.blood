@@ -1,0 +1,147 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace firstmove
+
+// Scan the entire document before reporting a header or keep error. The host
+// owns this input copy. Compact escaped cells in place, with signed one-based
+// ends so even an empty last cell identifies a record boundary.
+@export("batch_csv")
+pub fn batch_csv(mut data:[u8],width:i32,mut spans:[i32]) -> i32 {
+    if width!=3 && width!=4 && width!=128 {return -1}
+    let count=scan_csv(data,width.to_u64(),mut spans)
+    if count<1 {return count}
+    let source=0u64
+    let write=0u64
+    let row=1u64
+    let column=0u64
+    for i in 0..count.to_u64() {
+        let span=spans[i]
+        let mark=(if span<0 {-span} else {span}).to_u64()
+        let stop=mark/2-1
+        let quoted=mark%2==1
+        let start=write
+        if quoted {source+=1}
+        let end=if quoted {stop-1} else {stop}
+        while source<end {
+            let c=data[source]
+            data[write]=c
+            write+=1
+            source+=if quoted && c==34 {2} else {1}
+        }
+        if width!=128 {
+            let cell=data[start..write]
+            if row==1 {
+                let matches=match column {
+                    0 => std.bytes.eq(cell,"id"),
+                    1 => std.bytes.eq(cell,"run"),
+                    2 => std.bytes.eq(cell,"value"),
+                    3 => std.bytes.eq(cell,"keep"),
+                    _ => false,
+                }
+                if !matches || (span<0 && column+1!=width.to_u64()) {
+                    return csv_failure(1,8)
+                }
+            } else if column==3 && !std.bytes.eq(cell,"true") && !std.bytes.eq(cell,"false") {
+                return csv_failure(row,9)
+            }
+        }
+        source=stop+1
+        spans[i]=write.to_i32()+1
+        column+=1
+        if span<0 {
+            if source<data.len() && data[stop]==13 && data[source]==10 {source+=1}
+            spans[i]=-spans[i]
+            row+=1
+            column=0
+        }
+    }
+    count
+}
+
+// Stable counting sort over dense IDs. Borrow bounded scratch space from
+// the caller so small batches do not reserve space for 20,000 rows.
+fn batch_order(rows:[i32],start:u64,stop:u64,keys:u64,mut scratch:[i32]) {
+    for i in 0..keys+1 {scratch[i]=0}
+    for i in start..stop {scratch[rows[i*4].to_u64()]+=1}
+    for key in 0..keys {scratch[key+1]+=scratch[key]}
+    for i in start..stop {
+        let key=rows[i*4].to_u64()-1
+        let dst=keys+1+start+scratch[key].to_u64()
+        scratch[dst]=(i*4).to_i32()
+        scratch[key]+=1
+    }
+}
+
+// Use the existing index for the first pass. The audit independently sorts
+// row offsets and consumes whole identifier groups. Each record consists of
+// exact interned ID, run, value and keep. The callback mode also yields the
+// positions of the unique, matched rows, never a reference into Wasm.
+@export("batch_call")
+pub fn batch_call(mode:i32,rows:[i32],expected:i32,mut out:[i32],mut scratch:[i32]) -> i32 {
+    if mode<0 || mode>2 || expected<0 || expected>10000 || rows.len()%4!=0 {return -1}
+    let n=expected.to_u64()
+    let total=rows.len()/4
+    let size=if mode==2 {out.len()/3} else {out.len()}
+    if total<n || total>n+10000 || size>total || (mode==2 && size*3!=out.len()) {return -1}
+    if mode==0 {return batch_index_impl(rows,expected,mut out)}
+    for i in 0..total {
+        let key=rows[i*4]
+        if key<=0 || key.to_u64()>size || rows[i*4+1]<=0 || rows[i*4+2]<=0 ||
+            rows[i*4+3]<0 || rows[i*4+3]>1 {return -1}
+    }
+    if scratch.len()<size+1+total {return -1}
+    batch_order(rows,0,n,size,mut scratch)
+    batch_order(rows,n,total,size,mut scratch)
+    let left=scratch[size+1..size+1+n]
+    let right=scratch[size+1+n..size+1+total]
+    for i in 0..out.len() {out[i]=0}
+    let i=0u64
+    let j=0u64
+    while i<left.len() || j<right.len() {
+        if j==right.len() || (i<left.len() && rows[left[i].to_u64()]<rows[right[j].to_u64()]) {
+            out[rows[left[i].to_u64()].to_u64()-1]=1
+            i+=1
+            continue
+        }
+        let b=right[j].to_u64()
+        let first=j
+        while j<right.len() && rows[right[j].to_u64()]==rows[b] {j+=1}
+        let key=rows[b].to_u64()-1
+        if j-first>1 {out[key]=16}
+        if i==left.len() || rows[left[i].to_u64()]!=rows[b] {out[key]+=32;continue}
+        let a=left[i].to_u64()
+        i+=1
+        if j-first>1 {continue}
+        if mode==2 {
+            out[size+key]=(a/4+1).to_i32()
+            out[size*2+key]=(b/4-n+1).to_i32()
+        } else if rows[a+1]!=rows[b+1] {out[key]=2;continue}
+        if rows[a+2]!=rows[b+2] {out[key]=if rows[a+3]==1 {4} else {8}}
+    }
+    0
+}
+
+test "compact cells retain embedded CRLF and reject invalid keep after full scan" {
+    let bytes=Vec.new<u8>()
+    let input:[u8]="id,run,value,keep\r\na,b,\"c\"\"\r\nd\",true"
+    for c in input {bytes.push(c)}
+    let ends=Vec.filled<i32>(8,0)
+    assert batch_csv(mut bytes,4,mut ends)==8
+    assert std.bytes.eq(bytes[0..23],"idrunvaluekeepabc\"\r\ndtr")
+    assert ends[3]== -15 && ends[7]== -26
+    let bad=Vec.new<u8>()
+    let text:[u8]="id,run,value,keep\na,b,c,1"
+    for c in text {bad.push(c)}
+    assert batch_csv(mut bad,4,mut ends)==csv_failure(2,9)
+}
+
+test "sorted batch audit withholds duplicate and unexpected pairs from restart callbacks" {
+    let rows:[i32;24]=[1,1,1,1, 2,1,1,0, 2,2,1,0, 1,1,1,0, 1,1,2,0, 3,1,1,0]
+    let flags=Vec.filled<i32>(9,0)
+    let space=Vec.filled<i32>(10,0)
+    let insufficient=Vec.filled<i32>(9,0)
+    assert batch_call(2,rows,2,mut flags,mut insufficient)<0
+    assert batch_call(2,rows,2,mut flags,mut space)==0
+    assert flags==[16,0,32,0,2,0,0,1,0]
+    let short=Vec.filled<i32>(2,0)
+    assert batch_call(1,rows,2,mut short,mut space)<0
+}

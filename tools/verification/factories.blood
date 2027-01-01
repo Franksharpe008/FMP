@@ -1,0 +1,98 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace verification
+
+@derive(std.Json)
+struct Calendar {A:Vec<u64>,B:Vec<u64> = [],C:Vec<u64> = []}
+
+@derive(std.Json)
+struct Shift {closed:Calendar,jobs:Vec<std.json.Value>}
+
+fn shift_job(machines:str,start:u64,stop:u64,duration:u64,dependencies:Vec<u64>) -> std.json.Value {
+    let deps=Vec.new<std.json.Value>()
+    for n in dependencies {deps.push(std.json.Value.from_u64(n))}
+    let row=Vec.new<std.json.Value>()
+    row.push(string(machines))
+    for n in [start,stop,duration] {row.push(std.json.Value.from_u64(n))}
+    row.push(.List {items:deps.items})
+    .List {items:row.items}
+}
+
+fn shift_times(mut seed:u64) -> Vec<u64> {
+    let times=Vec.new<u64>()
+    let n=sample(mut seed,5)
+    for i in 0..n {times.push(sample(mut seed,14))}
+    times
+}
+
+fn shift_cases() -> Vec<Shift> {
+    let seed=86677u64
+    let cases=Vec.new<Shift>()
+    let names=["A","B","C","AB","AC","BC","ABC"]
+    for round in 0..3000 {
+        let n=sample(mut seed,8)+1
+        let jobs=Vec.new<std.json.Value>()
+        for i in 0..n {
+            let start=sample(mut seed,9)
+            let end=start+sample(mut seed,13)+1
+            let machine=names[sample(mut seed,7)]
+            let duration=1+sample(mut seed,5)
+            let deps=Vec.new<u64>()
+            if i>0 && sample(mut seed,2)!=0 {deps.push(sample(mut seed,i))}
+            jobs.push(shift_job(machine,start,end,duration,deps))
+        }
+        let closed=Calendar {A:shift_times(mut seed),B:shift_times(mut seed),C:shift_times(mut seed)}
+        cases.push(Shift {closed,jobs})
+    }
+    // Include both sides of each machine-word boundary and repeated closures.
+    let windows:Vec<Vec<u64>> =[[],[0],[32],[63],[63,63]]
+    for duration in [1u64,2,31,32,33,63,64] {
+        for times in windows {
+            cases.push(Shift {closed:Calendar {A:times.clone()},jobs:[shift_job("ABC",0,64,duration,[])]})
+        }
+    }
+    cases
+}
+
+@derive(std.Json)
+struct ShopRequest {
+    jobs:Vec<Vec<Vec<u64>>>,id:str="x",protocol:str="fmp/shop/1",proposal:std.json.Value= .Null,revision:u64=1,
+}
+
+@derive(std.Json)
+struct ShopRevision {
+    protocol:str="fmp/shop-revision/1",id:str="x",revision:u64=2,started:bool=false,
+    baseline:std.json.Value= .Null,jobs:Vec<Vec<Vec<u64>>>,
+}
+
+@derive(std.Json)
+struct ShopCase {request:ShopRequest,revision:ShopRevision}
+
+fn workshop_cases() -> Vec<ShopCase> {
+    let seed=199901u64
+    let examples=Vec.new<ShopCase>()
+    let sizes=[64u64,32,1]
+    let counts=[16u64,32,1]
+    for i in 0..400 {
+        let n=if i<3 {sizes[i]} else {sample(mut seed,10)+1}
+        let m=if i<3 {counts[i]} else {sample(mut seed,8)+1}
+        let request=ShopRequest {jobs:[]}
+        for task in 0..n {
+            let row=Vec.new<Vec<u64>>()
+            for j in 0..m {row.push([j,if i<2 {100000} else {sample(mut seed,9)}])}
+            let k=m
+            while k>1 {
+                row.swap(k-1,sample(mut seed,k))
+                k-=1
+            }
+            request.jobs.push(row)
+        }
+        let revision=ShopRevision {jobs:[]}
+        for job in request.jobs {
+            let row=Vec.new<Vec<u64>>()
+            for pair in job {row.push([pair[0],sample(mut seed,30)])}
+            revision.jobs.push(row)
+        }
+        examples.push(ShopCase {request,revision})
+    }
+    examples
+}

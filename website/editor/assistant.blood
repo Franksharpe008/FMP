@@ -1,0 +1,96 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A page snapshot can supply context. It must never replace the visitor's
+// latest words or be reused when the same form starts a new task.
+namespace editor
+
+@derive(std.Json)
+struct Exchange {prompt:str,text:str}
+
+@derive(std.Json)
+struct PageRequest {
+    question:str,
+    history:Vec<Exchange> = [],
+    tool:bool=false,
+    entered:str="",
+    info:str="",
+    detail:str="",
+    identify:bool=false,
+    invitation:bool=false,
+    planned:bool=false,
+    scope:str="",
+    domain:str="",
+    direction:str="",
+}
+
+fn follow_up(history:Vec<Exchange>) -> Vec<Turn> {
+    let turns=Vec.new<Turn>()
+    let start=if history.len()>2 {history.len()-2} else {0}
+    for i in start..history.len() {
+        let pair=history[i]
+        if pair.text.len==0 {continue}
+        turns.push(Turn {role:"user",content:pair.prompt.clone()})
+        turns.push(Turn {role:"assistant",content:pair.text.clone()})
+    }
+    turns
+}
+
+fn assistant_request(p:PageRequest) -> Question {
+    let notes=Vec.new<str>()
+    if p.identify {
+        notes.push("FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.")
+    }
+    if p.tool && p.entered=="" {notes.push(p.info.clone())}
+    if p.invitation {
+        notes.push("Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.")
+    }
+
+    let question=p.question.clone()
+    if p.entered=="angles" {
+        if p.planned {
+            let focus=if p.scope=="preserve" {"Change only the requested detail."} else {p.direction.clone()}
+            notes.push("Offer one concrete variation on this idea using this direction: ${focus}")
+        }
+        question="Show me one concrete, surprising way to bring this idea to life in two sentences. Keep the details. ${question}"
+    } else if p.entered=="studio" {
+        notes.push("Rewrite this as one short, clear working brief. Keep the visitor’s constraints.")
+        question="Turn this into a clear, usable brief. ${question}"
+    } else if p.tool {
+        if p.detail.len>0 {
+            question="Reference from the current tool:\n${p.detail}\n\nQuestion: ${question}"
+        }
+    } else if p.planned && p.scope=="explore" && p.domain!="general" {
+        notes.push("Consider silently: ${p.direction}")
+    }
+    Question {context:std.text.join(notes," "),question:question,turns:follow_up(p.history)}
+}
+
+test "a new brief from the tool must not pick up the previous visitor text" {
+    let p=PageRequest {question:"Open at midnight",tool:true,detail:"Prior text",info:"Last task"}
+    let at_tool=assistant_request(p)
+    assert at_tool.question.contains("Prior text") && at_tool.context=="Last task"
+    p.entered="studio"
+    let entered=assistant_request(p)
+    assert !entered.question.contains("Prior text") && !entered.context.contains("Last task")
+    assert entered.question.ends_with("Open at midnight") && entered.context.contains("constraints")
+}
+
+test "a locked revision never suggests the unrelated alternative" {
+    let p=PageRequest {question:"Change the first shot",tool:true,entered:"angles",
+        planned:true,scope:"preserve",direction:"Use a new ending"}
+    let a=assistant_request(p)
+    assert a.context.contains("only the requested detail") && !a.context.contains("new ending")
+    p.scope="explore"
+    assert assistant_request(p).context.ends_with(p.direction)
+    p.planned=false
+    assert assistant_request(p).context==""
+}
+
+test "a conversation keeps the two latest complete exchanges in order" {
+    let p=PageRequest {question:"An FMP invitation",identify:true,invitation:true,history:[
+        Exchange {prompt:"Old",text:"Previous"},Exchange {prompt:"New",text:"Draft"},
+        Exchange {prompt:"Shorter",text:"Updated"}]}
+    let a=assistant_request(p)
+    assert a.turns.len()==4 && a.turns[0].content=="New" && a.turns[3].content=="Updated"
+    assert a.context.contains("Frank Sharpe") && a.context.contains("Omit unknown times")
+    assert a.question==p.question
+}

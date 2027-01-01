@@ -1,5 +1,6 @@
 // FMP · First Motion Protocol · Frank Sharpe · MIT
 import core from './core.cjs'
+import batchChecks from './batch.cjs'
 import {choose,label,profile,validate} from './intent.mjs'
 import {memoryPolicy as check} from './memory-port.mjs'
 import {createHash} from 'node:crypto'
@@ -97,32 +98,9 @@ export function creativePairs(){
   }))
 }
 
-// Marshal validated records without losing the distinction between "01" and "1".
-export function recordIndex({expected,returned}){
-  const ids=new Map(), labels=[], run=numbers(), value=numbers()
-  const rows=new Int32Array(4*(expected.length+returned.length))
-  let offset=0
-  for(const list of [expected,returned])for(const row of list){
-    let id=ids.get(row.id)
-    if(id===undefined){
-      id=labels.push(row.id)
-      ids.set(row.id,id)
-    }
-    rows[offset++]=id
-    rows[offset++]=run(row.run)
-    rows[offset++]=value(row.value)
-    rows[offset++]=row.keep===true?1:0
-  }
-  return block(rows,(p,n)=>block(new Int32Array(ids.size),(q,m)=>{
-    need(core.batch_index(p,n,expected.length,q,m)===0,'Invalid record index')
-    const flags=view(q,m), found=[]
-    const issue=['missing','stale','protected','wrong','duplicate','unexpected']
-    for(let i=0;i<m;i++){
-      const bits=flags[i]
-      if(bits)for(let k=0;k<issue.length;k++)if(bits&(1<<k))found.push([issue[k],labels[i]])
-    }
-    return found
-  }))
+// Keep the public index in first-seen ID order, before report sorting.
+export function recordIndex(batch){
+  return batchChecks.indexed(batch,false)
 }
 
 export function studioGate(status,passed,required,failures,uncertain){

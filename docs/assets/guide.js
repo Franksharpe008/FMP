@@ -119,7 +119,6 @@ $('launch-studio').onsubmit=e=>{
  launch($('seed').value.trim())
 }
 $('scene-try').onclick=()=>launch(scenes[index][2])
-const facts='FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.'
 const cases=Object.fromEntries(bank.topics.map(t=>[t.key,t.content]))
 function contextFor(key){
  const [title,info,example,id]=cases[key]
@@ -677,17 +676,12 @@ async function respond(item,question,standalone=false,action={}){
    item.aid.reply.hidden=false;item.aid.reply.textContent='Preparing a reply…'
    item.aid.status.textContent=''
  }
- const turns=standalone?[]:item.pairs.filter(p=>p.text).slice(-2).flatMap(p=>[{role:'user',content:p.prompt},{role:'assistant',content:p.text}])
+ const history=standalone?[]:item.pairs.filter(p=>p.text).slice(-2).map(({prompt,text})=>({prompt,text}))
  running=item;item.pending=question;item.preview=''
  chats=[item,...chats.filter(x=>x!==item)]
  if(item===current)switchTo(item)
  else{recent();controls()}
  const snapshot=item.ctx
- const context=[]
- if(/\b(fmp|first motion protocol|blood engine)\b/i.test(question))context.push(facts)
- if(snapshot&&!action.entered)context.push(snapshot.info)
- if(/\b(invitation|invite|announcement|flyer)\b/i.test(question))
-   context.push('Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.')
  const stream=text=>{
    if(action.explain)return
    item.preview=text
@@ -721,23 +715,18 @@ async function respond(item,question,standalone=false,action={}){
     switchTo(item)
    }else controls()
  }
- if(action.entered&&item.aid?.key==='angles'){
-   try{
-     const plan=await window.fmpPlan(question)
-     context.push('Offer one concrete variation on this idea using this direction: '+(plan.scope==='preserve'?'Change only the requested detail.':plan.question))
-   }catch{}
+ const entered=action.entered?item.aid.key:''
+ let plan
+ if(entered==='angles'||(!snapshot&&/\b(write|create|imagine|design|brainstorm|suggest|story|film|scene|business|sound)\b/i.test(question))){
+   try{plan=await window.fmpPlan(question)}catch{}
  }
- if(action.entered&&item.aid?.key==='studio')context.push('Rewrite this as one short, clear working brief. Keep the visitor’s constraints.')
- if(!snapshot&&/\b(write|create|imagine|design|brainstorm|suggest|story|film|scene|business|sound)\b/i.test(question)){
-   try{
-     const plan=await window.fmpPlan(question)
-     if(plan.scope==='explore'&&plan.domain!=='general')context.push('Consider silently: '+plan.question)
-   }catch{}
- }
- const detail=snapshot?.detail&&!action.entered&&!action.pair?'Reference from the current tool:\n'+snapshot.detail+'\n\nQuestion: ':''
  if(running!==item||item.pending!==question)return
- const request=action.entered?(item.aid?.key==='angles'?'Show me one concrete, surprising way to bring this idea to life in two sentences. Keep the details. ':'Turn this into a clear, usable brief. ')+question:detail+question
- const ok=session.ask({type:'ask',buildPair:!!action.pair,question:request,context:context.join(' '),turns},stream,done)
+ // Only the visible tool and up to two completed exchanges go to the local worker.
+ const page={history,entered,tool:!!snapshot,info:entered?'':snapshot?.info,
+  detail:entered||action.pair?'':snapshot?.detail,identify:/\b(fmp|first motion protocol|blood engine)\b/i.test(question),
+  invitation:/\b(invitation|invite|announcement|flyer)\b/i.test(question),
+  planned:!!plan,scope:plan?.scope,domain:plan?.domain,direction:plan?.question}
+ const ok=session.ask({type:'ask',buildPair:!!action.pair,question,page},stream,done)
  if(!ok)done(null,'Finish the current draft first, then retry.')
 }
 function power({state,percent=0,label,auto,mode}){

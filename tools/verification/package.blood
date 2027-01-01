@@ -1,0 +1,5 @@
+Package {
+    name: "verification"
+    entry: "verification.draw"
+    ffi: Ffi { symbols: ["draw"] }
+}

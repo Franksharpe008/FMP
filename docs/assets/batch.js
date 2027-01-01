@@ -43,29 +43,30 @@
     for(const side of Object.keys(columns))validateRows(batch[side],side)
   }
 
-// Blood scans the same bytes on the command line and in the browser.
-  // Copy offsets before calling any user-supplied column mapper.
-  function scan(bytes,side,width){
+  // One allocation for input and output. Copy both before returning to a callback.
+  function transfer(input,count,run,copy=false){
     const core=typeof module==='object'&&module.exports?require('./core.cjs'):globalThis.fmpCsvEngine()
-    const n=bytes.length,capacity=Math.min(n+1,width*10001)
-    const size=Math.max(n,16),outSize=Math.max(16,capacity*4)
+    const offset=(input.byteLength+3)&~3,size=Math.max(16,offset+count*4)
     const src=core.blood_alloc(size,16)>>>0
-    requireThat(src,'Unable to allocate CSV input')
+    requireThat(src,'Unable to allocate record offsets')
     try{
-      const dst=core.blood_alloc(outSize,16)>>>0
-      requireThat(dst,'Unable to allocate record offsets')
-      try{
-        new Uint8Array(core.memory.buffer,src,n).set(bytes)
-        const count=core.csv_fields(src,n,width,dst,capacity)
-        if(count<1){
-          const why=['Invalid file.','Unclosed quote.','Use up to 10,000 rows.','Too many columns.',
-            'Column count differs from the header.','Unexpected text after a closing quote.',
-            'Unexpected quote.','A field exceeds 512 characters.']
-          throw Error(side+' CSV record '+Math.floor(-count/16)+'. '+(why[-count%16]||why[0]))
-        }
-        return new Int32Array(core.memory.buffer,dst,count).slice()
-      }finally{core.blood_free(dst,outSize)}
+      new input.constructor(core.memory.buffer,src,input.length).set(input)
+      const dst=src+offset,n=run(core,src,dst)
+      if(copy)input.set(new Uint8Array(core.memory.buffer,src,input.length))
+      return new Int32Array(core.memory.buffer,dst,n).slice()
     }finally{core.blood_free(src,size)}
+  }
+  function scan(bytes,side,width){
+    const n=bytes.length,cap=Math.min(n+1,width*10001)
+    return transfer(bytes,cap,(core,p,q)=>{
+      const count=core.batch_csv(p,n,width,q,cap)
+      if(count>0)return count
+      const why=['Invalid file.','Unclosed quote.','Use up to 10,000 rows.','Too many columns.',
+        'Column count differs from the header.','Unexpected text after a closing quote.',
+        'Unexpected quote.','A field exceeds 512 characters.','Start with '+columns[side].join(',')+'.',
+        'Use true or false for keep.']
+      throw Error(side+' CSV record '+Math.floor(-count/16)+'. '+(why[-count%16]||why[0]))
+    },true)
   }
   function parseCSV(text,side){return decodeCSV(text,side)}
   function decodeCSV(text,side,select){
@@ -81,21 +82,18 @@
     const rows=[]
     let fields=[],indices,header=true,start=0
     for(const code of spans){
-      const mark=Math.abs(code),stop=(mark>>1)-1
-      fields.push(mark&1?decoder.decode(bytes.subarray(start+1,stop-1)).replaceAll('""','"'):
-        decoder.decode(bytes.subarray(start,stop)))
-      start=stop+1
+      const stop=Math.abs(code)-1
+      fields.push(decoder.decode(bytes.subarray(start,stop)))
+      start=stop
       if(code>0)continue
-      if(bytes[stop]===13&&bytes[start]===10)start++
       if(header){
         if(select)indices=select(fields.slice(),keys.slice())
-        else requireThat(fields.length===keys.length&&keys.every((k,i)=>k===fields[i]),side+' CSV record 1. Start with '+keys.join(',')+'.')
         header=false
       }else if(select&&!indices)rows.push(null)
       else{
         if(indices)fields=indices.map(i=>fields[i])
         if(keys.length===4){
-          requireThat(['true','false'].includes(fields[3]),side+' CSV record '+(rows.length+2)+'. Use true or false for keep.')
+          requireThat(!select||['true','false'].includes(fields[3]),side+' CSV record '+(rows.length+2)+'. Use true or false for keep.')
           fields[3]=fields[3]==='true'
         }
         rows.push(Object.fromEntries(keys.map((k,i)=>[k,fields[i]])))
@@ -104,52 +102,43 @@
     }
     return select&&!indices?rows.length:validateRows(rows,side)
   }
-  function indexed({expected,returned}){
-    const byId=new Map(),found=[]
-    for(const row of returned)byId.set(row.id,byId.has(row.id)?null:row)
-    for(const [id,row] of byId)if(!row)found.push(['duplicate',id])
-    for(const wanted of expected){
-      const {id}=wanted,got=byId.get(id)
-      byId.delete(id)
-      if(got===undefined)found.push(['missing',id])
-      else if(got){
-        if(got.run!==wanted.run)found.push(['stale',id])
-        else if(got.value!==wanted.value)found.push([wanted.keep?'protected':'wrong',id])
+  function inspect({expected,returned},mode,restart,ordered=true){
+    const ids=new Map(),terms=new Map(),rows=new Int32Array((expected.length+returned.length)*4)
+    const intern=(map,x)=>map.get(x)||map.set(x,map.size+1).size
+    let at=0
+    for(const list of [expected,returned])for(const r of list){
+      rows[at++]=intern(ids,r.id)
+      rows[at++]=intern(terms,r.run)
+      rows[at++]=intern(terms,r.value)
+      rows[at++]=+(r.keep===true)
+    }
+    const labels=[...ids.keys()],n=labels.length,size=restart?3*n:n
+    const scratch=mode?n+1+at/4:0
+    const flags=transfer(rows,size+scratch,(core,p,q)=>{
+      requireThat(core.batch_call(mode,p,at,expected.length,q,size,q+size*4,scratch)===0,'Invalid record index')
+      return size
+    })
+    if(restart){
+      const matches=[]
+      for(let i=0;i<n;i++)if(flags[n+i])matches.push(i)
+      matches.sort((a,b)=>order(labels[a],labels[b]))
+      const checks=matches.length?restart(matches.map(i=>{
+        const a=expected[flags[n+i]-1],b=returned[flags[2*n+i]-1]
+        return [a.id,a.run,b.id,b.run]
+      })):[]
+      requireThat(Array.isArray(checks)&&checks.length===matches.length,'Run check incomplete.')
+      for(const [i,k] of matches.entries()){
+        requireThat(typeof checks[i]==='boolean','Run check unavailable.')
+        if(checks[i])flags[k]=2
       }
     }
-    for(const id of byId.keys())found.push(['unexpected',id])
-    return sort(found)
+    const names=['missing','stale','protected','wrong','duplicate','unexpected'],found=[]
+    for(let i=0;i<n;i++)if(flags[i])for(let k=0;k<names.length;k++)
+      if(flags[i]&(1<<k))found.push([names[k],labels[i]])
+    return ordered?sort(found):found
   }
-  // Separate sorted merge. The CLI supplies Blood's exact run comparison here.
-  function merged({expected,returned},restart){
-    const cmp=(a,b)=>order(a.id,b.id)
-    const left=expected.slice().sort(cmp),right=returned.slice().sort(cmp)
-    const findings=[],matches=[]
-    let i=0,j=0
-    while(i<left.length||j<right.length){
-      if(j===right.length || (i<left.length && cmp(left[i],right[j])<0)){
-        findings.push(['missing',left[i++].id]);continue
-      }
-      const row=right[j],first=j++
-      while(j<right.length&&right[j].id===row.id)j++
-      if(j-first>1)findings.push(['duplicate',row.id])
-      if(i===left.length||left[i].id!==row.id)findings.push(['unexpected',row.id])
-      else{
-        if(j-first===1)matches.push([left[i],row])
-        i++
-      }
-    }
-    const flags = matches.length && restart
-      ? restart(matches.map(([a,b])=>[a.id,a.run,b.id,b.run]))
-      : matches.map(([a,b])=>a.run!==b.run)
-    requireThat(Array.isArray(flags) && flags.length===matches.length,'Run check incomplete.')
-    for(const [idx,[a,b]] of matches.entries()){
-      requireThat(typeof flags[idx]==='boolean','Run check unavailable.')
-      if(flags[idx])findings.push(['stale',b.id])
-      else if(a.value!==b.value)findings.push([a.keep?'protected':'wrong',b.id])
-    }
-    return sort(findings)
-  }
+  function indexed(batch,ordered=true){return inspect(batch,ordered&&!batch.expected.length?1:0,null,ordered)}
+  function merged(batch,restart){return inspect(batch,restart?2:1,restart)}
   function reconcile(batch,restart,index=indexed){
     validate(batch)
     const findings=index===indexed?indexed(batch):sort(index(batch))

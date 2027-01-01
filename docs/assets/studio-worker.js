@@ -78,7 +78,7 @@ async function load(size){
 let editor
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true})
 async function openEditor(){
-  const asset=await fetch(new URL('./studio.wasm?v=1',import.meta.url))
+  const asset=await fetch(new URL('./studio.wasm?v=12',import.meta.url))
   if(!asset.ok)throw Error('network')
   const {instance}=await WebAssembly.instantiate(await asset.arrayBuffer(),{})
   editor=instance.exports
@@ -171,8 +171,9 @@ async function compareIdeas(brief){
  }
  notify('answered',{text:lines.join('\n\n'),cells,cut:false})
 }
-async function answer({question,context='',turns=[],buildPair}){
+async function answer({question,context='',turns=[],buildPair,page}){
  if(buildPair)return compareIdeas(question)
+ if(page)({question,context,turns}=decide(6,{...page,question}))
  const input={context,turns,question:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
  let messages
  for(let drop=0;drop<=turns.length;drop+=2){
@@ -181,16 +182,20 @@ async function answer({question,context='',turns=[],buildPair}){
    if((await engine.tokenize(messages.map(x=>x.content).join('\n'))).length<1610)break
    if(drop===turns.length){notify('long-question');return}
  }
+ // Keep unverified event details out of previews and follow-up history.
+ const instructions=[...turns.filter(t=>t.role==='user').map(t=>t.content),question]
+ const checkEvent=decide(7,instructions)
  let text='',cut=false
  await engine.createChatCompletion({messages,max_tokens:260,temperature:.47,top_p:.9,top_k:45,penalty_repeat:1.09,
    seed:seedForTurn(),stream:true,onData:c=>{
     const piece=c.choices?.[0]
     if(piece?.finish_reason==='length')cut=true
-    if(piece?.delta?.content){text+=piece.delta.content;notify('reply',{text})}
+    if(piece?.delta?.content){text+=piece.delta.content;if(!checkEvent)notify('reply',{text})}
  }})
- const times=text.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\b)?|\b(?:1[0-2]|0?[1-9])\s*[ap]\.?m\b/gi)
- const dates=text.match(/\b(?:\d{4}[-/]\d\d?[-/]\d\d?|\d\d?[/-]\d\d?[/-]\d{2,4}|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?)\b/gi)
- if(times||dates)text=decide(5,{instructions:[...turns.filter(t=>t.role==='user').map(t=>t.content),question],answer:text,times:times||[],dates:dates||[]})
+ if(checkEvent){
+   text=decide(5,{instructions,answer:text})
+   notify('reply',{text})
+ }
  notify('answered',{text:text.trim(),cut})
 }
 self.onmessage=async event=>{

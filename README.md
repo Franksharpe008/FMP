@@ -10,9 +10,9 @@ If FMP helps you, use **Star** at the top of this page to save the project for l
 
 [**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Read the engine**](package/engine/main.blood)
 
-### Blood development build `0.8.0-rc.52.dev.11`
+### Blood development build `0.8.0-rc.52.dev.12`
 
-Blood now helps you choose a method and check a list on the website. You can try both from a local copy of the page. Run `node launch.mjs --version` from this checkout to identify it. The [public download](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) stays at `0.8.0-rc.51`. [What changed and what passed](BLOOD.md#development-builds).
+Blood now prepares the assistant’s follow-ups, reads CSV columns and checks returned records against the originals. Run `node launch.mjs --version` from this checkout to identify it. The [public download](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) stays at `0.8.0-rc.51`. [What changed and what passed](BLOOD.md#development-builds).
 
 Start in [the page builder](website/page.blood) and follow a frame through [the opening waves](website/first_light.blood) and [the moving chip](website/instrument.blood). The same Blood engine powers [idea comparisons](package/engine/originality.blood), [record checks](package/engine/records.blood), [factory shifts](package/engine/shift.blood) and [workshop scheduling](package/engine/shop.blood). Try [a native command](package/engine/cli.blood) without Node.
 

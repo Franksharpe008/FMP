@@ -1,0 +1,92 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace verification
+
+fn token(mut seed:u64,records:bool) -> str {
+    let words=["café","cafe\u{0301}","2","β","夜","घ","straße","℉","½","red","green","purple",
+        "WHITE","yellow","ﬀ","four","1","𝔅","İ","０","😀🛝x","ﷺ","ماء","rhythm"]
+    let index=sample(mut seed,24)
+    if records && index==6 {return "__proto__"}
+    if records && index==7 {return "toString"}
+    words[index].clone()
+}
+
+fn phrase(mut seed:u64,limit:u64) -> str {
+    let n=1+sample(mut seed,limit)
+    let text=""
+    for i in 0..n {
+        if i>0 {text.push(" ")}
+        text.push(token(mut seed,false))
+    }
+    text
+}
+
+@derive(std.Json)
+struct Idea {
+    id:str,idea:str,structure:str,mechanism:str,excerpt:Option<str>,fitsBrief:Option<bool>,
+}
+
+fn idea(mut seed:u64,id:str) -> Idea {
+    let subject=phrase(mut seed,13)
+    let structure=phrase(mut seed,12)
+    let mechanism=phrase(mut seed,7)
+    let excerpt:Option<str> =if sample(mut seed,4)!=0 {.Some(phrase(mut seed,30))} else {.None}
+    let fit=sample(mut seed,3)
+    Idea {id:id.clone(),idea:subject,structure,mechanism,excerpt,fitsBrief:if fit==0 {.None} else {.Some(fit==1)}}
+}
+
+@derive(std.Json)
+struct Design {
+    brief:str,
+    @std.Json(omit_empty:true) locked:Option<Vec<str>> = .None,
+    @std.Json(omit_empty:true) required:Option<Idea> = .None,
+    @std.Json(omit_empty:true) references:Option<Vec<Idea>> = .None,
+    directions:Vec<Idea>,
+}
+
+// Operations apply to the same objects in order. Distinguish a repeat
+// from a changed excerpt, changed lock order or changed direction order.
+@derive(std.Json)
+struct Change {first:u64=0,excerpts:Vec<str> = [],reverse:str="",retain:bool=false}
+
+@derive(std.Json)
+struct DesignTrial {request:Design,changes:Vec<Change>}
+
+fn creative_cases() -> Vec<DesignTrial> {
+    let seed=27u64
+    let trials=Vec.new<DesignTrial>()
+    for n in 0..600 {
+        let references=Vec.new<Idea>()
+        let directions=Vec.new<Idea>()
+        let library=sample(mut seed,7)
+        for i in 0..library {references.push(idea(mut seed,"r${i}"))}
+        let count=1+sample(mut seed,5)
+        for i in 0..count {directions.push(idea(mut seed,"d${i}"))}
+        let locks=Vec.new<str>()
+        for key in ["idea","structure","mechanism"] {if sample(mut seed,2)!=0 {locks.push(key.clone())}}
+        let required=directions[0].clone()
+        let request=Design {brief:"Compare details",locked:.Some(locks),required:.Some(required),references:.Some(references),directions}
+        let edit=Change {excerpts:["fire ice sea sun stars moon Mars"],reverse:"locked"}
+        if count>1 {edit.excerpts.push("cloud fire ice sea sun stars moon Mars light")}
+        trials.push(DesignTrial {request,changes:[Change {},Change {},edit,Change {reverse:"directions",retain:n<150}]})
+    }
+    for n in [5u64,6,7,8,512,513,1024,1534,2040] {
+        let prefix=repeated("a ",n-1)
+        let first=idea(mut seed,"a")
+        let second=idea(mut seed,"b")
+        first.excerpt=.Some("${prefix}b")
+        second.excerpt=.Some("c ${prefix}b")
+        let request=Design {brief:"Check me",directions:[first,second]}
+        trials.push(DesignTrial {request,changes:[Change {},Change {first:1,excerpts:["${prefix}c"]}]})
+    }
+    let wide=repeated("ﷺ",4096)
+    let refs=Vec.new<Idea>()
+    let dirs=Vec.new<Idea>()
+    for i in 0..60 {
+        let item=idea(mut seed,"z${i}")
+        item.excerpt=.Some(wide.clone())
+        if i<12 {dirs.push(item)} else {refs.push(item)}
+    }
+    let last=Design {brief:"Normalization",references:.Some(refs),directions:dirs}
+    trials.push(DesignTrial {request:last,changes:[Change {}]})
+    trials
+}

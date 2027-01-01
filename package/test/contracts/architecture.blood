@@ -1,0 +1,179 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn has_repo(rows:std.json.Value,key:str) -> bool fails {std.Malformed} {
+    for i in 0..proof_length(rows)? {
+        if field(at_index(rows,i)?,"repo")?==proof_string(key) {return true}
+    }
+    false
+}
+
+fn guidance_sources() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let all=qa_call("cli","[\"principles\"]")?
+    if proof_length(all)?!=20 {return false}
+    let names=Set.new<str>()
+    for i in 0..20 {
+        let row=at_index(all,i)?
+        let key=qa_text(field(row,"repo")?)?
+        names.insert(key.clone())
+        if !qa_text(field(row,"source")?)?.starts_with("https://") {return false}
+        for tag in ["observation","check","move"] {if qa_text(field(row,tag)?)?.len==0 {return false}}
+        let query=vector([field(row,"signals")?,at_index(field(row,"domains")?,0)?])
+        if !has_repo(invoke("guide",query)?,key)? {return false}
+    }
+    names.len()==20 && invoke("detached",.Null)?==.Bool {value:true}
+}
+
+fn reverse_or_pop(rows:std.json.Value,pop:bool) -> std.json.Value fails {std.Malformed} {
+    let n=proof_length(rows)?
+    if pop && n==0 {fail std.Malformed {at:81}}
+    let values=Vec.new<std.json.Value>()
+    let end=if pop {n-1} else {n}
+    for i in 0..end {values.push(at_index(rows,if pop {i} else {n-1-i})?)}
+    vector(values)
+}
+
+fn clean_comparison(doc:std.json.Value,expected:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let actual=invoke("compare",doc)?
+    if actual!=invoke("originality",doc)? {fail std.Malformed {at:82}}
+    if expected>=0 {expect(invoke("stats",.Null)?,"evaluated","${expected}")?}
+}
+
+fn edit_comparisons(plan:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    clean_comparison(plan,-1)?
+    clean_comparison(plan,0)?
+    let x=qa_edit(plan,"directions.1.structure","\"A new opening\"")?
+    clean_comparison(x,3)?
+    x=qa_edit(x,"directions.0.fitsBrief","false")?
+    clean_comparison(x,0)?
+    x=patch(x,"directions",reverse_or_pop(field(x,"directions")?,false)?)?
+    clean_comparison(x,-1)?
+    let excerpt="\"This is a new excerpt of exactly eight words\""
+    x=qa_edit(qa_edit(x,"references.0.excerpt",excerpt)?,"directions.2.excerpt",excerpt)?
+    clean_comparison(x,-1)?
+    x=changed(changed(x,"locked","[\"mechanism\"]")?,"required","{\"mechanism\":\"preserve this\"}")?
+    clean_comparison(x,-1)?
+    x=changed(x,"references","[]")?
+    clean_comparison(x,-1)?
+    clean_comparison(patch(x,"directions",reverse_or_pop(field(x,"directions")?,true)?)?,-1)?
+}
+
+fn presentation(plan:std.json.Value,reports:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("studio",vector([plan.clone(),reports.clone()]))?
+}
+
+fn studio_proofs(id:i32,plan:std.json.Value,reports:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==4 {
+        let r=qa_call("cli","[\"studio\",\"studio\",\"studio-observations\"]")?
+        let rows=field(r,"rows")?
+        qa_equal(qa_columns(rows,"status")?,"[\"revise\",\"ready for human review\",\"revise\"]")?
+        expect(at_index(rows,2)?,"failed","[\"visible\"]")?
+        expect(at_index(rows,2)?,"missing","[\"extra\"]")?
+        same(presentation(plan,reverse_or_pop(reports,false)?)?,"rows",rows)?
+        let none=presentation(plan,vector([]))?
+        expect(at_index(field(none,"rows")?,1)?,"status","\"needs evidence\"")?
+    } else if id==5 {
+        for (key,literal) in [("project","\"other\""),("attempt","\"next\""),("environment","\"New device\""),
+            ("profile","\"other-model\""),("brief","\"A different brief\""),("required","{\"structure\":\"new\"}"),("references","[]")] {
+            let result=presentation(changed(plan,key,literal)?,reports)?
+            expect(result,"stale","8")?
+            let rows=field(result,"rows")?
+            for i in 0..proof_length(rows)? {expect(at_index(rows,i)?,"passed","[]")?}
+        }
+        let new_plan=qa_edit(plan,"checks.1.criterion","\"Check the new device\"")?
+        expect(presentation(new_plan,reports)?,"stale","8")?
+    } else if id==6 {
+        let result=presentation(qa_edit(plan,"directions.1.revision","\"board-reworked\"")?,reports)?
+        expect(result,"stale","3")?
+        let rows=field(result,"rows")?
+        expect(at_index(rows,1)?,"status","\"needs evidence\"")?
+        expect(at_index(rows,2)?,"failed","[\"visible\"]")?
+    } else {
+        let twice=qa_append(reports,at_index(reports,0)?)?
+        refused_for("studio",vector([plan.clone(),twice]),"Duplicate")?
+        let unknown=qa_edit(reports,"3.result","\"unknown\"")?
+        expect(at_index(field(presentation(plan,unknown)?,"rows")?,1)?,"status","\"needs evidence\"")?
+        rejected("studio",vector([plan.clone(),qa_edit(reports,"3.result","\"maybe\"")?]))?
+        let checks=field(plan,"checks")?
+        let few=vector([at_index(checks,0)?,at_index(checks,1)?])
+        rejected("studio",vector([patch(plan,"checks",few)?,vector([])]))?
+    }
+    true
+}
+
+fn verify_trial_pair(sample:std.json.Value,raw:std.json.Value,tag:str,variant:str,pair:u64) fails {std.Malformed} {
+    let key=std.json.Value.from_u64(pair)
+    for i in 0..proof_length(raw)? {
+        let row=at_index(raw,i)?
+        if field(row,"pair")?==key && field(row,"variant")?==proof_string(variant) {
+            same(sample,"${tag}Ms",field(row,"ms")?)?
+            same(sample,tag,field(row,"sha256")?)?
+            return
+        }
+    }
+    fail std.Malformed {at:83}
+}
+
+fn improvement_sequence(rounds:Vec<std.json.Value>) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let out=qa_call("cli","[\"improve\",\"rounds/1\",\"rounds/2\",\"rounds/3\"]")?
+    let results=field(out,"rounds")?
+    qa_equal(qa_columns(results,"retained")?,"[1,1,3]")?
+    qa_equal(qa_columns(results,"comparedTo")?,"[0,1,1]")?
+    let ratio=measured(field(out,"timeRatio")?)?
+    if ratio<=13.0 || ratio>=13.1 {return false}
+    let groups=["race","small","medium","fresh"]
+    for idx in 0..groups.len() {
+        let raw=archive("evidence/orbit-${groups[idx]}")?
+        let interval=field(raw,"range")?
+        if interval.len()!=2 {return false}
+        let input=vector([field(raw,"width")?,at_index(interval,0)?,at_index(interval,1)?])
+        let times=field(raw,"runs")?
+        for (round,before,after) in [(0u64,"baseline","orbit"),(1u64,"orbit","baseline"),(2u64,"orbit","direct")] {
+            let trial=archived_case(rounds[round],idx)?
+            same(trial,"input",input)?
+            let measured_rows=field(trial,"runs")?
+            for i in 0..proof_length(measured_rows)? {
+                let run=at_index(measured_rows,i)?
+                verify_trial_pair(run,times,"before",before,i+1)?
+                verify_trial_pair(run,times,"after",after,i+1)?
+            }
+        }
+    }
+    true
+}
+
+fn architecture_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {return guidance_sources()?}
+    if id==1 {
+        let a=field(invoke("inspire",proof_string("Design a mobile dashboard with interactive controls"))?,"practices")?
+        let b=field(invoke("inspire",proof_string("Create an animation for the dashboard comparing render speed"))?,"practices")?
+        if a.len()!=3 || a==b || !has_repo(b,"Comfy-Org/ComfyUI")? || !has_repo(a,"flutter/flutter")? {return false}
+        expect(invoke("inspire",proof_string("Resize the poster"))?,"practices","[]")?
+        return invoke("creativeContext",proof_string("Fix the dashboard typo"))?==proof_string("")
+    }
+    if id==2 {edit_comparisons(archive("studio")?)?;return true}
+    if id==3 {
+        let output=qa_call("cli","[\"originality\",\"originality\",\"studio\",\"originality\"]")?
+        qa_equal(qa_columns(output,"revision")?,"[1,2,3]")?
+        let sources=["originality","studio","originality"]
+        for i in 0..3 {
+            let rows=field(invoke("originality",archive(sources[i])?)?,"rows")?
+            same(at_index(output,i)?,"rows",rows)?
+        }
+        return true
+    }
+    if id<=7 {return studio_proofs(id,archive("studio")?,archive("studio-observations")?)?}
+    let one=archive("rounds/1")?
+    let two=archive("rounds/2")?
+    let three=archive("rounds/3")?
+    if id==8 {return improvement_sequence([one,two,three])?}
+    refused_for("improve",vector([one.clone(),one.clone()]),"Stale baseline")?
+    let shifted=qa_edit(two,"fresh.expected","\"different\"")?
+    refused_for("improve",vector([one.clone(),shifted]),"same task")?
+    let failed=qa_edit(three,"fresh.runs.1.after","\"not the approved output\"")?
+    let result=invoke("improve",vector([one,two,failed]))?
+    expect(result,"retainedRound","1")?
+    expect(result,"consecutiveMisses","2")?
+    expect(at_index(field(result,"rounds")?,2)?,"broken","[\"fresh\"]")?
+    qa_text(field(result,"next")?)?.contains("Pause")
+}

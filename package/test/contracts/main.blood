@@ -80,6 +80,7 @@ pub fn case_count(suite:i32) -> i32 {
     if suite==22 {return 7}
     if suite==23 {return 10}
     if suite==25 {return 4}
+    if suite==26 {return 10}
     if suite==31 {return 7}
     if suite==32 {return 10}
     if suite==33 {return 13}
@@ -117,6 +118,7 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
     if suite==22 {return continuity_cases(id)?}
     if suite==23 {return discovery_cases(id)?}
     if suite==25 {return saved_records(id)?}
+    if suite==26 {return architecture_cases(id)?}
     if suite==31 {return entry_cases(id)?}
     if suite==32 {return suite_cases(id)?}
     if suite==33 {return kaizen_cases(id)?}

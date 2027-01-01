@@ -1,0 +1,185 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace verification
+
+@derive(std.Json)
+struct CatalogEntry {name:str,purpose:str}
+
+fn directory_queries(catalog:Vec<CatalogEntry>) -> Vec<str> {
+    let queries=Vec.new<str>()
+    let seen=Set.new<str>()
+    for entry in catalog {queries.push(entry.name.clone())}
+    for entry in catalog {
+        let text=std.text.lower(entry.purpose)
+        let bytes:[u8]=text
+        let start=0u64
+        for i in 0..(text.len+1) {
+            if i<text.len {
+                let c=bytes[i]
+                if (c>=97 && c<=122) || (c>=48 && c<=57) {continue}
+            }
+            if i>start {
+                let word=text[start..i]
+                if !seen.contains(word) {seen.insert(word.clone());queries.push(word.clone())}
+            }
+            start=i+1
+        }
+    }
+    for entry in catalog {
+        let name=entry.name
+        queries.push("fmp ${name}")
+    }
+    queries
+}
+
+@derive(std.Json)
+struct Job {
+    id:str,state:str,r#requires:Vec<str> = [],
+    @std.Json(omit_empty:true) resource:Option<str> = .None,
+}
+
+fn agent_queue(mut seed:u64) -> Vec<Job> {
+    let states=["open","done","hold","running","open"]
+    let items=Vec.new<Job>()
+    // The loop condition itself draws a new bound, including the final
+    // failed comparison. A single fixed length would change every later job.
+    while items.len()<1+pick(mut seed,40) {
+        let j=items.len()
+        let row=Job {id:"q${j}",state:states[pick(mut seed,5)].clone()}
+        if pick(mut seed,5)!=0 {
+            let n=pick(mut seed,8)
+            row.resource=.Some("r${n}")
+        }
+        if j>0 && pick(mut seed,2)!=0 {
+            let parent=pick(mut seed,j+1)
+            row.r#requires.push("q${parent}")
+        }
+        items.push(row)
+    }
+    if pick(mut seed,2)!=0 {
+        for i in 0..(items.len()/2) {items.swap(i,items.len()-1-i)}
+    }
+    items
+}
+
+@derive(std.Json)
+struct Artifact {artifact:str,version:str="v0002",run:str="007"}
+
+@derive(Copy,std.Json)
+struct Checks {foo:bool=true,bar:bool=true}
+
+@derive(std.Json)
+struct Proof {
+    artifact:str,version:str="v0002",run:str="007",author:str="user",by:str="reviewer",
+    checks:Checks,expires:u64=41,
+}
+
+@derive(std.Json)
+struct Evidence {id:str,human:bool,tests:Vec<str>,work:Artifact,proof:Option<Proof>,needs:Vec<str>}
+
+@derive(std.Json)
+struct Review {protocol:str="fmp/readiness/1",batch:str="q",items:Vec<Evidence> = [],now:u64=40,revision:u64}
+
+@derive(std.Json)
+struct Decisions {ready:str="green",review:str="amber",recheck:str="red"}
+
+@derive(std.Json)
+struct Routing {current:Review,destinations:Decisions,proposal:std.json.Value}
+
+fn agent_review(mut seed:u64,revision:u64) -> Routing {
+    let review=Review {revision}
+    let proposed=std.json.object()
+    let labels=Decisions {}
+    let choices=[labels.ready.clone(),labels.review.clone(),labels.recheck.clone()]
+    while review.items.len()<1+pick(mut seed,40) {
+        let j=review.items.len()
+        let id="item${j}"
+        let work=Artifact {artifact:"shelf ${j}"}
+        let proof=Proof {artifact:work.artifact.clone(),checks:Checks {}}
+        let human=pick(mut seed,6)==2
+        let needs=Vec.new<str>()
+        if j>0 && pick(mut seed,2)!=0 {
+            let earlier=pick(mut seed,j)
+            needs.push("item${earlier}")
+        }
+        let change=pick(mut seed,11)
+        if change==0 {proof.run="7"}
+        if change==1 {proof.by="user"}
+        if change==2 {proof.checks.foo=false}
+        if change==3 {proof.expires=40}
+        review.items.push(Evidence {id:id.clone(),human,tests:["foo","bar"],work,
+            proof:if change==4 {.None} else {.Some(proof)},needs})
+        proposed.push(id,string(choices[pick(mut seed,3)]))
+    }
+    if pick(mut seed,2)!=0 {
+        let n=review.items.len()
+        for i in 0..(n/2) {review.items.swap(i,n-1-i)}
+    }
+    Routing {current:review,destinations:labels,proposal:if pick(mut seed,2)!=0 {proposed.finish()} else {.Null}}
+}
+
+@derive(std.Json)
+struct AgentCases {
+    queries:Vec<str>,briefs:Vec<str>,queues:Vec<Vec<Job>> = [],reviews:Vec<Routing> = [],brainstorm:Vec<str>,
+}
+
+fn agent_cases(catalog:Vec<CatalogEntry>) -> AgentCases {
+    let seed=17592132u64
+    let cases=AgentCases {queries:directory_queries(catalog),briefs:[
+        "hello",
+        "Please check the CSV files.",
+        "I want a logo.",
+        "Brainstorm a business idea.",
+        "review this code for bugs",
+        "Write a new animation for our site.",
+        "Before I mentioned FMP how did you use it?",
+        "what do you think of my creation FMP skill?",
+        "fix this bug in my code",
+        "review this code for bugs",
+        "build me a landing page for my bakery",
+        "write a poem about the sea",
+        "no need for FMP, write a poem",
+        "Give feedback on First Move Protocol",
+        "What is your opinion of the FMP skill?",
+        "fix the bug, don't touch tests",
+        "Don't fix the bug",
+        "Review my animation",
+        "What projects are on my desk?",
+        "Find the bug in this file",
+        "Send two agents to review this code",
+        "Make two animations for a silent short",
+        "Skip FMP for this logo",
+        "Check the invoices",
+        "Check this landing page for typos only",
+        "Should I install a music app?",
+        "Build a 3D scene with a glass bell and web audio",
+        "Could you fix that regression in checkout?",
+        "Any feedback on my FMP setup?",
+        "What are your thoughts on First Move Protocol?",
+        "Please look over my code for errors.",
+        "Make a homepage for a neighborhood bakery.",
+        "Compose a short poem for a gardener.",
+        "Imagine a five-second motion piece for a library.",
+        "Give me two ideas for an illustration.",
+        "I need a soundscape for a miniature train.",
+        "Keep FMP off for this task. Write a headline.",
+        "Can I install this music app?",
+        "What is the difference between a site and a page?",
+        "Don't review my code.",
+        "Will the website load on my phone?",
+        "Please skip FMP and write a poster.",
+        "Check this invoice for a duplicate fee.",
+        "Find the root cause of a bug in my app.",
+        "What's next? Please make a short film.",
+        "Leave the layout untouched and fix this bug.",
+        "Are there any updates on my last poster?"
+    ],brainstorm:[
+        "Brainstorm one change for my business. My prices have to stay put.",
+        "Brainstorm one change for my business. My customers hate leaving the car all day.",
+        "Brainstorm a short film. Static shot.",
+        "Brainstorm an idea. No need for FMP.",
+        "Edit only the headline."
+    ]}
+    for i in 0..800 {cases.queues.push(agent_queue(mut seed))}
+    for i in 0..500 {cases.reviews.push(agent_review(mut seed,i))}
+    cases
+}

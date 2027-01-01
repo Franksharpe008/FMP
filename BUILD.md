@@ -183,3 +183,23 @@ Run this from the repository root to rebuild the on-device [editor](website/edit
 ```
 
 When changing the interface, version the worker URL in the Studio binding and the editor asset URL in the worker together. Rebuild the page. On a local web server try a new question, a short follow-up and **Draft this**. The reply should become the brief before writing begins. Protect one part, request a revision and check that the locked text stays put. A short invitation with no event time is a useful check for invented details.
+
+## Rebuild the comparison inputs
+
+The [Blood generator](tools/verification) supplies seeded test data to both comparison scripts. The scripts load the included WebAssembly module with Node, then call each implementation and time the runs independently. The generator imports neither implementation.
+
+From the repository root with Blood 0.0.30 and Zig 0.14.1 on PATH, use a temporary build to check the included module.
+
+```sh
+(
+  set -eu
+  export BLOOD="$(command -v blood)"
+  export BLOOD_WASM_LD="$PWD/package/engine/link-wasm.sh"
+  stage="$(mktemp -d)"
+  trap 'if test -f "$stage/verification.wasm"; then unlink "$stage/verification.wasm"; fi; rmdir "$stage"' EXIT
+  (cd tools/verification && "$BLOOD" check && "$BLOOD" lint && "$BLOOD" test --engine native && "$BLOOD" build verification.draw --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o "$stage/verification.wasm")
+  cmp "$stage/verification.wasm" tools/verification.wasm
+)
+```
+
+Follow [Repeat the comparison](BLOOD.md#repeat-the-comparison) to replay both scripts against a trusted baseline and the two native executables.
