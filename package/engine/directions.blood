@@ -1,0 +1,301 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compare a slate of normalized ideas. Keep positional details in one place:
+// a pair can stay the same while the brief, its locks or its roles change.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CreativeTerms {
+    idea:Vec<str>,
+    structure:Vec<str>,
+    mechanism:Vec<str>,
+    excerpt:Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CreativeSlate {
+    names:Vec<str>,
+    points:Vec<CreativeTerms>,
+    fit:Vec<i32>,
+    constraints:CreativeTerms,
+    locked:Vec<str>,
+    previous:Vec<Vec<i32>>,
+}
+
+@derive(std.Json)
+struct ReviewIssue {
+    r#with:str,
+    kind:str,
+    shared:Vec<str>,
+    repeatedExcerpt:bool,
+}
+
+@derive(std.Json)
+struct DirectionReport {
+    comparedWith:u64,
+    freeDimensions:Vec<str>,
+    rows:Vec<ReviewFlag>,
+    limit:str,
+}
+
+@derive(Copy,std.Json)
+struct ComparisonWork {evaluated:u64,reused:u64}
+
+@derive(std.Json)
+struct CreativeSnapshot {
+    result:DirectionReport,
+    pairs:Vec<Vec<i32>>,
+    work:ComparisonWork,
+}
+
+struct Description {
+    earlier:u64,
+    allowed:i32,
+    open:Vec<str>,
+    need:Vec<i32>,
+    features:Vec<Vec<i32>>,
+}
+
+fn axis_index(name:str) -> i32 {
+    if name=="idea" {return 1}
+    if name=="structure" {return 2}
+    if name=="mechanism" {return 4}
+    0
+}
+
+fn axis_names(mask:i32) -> Vec<str> {
+    let names=Vec.new<str>()
+    if (mask & 1)!=0 {names.push("idea")}
+    if (mask & 2)!=0 {names.push("structure")}
+    if (mask & 4)!=0 {names.push("mechanism")}
+    names
+}
+
+// IDs live only for the duration of a single comparison. No collision or
+// language-specific alphabet assumptions. Preserve word order in quotations.
+fn term_ids(tokens:Vec<str>,mut dictionary:Map<str,i32>,distinct:bool) -> Option<Vec<i32>> {
+    if tokens.len()>65533 {return .None}
+    let ids=Vec.new<i32>()
+    let seen=Set.new<i32>()
+    for word in tokens {
+        if word.len==0 {return .None}
+        let id=dictionary.get(word) ?? 0
+        if id==0 {
+            id=dictionary.len().to_i32()+1
+            dictionary.insert(word.clone(),id)
+        }
+        if distinct {
+            if seen.contains(id) {continue}
+            seen.insert(id)
+        }
+        ids.push(id)
+    }
+    if distinct {ids.sort()}
+    .Some(ids)
+}
+
+fn encode_terms(p:CreativeTerms,mut dictionary:Map<str,i32>,required:i32) -> Option<Vec<i32>> {
+    let a=term_ids(p.idea,mut dictionary,true)?
+    let b=term_ids(p.structure,mut dictionary,true)?
+    let c=term_ids(p.mechanism,mut dictionary,true)?
+    if (a.len()>0)!=((required & 1)!=0) || (b.len()>0)!=((required & 2)!=0) ||
+        (c.len()>0)!=((required & 4)!=0) {return .None}
+    let text=term_ids(p.excerpt,mut dictionary,false)?
+    if a.len()+b.len()+c.len()+text.len()+3>65536 {return .None}
+    let encoded:Vec<i32> = [a.len().to_i32(),b.len().to_i32(),c.len().to_i32()]
+    for input in [a,b,c,text] {for id in input {encoded.push(id)}}
+    .Some(encoded)
+}
+
+fn describe_slate(s:CreativeSlate) -> Option<Description> {
+    let n=s.points.len()
+    let proposals=s.fit.len()
+    if proposals==0 || proposals>12 || proposals>n || n-proposals>48 ||
+        s.names.len()!=n || s.locked.len()>3 || s.constraints.excerpt.len()!=0 {return .None}
+    for fit in s.fit {if fit< -1 || fit>1 {return .None}}
+    let locks=0i32
+    for name in s.locked {
+        let bit=axis_index(name)
+        if bit==0 || (locks & bit)!=0 {return .None}
+        locks=locks | bit
+    }
+    let dictionary=Map.new<str,i32>()
+    let need=encode_terms(s.constraints,mut dictionary,locks)?
+    let features=Vec.new<Vec<i32>>()
+    let names=Set.new<str>()
+    for i in 0..n {
+        let name=s.names[i]
+        if !studio_name(name) || names.contains(name) {return .None}
+        names.insert(name.clone())
+        features.push(encode_terms(s.points[i],mut dictionary,7)?)
+    }
+    let allowed=7-locks
+    .Some(Description {earlier:n-proposals,allowed:allowed,open:axis_names(allowed),need:need,features:features})
+}
+
+fn opening_checks(s:CreativeSlate,d:Description,i:u64) -> ReviewFlag {
+    let a=d.earlier+i
+    let row=ReviewFlag {id:s.names[a].clone(),status:"no overlap flagged",reasons:[],issues:[]}
+    if d.earlier==0 {row.reasons.push("No prior work supplied")}
+    if d.open.len()<2 {row.reasons.push("Too few free dimensions")}
+    if s.fit[i]!=1 {
+        row.reasons.push(if s.fit[i]==0 {"Fails the brief"} else {"Brief fit needs review"})
+    }
+    if s.locked.len()>0 {
+        let kept=pair_score(d.features[a].view_of(),d.need.view_of())
+        let missing=Vec.new<str>()
+        for key in s.locked {
+            if (kept & axis_index(key))==0 {missing.push(key.clone())}
+        }
+        if missing.len()>0 {
+            let items=std.text.join(missing,", ")
+            row.reasons.push("Check required ${items}")
+        }
+    }
+    if review_score(d.open.len().to_i32(),0,0,s.fit[i])==1 {row.status="revise"}
+    else if row.reasons.len()>0 {row.status="review"}
+    row
+}
+
+// Only the adapter that retained both immutable descriptions can offer a
+// prior four-bit mask. A caller supplying a file must always compare afresh.
+fn prepare_pairs(s:CreativeSlate,local:bool) -> Option<Vec<Vec<i32>>> {
+    let n=s.names.len()
+    let m=s.fit.len()
+    if s.previous.len()==0 {
+        let rows=Vec.new<Vec<i32>>()
+        for _ in 0..m {rows.push(Vec.filled<i32>(n,-1))}
+        return .Some(rows)
+    }
+    if !local || s.previous.len()!=m {return .None}
+    let offset=n-m
+    for i in 0..m {
+        if s.previous[i].len()!=n {return .None}
+        for j in 0..n {
+            let bits=s.previous[i][j]
+            if bits< -1 || bits>15 || (j==i+offset && bits!= -1) {return .None}
+            if j>=offset && j<i+offset && s.previous[j-offset][i+offset]!=bits {return .None}
+        }
+    }
+    .Some(s.previous.clone())
+}
+
+fn compare_slate(s:CreativeSlate,local:bool) -> Option<CreativeSnapshot> {
+    let d=describe_slate(s)?
+    let pairs=prepare_pairs(s,local)?
+    let work=ComparisonWork {evaluated:0,reused:0}
+    let rows=Vec.new<ReviewFlag>()
+    for i in 0..s.fit.len() {
+        let a=d.earlier+i
+        let row=opening_checks(s,d,i)
+        for j in 0..s.names.len() {
+            if a==j {continue}
+            let bits=pairs[i][j]
+            if bits<0 {
+                bits=pair_score(d.features[a].view_of(),d.features[j].view_of())
+                if bits<0 {return .None}
+                work.evaluated+=1
+                pairs[i][j]=bits
+                if j>=d.earlier {pairs[j-d.earlier][a]=bits}
+            } else {work.reused+=1}
+            let copied=(bits & 8)!=0
+            let decision=draft_outcome(bits,7-d.allowed)
+            if decision/8==1 {
+                let shared=axis_names(decision & 7)
+                let kind=if j<d.earlier {"prior work"} else {"alternative"}
+                row.issues.push(ReviewIssue {r#with:s.names[j].clone(),kind:kind,shared:shared,repeatedExcerpt:copied})
+                row.status="revise"
+            }
+        }
+        rows.push(row)
+    }
+    let result=DirectionReport {comparedWith:d.earlier,freeDimensions:d.open.clone(),rows:rows,
+        limit:"Local comparison of supplied descriptions and optional excerpts. No global originality, rights or quality determination."}
+    .Some(CreativeSnapshot {result:result,pairs:pairs,work:work})
+}
+
+fn compare_directions(data:str,local:bool) -> Option<str> {
+    try {
+        let slate=std.json.decode<CreativeSlate>(data)?
+        let snapshot=compare_slate(slate,local)?
+        if local {return .Some(std.json.encode(snapshot))}
+        .Some(std.json.encode(snapshot.result))
+    } catch {std.json.Bad { .. } => .None}
+}
+// Two description form and quick draft revisions share the same verdict as
+// the full slate. Low bits indicate the *unlocked* repeated dimensions.
+// An unset prior is different from a prior with no overlap.
+fn draft_outcome(mask:i32,locked:i32) -> i32 {
+    if locked<0 || locked>7 || mask< -1 || mask>15 {return -1}
+    if mask== -1 {return 16}
+    let allowed=7-locked
+    let hits=mask & allowed
+    let open=(allowed & 1)+((allowed >> 1) & 1)+(allowed >> 2)
+    let count=(hits & 1)+((hits >> 1) & 1)+(hits >> 2)
+    let code=review_score(open,count,(mask >> 3) & 1,1)
+    code*8+hits
+}
+
+@export("draft_comparison")
+pub fn draft_comparison(mask:i32,locked:i32) -> i32 {
+    draft_outcome(mask,locked)
+}
+
+test "the compact browser result and the full creative policy agree on every mask" {
+    for a in 0..8 {
+        for b in 0..16 {
+            let locked=a.to_i32()
+            let bits=b.to_i32()
+            let code=draft_comparison(bits,locked)
+            let open=axis_names(7-locked)
+            let shared=axis_names(bits & (7-locked))
+            assert code/8==review_score(open.len().to_i32(),shared.len().to_i32(),bits/8,1)
+            assert axis_names(code & 7)==shared
+        }
+    }
+    assert draft_comparison(-1,0)==16 && draft_comparison(3,0)==11
+    assert draft_comparison(16,1)== -1 && draft_comparison(2,12)== -1
+}
+
+test "roles, fit and locked dimensions must be recomputed for unchanged text" {
+    let empty=CreativeTerms {idea:[],structure:[],mechanism:[],excerpt:[]}
+    let request=CreativeSlate {names:["catalog","evening","dawn"],locked:[],constraints:empty,
+        fit:[1,1],previous:[],points:[CreativeTerms {idea:["line"],structure:["curtain"],mechanism:["shadow"],excerpt:[]},
+            CreativeTerms {idea:["line"],structure:["curtain"],mechanism:["box"],excerpt:[]},CreativeTerms {idea:["wire"],structure:["stem"],mechanism:["mirror"],excerpt:[]}]}
+    let first=(match compare_slate(request,false) {.Some(value) => value, .None => {assert false;return}})
+    assert first.result.rows[0].issues[0].shared==["idea","structure"]
+    assert first.result.rows[1].status=="no overlap flagged"
+    assert first.work.evaluated==3 && first.work.reused==1
+    request.previous=first.pairs.clone()
+    assert compare_slate(request,false) is Option.None
+    request.locked.push("idea")
+    request.constraints.idea.push("line")
+    let next=(match compare_slate(request,true) {.Some(value) => value, .None => {assert false;return}})
+    assert next.work.evaluated==0 && next.work.reused==4
+    assert next.result.rows[0].status=="no overlap flagged"
+    assert next.result.rows[1].reasons==["Check required idea"]
+    request.fit[0]=0
+    assert (match compare_slate(request,true) {.Some(value) => value, .None => {assert false;return}}).result.rows[0].status=="revise"
+    request.previous[0][2]=15
+    assert compare_slate(request,true) is Option.None
+    request.previous=[]
+    request.names[2]="catalog"
+    assert compare_slate(request,true) is Option.None
+}
+
+test "two prior roles cannot change the meaning of a repeated phrase" {
+    let a=CreativeTerms {idea:["line"],structure:["cliff"],mechanism:["edge"],excerpt:[]}
+    let b=CreativeTerms {idea:["book"],structure:["word"],mechanism:["paper"],excerpt:[]}
+    a.excerpt="under the light of the passing car".split_whitespace()
+    b.excerpt="found under the light of the passing car at midnight".split_whitespace()
+    let empty=CreativeTerms {idea:[],structure:[],mechanism:[],excerpt:[]}
+    let request=CreativeSlate {names:["first","second"],locked:[],constraints:empty,fit:[-1,1],previous:[],points:[a,b]}
+    let pair=(match compare_slate(request,false) {.Some(value) => value, .None => {assert false;return}})
+    assert pair.result.rows[0].issues[0].kind=="alternative"
+    assert pair.result.rows[0].issues[0].repeatedExcerpt
+    request.fit=[1]
+    let against_prior=(match compare_slate(request,false) {.Some(value) => value, .None => {assert false;return}})
+    assert against_prior.result.rows[0].issues[0].kind=="prior work"
+    assert against_prior.result.rows[0].status=="revise"
+}

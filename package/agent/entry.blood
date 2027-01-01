@@ -33,6 +33,15 @@ fn finish_question(t:str) -> bool {
 fn teamwork_tip(raw:str,t:str) -> str {
     let advice=read_split(raw,t)
     let rule=advice.guidance
+    if advice.mode=="solo" {
+        return "FMP entry · team · Recommendation SERIAL. ${rule} Keep one owner for now. Check the actual constraint in the request before reporting. Guidance only. No launch or approval."
+    }
+    if advice.mode=="consider-parallel" {
+        return "FMP entry · team · Recommendation PARALLEL if the facts hold. ${rule} Stop for shared edits, missing access or changed inputs. Guidance only. No launch or approval."
+    }
+    if advice.mode=="hold" {
+        return "FMP entry · team · Hold the handoff. ${rule} Guidance only. No launch or approval."
+    }
     "FMP entry · team · ${rule} Split only for a net time saving. Unknown timing or a tie means stay solo. Use team swarm for supplied schedules. Guidance only. No launch or approval."
 }
 
@@ -62,12 +71,19 @@ fn entry_inspiration(raw:str,t:str) -> str {
     // creative mechanism to the author. No user wording enters the cue.
     let options=Vec.new<str>()
     options.push(tip.clone())
-    options.push(plan.question.clone())
+    let experiment=any_word(t,"experiment|experiments|test demand|pilot program|trial offer|test my business")
+    if experiment && plan.domain!="motion" {
+        options.push(test_design(t))
+    } else {
+        options.push(plan.question.clone())
+    }
     if plan.domain=="motion" {
         options.push("Use different causes for each reveal. Check whether each can be staged silently.")
     }
-    if plan.brainstorm is Option.Some(b) {options.push(b.cue.clone())}
-    options.push(plan.verification.clone())
+    if !experiment {
+        if plan.brainstorm is Option.Some(b) {options.push(b.cue.clone())}
+        options.push(plan.verification.clone())
+    }
     let body=std.text.join(options," ")
     let stamp=fingerprint(std.json.encode(options))[0..10].clone()
     let message="${label}FMP creative check ${stamp}. ${body} Guidance only. No approval."

@@ -9,7 +9,10 @@ struct RunReceipt { stale: Vec<bool> }
 // Match the editor's limit in UTF-16 code units, including non-BMP characters.
 // Whitespace follows the installed CLI. Keep the original string for equality.
 fn valid_label(s: str) -> bool {
-    if s.utf16_count() > 512 { return false }
+    s.utf16_count() <= 512 && has_visible_text(s)
+}
+
+fn has_visible_text(s:str) -> bool {
     for c: u32 in s.chars() {
         let blank = (c >= 9 && c <= 13) || c == 32 || c == 160 || c == 0x1680 ||
             (c >= 0x2000 && c <= 0x200A) || c == 0x2028 || c == 0x2029 ||
@@ -62,6 +65,23 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
                 .None => {},
             }
             std.sys.Stdio.write_err_bytes("Use reconcile with an expected and a returned CSV, or one JSON batch. Check headers, unique reference IDs and exact runs.\n")?
+            std.sys.Process.exit(1)
+            return
+        }
+        if args.len()==1 && (args[0]=="compare-directions" || args[0]=="studio-receipt") {
+            let input=std.sys.Stdio.read_all_bytes(16777216)?
+            let data=std.text.from_utf8_slice(input.view_of())?
+            let result=if args[0]=="compare-directions" {compare_directions(data,false)} else {studio_review(data)}
+            match result {
+                .Some(report) => {
+                    if report!="duplicate" {
+                        std.sys.Stdio.write_out("${report}\n")?
+                        return
+                    }
+                },
+                .None => {},
+            }
+            std.sys.Stdio.write_err_bytes("Check the normalized input and remove any duplicate observations.\n")?
             std.sys.Process.exit(1)
             return
         }

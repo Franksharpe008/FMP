@@ -72,3 +72,11 @@ Use a fresh private value of 16–256 bytes for SHUFFLE. Answer order alone cann
 Follow the preceding commands in a fresh directory, replacing each occurrence of `holdout` with `transfer`. Use the agent build and guides from the same revision as the benchmark. The fifth set uses two new seeds, six new team questions, six new verification questions and eight new business and storyboard briefs. Keep the request hashes and captured hook text before running inference. Confirm the hashes afterwards.
 
 For a separate check of the team's advice, pipe the request text of each D case from `transfer-probes` to `fmp team check`. Compare its mode with the expected decision in [the case list](transfer.blood). This examines the advice before inference. Report what the model actually answered separately. Neither step authorizes starting workers.
+
+## Check the same prompts after a revision
+
+Capture both runs independently with the transfer procedure and compare the two input manifests. Confirm that the questions, seeds, order and control requests are unchanged. Separate the advisory text a plugin supplied from what the model actually said. To verify the results and create a shareable comparison, run
+
+    "$run/contest" audit-replay "$first/transfer.jsonl" "$second/transfer.jsonl" > "$run/changes.json"
+
+Use the two transfer response paths in place of the example filenames. Keep raw replies private. The audit checks each record and recomputes each grade. It refuses swapped order, missing rows, and changed control guides. It reports whether response text changed even when the score stayed the same. Digest comparisons record equality of saved text. They cannot establish why an agent picked an answer.

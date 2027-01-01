@@ -48,11 +48,16 @@ fn starting_point(t: str) -> str {
 fn business_routes(t: str) -> Vec<Approach> {
     let routes = Vec.new<Approach>()
     let time = any_word(t,"all day|waiting|pickup|pick up|time slot|drop off|can t wait|without their car")
-    let demand = any_word(t,"test demand|would pay|actually pay|will pay|paying|bottles|who ll pay|preorder|preorders|inventory|upfront")
+    let demand = any_word(t,"test demand|people pay|would pay|actually pay|will pay|paying|bottles|who ll pay|preorder|preorders|inventory|upfront")
     if time {
         routes.push(Approach {
             mechanism:"control", attempt:"Let the customer pick a hand-back deadline before the job is accepted.",
             cost:"Requires a buffer for overruns.", evidence:"Record actual time without the item, including travel."
+        })
+    } else if any_word(t,"renew|renewals|retention|repeat business|memberships") {
+        routes.push(Approach {
+            mechanism:"retention", attempt:"Use a real example of what a returning member used last time. Offer the next useful date at the regular price.",
+            cost:"Needs permission to use the account history.", evidence:"Count paid renewals among members due to renew in the same period."
         })
     } else if demand {
         routes.push(Approach {

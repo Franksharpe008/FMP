@@ -1,0 +1,249 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host canonicalizes the brief and each direction once. Originality is
+// computed before this call. An observation belongs to just one exact job.
+namespace firstmove
+
+@derive(std.Json)
+struct StudioCriterion {id:str,kind:str,criterion:str}
+
+@derive(std.Json)
+struct StudioScope {
+    project:str,
+    attempt:str,
+    environment:str,
+    scope:str,
+    checks:Vec<StudioCriterion>,
+}
+
+@derive(std.Json)
+struct StudioVersion {id:str,revision:str}
+
+@derive(std.Json)
+struct EvidenceLine {job:str,result:str,observation:str}
+
+@derive(std.Json)
+struct ReviewFlag {
+    id:str,
+    status:str,
+    issues:Vec<ReviewIssue>,
+    reasons:Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct StudioReview {
+    scope:str,
+    directions:Vec<str>,
+    screen:Vec<ReviewFlag>,
+    observations:Vec<EvidenceLine>,
+}
+
+@derive(std.Json)
+struct StudioJob {job:str,direction:str,check:str}
+
+@derive(std.Json)
+struct StudioRow {
+    id:str,
+    status:str,
+    passed:Vec<str>,
+    missing:Vec<str>,
+    failed:Vec<str>,
+    originality:str,
+    issues:Vec<ReviewIssue>,
+    reasons:Vec<str>,
+}
+
+@derive(std.Json)
+struct StudioReceipt {
+    project:str,
+    attempt:str,
+    profile:str,
+    contract:str,
+    stale:u64,
+    rows:Vec<StudioRow>,
+    jobs:Vec<StudioJob>,
+    limit:str,
+}
+
+fn studio_name(text:str) -> bool {
+    text.len<=60 && valid_shift_id(text) && !text.contains(":") && !text.contains(".")
+}
+
+fn studio_note(text:str) -> bool {
+    if text.utf16_count()>1000 {return false}
+    has_visible_text(text)
+}
+
+fn is_reference(text:str) -> bool {
+    let data:[u8]=text
+    if data.len()!=64 {return false}
+    for c in data {
+        if (c<48 || c>57) && (c<97 || c>102) {return false}
+    }
+    true
+}
+
+fn coverage(scope:StudioScope) -> bool {
+    if !studio_name(scope.attempt) || !studio_name(scope.project) || !studio_note(scope.environment) ||
+       !valid_shift_id(scope.scope) || scope.scope.len>64 {return false}
+    if scope.checks.len()<3 || scope.checks.len()>20 {return false}
+    let names:Set<str> = Set.new()
+    let categories=0i32
+    for check in scope.checks {
+        if !studio_name(check.id) || !studio_note(check.criterion) || names.contains(check.id) {return false}
+        names.insert(check.id.clone())
+        if check.kind=="content" {categories=categories | 1}
+        else if check.kind=="experience" {categories=categories | 2}
+        else if check.kind=="fresh" {categories=categories | 4}
+        else {return false}
+    }
+    categories==7
+}
+
+struct StudioKeys {
+    jobs:Vec<StudioJob>,
+    index:Map<str,u64>,
+}
+
+fn studio_keys(input:StudioReview,scope:StudioScope,contract:str) -> Option<StudioKeys> {
+    if input.directions.len()==0 || input.directions.len()>12 ||
+        input.screen.len()!=input.directions.len() {return .None}
+    let names:Set<str> = Set.new()
+    let keys=StudioKeys {jobs:[],index:Map.new()}
+    try {
+        for i in 0..input.directions.len() {
+            let encoded=input.directions[i]
+            let direction=std.json.decode<StudioVersion>(encoded)?
+            let row=input.screen[i]
+            if !studio_name(direction.id) || names.contains(direction.id) || row.id!=direction.id ||
+                !studio_note(direction.revision) {return .None}
+            if row.status!="review" && row.status!="revise" && row.status!="no overlap flagged" {return .None}
+            if row.status=="no overlap flagged" && (row.reasons.len()>0 || row.issues.len()>0) {return .None}
+            names.insert(direction.id.clone())
+            let revision=receipt_digest("[\"${contract}\",${encoded}]")
+            for criterion in scope.checks {
+                let code=criterion.id
+                let token=receipt_digest("[\"${revision}\",\"${code}\"]")
+                if keys.index.contains(token) {return .None}
+                keys.index.insert(token.clone(),keys.jobs.len())
+                keys.jobs.push(StudioJob {job:token,direction:direction.id.clone(),check:code.clone()})
+            }
+        }
+        .Some(keys)
+    } catch {std.json.Bad { .. } => .None}
+}
+
+enum StudioState { Complete {receipt:StudioReceipt}, Duplicate, Invalid }
+
+@derive(Copy,std.Eq)
+enum SeenResult { Absent, Unknown, Failed, Passed }
+
+fn combine_evidence(screen:ReviewFlag,codes:Vec<SeenResult>,scope:StudioScope,offset:u64) -> StudioRow {
+    let row=StudioRow {id:screen.id.clone(),status:"needs evidence",passed:[],missing:[],failed:[],
+        originality:screen.status.clone(),reasons:screen.reasons.clone(),issues:screen.issues.clone()}
+    for j in 0..scope.checks.len() {
+        let key=scope.checks[j].id
+        match codes[offset+j] {
+            .Passed => {row.passed.push(key.clone())},
+            .Failed => {row.failed.push(key.clone())},
+            .Absent | .Unknown => {row.missing.push(key.clone())},
+        }
+    }
+    let overlap=if screen.status=="revise" {1i32} else if screen.status=="no overlap flagged" {0i32} else {2i32}
+    let code=studio_gate_impl(overlap,row.passed.len().to_i32(),scope.checks.len().to_i32(),
+        row.failed.len().to_i32(),row.missing.len().to_i32())
+    if code==1 {row.status="revise"}
+    if code==0 {row.status="ready for human review"}
+    row
+}
+
+fn assess_studio(input:StudioReview,scope:StudioScope) -> StudioState {
+    if !coverage(scope) {return .Invalid}
+    let contract=receipt_digest(input.scope)
+    let keys=match studio_keys(input,scope,contract) {
+        .Some(value) => value,
+        .None => {return .Invalid},
+    }
+    let n=keys.jobs.len()
+    if input.observations.len()>n*2+100 {return .Invalid}
+    let states=Vec.filled<SeenResult>(n,.Absent)
+    let stale=0u64
+    for line in input.observations {
+        if !is_reference(line.job) || !studio_note(line.observation) {return .Invalid}
+        let result=if line.result=="pass" {SeenResult.Passed}
+            else if line.result=="fail" {SeenResult.Failed}
+            else if line.result=="unknown" {SeenResult.Unknown}
+            else {return .Invalid}
+        let index=keys.index.get(line.job) ?? n
+        if index==n {stale+=1;continue}
+        if states[index]!=SeenResult.Absent {return .Duplicate}
+        states[index]=result
+    }
+    let rows=Vec.new<StudioRow>()
+    for i in 0..input.screen.len() {
+        rows.push(combine_evidence(input.screen[i],states,scope,i*scope.checks.len()))
+    }
+    .Complete {receipt:StudioReceipt {project:scope.project.clone(),attempt:scope.attempt.clone(),
+        profile:scope.scope.clone(),contract:contract,stale:stale,rows:rows,jobs:keys.jobs.clone(),
+        limit:"Observations are supplied by the reviewer. A ready result still needs a person to assess creative quality."}}
+}
+
+fn studio_review(data:str) -> Option<str> {
+    try {
+        let request=std.json.decode<StudioReview>(data)?
+        let scope=std.json.decode<StudioScope>(request.scope)?
+        match assess_studio(request,scope) {
+            .Complete {receipt} => .Some(std.json.encode(receipt)),
+            .Duplicate => .Some("duplicate"),
+            .Invalid => .None,
+        }
+    } catch {std.json.Bad { .. } => .None}
+}
+
+test "a missing fresh check or a reported failure stays open for review" {
+    let scope=StudioScope {project:"art",attempt:"final",environment:"phone",scope:"dev",
+        checks:[StudioCriterion {id:"subject",kind:"content",criterion:"Read the title"},
+            StudioCriterion {id:"motion",kind:"experience",criterion:"Watch with sound off"},
+            StudioCriterion {id:"unseen",kind:"fresh",criterion:"Repeat on a second device"}]}
+    let row=ReviewFlag {id:"left",status:"no overlap flagged",issues:[],reasons:[]}
+    let states:Vec<SeenResult> = [.Passed,.Passed,.Unknown]
+    assert coverage(scope)
+    assert combine_evidence(row,states,scope,0).status=="needs evidence"
+    states[2]=.Failed
+    assert combine_evidence(row,states,scope,0).failed==["unseen"]
+    states[2]=.Passed
+    assert combine_evidence(row,states,scope,0).status=="ready for human review"
+    row.status="revise"
+    assert combine_evidence(row,states,scope,0).status=="revise"
+    scope.checks[2].kind="content"
+    assert !coverage(scope)
+    scope.checks[2].kind="fresh"
+    scope.checks[1].id="subject"
+    assert !coverage(scope)
+}
+
+test "missing or duplicate studio evidence cannot authorize an artifact" {
+    let scope=StudioScope {project:"edit",attempt:"run-1",environment:"phone",scope:"dev",
+        checks:[StudioCriterion {id:"a",kind:"content",criterion:"A"},
+            StudioCriterion {id:"b",kind:"experience",criterion:"B"},
+            StudioCriterion {id:"c",kind:"fresh",criterion:"C"}]}
+    let screen=ReviewFlag {id:"test",status:"no overlap flagged",issues:[],reasons:[]}
+    let d="{\"id\":\"test\",\"revision\":\"cut\"}"
+    let input=StudioReview {scope:std.json.encode(scope),directions:[d.clone()],screen:[screen],observations:[]}
+    let a=assess_studio(input,scope)
+    match a {
+        .Complete {receipt} => {
+            assert receipt.jobs.len()==3 && receipt.rows[0].missing.len()==3
+            let observation=EvidenceLine {job:receipt.jobs[0].job.clone(),result:"unknown",observation:"Cannot confirm"}
+            input.observations.push(observation.clone())
+            input.observations.push(observation)
+            assert studio_review(std.json.encode(input))==.Some("duplicate")
+            input.directions[0]=d.replace("cut","trim")
+            match assess_studio(input,scope) {
+                .Complete {receipt:other} => {assert other.stale==2 && other.rows[0].passed.len()==0},
+                _ => {assert false},
+            }
+        },
+        _ => {assert false},
+    }
+}

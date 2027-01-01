@@ -73,7 +73,7 @@ fn line_item(rate:Rate,label:str) -> str {
     html
 }
 
-struct GuideSeries {matched:str,context:str,holdout:str,transfer:str}
+struct GuideSeries {matched:str,context:str,holdout:str,transfer:str,replay:str}
 
 fn guide_table(series:GuideSeries) -> str fails {std.json.Bad} {
     let rows=std.json.decode<Vec<GuidePair>>(series.matched)?
@@ -104,6 +104,9 @@ fn guide_table(series:GuideSeries) -> str fails {std.json.Bad} {
     let revised=transfer_panel(series.transfer)?
     if revised.len==0 {return ""}
     html.push(revised)
+    let replay=replay_panel(series.transfer,series.replay)?
+    if replay.len==0 {return ""}
+    html.push(replay)
     html.push("</div></div>")
     html
 }

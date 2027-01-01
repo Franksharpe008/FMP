@@ -2,5 +2,5 @@ Package {
     name: "firstmove"
     version: "0.8.0"
     entry: "firstmove.verdict"
-    ffi: Ffi { symbols: ["verdict", "csv_fields", "rank", "creative_review", "creative_pair", "studio_gate", "reuse", "evidence_gate", "restart_diff", "batch_index", "gain", "live_action", "handoff_gate", "shift_check", "shift_plan", "shop_check", "shop_seed", "shop_refine", "readiness", "task_evidence"] }
+    ffi: Ffi { symbols: ["verdict", "csv_fields", "rank", "creative_review", "creative_pair", "draft_comparison", "studio_gate", "reuse", "evidence_gate", "restart_diff", "batch_index", "gain", "live_action", "handoff_gate", "shift_check", "shift_plan", "shop_check", "shop_seed", "shop_refine", "readiness", "task_evidence"] }
 }

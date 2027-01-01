@@ -11,7 +11,7 @@ const take=(s,start,end)=>{
   return s.slice(a,b).replaceAll('export ','')
 }
 const fields=take(source,'const need=',"// The host provides")
-const compare=take(source,'const words=s=>','export const originality=')
+const compare=take(source,'const words=s=>','// A comparison session')
 const memory=take(engine,'const view =','function key(').replace('core.blood_alloc','ready().blood_alloc')
 const review=take(engine,'export function creativeReview','export function studioGate')
 function connect(){
@@ -20,14 +20,27 @@ function connect(){
   const form=document.getElementById('compare-form')
   const result=document.getElementById('compare-result')
   const entries=[...form.querySelectorAll('textarea')]
-  const check=comparator()
-  // One isolated comparison per revision. Locked parts never count as repetition.
-  window.reviewFmpDraft=(previous,current,locks)=>{
-    const point=(id,parts)=>Object.fromEntries([['id',id],...axes.map((axis,i)=>[axis,parts[i]])])
-    const work=point('current',current)
-    return comparator()({brief:'Compare draft sections',required:work,locked:axes.filter((_,i)=>locks[i]),
-      references:previous?[point('prior',previous)]:[],directions:[work]}).rows[0]
+  // This page always has at most one prior take and a single proposal.
+  // Keep the full receipt and revision cache out of the offline bundle.
+  function compare(prior,current,locked,id,other){
+    const engine=ready()
+    function encode(parts){
+      need(parts.length===3&&parts.every(x=>valid(x)),'Check all three descriptions.')
+      return {fields:parts.map(x=>new Set(words(x))),text:[]}
+    }
+    const now=encode(current)
+    const bits=prior?creativePairs()(encode(prior),now):-1
+    const mask=axes.reduce((n,_,i)=>locked[i]?n|(1<<i):n,0)
+    const verdict=engine.draft_comparison(bits,mask)
+    need(verdict>=0,'Could not compare these drafts')
+    const shared=axes.filter((_,i)=>verdict&(1<<i))
+    const issues=(verdict>>3)===1?[{with:other,kind:'prior work',shared,repeatedExcerpt:false}]:[]
+    const reasons=prior?[]:['No prior work supplied']
+    if(locked.filter(Boolean).length>=2)reasons.push('Too few free dimensions')
+    reasons.push('Brief fit needs review')
+    return {id,status:issues.length?'revise':'review',issues,reasons}
   }
+  window.reviewFmpDraft=(prior,current,locks)=>compare(prior,current,locks,'current','prior')
   const pick=document.getElementById('pick-ending')
   const clear=()=>{result.classList.remove('error');result.textContent='';pick.hidden=true}
   for(const [i,key] of ['take-a','take-b'].entries())document.getElementById(key).onclick=()=>{
@@ -40,7 +53,7 @@ function connect(){
   const report=(text,bad=false)=>{result.classList.toggle('error',bad);result.textContent=text}
   form.addEventListener('input',clear)
   form.addEventListener('invalid',clear,true)
-  const idea=key=>Object.fromEntries(axes.map((field,index)=>[field,document.getElementById('idea-'+key+'-'+index).value.trim()]))
+  const idea=key=>axes.map((_,i)=>document.getElementById('idea-'+key+'-'+i).value.trim())
   const names={idea:'subject',structure:'sequence',mechanism:'cause of the reveal'}
   document.getElementById('compare-reset').onclick=()=>{form.reset();clear();form.requestSubmit()}
   document.getElementById('compare-clear').onclick=()=>{entries.forEach(x=>{x.value=''});clear();entries[0].focus()}
@@ -69,8 +82,7 @@ function connect(){
     if(blank){report('Describe each part in a few words before comparing.',true);blank.focus();return}
     try{
       // The visitor judges fit. No claim about the brief is supplied to the engine.
-      const data={brief:'Compare two descriptions',references:[{id:'a',...idea(0)}],directions:[{id:'b',...idea(1)}]}
-      const row=check(data).rows[0]
+      const row=compare(idea(0),idea(1),[],'b','a')
       pick.hidden=false
       if(row.status==='revise'){
         const parts=row.issues[0].shared.map(k=>names[k])

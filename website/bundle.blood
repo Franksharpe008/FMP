@@ -16,6 +16,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             context:std.sys.Fs.read_text("../docs/downloads/guide-context.json")?,
             holdout:std.sys.Fs.read_text("../docs/downloads/guide-holdout.json")?,
             transfer:std.sys.Fs.read_text("../docs/downloads/guide-transfer.json")?,
+            replay:std.sys.Fs.read_text("../docs/downloads/guide-replay.json")?,
         })?
         let chart = results(Series {csv:recent,prior:csv,guide:guide},"{{fmp.github}}")
         let shell = std.sys.Fs.read_text("shell.html")?

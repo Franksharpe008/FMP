@@ -111,6 +111,9 @@ test "a lone word does not trigger recall" {
 // A clean comparison cannot establish global uniqueness.
 @export("creative_review")
 pub fn creative_review(open_axes: i32, matching_axes: i32, copied_phrase: i32, fits: i32) -> i32 {
+    review_score(open_axes,matching_axes,copied_phrase,fits)
+}
+fn review_score(open_axes: i32, matching_axes: i32, copied_phrase: i32, fits: i32) -> i32 {
     if fits == 0 || copied_phrase == 1 { return 1 }
     if open_axes < 2 || open_axes > 3 || matching_axes < 0 || matching_axes > open_axes { return 2 }
     if matching_axes >= 2 { return 1 }
@@ -132,6 +135,9 @@ test "missing evidence or a fixed brief requires judgment" {
 // out-of-date evidence goes to review. A confirmed failure always wins.
 @export("studio_gate")
 pub fn studio_gate(overlap: i32, passed: i32, required: i32, failures: i32, uncertain: i32) -> i32 {
+    studio_gate_impl(overlap,passed,required,failures,uncertain)
+}
+fn studio_gate_impl(overlap: i32, passed: i32, required: i32, failures: i32, uncertain: i32) -> i32 {
     if overlap == 1 || failures > 0 { return 1 }
     if overlap != 0 || failures != 0 || uncertain != 0 || required < 3 || passed != required { return 2 }
     0

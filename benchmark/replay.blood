@@ -1,0 +1,99 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Align two completed draws. The request and response digests let a reviewer
+// audit repeated outcomes without putting private model records on the site.
+namespace contest
+
+@derive(std.Json)
+struct ReplayChange {
+    task:str,
+    field:str,
+    workflow:str,
+    seed:u64,
+    order:u64,
+    guideChanged:bool,
+    answerChanged:bool,
+    passBefore:bool,
+    passAfter:bool,
+    before:str,
+    after:str,
+    oldDigest:str,
+    newDigest:str,
+}
+
+fn decision_label(row:Record) -> str {
+    if row.field=="creative" || row.field=="brainstorming" {return ""}
+    let head=first_word(row.answer.message.content)
+    if includes_term("parallel serial recheck verified",head) {return head}
+    "other"
+}
+
+fn altered(a:Record,b:Record) -> Option<ReplayChange> {
+    if a.task!=b.task || a.seed!=b.seed || a.order!=b.order || a.arm!=b.arm || a.field!=b.field ||
+        a.answer.model!=b.answer.model {return .None}
+    let updated=a.guide_id!=b.guide_id
+    // Treat the reference workflow and the untouched verification prompt as
+    // controls. Replaying an identical request can still change the reply.
+    if updated && (a.arm=="Superpowers" || a.field=="verification") {return .None}
+    let earlier=a.answer.message.content
+    let later=b.answer.message.content
+    .Some(ReplayChange {task:a.task.clone(),field:a.field.clone(),workflow:a.arm.clone(),seed:a.seed,
+        order:a.order,guideChanged:updated,answerChanged:earlier!=later,passBefore:a.grade.pass,
+        passAfter:b.grade.pass,before:decision_label(a),after:decision_label(b),
+        oldDigest:digest(earlier),newDigest:digest(later)})
+}
+
+fn changes(before:str,after:str) -> Option<Vec<ReplayChange>> {
+    if results(before,Draw.Transfer) is Option.None || results(after,Draw.Transfer) is Option.None {return .None}
+    let left=before.trim().split("\n")
+    let right=after.trim().split("\n")
+    if left.len()!=right.len() {return .None}
+    let report=Vec.new<ReplayChange>()
+    try {
+        for i in 0..left.len() {
+            let a=std.json.decode<Record>(left[i])?
+            let b=std.json.decode<Record>(right[i])?
+            report.push(altered(a,b)?)
+        }
+        .Some(report)
+    } catch {std.json.Bad { .. } => .None}
+}
+
+fn audit_replay(left:str,right:str) needs {std.sys.Fs,std.sys.Stdio,std.sys.Process} fails {std.sys.IoError,std.Malformed} {
+    let earlier=std.sys.Fs.read_regular_bounded(left,8388608)?
+    let later=std.sys.Fs.read_regular_bounded(right,8388608)?
+    match changes(std.text.from_utf8_slice(earlier.view_of())?,std.text.from_utf8_slice(later.view_of())?) {
+        .Some(rows) => {std.sys.Stdio.write_out("${std.json.encode(rows)}\n")?},
+        .None => {
+            std.sys.Stdio.write_err_bytes("Check the draws, grades, ordering and control inputs. No comparison was produced.\n")?
+            std.sys.Process.exit(1)
+        },
+    }
+}
+
+test "changing a control or its order invalidates the comparison" {
+    let source=Reply {model:"fixed",message:Message {role:"assistant",content:"PARALLEL\nBoth have access."},
+        done:true,done_reason:"stop",total_duration:18,load_duration:2,prompt_eval_count:2,eval_count:3,prompt_eval_duration:4}
+    let record=Record {task:"group",field:"coordination",arm:"FMP",seed:1,order:0,guide_id:"before",
+        answer:source,grade:Grade {pass:false,words:4,misses:["decision"]}}
+    let revised=record.clone()
+    revised.guide_id="after"
+    revised.answer.message.content="SERIAL\nKeep one writer."
+    revised.grade.pass=true
+    match altered(record,revised) {
+        .Some(row) => {
+            assert row.guideChanged && row.answerChanged
+            assert row.before=="parallel" && row.after=="serial"
+            assert row.passAfter && !row.passBefore
+        },
+        .None => {assert false},
+    }
+    revised.order=1
+    assert altered(record,revised) is Option.None
+    revised.order=0
+    revised.arm="Superpowers"
+    record.arm="Superpowers"
+    assert altered(record,revised) is Option.None
+    revised.guide_id="before"
+    assert altered(record,revised) is Option.Some
+    assert changes("","") is Option.None
+}

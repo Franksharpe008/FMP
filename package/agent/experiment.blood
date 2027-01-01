@@ -1,0 +1,53 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Select a constraint for the experiment without quoting the visitor's
+// text, assigning an invented price or treating an estimate as a sale.
+namespace agent
+
+fn test_design(t:str) -> str {
+    let steps=Vec.new<str>()
+    if any_word(t,"prices fixed|price fixed|same price|prices stay|price stays|stay put|no discount|no discounts|cannot cut prices|can t cut prices|cannot lower|do not lower|full price|without lowering") {
+        steps.push("Keep the current price. No discounts or coupons.")
+    }
+    if any_word(t,"no budget|free to run|spend nothing|no money|without spending|zero budget|zero spend|spend zero|no spending") {
+        steps.push("Use what is on hand. Spend zero.")
+    } else if any_word(t,"budget|spend|at most|under|cap|limit") {
+        steps.push("Keep total spend within the stated limit.")
+    }
+    if any_word(t,"no ads|no advertising|without ads|without advertising|no paid traffic") {
+        steps.push("Use existing access to the audience. Skip ads.")
+    }
+    if any_word(t,"renewals|retain customers|membership renewal|renew|retention|repeat buyers") {
+        steps.push("Count returning customers who pay again among those eligible.")
+    } else if any_word(t,"willing to pay|people pay|would pay|paying|test demand|preorder|preorders") {
+        steps.push("Count actual commitments per offer before buying inventory.")
+    } else {
+        steps.push("Change one thing and count the observable outcome.")
+    }
+    if any_word(t,"threshold|acceptance criteria|decision rule|pass fail|go no go|cutoff|target") {
+        steps.push("Give a numeric cutoff and what happens below it. No invented results.")
+    }
+    if any_word(t,"include the word|use the word|mention|exact phrase") {
+        steps.push("Use the requested term verbatim.")
+    }
+    std.text.join(steps," ")
+}
+
+test "business trials honor fixed prices, time, reach and spending" {
+    let question="Brainstorm an experiment for club memberships. Prices stay put. Spend nothing. No ads. Give one decision threshold. Use exactly four short lines labeled Idea, Cost, Test and Decision."
+    let text=automatic(question)
+    assert text.contains("No discounts") && text.contains("Spend zero") && text.contains("Skip ads")
+    assert text.contains("numeric cutoff") && text.utf16_count()<=650
+    assert automatic("No FMP. ${question}")==""
+    assert domain(words("Plan an experiment to renew neighborhood tool memberships."))=="business"
+    assert brainstorm("Brainstorm an experiment for club memberships.").first=="retention"
+}
+
+test "advice has one leading recommendation and never grants authority" {
+    let input="Two editors change the same row. Each takes 10 minutes. Handoff costs 2 minutes. Should they run in parallel?"
+    let single=automatic(input)
+    assert single.contains("Recommendation SERIAL") && !single.contains("PARALLEL")
+    assert single.contains("No launch or approval")
+    let independent=input.replace("change the same row","write separate reports")
+    assert automatic(independent).contains("Recommendation PARALLEL")
+    assert !automatic("Pending review. ${independent}").contains("Recommendation PARALLEL")
+}

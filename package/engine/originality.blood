@@ -67,6 +67,9 @@ fn shared_phrase(a: [i32], i: u64, b: [i32], j: u64) -> bool {
 // A pair is independent of today's locked axes, so it can survive a revision.
 @export("creative_pair")
 pub fn creative_pair(a: [i32], b: [i32]) -> i32 {
+    pair_score(a,b)
+}
+fn pair_score(a: [i32], b: [i32]) -> i32 {
     if a.len() < 3 || b.len() < 3 || a.len() > 65536 || b.len() > 65536 { return -1 }
     let i = 3u64
     let j = 3u64

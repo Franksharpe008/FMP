@@ -3,15 +3,17 @@ namespace firstmove
 
 @export("shop_api")
 pub fn shop_api(mode:i32,raw:[u8],mut out:[u8]) -> i32 {
-    if raw.len()==0 || raw.len()>2097152 {return -1}
+    let limit=if mode==10 || mode==11 {16777216u64} else {2097152u64}
+    if raw.len()==0 || raw.len()>limit {return -1}
     try {
         let data=std.text.from_utf8_slice(raw)?
-        let answer=if mode==9 {
+        let answer=if mode==11 {compare_directions(data,true) ?? ""} else if mode==10 {studio_review(data) ?? ""} else if mode==9 {
             match gains_from_text(data) {
                 .Some(report) => std.json.encode(report),
                 .None => "",
             }
         } else if mode>=6 {shift_action(mode,data) ?? ""} else {shop_command(mode,data) ?? ""}
+        if answer=="duplicate" {return -7}
         if answer=="incomplete" {return -6}
         if answer.len==0 || answer.len>out.len() {return -2}
         let bytes:[u8]=answer
