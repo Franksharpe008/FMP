@@ -1,0 +1,138 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Resolve the operation without receiving a path or executable. An unknown
+// action still goes through the ordinary journal and stale-writer checks.
+namespace agent
+
+@derive(std.Json)
+struct DevelopmentRoute {kind:str,write:bool=false,field:str="",permission:bool=false}
+
+fn development_route(op:str) -> DevelopmentRoute {
+    match op {
+        "catalog" | "guide" => DevelopmentRoute {kind:"guide"},
+        "status" | "history" | "diagnose" => DevelopmentRoute {kind:"report"},
+        "isolate" | "board" | "packet" | "branch-packet" => DevelopmentRoute {kind:op.clone()},
+        "handoff" | "verify-handoff" => DevelopmentRoute {kind:"handoff"},
+        "design" | "plan" | "approve" | "finish" => {
+            let key=match op {"plan"=>"tasks","approve"=>"by","finish"=>"decision",_=>""}
+            DevelopmentRoute {kind:"project",field:key,write:true}
+        },
+        "run" | "dispatch" => DevelopmentRoute {kind:op.clone(),write:true},
+        "claim" | "respond" | "debug" | "reopen" | "park" | "review" | "branch-review" => DevelopmentRoute {kind:"edit",write:true},
+        _ => DevelopmentRoute {kind:"unknown",write:true},
+    }
+}
+
+@derive(std.Json)
+struct DevelopmentTarget {board:BoardRequest,key:str}
+@derive(Copy,std.Json)
+struct TaskPosition {index:u64,permission:bool=false}
+
+fn development_target(q:DevelopmentTarget) -> str {
+    let denied="Task is not ready"
+    let index=task_number(q.board.tasks,q.key) ?? return reject_board(denied)
+    if q.board.phase!="build" {return reject_board(denied)}
+    if !board_valid(q.board) {return reject_board("Check the work plan, owners and earlier prerequisites")}
+    if !board_ready(q.board).contains(q.key) {return reject_board(denied)}
+    std.json.encode(TaskPosition {index})
+}
+
+// Only a current host fingerprint can confirm what was reviewed. Never
+// copy the submitter's file hash, token or task selection into the proof.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DevelopmentEdit {
+    board:BoardRequest,
+    revision:u64,
+    action:str,
+    input:std.json.Value,
+    key:str="",
+    submitted:str="",
+    marks:Vec<Option<str>> = [],
+    files:str="",
+    token:str="",
+}
+
+fn development_edit(q:DevelopmentEdit) -> str {
+    let branch=q.action=="branch-review"
+    let key=if branch && proof_passed(q.input) {""} else {q.key.clone()}
+    let request=ProjectAction {board:q.board.clone(),revision:q.revision,action:q.action.clone(),key:key.clone(),input:q.input.clone()}
+    if branch || q.action=="review" || q.action=="respond" {
+        if q.marks.len()!=q.board.tasks.len() {return "invalid-task-evidence"}
+        let marked=if task_number(q.board.tasks,key) is Option.Some(i) {(q.marks[i] ?? "").clone()} else {""}
+        let matched=q.token.len>0 && q.submitted==q.token
+        if q.action=="review" {
+            request.files=q.files.clone()
+            request.current=q.files.len>0 && q.files==marked
+            request.matched=!q.board.team || matched
+        } else {
+            request.files=marked
+            if branch {
+                request.token=q.token.clone()
+                request.current=matched
+            }
+        }
+    }
+    record_action(request)
+}
+
+@derive(std.Json)
+struct OwnershipClaim {index:u64,worker:str,state:str="claimed"}
+@derive(std.Json)
+struct ClaimSet {claims:Vec<OwnershipClaim>,assignments:Vec<ProposedOwner>,permission:bool=false}
+
+fn development_claims(q:BoardRequest) -> str {
+    let answer=inspect_board(q)
+    let checked=try {std.json.decode<BoardDecision>(answer)?} catch {std.json.Bad {..} => {return answer}}
+    if checked.selected.len()==0 {return reject_board("Give a nonempty assignment list")}
+    let claims=Vec.new<OwnershipClaim>()
+    for row in checked.selected {
+        let index=task_number(q.tasks,row.id) ?? return "invalid-assignment"
+        claims.push(OwnershipClaim {index,worker:row.by.clone()})
+    }
+    std.json.encode(ClaimSet {claims,assignments:checked.selected})
+}
+
+fn development_host(action:i32,text:str) -> str {
+    try {
+        if action==210 {return std.json.encode(development_route(std.json.decode<str>(text)?))}
+        if action==211 {return development_target(std.json.decode<DevelopmentTarget>(text)?)}
+        if action==212 {return development_edit(std.json.decode<DevelopmentEdit>(text)?)}
+        if action==213 {
+            if text.len>2097152 {return "invalid-board"}
+            return development_claims(std.json.decode<BoardRequest>(text)?)
+        }
+        if action==214 {
+            let seen=Set.new<str>()
+            for key in std.json.decode<Vec<str>>(text)? {
+                if seen.contains(key) {return reject_board("Conflicting file ownership. Combine related tasks.")}
+                seen.insert(key.clone())
+            }
+            return checkpoint_ok("distinct")
+        }
+        "invalid-development-host"
+    } catch {std.json.Bad {..} => "invalid-development-host"}
+}
+
+test "development host preserves read modes and rejects duplicate folded paths" {
+    for op in ["status","history","diagnose","board","packet","branch-packet","handoff","verify-handoff"] {
+        assert !development_route(op).write
+    }
+    assert development_route("plan").field=="tasks"
+    assert development_route("constructor").kind=="unknown"
+    assert development_host(214,"[\"a\",\"b\"]")==checkpoint_ok("distinct")
+    assert development_host(214,"[\"a\",\"a\"]").contains("Conflicting file ownership")
+}
+
+test "development host binds a review to the current file and ticket observations" {
+    let board=BoardRequest {phase:"build",team:true,assignments:.None,
+        tasks:[BoardItem {id:"a",state:"spec",worker:"one",failedFirst:true}]}
+    let data=std.json.Value.parse("{\"stage\":\"spec\",\"pass\":true,\"by\":\"peer\",\"note\":\"Checked files\",\"files\":\"fake\"}")?
+    let q=DevelopmentEdit {board,revision:1,action:"review",input:data,key:"a",submitted:"old",token:"new",
+        marks:[.Some("actual")],files:"actual"}
+    assert development_edit(q).contains("Refresh the task review token")
+    q.submitted="new"
+    let result=std.json.decode<RecordedAction>(development_edit(q))?
+    assert !result.permission && proof_string(result.fields,"files")=="actual"
+    q.files="changed"
+    assert development_edit(q).contains("error")
+}

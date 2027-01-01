@@ -1,0 +1,189 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn parallel_record(args:Vec<str>,data:std.json.Value,revision:u64) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let request=patch(data,"revision",std.json.Value.from_u64(revision))?
+    let row=parallel_message("send",args,request)?
+    expect(row,"state","\"recorded\"")?
+    let result=field(row,"result")?
+    if field(result,"revision")?.as_u64()!=.Some(revision+1) {fail std.Malformed {at:62}}
+    result
+}
+
+fn parallel_open(mode:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let controls=invoke("begin",.Null)?
+    let commands=field(controls,"readOnly")?
+    let design=std.json.Value.parse("{\"team\":true,\"scope\":\"project\",\"goal\":\"Test two tasks\",\"alternatives\":[\"Repair\",\"Replace\"],\"choice\":0,\"accept\":[\"Keep zeros\"]}")?
+    let _design=parallel_record(["design"],design,0)?
+    let tasks=Vec.new<std.json.Value>()
+    let jobs=Vec.new<std.json.Value>()
+    let owners=Vec.new<std.json.Value>()
+    for id in ["price","shipping"] {
+        let key=std.json.Value.Str {value:id.clone()}
+        let task=std.json.object()
+        task.push("id",key)
+        task.push("outcome",.Str {value:"Fix rule"})
+        task.push("files",vector([.Str {value:"${id}.cjs"}]))
+        task.push("tests",vector([.Str {value:"${id}-test.cjs"}]))
+        task.push("check",.Str {value:"Uses approved value"})
+        task.push("resources",vector([key.clone()]))
+        tasks.push(task.finish())
+        let owner=review_member("id",key)
+        owners.push(patch(owner,"by",.Str {value:"owner-${id}"})?)
+        let job=patch(owner,"argv",at_index(commands,jobs.len())?)?
+        jobs.push(patch(job,"signal",.Str {value:"${id} failure"})?)
+    }
+    let _plan=parallel_record(["plan"],review_member("tasks",vector(tasks)),1)?
+    let approved=parallel_record(["approve"],std.json.Value.parse("{\"by\":\"owner\"}")?,2)?
+    if mode=="baseline" {
+        qa_equal(invoke("started",.Null)?,"false")?
+        qa_equal(qa_call("launch","{\"revision\":3}")?,"true")?
+        return approved
+    }
+    let command=field(controls,"baseline")?
+    let argv:Vec<str> = ["run","baseline","--",qa_text(at_index(command,0)?)?,qa_text(at_index(command,1)?)?]
+    let _baseline=parallel_record(argv,std.json.object().finish(),3)?
+    let assigned=parallel_record(["dispatch"],review_member("assignments",vector(owners)),4)?
+    qa_equal(invoke("scripts",.Bool {value:mode=="paused"})?,"true")?
+    let setup=review_member("revision",field(assigned,"revision")?)
+    patch(patch(setup,"node",field(controls,"node")?)?,"jobs",vector(jobs))?
+}
+
+fn parallel_green(jobs:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let clean=Vec.new<std.json.Value>()
+    for i in 0..jobs.len() {
+        let job=at_index(jobs,i)?
+        clean.push(patch(review_member("id",field(job,"id")?),"argv",field(job,"argv")?)?)
+    }
+    review_member("jobs",vector(clean))
+}
+
+fn parallel_owner(id:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let owners=field(parallel_see("board")?,"active")?
+    for i in 0..owners.len() {
+        let owner=at_index(owners,i)?
+        if qa_text(field(owner,"id")?)?==id {return owner}
+    }
+    fail std.Malformed {at:63}
+}
+
+fn parallel_single(job:std.json.Value,revision:u64) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let id=qa_text(field(job,"id")?)?
+    let cmd=field(job,"argv")?
+    let result=parallel_record(["run","green",id,"--",qa_text(at_index(cmd,0)?)?,qa_text(at_index(cmd,1)?)?],
+        std.json.object().finish(),revision)?
+    let check=field(result,"check")?
+    expect(check,"exit","0")?
+    check
+}
+
+fn parallel_readers() needs {Api} fails {std.Malformed,std.json.Bad} {
+    for action in ["stream","write","rename","large"] {
+        let _step=invoke("files",.Str {value:action.clone()})?
+        let fast=invoke("fast",.Null)?
+        if fast!=invoke("plain",.Null)? {fail std.Malformed {at:64}}
+    }
+    qa_command("files","\"link\"")?
+    rejected("fast",.Null)?
+    rejected("plain",.Null)?
+}
+
+fn parallel_review(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let setup=parallel_open("normal")?
+    if suite==59 && id==1 {parallel_readers()?;return true}
+    let jobs=field(setup,"jobs")?
+    let _red=parallel_record(["group","red"],review_member("jobs",jobs),5)?
+    for i in 0..jobs.len() {
+        let row=at_index(jobs,i)?
+        let _written=invoke("write",vector([field(row,"id")?,std.json.Value.from_u64(1)]))?
+        if suite==58 && id==3 {let _green=parallel_single(row,6+i)?}
+    }
+    if suite==58 && id==3 {
+        qa_equal(qa_columns(field(parallel_see("board")?,"active")?,"state")?,"[\"spec\",\"spec\"]")?
+        return true
+    }
+    let _green=parallel_record(["group","green"],parallel_green(jobs)?,6)?
+    let token=field(parallel_owner("price")?,"token")?
+    let review=std.json.Value.parse("{\"revision\":7,\"stage\":\"spec\",\"by\":\"judge\",\"note\":\"Checked\",\"id\":\"price\",\"pass\":true}")?
+    let request=patch(review,"token",token)?
+    if suite==58 {
+        let change=match id {0=>"replacement",1=>"permission",2=>"symlink",_=>return false}
+        let _change=invoke("change",.Str {value:change})?
+        expect(parallel_message("send",["review"],request)?,"state","\"rejected\"")?
+        expect(parallel_see("board")?,"revision","7")?
+        qa_command("change","\"restore\"")?
+        let _accepted=parallel_record(["review"],request,7)?
+        return true
+    }
+    if id!=0 {return false}
+    let blocked=changed(changed(request,"pass","false")?,"note","\"Additional check failed\"")?
+    let _review=parallel_record(["review"],blocked,7)?
+    let response=std.json.Value.parse("{\"id\":\"price\",\"action\":\"accept\",\"reason\":\"Restore expected behavior\"}")?
+    let _reply=parallel_record(["respond"],response,8)?
+    let node=qa_text(field(setup,"node")?)?
+    let denied=parallel_message("send",["run","green","price","--",node,"other.cjs"],std.json.Value.parse("{\"revision\":9}")?)?
+    expect(denied,"state","\"rejected\"")?
+    qa_command("retry","null")?
+    expect(parallel_single(at_index(jobs,0)?,9)?,"launcher","\"single-use\"")?
+    expect(parallel_owner("shipping")?,"state","\"spec\"")?
+    true
+}
+
+fn overlap_error(op:str) -> str needs {Api} fails {std.Malformed} {
+    let out=Vec.filled<u8>(8192,0)
+    let count=Api.run(op,"null",mut out)
+    if count>=0 || count< -8192 {fail std.Malformed {at:65}}
+    std.text.from_utf8_slice(out[0..(-count).to_u64()])?.clone()
+}
+
+fn overlap_snapshot() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let expected=invoke("plain",.Null)?
+    if invoke("fast",.Null)?!=expected {fail std.Malformed {at:66}}
+    expected
+}
+
+fn overlap_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        qa_command("save","{\"schema\":1,\"revision\":0,\"tasks\":[]}")?
+        qa_command("append","null")?
+        if !overlap_error("retry")?.contains("Stale") {return false}
+        expect(invoke("read",.Null)?,"revision","1")?
+        qa_equal(invoke("locked",.Null)?,"false")?
+        return true
+    }
+    if id==1 {
+        let initial=overlap_snapshot()?
+        qa_command("bytes","null")?
+        let changed=overlap_snapshot()?
+        if changed==initial {return false}
+        qa_command("mode","null")?
+        if overlap_snapshot()?==changed {return false}
+        qa_command("large","null")?
+        let _large=overlap_snapshot()?
+        qa_command("nested","null")?
+        let _nested=overlap_snapshot()?
+        qa_command("link","null")?
+        let message=overlap_error("fast")?
+        return message.contains("regular files") || message.contains("disagree")
+    }
+    if id!=2 {return false}
+    qa_command("verify","null")?
+    qa_command("switch","null")?
+    std.text.ascii_lower_str(overlap_error("verify")?).contains("branch changed")
+}
+
+fn coordinator_hook(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id!=0 {return false}
+    qa_equal(invoke("setup",.Null)?,"\"fmp-team\"")?
+    for phase in ["context","generate","compaction"] {
+        for name in ["controller","worker","missing"] {
+            let event=std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Fix one thing\"}]}]}")?
+            let _event=invoke("event",patch(event,"sessionID",.Str {value:name.clone()})?)?
+            let hook=std.json.Value.Str {value:phase.clone()}
+            let _first=invoke("hook",hook)?
+            qa_equal(invoke("hook",hook)?,if name=="controller" {"2"} else {"1"})?
+        }
+    }
+    expect(field(invoke("start",.Null)?,"hookSpecificOutput")?,"hookEventName","\"SessionStart\"")?
+    true
+}

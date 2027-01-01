@@ -1,0 +1,90 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn lesson_call(args:Vec<str>,input:std.json.Value,exit:u64,key:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let request=dev_input(args,input)?
+    if key!="" {request=patch(request,"scope",review_member(key,proof_string("other")))?}
+    let result=invoke("call",request)?
+    same(result,"status",std.json.Value.from_u64(exit))?
+    field(result,"body")?
+}
+
+fn lesson_count(row:std.json.Value,key:str,n:u64) fails {std.Malformed} {
+    if proof_length(field(row,key)?)?!=n {fail std.Malformed {at:571}}
+}
+
+fn learn_rules(lesson:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    lesson_call(["cycle","--learn"],lesson,0,"")?
+}
+
+fn check_rescoring() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let index=invoke("index",.Null)?
+    let stats=field(index,"stats")?
+    if method_count(stats,"bytes")?*4!=method_count(stats,"floatBytes")? {return false}
+    let items=field(index,"items")?
+    let n=proof_length(items)?
+    for i in 0..n {
+        let check=qa_text(field(at_index(items,i)?,"check")?)?
+        for j in 0..n {
+            let text=qa_text(field(at_index(items,j)?,"text")?)?
+            let query=proof_string("${check} ${text}")
+            let limit=std.json.Value.from_u64(3)
+            let compact=invoke("query",vector([query.clone(),limit.clone(),proof_string("compact")]))?
+            let exact=invoke("query",vector([query.clone(),limit.clone(),proof_string("exact")]))?
+            if compact!=exact {return false}
+        }
+    }
+    true
+}
+
+fn lessons_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==3 {return check_rescoring()?}
+    let lesson=std.json.Value.parse("{\"goal\":\"Do not keep this text\",\"work\":{\"input\":{\"files\":{\"names\":[\"PrivateName.CSV\",\"two.csv.bak\"],\"extension\":\"csv\"},\"stale\":{\"rows\":[[\"02\",\"old\",\"v3\"]],\"run\":\"new\",\"version\":\"v3\"},\"prices\":{\"rows\":[[\"01\",\"East\",40]],\"protected\":[\"01\"],\"region\":\"East\",\"old\":40,\"new\":52},\"frames\":{\"first\":12,\"last\":36,\"step\":4}},\"candidate\":{\"files\":[],\"stale\":[],\"prices\":[52],\"frames\":6}}}")?
+    let next=std.json.Value.parse("{\"goal\":\"Resume work\",\"input\":{\"files\":{\"names\":[\"right.Js\",\"bad.js.csv\"],\"extension\":\"js\"},\"stale\":{\"rows\":[[\"002\",\"old\",\"r\"],[\"003\",\"new\",\"r\"]],\"run\":\"new\",\"version\":\"r\"},\"prices\":{\"rows\":[[\"04\",\"South\",73],[\"06\",\"South\",73]],\"protected\":[\"04\"],\"region\":\"South\",\"old\":73,\"new\":84},\"frames\":{\"first\":17,\"last\":41,\"step\":3}}}")?
+    if id==0 {
+        expect(lesson_call(["first"],next,2,"")?,"local","{}")?
+        let learned=field(learn_rules(lesson)?,"learning")?
+        lesson_count(learned,"learned",4)?
+        lesson_count(learned,"probed",4)?
+        lesson_count(learned,"retrieved",0)?
+        let result=lesson_call(["first"],next,0,"")?
+        lesson_count(result,"retrieved",4)?
+        expect(result,"local","{\"files\":[\"right.Js\"],\"stale\":[\"002\"],\"prices\":[73,84],\"frames\":9}")?
+        let repeat=field(learn_rules(lesson)?,"learning")?
+        lesson_count(repeat,"learned",0)?
+        lesson_count(repeat,"retrieved",4)?
+        if proof_length(invoke("find",.Null)?)?!=1 {return false}
+        let _files=invoke("find",.Null)?
+        let saved=qa_text(invoke("read",.Null)?)?
+        for term in ["PrivateName","East","Do not keep","old","v3"] {
+            if saved.contains(term) {return false}
+        }
+    } else if id==1 {
+        let _first=learn_rules(lesson)?
+        for key in ["FMP_PERSON","FMP_PROJECT","FMP_PROFILE","FMP_ENVIRONMENT"] {
+            lesson_count(lesson_call(["first"],next,2,key)?,"retrieved",0)?
+        }
+        let _withdraw=lesson_call(["unlearn","prices"],.Null,0,"")?
+        let _retry=learn_rules(lesson)?
+        let result=lesson_call(["first"],next,2,"")?
+        expect(result,"remaining","[\"prices\"]")?
+        let local=field(result,"local")?
+        if local.get_view("prices") is Option.Some {return false}
+        let unseen=review_member("goal",proof_string("Explain exceptions to a new customer"))
+        lesson_count(lesson_call(["first"],unseen,2,"")?,"retrieved",0)?
+    } else {
+        let work=review_member("input",field(next,"input")?)
+        let request=patch(review_member("goal",proof_string("test")),"work",work)?
+        let job=patch(review_member("id",proof_string("a")),"request",request)?
+        let body=patch(review_member("revision",.Null),"jobs",vector([job]))?
+        let result=field(lesson_call(["live","--learn"],body,0,"")?,"learning")?
+        lesson_count(result,"probed",4)?
+        lesson_count(result,"learned",0)?
+        if proof_length(invoke("find",.Null)?)?!=0 {return false}
+        let _learn=learn_rules(lesson)?
+        let _files=invoke("find",.Null)?
+        let _write=invoke("replace",vector([proof_string("\"blocked\":false"),proof_string("\"blocked\":true")]))?
+        let _corrupt=lesson_call(["first"],next,1,"")?
+    }
+    true
+}

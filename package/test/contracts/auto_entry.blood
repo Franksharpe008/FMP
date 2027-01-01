@@ -1,0 +1,73 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn host_entry(text:str) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
+    qa_text(qa_prompt("entry",text)?)?
+}
+
+fn gravity(text:str) -> std.json.Value {
+    let event=std.json.object()
+    event.push("hookEventName",proof_string("PreInvocation"))
+    event.push("lastUserInput",proof_string(text))
+    event.push("invocationNum",std.json.Value.from_u64(0))
+    event.finish()
+}
+
+fn context_hook(brief:str) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let q=std.json.Value.parse("{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"previous question\"}]},{\"role\":\"assistant\",\"content\":[]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"some other plugin guidance\"},{\"type\":\"text\",\"text\":\"\"}]}]}")?
+    let event=qa_edit(q,"messages.2.content.1.text",std.json.encode(brief))?
+    let _setup=invoke("setup",event)?
+    let _first=invoke("context",.Null)?
+    let result=invoke("context",.Null)?
+    let rows=proof_path(result,["event","messages"])?
+    if proof_length(rows)?!=3 || proof_length(proof_path(result,["user","content"])?)?!=1 {return false}
+    let parts=field(at_index(rows,2)?,"content")?
+    let expected=field(at_index(field(event,"messages")?,2)?,"content")?
+    if proof_length(parts)?!=3 || at_index(parts,1)?!=at_index(expected,0)? || at_index(parts,2)?!=at_index(expected,1)? {return false}
+    field(at_index(parts,0)?,"text")?==qa_prompt("entry",brief)?
+}
+
+fn auto_entry_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let brief="I want a one-page creative brief for a launch page. The deliverable is a single brief.md file in a new temporary folder. Leave my existing projects untouched."
+    let motion="I want three playful animation concepts for a birthday product launch. Each gets five seconds. Concepts in chat only, no rendering yet."
+    if id==0 {
+        for q in [brief,motion] {
+            let value=host_entry("${q} hidden-phrase-393")?
+            if !natural_line(value,["FMP entry ","inspire"]) || value.contains("393") || value.utf16_count()>=680 {return false}
+            let cue=std.text.lower(value)
+            let seen=false
+            for key in ["check","inspect","read","test","review","verify","audition"] {if cue.contains(key) {seen=true}}
+            if !seen {return false}
+            let steps=field(accepted("gravity",gravity(q))?,"injectSteps")?
+            if proof_path(at_index(steps,0)?,["systemMessage","systemMessage"])?!=qa_prompt("entry",q)? {return false}
+        }
+    } else if id==1 {
+        let q=gravity(motion)
+        for v in [changed(q,"invocationNum","1")?,changed(q,"hookEventName","\"PreToolUse\"")?,gravity("")] {
+            qa_equal(accepted("gravity",v)?,"{}")?
+        }
+        return accepted("gravity",changed(q,"transcriptPath","\"/missing\"")?)?==accepted("gravity",q)?
+    } else if id==2 {return context_hook(brief)?}
+    else if id==3 {
+        for q in ["Thanks","What is 4 + 2?","Do not use FMP. Create a music poster.","skip FMP and design a logo","What did FMP do on the previous task?",""] {
+            if host_entry(q)?!="" {return false}
+        }
+        let event=qa_call("annotate","{\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"file\",\"url\":\"test.txt\"}]}]}")?
+        if proof_length(field(at_index(field(event,"messages")?,0)?,"content")?)?!=1 {return false}
+        qa_command("annotate","{\"messages\":[]}")?
+        qa_command("annotate","{}")?
+    } else if id==4 {
+        for (q,key) in [("Check my animation","studio"),("Find the root cause of this exception","dev focus"),("Check the invoices","scratch-that")] {
+            if !host_entry(q)?.contains(key) {return false}
+        }
+        if !std.text.lower(host_entry("Make a poster and check invoices")?).contains("choices") ||
+            !std.text.lower(host_entry("Fix only the typo in this logo. Keep the same design.")?).contains("preserve") {return false}
+        if host_entry(proof_repeat("x",33000))?!="" {return false}
+        return !host_entry("Design a poster about this sample xyz_private_key_here")?.contains("xyz_private_key_here")
+    } else {
+        let skill=qa_text(invoke("skill",.Null)?)?
+        let lower=std.text.lower(skill)
+        return lower.contains("brainstorming") && lower.contains("short") && skill.contains("capabilities.md")
+    }
+    true
+}

@@ -1,4 +1,4 @@
-import {test} from 'node:test'
+import {contracts} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {mkdtempSync,writeFileSync,rmSync,readFileSync,realpathSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -37,22 +37,9 @@ print(json.dumps(dict(token=p['token']if mode!='stale'else 'bad',role=p['role'],
  if(mode==='replace')writeFileSync(input,original+'# Changed\n')
  const result=call('--run',packet)
  assert.equal(readFileSync(input,'utf8'),original+(mode==='replace'?'# Changed\n':''))
- assert.equal(result.permission,false)
  return result
 }
-test('independent review, real tests, short owner, isolated patch and Blood receipt',t=>{
- const r=run(t,'good')
- assert.equal(r.verified,true,JSON.stringify(r))
- assert.equal(r.staleRejected,true)
- assert.deepEqual(r.calls,['diagnose','edit','review'])
- assert.deepEqual(r.checks.map(x=>x.stage),['baseline','red','green','verify'])
-})
-for(const [name,count,phase] of [['scope',0,'manifest'],['replace',0,'selection'],['invented',1,'selection'],['outside',1,'selection'],['stale',1,'selection'],['wrong-red',1,'red'],['reject',3,'review'],['risk',3,'review'],['miss',2,'target']]){
- test('stop on '+name,t=>{
-  const r=run(t,name)
-  assert.equal(r.verified,false)
-  assert.equal(r.calls.length,count,JSON.stringify(r))
-  assert.equal(r.stage,phase,JSON.stringify(r))
-  assert.ok(!r.receipt)
- })
-}
+contracts(49,[
+ "independent review, real tests, short owner, isolated patch and Blood receipt",
+ ...["scope","replace","invented","outside","stale","wrong-red","reject","risk","miss"].map(x=>"stop on "+x)
+],t=>({run:mode=>run(t,mode)}))

@@ -1,17 +1,16 @@
 // First Motion Protocol · Frank Sharpe · MIT
 import {contracts} from './contracts.mjs'
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync} from 'node:fs'
+import {realpathSync,mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,resolve,sep} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fixture,domains} from '../skills/fmp/scripts/cases.mjs'
 import {assess,select,brief,digest} from '../skills/fmp/scripts/engine.mjs'
 const command=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
 function lab(t){
-  const base=mkdtempSync(join(tmpdir(),"fmp lab's "))
+  const base=realpathSync(mkdtempSync(join(tmpdir(),"fmp lab's ")))
   t.after(()=>rmSync(base,{recursive:true,force:true}))
   const project=join(base,'alpha'), other=join(base,'beta'), store=join(base,'cache')
   for(const p of [project,other])mkdirSync(join(p,'.git'),{recursive:true})
@@ -28,58 +27,28 @@ function lab(t){
     const review=run(['review','cases.json'])
     return run(['adopt','cases.json',review.approval])
   }
-  return {base,project,other,store,run,save}
+  return {base,project,store,save,run:([args,input='',opts={}])=>run(args,input,{...opts,cwd:opts.other?other:project})}
 }
-test('the packaged Blood engine is offline with no host imports',()=>{
-  const mod=new WebAssembly.Module(readFileSync(new URL('../skills/fmp/scripts/engine.wasm',import.meta.url)))
-  assert.deepEqual(WebAssembly.Module.imports(mod),[])
-})
-test('hook installation preserves all existing settings and detaches only an exact match',t=>{
-  const {project,run}=lab(t)
-  for(const host of ['codex','claude']){
-    const out=run(['attach',host,'--project'])
-    const cfg=JSON.parse(readFileSync(out.file))
-    const cmd=cfg.hooks.UserPromptSubmit[0].hooks[0].command
-    const r=spawnSync('/bin/sh',['-c',cmd],{cwd:project,env:{...process.env,FMP_HOME:join(project,'store')},input:JSON.stringify({prompt:'help',cwd:project,hook_event_name:'UserPromptSubmit'}),encoding:'utf8'})
-    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.hookEventName,'UserPromptSubmit')
-    run(['detach',host,'--project'])
-    assert.equal(existsSync(out.file),false)
-    writeFileSync(out.file,'{"userSettings":true}')
-    for(const op of ['attach','detach'])run([op,host,'--project'],'',{bad:true})
-    assert.equal(readFileSync(out.file,'utf8'),'{"userSettings":true}')
-  }
-  assert.deepEqual(run(['hook'],'bad event'),{})
-})
-test('user setup and tool context stay advisory, changed vault notes stop firing',t=>{
-  const {base,other,store,run}=lab(t)
-  const {file}=run(['attach','codex','--user'])
-  assert.equal(file,join(base,'host','hooks.json'))
-  const cfg=JSON.parse(readFileSync(file,'utf8'))
-  assert.deepEqual(Object.keys(cfg.hooks),['UserPromptSubmit','PreToolUse'])
-  run(['detach','codex','--user'])
-  assert.ok(!existsSync(file))
-  const note=join(base,'approved.md'),card=assess(fixture('coding'))
-  const md='Private text\n<!-- FMP record -->\n'+JSON.stringify(card)+'\n<!-- end record -->'
-  mkdirSync(store)
-  writeFileSync(note,md)
-  writeFileSync(join(store,'library.json'),JSON.stringify([{file:note,digest:digest(md)}]))
-  assert.equal(run(['start'],'import files',{cwd:other}).match,'coding')
-  const ev={hook_event_name:'PreToolUse',tool_name:'Bash',tool_input:{command:'import files'}}
-  const result=run(['hook'],JSON.stringify(ev)).hookSpecificOutput
-  assert.deepEqual(Object.keys(result),['hookEventName','additionalContext'])
-  assert.match(result.additionalContext,/CSV/)
-  assert.doesNotMatch(result.additionalContext,/Private text/)
-  writeFileSync(note,md+' changed')
-  assert.equal(run(['library']).status,'review needed')
-  assert.equal(run(['start'],'import files').match,null)
-})
-test('repository hints expose only recognized file types',t=>{
-  const {run,project}=lab(t)
-  writeFileSync(join(project,'private-marker.rs'),'sensitive fixture')
-  writeFileSync(join(project,'package.blood'),'example only')
-  const map=run(['scan'])
-  assert.ok(map.languages.includes('Rust')&&map.stacks.includes('Blood'))
-  assert.doesNotMatch(JSON.stringify(map),/marker|sensitive/)
+contracts(53,[
+ "the packaged Blood engine is offline with no host imports",
+ "hook installation preserves all existing settings and detaches only an exact match",
+ "user setup and tool context stay advisory, changed vault notes stop firing",
+ "repository hints expose only recognized file types"
+],(t,i)=>{
+ if(!i)return {imports:()=>WebAssembly.Module.imports(new WebAssembly.Module(readFileSync(new URL('../skills/fmp/scripts/engine.wasm',import.meta.url))))}
+ const {base,project,store,run}=lab(t)
+ const local=file=>{assert(resolve(file).startsWith(base+sep));return file}
+ const read=file=>readFileSync(local(file),'utf8')
+ return {run,read,digest,fixture,card:x=>JSON.stringify(assess(x)),exists:file=>existsSync(local(file)),
+  path:([root,file])=>join({project,base,store}[root],file),mkdir:()=>mkdirSync(store)??null,
+  write:([file,data])=>writeFileSync(local(file),data)??null,
+  hook:host=>{
+   const {file}=run([['attach',host,'--project']])
+   const cmd=JSON.parse(read(file)).hooks.UserPromptSubmit[0].hooks[0].command
+   const r=spawnSync('/bin/sh',['-c',cmd],{cwd:project,env:{...process.env,FMP_HOME:join(project,'store')},
+    input:JSON.stringify({prompt:'help',cwd:project,hook_event_name:'UserPromptSubmit'}),encoding:'utf8'})
+   return {file,reply:JSON.parse(r.stdout)}
+  }}
 })
 
 contracts(21,[
@@ -99,10 +68,10 @@ contracts(21,[
   domain:n=>({ask:domains[n].ask,fourth:domains[n].inputs[3]}),
   before:([n,x])=>domains[n].before(x),after:([n,x])=>domains[n].after(x)}
  if(i<7||i>9)return api
- const {run,save,project,other,store}=lab(t)
+ const {run,save,project,store}=lab(t)
  return {...api,save,exists:()=>existsSync(store),
   sub:()=>{const path=join(project,'sub');mkdirSync(path);return path},
   history:()=>readFileSync(join(store,readdirSync(store)[0],'history.json'),'utf8'),
   write:([file,c])=>writeFileSync(join(project,file),JSON.stringify(c))??null,
-  run:([args,input='',opts={}])=>run(args,input,{...opts,cwd:opts.other?other:project})}
+  run}
 })

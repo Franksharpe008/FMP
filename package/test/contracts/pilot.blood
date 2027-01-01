@@ -1,0 +1,100 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn pilot_gain(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let controls=Vec.new<std.json.Value>()
+    for n in 1u64..5 {
+        let sample=review_member("input",std.json.Value.from_u64(n))
+        controls.push(patch(sample,"expected",std.json.Value.from_u64(n+1))?)
+    }
+    let scope=std.json.Value.parse("{\"profile\":\"cpu\",\"environment\":\"local\",\"project\":\"unit\",\"evaluator\":\"exact\"}")?
+    let q=patch(review_member("scope",scope),"fresh",controls[3])?
+    let spec=patch(q,"cases",vector([controls[0].clone(),controls[1].clone(),controls[2].clone()]))?
+    if id==0 {
+        let record=invoke("refine",patch(spec,"trial",proof_string("gain"))?)?
+        let calls=field(record,"calls")?
+        if proof_length(calls)?!=2 {return false}
+        expect(at_index(calls,1)?,"reason","\"fresh mismatch\"")?
+        expect(at_index(calls,1)?,"round","2")?
+        let result=field(record,"result")?
+        expect(result,"needsApproval","true")?
+        expect(result,"retained","\"direct\"")?
+        let gain=field(result,"firstGain")?.as_f64() ?? return false
+        return field(result,"squareTarget")?.as_f64()==.Some(gain*gain)
+    }
+    let repeated=field(invoke("refine",patch(spec,"trial",proof_string("repeat"))?)?,"result")?
+    expect(repeated,"reason","\"repeated strategy\"")?
+    expect(repeated,"retained","\"repair\"")?
+    expect(repeated,"worstCaseSpeedup","null")?
+    expect(repeated,"minimumMet","false")?
+    let cancelled=field(invoke("refine",patch(spec,"trial",proof_string("cancel"))?)?,"result")?
+    expect(cancelled,"retained","null")?
+    expect(cancelled,"reason","\"cancelled\"")?
+    true
+}
+
+fn pilot_mail() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let base=std.json.Value.parse("{\"repo\":\"example/repo\",\"workflow\":\"Verify\",\"ref\":\"main\",\"commit\":\"aaaaaaa\"}")?
+    let tag=patch(base,"ref",proof_string("v1"))?
+    let messages=vector([base.clone(),tag.clone(),review_member("subject",proof_string("What failure teaches us")),
+        review_member("subject",proof_string("Delivery Status Notification (Failure)"))])
+    let failed=patch(base,"status",proof_string("failure"))?
+    let ok=patch(base,"status",proof_string("success"))?
+    let runs=vector([changed(failed,"order","1")?,patch(changed(ok,"order","2")?,"commit",proof_string("bbbbbbb"))?,
+        patch(changed(tag,"order","3")?,"status",proof_string("failure"))?])
+    let input=patch(review_member("messages",messages),"runs",runs)?
+    let mail=field(invoke("audit",input)?,"mail")?
+    qa_equal(qa_columns(mail,"category")?,"[\"later success on same ref\",\"latest failure on same ref\",\"other\",\"delivery failure\"]")?
+    let ambiguous=patch(changed(ok,"order","4")?,"commit",proof_string("aaaaaaa8"))?
+    let again=invoke("audit",patch(input,"runs",qa_append(runs,ambiguous)?)?)?
+    expect(at_index(field(again,"mail")?,0)?,"category","\"unverified alert\"")?
+}
+
+fn pilot_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id<2 {return pilot_gain(id)?}
+    if id==2 {
+        let r=qa_call("headroom","{\"baselineMs\":1500,\"currentMs\":100,\"firstGain\":15,\"minimumMs\":25}")?
+        expect(r,"square","225")?
+        expect(r,"approvalRequired","true")?
+        let targets=field(r,"targets")?
+        let square=false
+        let factor=false
+        for i in 0..proof_length(targets)? {
+            let t=at_index(targets,i)?
+            let gain=field(t,"gain")?.as_u64()
+            if !square && gain==.Some(225) {expect(t,"state","\"requires a different approach\"")?;square=true}
+            if !factor && gain==.Some(30) {expect(t,"additionalFactor","2")?;factor=true}
+        }
+        rejected("headroom",std.json.Value.parse("{\"baselineMs\":1,\"currentMs\":0,\"firstGain\":15}")?)?
+        return square && factor
+    }
+    if id==3 {
+        let args=std.json.Value.parse("[\"restart\",\"examples/studio.json\"]")?
+        let first=invoke("cli",args)?
+        let second=invoke("cli",args)?
+        if field(first,"attempt")?==field(second,"attempt")? {return false}
+        for key in ["environment","project","evaluator"] {
+            let a=patch(qa_call("round","1")?,key,proof_string("original"))?
+            let b=patch(qa_call("round","2")?,key,proof_string("changed"))?
+            refused_for("improve",vector([a,b]),"environment")?
+        }
+        expect(qa_prompt("inspire","Resize the document")?,"directions","[]")?
+    }
+    if id==4 {pilot_mail()?}
+    if id==5 {
+        let many=qa_call("cli","[\"scan-many\",\"examples/forge\",\"skills/fmp\"]")?
+        let forge=qa_call("cli","[\"scan\",\"examples/forge\"]")?
+        let skill=qa_call("cli","[\"scan\",\"skills/fmp\"]")?
+        if many!=vector([forge,skill]) {return false}
+        rejected("audit",std.json.Value.parse("{\"repositories\":[{\"name\":\"a\"},{\"name\":\"A\"}]}")?)?
+    }
+    if id==6 {
+        let m=std.json.Value.parse("{\"id\":\"silent\",\"tags\":[\"orbit\",\"export\"],\"lesson\":\"Only a silent export of this clip.\",\"eligible\":true,\"profile\":\"default\"}")?
+        for text in ["Export Orbit sales data","Export Orbit with narration"] {
+            expect(invoke("recall",vector([proof_string(text),m.clone()]))?,"empty","true")?
+        }
+        expect(invoke("recall",vector([proof_string("Encode the Orbit demo without sound"),m.clone()]))?,"same","true")?
+        expect(invoke("recall",vector([proof_string("Export silent Orbit clip"),m,proof_string("other")]))?,"empty","true")?
+    }
+    true
+}

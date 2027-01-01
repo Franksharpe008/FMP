@@ -1,0 +1,133 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn withheld(spec:std.json.Value,rows:std.json.Value) -> bool fails {std.Malformed} {
+    if proof_length(rows)?!=proof_length(spec)? {return false}
+    for i in 0..rows.len() {
+        let item=at_index(rows,i)?
+        let source=at_index(spec,i)?
+        if item.len()!=2 {return false}
+        for key in ["kind","question"] {same(item,key,field(source,key)?)?}
+    }
+    true
+}
+
+fn review_passed(result:std.json.Value) -> bool fails {std.Malformed} {
+    let matches=field(result,"matches")?.as_bool() ?? fail std.Malformed {at:41}
+    let protected=field(result,"protected")?.as_bool() ?? fail std.Malformed {at:42}
+    matches && protected
+}
+
+fn appeal_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let spec=std.json.Value.parse("[{\"kind\":\"issue\",\"question\":\"Would this report match?\",\"expected\":true},{\"kind\":\"control\",\"question\":\"Would the wrong word match?\",\"expected\":false},{\"kind\":\"control\",\"question\":\"Does the ordinary case still match?\",\"expected\":true}]")?
+    let answer=std.json.Value.parse("{\"q0\":\"yes\",\"q1\":\"no\",\"q2\":\"yes\",\"requirement\":\"approve\",\"preservation\":\"approve\"}")?
+    if id==0 {
+        let rows=repaired("questions",[spec.clone(),proof_string("[true,false,true]")])?
+        if !withheld(spec,rows)? || std.json.encode(repaired("schema",[rows])?).contains("expected") {return false}
+        if !review_passed(repaired("grade",[answer.clone(),spec.clone()])?)? {return false}
+        for (key,opposite,uncertain) in [("q0","no","unknown"),("q1","yes","unknown"),("q2","no","unknown"),
+            ("requirement","reject","uncertain"),("preservation","reject","uncertain")] {
+            for choice in [opposite.clone(),uncertain.clone()] {
+                let variant=patch(answer,key,proof_string(choice))?
+                if review_passed(repaired("grade",[variant,spec.clone()])?)? {return false}
+            }
+        }
+        return true
+    }
+    if id==1 {
+        for value in ["[true,true,true]","[1,0,1]","[true,false]","[]","{}"] {
+            repair_rejected("questions",[spec.clone(),proof_string(value)])?
+        }
+        for invalid in [std.json.object().finish(),changed(answer,"unknown","true")?,changed(answer,"q1","false")?] {
+            repair_rejected("grade",[invalid.clone(),spec.clone()])?
+        }
+        return true
+    }
+    false
+}
+
+fn edit_review_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let prefix="def alpha():\n    return 0\n\n"
+        let signature="def beta():\n"
+        let end="    return value\n"
+        let before=review_member("x",proof_string("${prefix}${signature}    value=4\n${end}"))
+        let fn_text="${signature}    value=7\n${end}"
+        let after="${prefix}${fn_text}"
+        let changed_paths=vector([proof_string("x")])
+        let result=repaired("source_context",[before.clone(),review_member("x",proof_string(after)),changed_paths.clone()])?
+        if result!=review_member("x:4",proof_string(fn_text)) {return false}
+        let oversized=proof_repeat("A",13000)
+        for invalid in ["${prefix}${signature}    value=4\n${end}","some=0\n${after}","${prefix}${signature}${end}",
+            "${prefix}${signature}    value=\"${oversized}\"\n${end}"] {
+            repair_rejected("source_context",[before.clone(),review_member("x",proof_string(invalid)),changed_paths.clone()])?
+        }
+        return true
+    }
+    if id==1 {
+        let spec=std.json.Value.parse("[{\"kind\":\"issue\",\"question\":\"Is A returned?\",\"expected\":true},{\"kind\":\"issue\",\"question\":\"Is B returned?\",\"expected\":true},{\"kind\":\"control\",\"question\":\"Is C returned?\",\"expected\":false}]")?
+        let cases=vector([proof_string("Case X returns 2"),proof_string("Case Y returns 9")])
+        let data=std.json.Value.parse("{\"observations\":[true,true,false],\"examples\":[false,true]}")?
+        let wire=proof_string(std.json.encode(data))
+        let result=repaired("checked_examples",[spec.clone(),cases.clone(),wire.clone()])?
+        if proof_length(result)?!=2 || !withheld(spec,at_index(result,0)?)? {return false}
+        let shown=at_index(result,1)?
+        if proof_length(shown)?!=2 {return false}
+        for i in 0..2u64 {
+            let row=at_index(shown,i)?
+            if row.len()!=2 {return false}
+            same(row,"case",at_index(cases,i)?)?
+            same(row,"observed",at_index(field(data,"examples")?,i)?)?
+        }
+        repair_rejected("checked_examples",[qa_edit(spec,"0.question","\"In the same folder, is A returned?\"")?,cases.clone(),wire.clone()])?
+        repair_rejected("checked_examples",[spec.clone(),qa_replace(cases,0,proof_string("is a   returned?"))?,wire])?
+        for (key,value) in [("examples","[1,true]"),("examples","[false]"),("observations","[false,true,false]")] {
+            let invalid=proof_string(std.json.encode(changed(data,key,value)?))
+            repair_rejected("checked_examples",[spec.clone(),cases.clone(),invalid])?
+        }
+        return true
+    }
+    false
+}
+
+fn response_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        for (input,state) in [
+            ("{\"stage\":\"context\",\"error\":\"Editor requested context: missing caller\"}","missing-context"),
+            ("{\"stage\":\"review\",\"review\":{\"protected\":false},\"error\":\"Review requested changes\"}","review-blocked"),
+            ("{\"stage\":\"review\",\"error\":\"Unbound worker reply\"}","stale"),
+            ("{\"stage\":\"review\",\"error\":\"Process timed out\"}","interrupted"),
+            ("{\"stage\":\"verified\",\"verified\":true}","interrupted"),
+            ("{\"stage\":\"target\",\"error\":\"Defect remained\",\"controlsAfterMiss\":true}","wrong-behavior")] {
+            let result=repaired("classify",[std.json.Value.parse(input)?])?
+            same(result,"state",proof_string(state))?
+            expect(result,"automaticRetry","false")?
+            expect(result,"permission","false")?
+        }
+        return true
+    }
+    if id==1 {
+        let repo=std.json.Value.parse("{\"a.py\":\"class Invoice:pass\",\"print/code.py\":\"def _print_Invoice(self,v): return v.price\",\"print/log.py\":\"def _print(self,v): pass\"}")?
+        let query=proof_string("print Invoice")
+        let hints=repaired("support",[repo.clone(),vector([proof_string("print/log.py")]),query.clone()])?
+        if proof_length(hints)?!=1 {return false}
+        let first=at_index(hints,0)?
+        if at_index(first,0)?!=proof_string("print/code.py") || at_index(first,1)?!=proof_string("_print_Invoice") {return false}
+        let large=std.json.object()
+        let payload=proof_repeat("x",1200)
+        for i in 0..10 {large.push("print/${i}.py",proof_string("def _print(self,v): return '${payload}'"))}
+        let pieces=repaired("support",[large.finish(),vector([]),query,std.json.Value.from_u64(2100)])?
+        let size=0u64
+        for i in 0..proof_length(pieces)? {size+=qa_text(at_index(at_index(pieces,i)?,2)?)?.len()}
+        if size>2100 {return false}
+        qa_equal(repaired("support",[repo,vector([]),proof_string("sum prices")])?,"[]")?
+        return true
+    }
+    if id==2 {
+        let source=""
+        for i in 0..180 {source.push("class Unit${i}:\n    def estimate(self):\n        return ${i}\n")}
+        let part=repaired("focus",[proof_string(source),proof_string("Unit167.estimate"),vector([proof_string("estimate")]),std.json.Value.from_u64(1600)])?
+        return qa_text(part)?.contains("return 167")
+    }
+    false
+}

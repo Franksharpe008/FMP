@@ -1,0 +1,79 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn compare_snapshots() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let session=invoke("session",.Null)?
+    if session!=invoke("plain",.Null)? {fail std.Malformed {at:561}}
+}
+
+fn git_evidence() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let info=invoke("info",.Null)?
+    let base=field(info,"base")?
+    let team=patch(review_member("branch",proof_string("work")),"base",base)?
+    let state=review_member("team",team)
+    same(info,"r",qa_call("workspace","false")?)?
+    let first=invoke("session",.Null)?
+    qa_command("code","\"999\"")?
+    let second=field(invoke("session",.Null)?,"code")?
+    if field(first,"code")?==second {fail std.Malformed {at:562}}
+    qa_command("mode","null")?
+    if field(invoke("session",.Null)?,"code")?==second {fail std.Malformed {at:563}}
+    rejected("head",.Null)?
+    qa_command("reset","null")?
+    qa_command("commit","null")?
+    let _checked=invoke("assert",state)?
+    if invoke("head",.Null)?==base {fail std.Malformed {at:564}}
+    qa_command("other","null")?
+    rejected("assert",state)?
+    qa_command("detach","null")?
+    rejected("branch",.Null)?
+}
+
+fn repository_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        compare_snapshots()?
+        qa_command("files","null")?
+        compare_snapshots()?
+        qa_command("add","null")?
+        qa_command("move","null")?
+        compare_snapshots()?
+        qa_command("remove","null")?
+        compare_snapshots()?
+        qa_command("link","null")?
+        rejected("session",.Null)?
+        rejected("plain",.Null)?
+    } else if id==1 {
+        git_evidence()?
+    } else if id==2 {
+        qa_command("nested","null")?
+        rejected("workspace",std.json.Value.parse("true")?)?
+        qa_command("orphan","null")?
+        qa_command("root","null")?
+        rejected("ancestor",.Null)?
+        return invoke("branch",.Null)?==proof_string("separate")
+    } else if id==3 {
+        let first=invoke("plain",.Null)?
+        refused_for("cancel",.Null,"cancelled")?
+        qa_command("code","\"ABC\"")?
+        if field(invoke("plain",.Null)?,"code")?==field(first,"code")? {return false}
+        let current=invoke("plain",.Null)?
+        return current==invoke("session",.Null)?
+    } else if id==4 {
+        qa_equal(qa_call("compare","[[\"a\",\"B\"],[\"B\",\"a\"]]")?,"true")?
+        let expected=std.json.Value.parse("[\"a\",\"B\"]")?
+        for bad in ["[\"a\"]","[\"a\",\"b\"]","[\"a\",\"B\",\"extra\"]","[\"a\",\"a\"]"] {
+            qa_equal(invoke("compare",vector([std.json.Value.parse(bad)?,expected.clone()]))?,"false")?
+        }
+    } else {
+        for key in ["design","approve","branch-packet","branch-review","handoff","verify-handoff","finish","status","history"] {
+            if invoke("route",vector([proof_string(key)]))?!=proof_string("git") {return false}
+        }
+        for key in ["baseline","verify","unknown"] {
+            if invoke("route",vector([proof_string("run"),proof_string(key)]))?!=proof_string("git") {return false}
+        }
+        qa_equal(qa_call("route","[\"run\",\"confirm\"]")?,"\"compare\"")?
+        qa_equal(qa_call("route","[\"review\"]")?,"\"compare\"")?
+        qa_equal(qa_call("route","[\"unsupported\"]")?,"\"hold\"")?
+    }
+    true
+}

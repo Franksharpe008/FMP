@@ -92,6 +92,28 @@ pub fn case_count(suite:i32) -> i32 {
     if suite==38 {return 2}
     if suite==39 {return 2}
     if suite==40 {return 4}
+    if suite==41 {return 6}
+    if suite==42 {return 2}
+    if suite==43 {return 4}
+    if suite==44 {return 2}
+    if suite==45 {return 2}
+    if suite==46 {return 3}
+    if suite==47 {return 2}
+    if suite==48 {return 14}
+    if suite==51 {return 7}
+    if suite==52 {return 7}
+    if suite==53 {return 4}
+    if suite==54 {return 5}
+    if suite==55 {return 6}
+    if suite==56 {return 6}
+    if suite==57 {return 4}
+    if suite==49 {return 10}
+    if suite==50 {return 4}
+    if suite==63 {return 5}
+    if suite==58 {return 4}
+    if suite==59 {return 2}
+    if suite==60 {return 3}
+    if suite==61 {return 1}
     0
 }
 
@@ -130,6 +152,27 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
     if suite==38 {return task_evidence_cases(id)?}
     if suite==39 {return ready_cases(id)?}
     if suite==40 {return reserve_cases(id)?}
+    if suite==41 {return trace_cases(id)?}
+    if suite==42 {return trace_route_cases(id)?}
+    if suite==43 {return owner_cases(id)?}
+    if suite==44 {return import_cases(id)?}
+    if suite==45 {return appeal_cases(id)?}
+    if suite==46 {return response_cases(id)?}
+    if suite==47 {return edit_review_cases(id)?}
+    if suite==48 {return preflight_cases(id)?}
+    if suite==51 {return agent_cases(id)?}
+    if suite==52 {return pilot_cases(id)?}
+    if suite==53 {return protocol_io_cases(id)?}
+    if suite==54 {return onboard_cases(id)?}
+    if suite==55 {return auto_entry_cases(id)?}
+    if suite==56 {return repository_cases(id)?}
+    if suite==57 {return lessons_cases(id)?}
+    if suite==49 {return conduct_cases(id)?}
+    if suite==50 {return trace_live(id)?}
+    if suite==63 {return recovery_cases(id)?}
+    if suite==58 || suite==59 {return parallel_review(suite,id)?}
+    if suite==60 {return overlap_cases(id)?}
+    if suite==61 {return coordinator_hook(id)?}
     false
 }
 

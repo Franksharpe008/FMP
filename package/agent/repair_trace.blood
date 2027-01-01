@@ -1,0 +1,106 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Trace observations are evidence about an approved snapshot. Results are
+// candidate indexes and a diagnosis, never paths to open or work to run.
+namespace agent
+
+@derive(std.Json)
+struct RepeatedFrame {key:u64,method:str}
+
+fn recurring_trace(frames:Vec<RepeatedFrame>) -> str {
+    let n=frames.len()
+    if n<3 || n>2048 {return reject_board("Outside bounded trace")}
+    let selected=Vec.new<u64>()
+    // Shortest repeating suffix with at least three full periods, retaining
+    // the phase of the first period even for a partial final recurrence.
+    for width in 1..65 {
+        if 3*width>n {break}
+        let end=n
+        while end>width && frames[end-1].key==frames[end-width-1].key {end-=1}
+        if end>n-2*width {continue}
+        for i in end-width..end {
+            let name=frames[i].method
+            if name.starts_with("__") || name=="wrapper" || name=="wrapped" || name=="_wrapper" {continue}
+            selected.push(i)
+        }
+        break
+    }
+    std.json.encode(selected)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TraceProof {input:str,output:str,control:str,expected:str}
+@derive(std.Json)
+struct TraceEvidence {
+    file:str,owner:str,line:u64,proof:TraceProof,
+    positions:Vec<u64>,input:str,output:str,control:str,
+}
+@derive(std.Json)
+struct TraceHypothesis {
+    files:Vec<u64>,symbols:Vec<str>,cause:str,trigger:str,expected:str,contrast:str,approach:str,alternative:str,
+}
+
+fn trace_hypothesis(q:TraceEvidence) -> str {
+    if q.input==q.output || q.control==q.input {return reject_board("A change and an independent control are required")}
+    if q.positions.len()!=1 {return reject_board("Trace file missing or ambiguous")}
+    let subject=q.file
+    let owner=q.owner
+    let n=q.line
+    let observed=q.proof.output
+    let input=q.proof.input
+    std.json.encode(TraceHypothesis {
+        files:q.positions.clone(),symbols:[owner.clone()],
+        cause:"${subject}:${owner} at line ${n} returned ${observed} for ${input}. Check where that transformation changes the reported behavior.",
+        trigger:input.clone(),expected:q.proof.expected.clone(),contrast:q.proof.control.clone(),
+        approach:"Locate the earliest invalid transformation in the traced method and preserve valid cases.",
+        alternative:"Check whether the caller passed invalid data and hold if the traced method is not responsible.",
+    })
+}
+
+@derive(std.Json)
+struct TracePath {file:str,current:bool}
+
+fn valid_origin(path:str) -> bool {
+    let text:[u8]=path
+    if text.len()<4 || !path.ends_with(".py") || path.ends_with("_test.py") {return false}
+    for i in 0..text.len() {
+        let c=text[i]
+        if (c>=65 && c<=90) || (c>=97 && c<=122) || (c>=48 && c<=57) || c==95 {continue}
+        if i==0 || (c!=45 && c!=46 && c!=47) {return false}
+    }
+    let tokens=path.split("/")
+    for part in tokens {
+        match part {
+            "" | "." | ".." | ".git" | "tests" | "test" | "testing" | "testutils" | "benchmarks" => return false,
+            _ => {},
+        }
+    }
+    let base=tokens[tokens.len()-1]
+    !base.starts_with("test_") && !base.starts_with("bench_")
+}
+
+fn repair_trace_request(action:i32,text:str) -> str {
+    try {
+        if action==193 {return recurring_trace(std.json.decode<Vec<RepeatedFrame>>(text)?)}
+        if action==194 {return trace_hypothesis(std.json.decode<TraceEvidence>(text)?)}
+        let path=std.json.decode<TracePath>(text)?
+        if !valid_origin(path.file) {return reject_board("Invalid trace origin")}
+        if !path.current {return reject_board("Stale trace origin")}
+        "true"
+    } catch {std.json.Bad {..}=>reject_board("Invalid trace evidence")}
+}
+
+test "a partial final repetition does not shift the chosen trace owner" {
+    let a=RepeatedFrame {key:1,method:"calculate"}
+    let b=RepeatedFrame {key:2,method:"wrapper"}
+    let c=RepeatedFrame {key:3,method:"load"}
+    let rows:Vec<RepeatedFrame> = [c,a.clone(),b.clone(),a.clone(),b.clone(),a.clone(),b,a]
+    assert recurring_trace(rows)=="[1]"
+}
+
+test "trace ownership requires a clean production path" {
+    assert valid_origin("folder/sub-dir/__init__.py")
+    for f in ["./a.py","a//b.py","a/../b.py","foo/.git/data.py","test/input.py","bench_foo.py","a_test.py","-name.py","m.py/"] {
+        assert !valid_origin(f)
+    }
+}

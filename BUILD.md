@@ -8,7 +8,7 @@ Use Node.js 20 or newer, npm, Python 3, and Git. Start from a clean copy. In the
 
 ## Rebuild the tests for the public commands
 
-The suites for scheduling, record checks, creative guidance, saved work and team coordination use [Blood test cases](package/test/contracts). The [host](package/test/contracts.mjs) calls the actual functions and command line. The test module receives just one named import. The [linker helper](package/test/testlink/main.blood) permits that import for this test build only. The installed skill never loads the test module. When a case waits for an asynchronous result, the test host records each completed call. It checks the operation and input on resume before reusing the recorded result. A changed request stops the test.
+The suites for scheduling, record checks, creative guidance, saved work and team coordination use [Blood test cases](package/test/contracts). The [host](package/test/contracts.mjs) calls the actual functions and command line. For repair checks the [test driver](package/test/repair-api.py) exposes a fixed list of project functions. Only an explicit rejection satisfies a negative case. An interpreter failure breaks the test. The test module receives just one named import. The [linker helper](package/test/testlink/main.blood) permits that import for this test build only. The installed skill never loads the test module. When a case waits for an asynchronous result, the test host records each completed call. It checks the operation and input on resume before reusing the recorded result. A changed request stops the test.
 
 From the repository root with Blood 0.0.30 and Zig on the path, build in a temporary directory and compare the result before replacing anything.
 
@@ -161,7 +161,7 @@ Both `gains` entry points take the same [registered trial format](package/test/g
 
 ## Rebuild the independent test data generator
 
-The test cases live outside the installed skill. The generator uses its own seeds and builds labels before running either record checker. The checked-in binary lets the examples run without the compiler. Run these commands from the repository root to rebuild it from source.
+The test cases live outside the installed skill. The generator uses its own seeds and builds labels before running either record checker. Blood also prepares the dispatch queues, frame checkpoints, label trials and model requests for the optional local examples. The host controls the approved models, local connections, deadlines and process isolation. The checked-in binary lets the examples run without the compiler. Run these commands from the repository root to rebuild it from source.
 
 ~~~sh
 (

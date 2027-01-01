@@ -1,0 +1,81 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn lab_keys(doc:std.json.Value,expected:Vec<str>) fails {std.Malformed} {
+    match doc {
+        .Object {keys,..} => {
+            if keys.len()!=expected.len() {fail std.Malformed {at:530}}
+            for i in 0..keys.len() {if keys.get(i)!=expected[i] {fail std.Malformed {at:531}}}
+        },
+        _ => fail std.Malformed {at:532},
+    }
+}
+
+fn lab_write(path:std.json.Value,data:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let _write=invoke("write",vector([path.clone(),proof_string(data)]))?
+}
+
+fn project_hooks() needs {Api} fails {std.Malformed,std.json.Bad} {
+    for host in ["codex","claude"] {
+        let args=vector([proof_string("attach"),proof_string(host),proof_string("--project")])
+        let detach=qa_replace(args,0,proof_string("detach"))?
+        let installed=qa_prompt("hook",host)?
+        let file=field(installed,"file")?
+        let event=proof_path(installed,["reply","hookSpecificOutput"])?
+        expect(event,"hookEventName","\"UserPromptSubmit\"")?
+        let _removed=invoke("run",vector([detach.clone()]))?
+        qa_equal(invoke("exists",file)?,"false")?
+        let custom="{\"userSettings\":true}"
+        lab_write(file,custom)?
+        for command in [args,detach] {
+            let failed=vector([command.clone(),proof_string(""),std.json.Value.parse("{\"bad\":true}")?])
+            let _message=invoke("run",failed)?
+        }
+        if qa_text(invoke("read",file)?)?!=custom {fail std.Malformed {at:533}}
+    }
+    qa_equal(qa_call("run","[[\"hook\"],\"bad event\"]")?,"{}")?
+}
+
+fn vault_note() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let file=field(qa_call("run","[[\"attach\",\"codex\",\"--user\"]]")?,"file")?
+    if file!=qa_call("path","[\"base\",\"host/hooks.json\"]")? {fail std.Malformed {at:534}}
+    let cfg=std.json.Value.parse(qa_text(invoke("read",file)?)?)?
+    lab_keys(field(cfg,"hooks")?,["UserPromptSubmit","PreToolUse"])?
+    qa_command("run","[[\"detach\",\"codex\",\"--user\"]]")?
+    qa_equal(invoke("exists",file)?,"false")?
+    let note=qa_call("path","[\"base\",\"approved.md\"]")?
+    let card=qa_text(invoke("card",protocol_fixture()?)?)?
+    let md="Private text\n<!-- FMP record -->\n${card}\n<!-- end record -->"
+    let _created=invoke("mkdir",.Null)?
+    lab_write(note,md)?
+    let index=patch(review_member("file",note),"digest",qa_prompt("digest",md)?)?
+    lab_write(qa_call("path","[\"store\",\"library.json\"]")?,std.json.encode(vector([index])))?
+    expect(qa_call("run","[[\"start\"],\"import files\",{\"other\":true}]")?,"match","\"coding\"")?
+    let event=std.json.Value.parse("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"import files\"}}")?
+    let call=vector([vector([proof_string("hook")]),proof_string(std.json.encode(event))])
+    let tool=field(invoke("run",call)?,"hookSpecificOutput")?
+    lab_keys(tool,["hookEventName","additionalContext"])?
+    let text=qa_text(field(tool,"additionalContext")?)?
+    if !text.contains("CSV") || text.contains("Private text") {fail std.Malformed {at:535}}
+    lab_write(note,"${md} changed")?
+    expect(qa_call("run","[[\"library\"]]")?,"status","\"review needed\"")?
+    expect(qa_call("run","[[\"start\"],\"import files\"]")?,"match","null")?
+}
+
+fn protocol_io_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {qa_equal(invoke("imports",.Null)?,"[]")?}
+    if id==1 {project_hooks()?}
+    if id==2 {vault_note()?}
+    if id==3 {
+        lab_write(qa_call("path","[\"project\",\"private-marker.rs\"]")?,"sensitive fixture")?
+        lab_write(qa_call("path","[\"project\",\"package.blood\"]")?,"example only")?
+        let scan=qa_call("run","[[\"scan\"]]")?
+        for (fieldname,required) in [("languages","Rust"),("stacks","Blood")] {
+            let values=std.json.decode<Vec<str>>(std.json.encode(field(scan,fieldname)?))?
+            if !values.contains(required) {return false}
+        }
+        let bytes=std.json.encode(scan)
+        if bytes.contains("marker") || bytes.contains("sensitive") {return false}
+    }
+    true
+}

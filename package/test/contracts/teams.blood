@@ -49,7 +49,7 @@ fn parallel_bad_jobs(jobs:std.json.Value,node:std.json.Value) needs {Api} fails 
 
 fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     if id<0 || id>=5 {return false}
-    let session=invoke("begin",.Bool {value:id>=2})?
+    let session=parallel_open(if id>=2 {"paused"} else {"normal"})?
     expect(session,"revision","5")?
     let jobs=field(session,"jobs")?
     let batch=review_member("jobs",jobs)
@@ -58,7 +58,7 @@ fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std
         return true
     }
     if id==0 {parallel_bad_jobs(jobs,field(session,"node")?)?}
-    let red=parallel_message("record",["group","red"],batch)?
+    let red=parallel_record(["group","red"],batch,5)?
     if id==0 {parallel_exits(red,"[1,1]")?}
     if id==1 && suite==17 {
         let proofs=qa_columns(field(red,"checks")?,"proof")?
@@ -66,12 +66,7 @@ fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std
     }
     qa_command("write","[\"price\",1]")?
     qa_command("write",if id==0 {"[\"shipping\",1]"} else {"[\"shipping\",2]"})?
-    let clean=Vec.new<std.json.Value>()
-    for i in 0..jobs.len() {
-        let job=at_index(jobs,i)?
-        clean.push(patch(review_member("id",field(job,"id")?),"argv",field(job,"argv")?)?)
-    }
-    let next=review_member("jobs",vector(clean))
+    let next=parallel_green(jobs)?
     if id==1 {
         let failed=parallel_message("send",["group","green"],changed(next,"revision","6")?)?
         expect(failed,"state","\"failed\"")?
@@ -81,7 +76,7 @@ fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std
         expect(hand,"state","\"rejected\"")?
         return true
     }
-    let green=parallel_message("record",["group","green"],next)?
+    let green=parallel_record(["group","green"],next,6)?
     parallel_exits(green,"[0,0]")?
     expect(green,"permission","false")?
     qa_equal(qa_columns(field(parallel_see("board")?,"active")?,"state")?,"[\"spec\",\"spec\"]")?
@@ -100,7 +95,7 @@ fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std
 }
 
 fn parallel_pending(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let task=qa_call("begin","true")?
+    let task=parallel_open("paused")?
     expect(task,"revision","5")?
     let start=patch(std.json.Value.parse("{\"revision\":5}")?,"jobs",field(task,"jobs")?)?
     let _progress=invoke("parallel",start)?
@@ -133,7 +128,7 @@ fn parallel_pending(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,s
 }
 
 fn parallel_baseline(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let task=qa_call("begin","false")?
+    let task=parallel_open("baseline")?
     expect(task,"revision","3")?
     match id {
         0 => {},

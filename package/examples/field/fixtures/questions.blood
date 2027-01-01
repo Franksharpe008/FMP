@@ -1,0 +1,97 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Build the exact synthetic requests, leaving all transport and validation to the host.
+namespace fixtures
+
+@derive(std.Json)
+struct Question {kind:str,model:str,input:str,program:Option<Vec<str>> = .None}
+
+@derive(std.Json)
+struct Message {role:str="user",content:str}
+
+@derive(std.Json)
+struct AnswerSchema {
+    r#type:str="object",properties:std.json.Value,required:Vec<str>,additionalProperties:bool=false,
+}
+
+@derive(std.Json)
+struct Chat {
+    model:str,messages:Vec<Message>,stream:bool=false,think:bool=false,format:AnswerSchema,options:std.json.Value,
+}
+
+// Keep the original label experiment's wire order, including its sampling options.
+@derive(std.Json)
+struct LabelChat {
+    model:str,stream:bool=false,think:bool=false,messages:Vec<Message>,options:std.json.Value,format:AnswerSchema,
+}
+
+fn scalar(name:str) -> std.json.Value {
+    let item=std.json.object()
+    item.push("type",.Str {value:name.clone()})
+    item.finish()
+}
+
+fn answer_schema(kind:str) -> AnswerSchema {
+    let properties=std.json.object()
+    let required=Vec.new<str>()
+    if kind=="frames" {
+        for (key,name) in [("first","integer"),("last","integer"),("protected","string"),("captionFirst","boolean")] {
+            properties.push(key,scalar(name))
+            required.push(key.clone())
+        }
+    } else {
+        let key=if kind=="labels" {"labels"} else {"batch"}
+        let array=std.json.object()
+        array.push("type",.Str {value:"array"})
+        array.push("items",scalar("string"))
+        properties.push(key,array.finish())
+        required.push(key.clone())
+    }
+    AnswerSchema {properties:properties.finish(),required}
+}
+
+fn settings(kind:str) -> std.json.Value {
+    let options=std.json.object()
+    options.push("temperature",std.json.Value.from_u64(0))
+    if kind=="labels" {options.push("seed",std.json.Value.from_u64(18))}
+    options.push("num_ctx",std.json.Value.from_u64(4096))
+    options.push("num_predict",std.json.Value.from_u64(if kind=="frames" {280} else {120}))
+    if kind=="queue" {options.push("seed",std.json.Value.from_u64(33))}
+    options.finish()
+}
+
+fn question(q:Question) -> str {
+    let content=match q.kind {
+        "queue" => "Return batch, an array of job IDs in input order. Include every open job whose prerequisites are already done. Exclude held, done and running jobs. Running jobs occupy their resource. One job per named resource, first eligible wins. Jobs without resource do not conflict. A job selected now is not done. Queue ${q.input}",
+        "frames" => {
+            let summary=q.input.replace("\":\"","\": \"").replace("\",\"","\", \"")
+            "Given the saved project summary only, what should be checked next? Return a JSON object with keys first (integer first unchecked frame), last (integer last unchecked frame), protected (opening or closing) and captionFirst (boolean). ${summary} Compute the requested values. Use only the answer schema, with no echo of the summary."
+        },
+        "labels" => {
+            let hint=match q.program {
+                .Some(steps) => {
+                    let sequence=std.text.join(steps,", ")
+                    " Verified operation order for this task: ${sequence}."
+                },
+                .None => "",
+            }
+            "Clean a label list. Strip outer whitespace, use lowercase, omit blanks, keep the first of each distinct result in original order. Preserve inner spacing.${hint} Return only a JSON object with a labels array. Input ${q.input}"
+        },
+        _ => return "",
+    }
+    let messages:Vec<Message> = [Message {content}]
+    let format=answer_schema(q.kind)
+    let options=settings(q.kind)
+    if q.kind=="labels" {
+        return std.json.encode(LabelChat {model:q.model.clone(),messages,options,format})
+    }
+    std.json.encode(Chat {model:q.model.clone(),messages,format,options})
+}
+
+test "a guided label trial preserves all inner spaces and the supplied operation order" {
+    let q=Question {kind:"labels",model:"test",input:"[\"Fresh  Air\"]"}
+    assert !question(q).contains("Verified operation order")
+    q.program=.Some(["trim","lower","unique"])
+    let result=question(q)
+    assert result.contains("trim, lower, unique.") && result.contains("Fresh  Air")
+    assert result.contains("\"seed\":18") && !result.contains("batch")
+}

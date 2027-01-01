@@ -1,0 +1,104 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host extracts syntax and Unicode token matches. The policy receives
+// line lengths and evidence counts, never the text of the project.
+namespace agent
+
+@derive(std.Json)
+struct ContextUnit {
+    start:u64,end:u64,definition:bool=false,named:bool=false,matchingClass:bool=false,
+    isClass:bool=false,dispatch:bool=false,heading:u64=0,query:u64=0,body:u64=0,identifiers:u64=0,
+}
+
+@derive(std.Json)
+struct ContextWindow {lengths:Vec<u64>,units:Vec<ContextUnit>,budget:u64,numbered:bool}
+
+struct ContextPriority {start:u64,end:u64,score:u64}
+
+fn block_priority(unit:ContextUnit,numbered:bool) -> u64 {
+    if numbered {
+        let score=12*unit.identifiers+5*unit.heading+unit.body
+        return if unit.definition {score*3} else {score}
+    }
+    let score=36*unit.heading+18*unit.query+12*unit.identifiers+unit.body
+    if unit.named {
+        score+=180
+        if !unit.isClass {score+=900}
+    }
+    if unit.matchingClass {score+=1600}
+    if unit.dispatch {score+=600}
+    score
+}
+
+// Merge overlapping choices into half-open intervals for the host. The two
+// paths deliberately differ: symbol excerpts admit only whole units, while
+// a numbered window finishes the last group of lines before stopping.
+fn context_ranges(request:ContextWindow) -> str {
+    let length=request.lengths.len()
+    let costs=request.lengths.clone()
+    let selected=Vec.filled<bool>(length,false)
+    let used=0u64
+    let intro=if request.numbered {60u64} else {55u64}
+    for i in 0..length {
+        if request.numbered {costs[i]+=6}
+        if i<intro {selected[i]=true;used+=costs[i]}
+    }
+    let queue=Vec.new<ContextPriority>()
+    for unit in request.units {
+        if unit.start>=unit.end || unit.end>length {return reject_board("Invalid context span")}
+        let score=block_priority(unit,request.numbered)
+        if score>0 {queue.push(ContextPriority {start:unit.start,end:unit.end,score:score})}
+    }
+    queue.sort_by {a,b =>
+        if a.score!=b.score {b.score.cmp(a.score)}
+        else if a.start!=b.start {a.start.cmp(b.start)}
+        else {a.end.cmp(b.end)}
+    }
+    for unit in queue {
+        if used>=request.budget {break}
+        let left=unit.start
+        let right=unit.end
+        if request.numbered {
+            right=if left+60<length {left+60} else {length}
+            left=if left>24 {left-24} else {0}
+        }
+        let extra=0u64
+        for i in left..right {
+            if !selected[i] {extra+=costs[i]}
+        }
+        if request.numbered || extra<=request.budget-used {
+            used+=extra
+            for i in left..right {selected[i]=true}
+        }
+    }
+    if !request.numbered && used<request.budget/3 {return "null"}
+    let ranges=Vec.new<Vec<u64>>()
+    let start=0u64
+    while start<length {
+        if !selected[start] {start+=1;continue}
+        let end=start+1
+        while end<length && selected[end] {end+=1}
+        ranges.push([start,end])
+        start=end
+    }
+    std.json.encode(ranges)
+}
+
+fn context_request(text:str) -> str {
+    try {context_ranges(std.json.decode<ContextWindow>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid context request")}
+}
+
+test "an owner can disambiguate names without truncating an oversized method" {
+    let input=ContextWindow {budget:57,numbered:false,lengths:Vec.filled<u64>(220,1),units:[
+        ContextUnit {start:60,end:62,named:true},ContextUnit {start:105,end:108,named:true,matchingClass:true},
+        ContextUnit {start:150,end:152,named:true,matchingClass:true}]}
+    assert context_ranges(input)=="[[0,55],[150,152]]"
+    input.budget=61
+    assert context_ranges(input)=="[[0,55],[105,108],[150,152]]"
+    input.budget=700
+    assert context_ranges(input)=="null"
+    input.budget=425
+    input.numbered=true
+    input.units=[ContextUnit {start:120,end:121,heading:2},ContextUnit {start:155,end:156,body:4,definition:true}]
+    assert context_ranges(input)=="[[0,60],[131,215]]"
+}

@@ -1,4 +1,5 @@
-import {test} from 'node:test'
+import {repairs} from './repair-api.mjs'
+import {contracts} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync,spawnSync} from 'node:child_process'
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,realpathSync} from 'node:fs'
@@ -8,48 +9,14 @@ import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 const cwd=fileURLToPath(new URL('../skills/fmp/scripts/',import.meta.url))
 const py=execFileSync('python3',['-c','import sys;print(sys.executable)'],{encoding:'utf8'}).trim()
-const run=s=>execFileSync(py,['-B','-c',String.raw`
-from trace_origin import *
-src='class Cart:\n    def quote(self, n):\n        return n + 1\n'
-path='p/backend.py'
-corpus={path:src}
-frame=dict(file=path,method='quote',line=3,sha256=hashlib.sha256(src.encode()).hexdigest())
-origin=locate(frame,corpus)
-def refuse(f,*args):
-    try: f(*args)
-    except ValueError: return
-    raise AssertionError('unsafe frame accepted')
-`+s],{cwd})
-test('keep three files even when the diagnosed owner was omitted',()=>run(`
-assert origin['owner']=='Cart.quote'
-files=['ui.py','catalog.py','more.py']
-assert reserve(origin,files,'Error in p/backend.py:quote input')==[path,*files[:2]]
-assert reserve(origin,[path],'selected')==[path]
-assert len(files)==3
-`))
-test('reject stale files, wrong owners, missing and invalid line numbers',()=>run(`
-for p in [dict(sha256=''),dict(method='foo'),dict(line=True),dict(line=1),dict(line=999),dict(line=-1),dict(extra='x')]:
-    refuse(locate,dict(frame,**p),corpus)
-refuse(locate,frame,{path:src+'# new'})
-`))
-test('trace never broadens the approved inventory',()=>run(`
-for bad in ('/tmp/a.py','../a.py','p/tests/a.py','test_a.py','p/a_test.py','p//a.py','p/./a.py','p/.git/test.py'):
-    refuse(locate,dict(frame,file=bad),{bad:src})
-refuse(locate,frame,{})
-`))
-test('do not infer agreement from partial names or a different path',()=>run(`
-for cause in ('p/backend.py:quotes','other/p/backend.py:quote','p/backend.py.bak:quote','quote','p/backend.py',''):
-    refuse(reserve,origin,['a.py'],cause)
-`))
-test('nested frames must be unambiguous',()=>run(String.raw`
-nested='def outer():\n    def quote(n):\n        return n\n    return quote(1)\n'
-refuse(locate,dict(frame,sha256=hashlib.sha256(nested.encode()).hexdigest()),{path:nested})
-`))
-test('do not truncate a traced method',()=>run(`
-assert include(origin,src,'unrelated text',100)==src[src.index('    def'):]
-assert include(origin,src,src,100)==src
-refuse(include,origin,src,'',5)
-`))
+repairs(41,[
+  "keep three files even when the diagnosed owner was omitted",
+  "reject stale files, wrong owners, missing and invalid line numbers",
+  "trace never broadens the approved inventory",
+  "do not infer agreement from partial names or a different path",
+  "nested frames must be unambiguous",
+  "do not truncate a traced method"
+])
 function throughCli(t,mode) {
  const dir=realpathSync(mkdtempSync(join(tmpdir(),'fmp-frame-')))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -76,21 +43,11 @@ print(json.dumps(dict(role=p['role'],answer=a,token=p['token'])))`)
  const packet=call('--prepare',job)
  if(mode==='tamper')packet.traceOrigin.line=1
  const r=call('--run',packet)
- assert.equal(r.permission,false)
  assert.equal(readFileSync(join(dir,'total.py'),'utf8'),body)
  return r
 }
-test('start to finish includes the omitted file and checks the final handoff',t=>{
- const r=throughCli(t,'ok')
- assert.ok(r.verified && r.staleRejected, JSON.stringify(r))
- assert.deepEqual(r.traceSelection.displaced,['c.py'])
- assert.deepEqual(r.calls,['diagnose','edit','review'])
-})
-test('trace does not override a review veto', t=>{
- const r=throughCli(t,'reject')
- assert.equal(r.stage,'review');assert.equal(r.verified,false)
-})
-for(const mode of ['tamper','stale']) test('invalid trace stops before any agent call '+mode, t=>{
- const r=throughCli(t,mode)
- assert.deepEqual(r.calls,[]);assert.equal(r.verified,false)
-})
+contracts(50,[
+ "start to finish includes the omitted file and checks the final handoff",
+ "trace does not override a review veto",
+ ...["tamper","stale"].map(x=>"invalid trace stops before any agent call "+x)
+],t=>({run:mode=>throughCli(t,mode)}))

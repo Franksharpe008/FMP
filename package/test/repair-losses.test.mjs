@@ -1,32 +1,13 @@
+import {repairs} from './repair-api.mjs'
 import {test} from 'node:test'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 const cwd=fileURLToPath(new URL('../skills/fmp/scripts/',import.meta.url))
 const check=program=>execFileSync('python3',['-B','-c','from structural import diagnosis,propose,unique\nimport appeal,json\n'+program],{cwd})
-const rows=String.raw`
-s=[dict(kind='issue',question='Would this report match?',expected=True),dict(kind='control',question='Would the wrong word match?',expected=False),dict(kind='control',question='Does the ordinary case still match?',expected=True)]
-answer=dict(q0='yes',q1='no',q2='yes',requirement='approve',preservation='approve')
-`
-test('independent review uses withheld observations and explicit decisions',()=>check(rows+String.raw`
-p=appeal.questions(s,'[true,false,true]')
-assert all(set(q)=={'kind','question'} for q in p)
-assert 'expected' not in str(appeal.schema(p))
-assert appeal.grade(answer,s)['matches'] and appeal.grade(answer,s)['protected']
-for key,choices in [('q0',['no','unknown']),('q1',['yes','unknown']),('q2',['no','unknown']),('requirement',['reject','uncertain']),('preservation',['reject','uncertain'])]:
- for choice in choices:
-  r=appeal.grade(dict(answer,**{key:choice}),s)
-  assert not (r['matches'] and r['protected'])
-`))
-test('incomplete, contradictory and type-confused evidence fails closed',()=>check(rows+String.raw`
-for val in ['[true,true,true]','[1,0,1]','[true,false]','[]','{}']:
- try:appeal.questions(s,val)
- except ValueError:pass
- else:raise AssertionError(val)
-for reply in [{},dict(answer,unknown=True),dict(answer,q1=False)]:
- try:appeal.grade(reply,s)
- except ValueError:pass
- else:raise AssertionError(reply)
-`))
+repairs(45,[
+  "independent review uses withheld observations and explicit decisions",
+  "incomplete, contradictory and type-confused evidence fails closed"
+])
 const helpers=String.raw`
 def run(src,issue):
  files={'pack/dispatch.py':src}

@@ -31,13 +31,11 @@ export function boardFacts(s){
 export function inspectBoard(s,options={}){
  return worktree(28,{...boardFacts(s),...options},65536)
 }
-export function assign(s,assignments){
+export function assign(s,assignments,event={}){
  need(Array.isArray(assignments),'Give a nonempty assignment list')
- const {selected}=inspectBoard(s,{assignments})
- // No partial claim on duplicate owners, a blocked job or bad input.
- const result=selected.map(row=>s.tasks.find(t=>t.id===row.id))
- for(const [i,t] of result.entries()){t.worker=selected[i].by;t.state='claimed'}
- return result
+ const answer=worktree(213,{...boardFacts(s),assignments},65536)
+ event.assignments=answer.assignments
+ return answer.claims.map(({index,...fields})=>Object.assign(s.tasks[index],fields))
 }
 export function board(s){
  need(s?.team,'Start a team design before requesting the board')

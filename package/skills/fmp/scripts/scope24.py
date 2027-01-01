@@ -1,6 +1,7 @@
 """FMP scope, exact replacements and source context. No source execution."""
 from pathlib import Path
 import ast, json, re, hashlib
+from feedback import policy
 def ticket(files):
  if not files or len(files)>5000:raise ValueError('empty or excessive source set')
  entries=[]
@@ -72,25 +73,23 @@ stop=set('the is for will out get set from input code changes that with this giv
 token=re.compile(r'[A-Za-z_]\w{2,55}')
 def terms(s):return {v.lower()for v in token.findall(s)}-stop
 def digest(v):return hashlib.sha256(json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+def choose(lines,units,cap,numbered=False):
+ return policy('context',dict(lengths=list(map(len,lines)),units=units,budget=max(0,cap),numbered=numbered))
+
 def numbered(text,query,symbols,cap):
  lines=text.splitlines()
- if len(text)<cap:chosen=set(range(len(lines)))
- else:
+ ranges=[[0,len(lines)]]
+ if len(text)>=cap:
   key=set(symbols)
   words=terms(query.splitlines()[0]);other=terms(query[:2500])
-  scores=[]
+  units=[]
   for i,line in enumerate(lines):
    t=terms(line);ids=set(token.findall(line))
-   score=12*len(ids&key)+5*len(t&words)+len(t&other)
-   if re.match(r'\s*(?:def|class) ',line):score*=3
-   if score:scores.append((-score,i))
-  chosen=set(range(min(60,len(lines))))
-  chars=sum(len(lines[i])+6 for i in chosen)
-  for _,i in sorted(scores):
-   if chars>=cap:break
-   region=set(range(max(i-24,0),min(i+60,len(lines))))-chosen
-   chars+=sum(len(lines[a])+6 for a in region);chosen|=region
- return '\n'.join(('...\n' if i and i-1 not in chosen else '')+str(i+1)+'|'+lines[i]for i in sorted(chosen))
+   names=len(ids&key);title=len(t&words);body=len(t&other)
+   if names or title or body:
+    units.append(dict(start=i,end=i+1,identifiers=names,heading=title,body=body,definition=bool(re.match(r'\s*(?:def|class) ',line))))
+  ranges=choose(lines,units,cap,True)
+ return '\n'.join(('...\n' if i==a and a else '')+str(i+1)+'|'+lines[i] for a,b in ranges for i in range(a,b))
 def related(corpus,files,symbols,recipe):
  if not symbols:return ''
  out=[];names=set(symbols);radius=recipe['radius']
@@ -123,23 +122,13 @@ def focus(source,query,names,cap):
   frag=''.join(lines[start:end])
   names_seen=set(token.findall(frag))
   name_terms=terms(owner.replace('_',' '))|{owner.lower()}
-  score=(180*(owner in identifiers)+36*len(title&name_terms)+18*len(name_terms&tokens)+12*len(identifiers&names_seen)+len(tokens&terms(frag)))
-  if qual and (qual in identifiers or qual.lower() in tokens):
-   if owner in identifiers or owner in query or any(t in owner for t in tokens if '_' in t):
-    score+=1600
-  if owner in identifiers and not isinstance(node,ast.ClassDef):
-   score+=900
-  if owner.startswith(('_print_', '_visit_', '_render_', '_format_')):
-   # Break up compound identifiers such as MatrixElement.
-   chunks=set(re.findall('[A-Z][a-z0-9]+',owner))
-   if chunks and all(word.lower() in tokens for word in chunks):score+=600
-  if score:units.append((-score,start,end))
- chosen=set(range(min(len(lines),55)))
- used=sum(len(lines[i])for i in chosen)
- for _,a,b in sorted(units):
-  block=set(range(a,b))-chosen
-  extra=sum(len(lines[i])for i in block)
-  if extra+used<=cap:chosen|=block;used+=extra
- if used<cap//3:
-  return re.sub(r'(?m)^\d+\|','',numbered(source,query,sorted(identifiers),cap))
- return ''.join(('\n[omitted unrelated region]\n'if i and i-1 not in chosen else '')+lines[i]for i in sorted(chosen))
+  chunks=set(re.findall('[A-Z][a-z0-9]+',owner)) if owner.startswith(('_print_', '_visit_', '_render_', '_format_')) else set()
+  parent=qual and (qual in identifiers or qual.lower() in tokens)
+  specific=owner in identifiers or owner in query or any(t in owner for t in tokens if '_' in t)
+  units.append(dict(start=start,end=end,heading=len(title&name_terms),query=len(name_terms&tokens),
+   identifiers=len(identifiers&names_seen),body=len(tokens&terms(frag)),named=owner in identifiers,
+   matchingClass=bool(parent and specific),isClass=isinstance(node,ast.ClassDef),
+   dispatch=bool(chunks and all(word.lower() in tokens for word in chunks))))
+ ranges=choose(lines,units,cap)
+ if ranges is None:return re.sub(r'(?m)^\d+\|','',numbered(source,query,sorted(identifiers),cap))
+ return '\n[omitted unrelated region]\n'.join(''.join(lines[a:b]) for a,b in ranges)

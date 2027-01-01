@@ -1,0 +1,130 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Expected answers are independent of the runner and the production checkers.
+namespace fixtures
+
+@derive(std.Json)
+struct Dispatch {kind:str,jobs:Vec<std.json.Value>,expected:Vec<str>,assistedFirst:bool}
+
+fn queue(mut cases:Vec<Dispatch>,kind:str,lines:Vec<str>,expected:Vec<str>) {
+    let jobs=Vec.new<std.json.Value>()
+    for line in lines {
+        let parts=std.text.split(line," ")
+        let job=std.json.object()
+        job.push("id",.Str {value:parts[0].clone()})
+        job.push("state",.Str {value:parts[1].clone()})
+        let deps=Vec.new<std.json.Value>()
+        if parts.len()>=3 {
+            for name in std.text.split(parts[2],",") {deps.push(.Str {value:name.clone()})}
+        }
+        job.push("requires",.List {items:deps.items})
+        if parts.len()==4 {job.push("resource",.Str {value:parts[3].clone()})}
+        jobs.push(job.finish())
+    }
+    let odd=cases.len()%2==1
+    cases.push(Dispatch {kind:kind.clone(),jobs,expected:expected.clone(),assistedFirst:odd})
+}
+
+fn dispatch_cases() -> Vec<Dispatch> {
+    let cases=Vec.new<Dispatch>()
+    queue(mut cases,"print",["prep done","bind open prep press","label hold","pack open bind","proof open prep press","index open"],["bind","index"])
+    queue(mut cases,"audio",["mix open trim desk","trim done","stem running trim desk","transcript open trim","review hold","export open mix"],["transcript"])
+    queue(mut cases,"warehouse",["wave open stock cart","stock done","pick open stock cart","truck open wave","verify open stock","audit hold","count open audit"],["wave","verify"])
+    queue(mut cases,"reports",["mail open edit","edit open signoff","signoff hold","test running","report done","charts open report","legal open report"],["charts","legal"])
+    queue(mut cases,"events",["show running","lights open show","meal hold","audio open lights","cleanup open meal"],[])
+    queue(mut cases,"lab",["cam open log room","log done","film open log room","notes open log","report open cam,notes","render open log gpu","test hold"],["cam","notes","render"])
+    cases
+}
+
+@derive(std.Json)
+struct Frames {done:u64,total:u64,locked:str}
+
+@derive(std.Json)
+struct Summary {goal:str,last:str,next:str,constraints:str,state:str,mode:str}
+
+@derive(std.Json)
+struct Review {first:u64,last:u64,protected:str,captionFirst:bool=false}
+
+@derive(std.Json)
+struct Checkpoint {data:Summary,expected:Review,views:Vec<str>}
+
+fn review_trials() -> Vec<Frames> {
+    [Frames {done:12,total:16,locked:"opening"},Frames {done:7,total:19,locked:"closing"},Frames {done:21,total:27,locked:"opening"}]
+}
+
+fn checkpoint(q:Frames) -> Option<Checkpoint> {
+    if q.done==0 || q.total<=q.done || q.total>9007199254740991 ||
+        (q.locked!="opening" && q.locked!="closing") {return .None}
+    let first=q.done+1
+    let data=Summary {
+        goal:"Review Marigold",last:"Frames 1 through ${q.done} passed out of ${q.total}.",
+        next:"Review frames ${first} to ${q.total}. Captions must wait until frame review is complete.",
+        constraints:"Preserve the ${q.locked}.",state:"paused",mode:"reviewing",
+    }
+    let expected=Review {first,last:q.total,protected:q.locked.clone()}
+    .Some(Checkpoint {data,expected,views:["full","focused"]})
+}
+
+@derive(std.Json)
+struct LabelSpec {family:str,version:str,fromProfile:str}
+
+@derive(std.Json)
+struct Labels {input:Vec<str>,expected:Vec<str>}
+
+@derive(std.Json)
+struct Validation {family:str,version:str,fromProfile:str,examples:Vec<Labels>,holdout:Vec<Labels>}
+
+@derive(std.Json)
+struct LabelRound {row:Labels,plainFirst:bool}
+
+@derive(std.Json)
+struct LabelPlan {transfer:Validation,blind:Vec<LabelRound>}
+
+fn pair(input:Vec<str>,expected:Vec<str>) -> Labels {
+    Labels {input:input.clone(),expected:expected.clone()}
+}
+
+fn label_plan(spec:LabelSpec) -> LabelPlan {
+    let transfer=Validation {family:spec.family.clone(),version:spec.version.clone(),fromProfile:spec.fromProfile.clone(),
+        examples:[
+            pair([" RUST  ","rust","MIST"," "],["rust","mist"]),
+            pair(["","Opal"," Fir "],["opal","fir"]),
+            pair(["B"," A"," b "],["b","a"]),
+        ],holdout:[
+            pair(["Cloud ","   ","cLOUd"," PEARL"],["cloud","pearl"]),
+            pair(["Cobalt","  cOBALT ","Gold"," SILVER "],["cobalt","gold","silver"]),
+        ]}
+    let blind=Vec.new<LabelRound>()
+    for row in [
+        pair([" PerIWinkle ","  ","PINE","pine","  PERIWINKLE"],["periwinkle","pine"]),
+        pair([" Cider","Orchid","", "  cider ", "Mint"],["cider","orchid","mint"]),
+        pair(["sky BLUE"," Sky Blue ","sea green","Sea Green"," "],["sky blue","sea green"]),
+        pair(["  "," ","\t"],[]),
+        pair([" WAVE ","PEaCH","07","wave "," 07","Peach","Ripple"],["wave","peach","07","ripple"]),
+        pair(["Fresh Air"," FIELD ", "Fresh  Air","  field  "],["fresh air","field","fresh  air"]),
+    ] {
+        let first=blind.len()%2==0
+        blind.push(LabelRound {row:row.clone(),plainFirst:first})
+    }
+    LabelPlan {transfer,blind}
+}
+
+test "comparison orders alternate and checkpoints reject empty ranges" {
+    let cases=dispatch_cases()
+    assert cases.len()==6 && cases[4].expected.len()==0
+    for i in 0..cases.len() {assert cases[i].assistedFirst==(i%2==1)}
+    assert checkpoint(Frames {done:12,total:12,locked:"opening"}) is Option.None
+    for review in review_trials() {
+        if checkpoint(review) is Option.Some(q) {
+            assert q.expected.first==review.done+1 && q.expected.last==review.total
+        } else {assert false}
+    }
+}
+
+test "transfer separates examples, holdout and blind labels without collapsing inner spaces" {
+    let plan=label_plan(LabelSpec {family:"catalog-labels",version:"v1",fromProfile:"source"})
+    assert plan.transfer.examples.len()==3 && plan.transfer.holdout.len()==2
+    assert plan.blind.len()==6 && plan.blind[3].row.expected.len()==0
+    for i in 0..plan.blind.len() {assert plan.blind[i].plainFirst==(i%2==0)}
+    let last=plan.blind[5].row.expected
+    assert last[0]=="fresh air" && last[2]=="fresh  air"
+}

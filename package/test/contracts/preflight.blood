@@ -1,0 +1,113 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn preflight_packet(context:std.json.Value,proposal:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let packet=std.json.object()
+    packet.push("context",context)
+    packet.push("prior",invoke("prepare",context)?)
+    packet.push("proposal",proposal)
+    packet.finish()
+}
+
+fn preflight_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let small=std.json.Value.parse("{\"task\":\"a\",\"issue\":\"cost should round up\",\"sources\":[{\"file\":\"cost.py\",\"source\":\"cost = 4\\n\"},{\"file\":\"duty.py\",\"source\":\"duty = 4\\n\"},{\"file\":\"price.py\",\"source\":\"price = 4\\n\"}]}")?
+    let extra=std.json.Value.parse("{\"file\":\"notes.py\",\"source\":\"notes = 4\\n\"}")?
+    let all=qa_append(field(small,"sources")?,extra)?
+    let large=patch(small,"sources",all)?
+    let body=std.json.Value.parse("{\"decision\":\"propose\",\"expected\":\"round up\",\"preserve\":\"currency\",\"missing_context\":\"\",\"edits\":[{\"file\":\"cost.py\",\"before\":\"4\",\"after\":\"5\"}]}")?
+    let edit=at_index(field(body,"edits")?,0)?
+    let selected=changed(large,"selected","[\"cost.py\"]")?
+    if id==0 {
+        expect(invoke("prepare",small)?,"mode","\"complete\"")?
+        expect(invoke("prepare",large)?,"mode","\"navigate\"")?
+        refused_for("check",preflight_packet(large,body)?,"Select")?
+        expect(invoke("check",preflight_packet(selected,body)?)?,"action","\"test\"")?
+        for choice in ["[\"cost.py\",\"cost.py\"]","[\"none.py\"]","[]","[\"cost.py\",\"duty.py\",\"price.py\",\"notes.py\"]"] {
+            rejected("prepare",changed(large,"selected",choice)?)?
+        }
+        for n in [16384u64,16385u64] {
+            let input=patch(review_member("file",proof_string("x.py")),"source",proof_string(proof_repeat("π",n)))?
+            let plan=invoke("prepare",patch(small,"sources",vector([input]))?)?
+            same(plan,"mode",proof_string(if n==16384 {"complete"} else {"navigate"}))?
+        }
+        return true
+    }
+    if id==1 {
+        let request=preflight_packet(small,body)?
+        let items=field(small,"sources")?
+        let reverse=vector([at_index(items,2)?,at_index(items,1)?,at_index(items,0)?])
+        let result=invoke("observe",patch(request,"context",patch(small,"sources",reverse)?)?)?
+        let receipt=field(result,"result")?
+        expect(receipt,"permission","false")?
+        expect(receipt,"action","\"test\"")?
+        same(at_index(field(receipt,"updated")?,0)?,"digest",invoke("stamp",proof_string("cost = 5\n"))?)?
+        same(result,"source",proof_string("cost = 4\n"))?
+        return true
+    }
+    if id==2 {
+        let hold=changed(changed(changed(body,"decision","\"hold\"")?,"missing_context","\"missing caller\"")?,"edits","[]")?
+        let request=preflight_packet(small,hold)?
+        expect(invoke("check",request)?,"action","\"hold\"")?
+        expect(invoke("check",request)?,"permission","false")?
+        for (key,value) in [("decision","\"hold\""),("decision","\"pass\""),("missing_context","\"something\""),("permission","true")] {
+            rejected("check",preflight_packet(small,changed(body,key,value)?)?)?
+        }
+        let swapped=changed(changed(edit,"before","\"5\"")?,"after","\"4\"")?
+        for revised in [changed(body,"edits","[]")?,changed(body,"preserve","\" \"")?,changed(body,"expected","\" \"")?,
+            qa_edit(body,"edits.0.before","\"unknown\"")?,qa_edit(body,"edits.0.after","\"4\"")?,
+            patch(body,"edits",vector([edit.clone(),swapped]))?] {
+            expect(invoke("check",preflight_packet(small,revised)?)?,"action","\"revise\"")?
+        }
+        return true
+    }
+    if id>=3 && id<=9 {
+        let edits:Vec<(str,str)>=[("context.task","\"ax\""),("context.issue","\"cost should round upx\""),
+            ("context.sources.3.source","\"notes = 4\\n \""),("context.selected","[\"cost.py\",\"duty.py\"]"),
+            ("prior.permission","true"),("prior.snapshot","\"other\""),("prior.files","[\"cost.py\",\"duty.py\"]")]
+        let (key,change)=edits[(id-3).to_u64()]
+        refused_for("check",qa_edit(preflight_packet(selected,body)?,key,change)?,"Stale")?
+        return true
+    }
+    if id==10 {
+        let over=std.json.encode(proof_repeat("x",14010))
+        for (key,change) in [("file","\"../x\""),("file","\"notes.py\""),("after",over),("before","4"),("after","\"z\\u0000\"")] {
+            let ask=patch(body,"edits",vector([changed(edit,key,change)?]))?
+            rejected("check",preflight_packet(small,ask)?)?
+        }
+        let overlap=changed(small,"sources","[{\"file\":\"cost.py\",\"source\":\"xxx\"}]")?
+        let ambiguous=qa_edit(body,"edits.0.before","\"xx\"")?
+        expect(invoke("check",preflight_packet(overlap,ambiguous)?)?,"action","\"revise\"")?
+        let literal=qa_edit(body,"edits.0.after","\"$&\"")?
+        let receipt=invoke("check",preflight_packet(small,literal)?)?
+        same(at_index(field(receipt,"updated")?,0)?,"digest",invoke("stamp",proof_string("cost = $&\n"))?)?
+        return true
+    }
+    if id==11 || id==12 {
+        let trace_file=std.json.Value.parse("{\"file\":\"lib/x.py\",\"source\":\"class Rounder:\\n    def scale(self):\\n        return 4\\n\\nclass Other:\\n    pass\"}")?
+        let files=qa_append(all,trace_file)?
+        let trace=patch(patch(small,"sources",files)?,"issue",proof_string("Rounder fails\nFile ~/repo/lib/x.py:3, in Rounder.scale(self)"))?
+        if id==11 {
+            let actual=invoke("prepare",trace)?
+            expect(actual,"mode","\"trace\"")?
+            expect(actual,"files","[\"lib/x.py\"]")?
+            expect(actual,"permission","false")?
+            return true
+        }
+        for issue in ["Rounder fails\nFile ~/repo/lib/x.py:6, in Rounder.scale(self)","Rounder fails\nFile ~/repo/else/x.py:3, in Rounder.scale(self)",
+            "Other fails\nFile ~/repo/lib/x.py:3, in Rounder.scale(self)","Rounder fails"] {
+            expect(invoke("prepare",patch(trace,"issue",proof_string(issue))?)?,"mode","\"navigate\"")?
+        }
+        let duplicate=std.json.Value.parse("{\"file\":\"y.py\",\"source\":\"class Rounder: pass\"}")?
+        expect(invoke("prepare",patch(trace,"sources",qa_append(files,duplicate)?)?)?,"mode","\"navigate\"")?
+        return true
+    }
+    if id==13 {
+        let no_op=std.json.Value.parse("{\"file\":\"duty.py\",\"before\":\"4\",\"after\":\"4\"}")?
+        let request=preflight_packet(small,patch(body,"edits",vector([no_op,edit]))?)?
+        let receipt=invoke("check",request)?
+        expect(receipt,"action","\"test\"")?
+        qa_equal(qa_columns(field(receipt,"updated")?,"file")?,"[\"cost.py\"]")?
+        return true
+    }
+    false
+}

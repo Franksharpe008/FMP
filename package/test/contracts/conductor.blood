@@ -1,0 +1,118 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Exercise the real isolated-repair entry points. An interrupted run or a
+// broken process is an error in the fixture, never a passing refusal.
+fn isolated_receipt(mode:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let result=invoke("run",proof_string(mode))?
+    expect(result,"permission","false")?
+    result
+}
+
+fn conduct_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let result=isolated_receipt("good")?
+        expect(result,"verified","true")?
+        expect(result,"staleRejected","true")?
+        expect(result,"calls","[\"diagnose\",\"edit\",\"review\"]")?
+        qa_equal(qa_columns(field(result,"checks")?,"stage")?,"[\"baseline\",\"red\",\"green\",\"verify\"]")?
+        return true
+    }
+    let cases:Vec<(str,u64,str)>=[("scope",0,"manifest"),("replace",0,"selection"),("invented",1,"selection"),
+        ("outside",1,"selection"),("stale",1,"selection"),("wrong-red",1,"red"),("reject",3,"review"),("risk",3,"review"),("miss",2,"target")]
+    let (mode,count,stage)=cases[(id-1).to_u64()]
+    let result=isolated_receipt(mode)?
+    same(result,"stage",proof_string(stage))?
+    expect(result,"verified","false")?
+    proof_length(field(result,"calls")?)?==count && result.get_view("receipt").is_none()
+}
+
+fn trace_live(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let modes:Vec<str>=["ok","reject","tamper","stale"]
+    let result=isolated_receipt(modes[id.to_u64()])?
+    if id==0 {
+        expect(result,"verified","true")?
+        expect(result,"staleRejected","true")?
+        expect(field(result,"traceSelection")?,"displaced","[\"c.py\"]")?
+        expect(result,"calls","[\"diagnose\",\"edit\",\"review\"]")?
+    } else {
+        expect(result,"verified","false")?
+        if id==1 {expect(result,"stage","\"review\"")?}
+        else {expect(result,"calls","[]")?}
+    }
+    true
+}
+
+fn recovery_updates(states:Vec<str>) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let h=std.json.Value.parse("{\"policy\":\"context\",\"scope\":{\"project\":\"task\",\"environment\":\"env\",\"model\":\"model\",\"evaluator\":\"test\",\"version\":\"new\"},\"goal\":55,\"events\":[]}")?
+    h=patch(h,"size",std.json.Value.from_u64(states.len()))?
+    for i in 0..states.len() {
+        let next=invoke("evolve",h)?
+        let event=std.json.object()
+        event.push("scope",field(next,"scope")?)
+        event.push("policy",field(next,"trial")?)
+        event.push("state",proof_string(states[i]))
+        event.push("case",proof_string("task${i}"))
+        h=patch(h,"events",qa_append(field(h,"events")?,event.finish())?)?
+    }
+    h
+}
+
+fn recovery_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let history=recovery_updates(["missing-context","verified","review-blocked"])?
+        let first=review_member("history",history)
+        let prior=invoke("adapt",patch(first,"recoveries",vector([]))?)?
+        expect(prior,"method","\"locate\"")?
+        expect(prior,"maxProposals","1")?
+        let entry=review_member("state",proof_string("verified"))
+        for key in ["case","revision"] {entry=patch(entry,key,field(prior,key)?)?}
+        let after=invoke("adapt",patch(first,"recoveries",vector([entry]))?)?
+        expect(after,"method","\"counterexample\"")?
+        expect(after,"firstPass","1")?
+        expect(after,"firstPassHit","false")?
+        expect(after,"recovered","1")?
+        expect(after,"permission","false")?
+        expect(after,"credit","\"recovery-only\"")?
+        return true
+    }
+    if id==1 {
+        let history=recovery_updates(["review-blocked","verified","verified","verified"])?
+        let events=field(history,"events")?
+        let cases=Vec.new<std.json.Value>()
+        for i in 0..proof_length(events)? {
+            let event=at_index(events,i)?
+            let input=invoke("stamp",vector([std.json.Value.from_u64(i)]))?
+            let shared=patch(review_member("input",input),"scope",field(event,"scope")?)?
+            let previous=patch(changed(shared,"version","\"old\"")?,"state",proof_string(if i==0 || i==2 {"ineffective"} else {"verified"}))?
+            let candidate=patch(changed(shared,"version","\"new\"")?,"state",field(event,"state")?)?
+            let record=std.json.object()
+            record.push("id",field(event,"case")?)
+            record.push("fresh",.Bool {value:i>1})
+            record.push("input",input)
+            record.push("before",changed(previous,"ms","20")?)
+            record.push("after",changed(candidate,"ms","10")?)
+            cases.push(record.finish())
+        }
+        let trial=std.json.Value.parse("{\"baseline\":\"old\",\"candidate\":\"new\"}")?
+        trial=patch(trial,"scope",field(history,"scope")?)?
+        let result=invoke("compareTrial",patch(trial,"cases",vector(move cases))?)?
+        expect(result,"keep","false")?
+        expect(result,"reason","\"hold\"")?
+        return true
+    }
+    let modes:Vec<(str,str)>=[("hold","missing-context"),("veto","review-blocked"),("good","verified")]
+    let (mode,state)=modes[(id-2).to_u64()]
+    let result=isolated_receipt(mode)?
+    let feedback=field(result,"feedback")?
+    same(feedback,"state",proof_string(state))?
+    expect(feedback,"automaticRetry","false")?
+    if proof_length(field(result,"calls")?)?!= (if mode=="hold" {2u64} else {3u64}) {return false}
+    if mode=="good" {
+        expect(result,"verified","true")?
+        expect(result,"staleRejected","true")?
+        return true
+    }
+    expect(result,"verified","false")?
+    result.get_view("receipt").is_none()
+}

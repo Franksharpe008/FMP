@@ -1,0 +1,237 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host owns commands, filesystem reads, sealed approvals and fresh
+// snapshots. No worker policy can authorize a retry, write or handoff.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairOptions {
+    stages:Vec<str>,
+    challenge:bool,
+    remote:bool,
+    examples:bool,
+    observations:bool,
+    signal:std.json.Value= .Null,
+}
+@derive(std.Json)
+struct RepairModes {
+    signal:str="",
+    focus:Vec<str> = [],
+    prepare:Vec<str> = [],
+    check:str="--check",
+    permission:bool=false,
+}
+fn repair_modes(q:RepairOptions) -> str {
+    let invalid="Unknown local decision stage"
+    let seen=Set.new<str>()
+    let mode=RepairModes {}
+    for stage in q.stages {
+        if seen.contains(stage) {return reject_board(invalid)}
+        seen.insert(stage.clone())
+        if stage=="diagnosis" {mode.focus.push("--rank")}
+        else if stage=="repair" {mode.prepare.push("--lean");mode.check="--screen"}
+        else if stage!="recovery" {return reject_board(invalid)}
+    }
+    mode.signal=conductor_line(q.signal) ?? return reject_board("Invalid evidence")
+    if q.challenge {
+        if q.remote {return reject_board("Use local workers for follow-up challenges")}
+        if q.examples && !q.observations {return reject_board("Examples require separate withheld observations")}
+    }
+    std.json.encode(mode)
+}
+
+@derive(std.Json)
+struct ConductorSchema {
+    r#type:str="object",
+    additionalProperties:bool=false,
+    properties:std.json.Value,
+    required:Vec<str>,
+}
+fn conductor_schema(count:u64) -> ConductorSchema {
+    let fields=std.json.object()
+    let names:Vec<str> = ["matches","protected","reason","risk"]
+    if count>0 {
+        names=["files","symbols","cause","trigger","expected","contrast","approach","alternative"]
+    }
+    for name in names {
+        let field=std.json.object()
+        if name=="files" || name=="symbols" {
+            field.push("type",.Str {value:"array"})
+            let item=std.json.object()
+            if name=="files" {
+                field.push("minItems",std.json.Value.from_u64(1))
+                field.push("maxItems",std.json.Value.from_u64(3))
+                item.push("type",.Str {value:"integer"})
+                item.push("minimum",std.json.Value.from_u64(1))
+                item.push("maximum",std.json.Value.from_u64(count))
+            } else {item.push("type",.Str {value:"string"})}
+            field.push("items",item.finish())
+        } else {
+            let kind=if name=="matches" || name=="protected" {"boolean"} else {"string"}
+            field.push("type",.Str {value:kind})
+        }
+        fields.push(name.clone(),field.finish())
+    }
+    ConductorSchema {properties:fields.finish(),required:names}
+}
+
+// Match the Python conductor's split and strip semantics, including
+// non-breaking spaces, C0 separators and code point (not byte) truncation.
+fn conductor_line(value:std.json.Value) -> Option<str> {
+    let raw=value.as_str()?
+    let text=""
+    let length=0u64
+    let gap=false
+    for c:u32 in raw.chars() {
+        if (c>=9 && c<=13) || (c>=28 && c<=32) || c==133 || (c!=0xFEFF && edge_space(c)) {
+            gap=length>0
+            continue
+        }
+        if c<32 {return .None}
+        if length>=480 {continue}
+        if gap {text.push_char(' ');length+=1;gap=false}
+        if length<480 {text.push_char(std.text.Char(c));length+=1}
+    }
+    if length==0 {return .None}
+    .Some(text)
+}
+
+@derive(std.Json)
+struct ConductorDesign {
+    scope:str="project",team:bool=true,goal:str,accept:Vec<str>,alternatives:Vec<str>,choice:u64=0,
+}
+@derive(std.Json)
+struct ConductorTask {
+    id:str="repair",outcome:str,files:Vec<str>,tests:Vec<str>,check:str,resources:Vec<str> = ["source"],
+}
+@derive(std.Json)
+struct ConductorJobs {tasks:Vec<ConductorTask>}
+@derive(std.Json)
+struct ConductorApproval {by:str}
+@derive(std.Json)
+struct ConductorDispatch {assignments:Vec<ProposedOwner>}
+@derive(std.Json)
+struct ConductorPlan {
+    evidence:std.json.Value,design:ConductorDesign,plan:ConductorJobs,approve:ConductorApproval,
+    dispatch:ConductorDispatch,permission:bool=false,
+}
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RepairBrief {facts:std.json.Value,goal:str,owner:str,files:Vec<str>,testPath:str}
+
+fn conductor_plan(q:RepairBrief) -> str {
+    let evidence=std.json.object()
+    for key in ["cause","trigger","expected","contrast","approach","alternative"] {
+        let text=conductor_line(proof_field(q.facts,key)) ?? return reject_board("Invalid evidence")
+        evidence.push(key.clone(),.Str {value:text})
+    }
+    let facts=evidence.finish()
+    let expected=proof_string(facts,"expected")
+    let contrast=proof_string(facts,"contrast")
+    let approach=proof_string(facts,"approach")
+    let alternative=proof_string(facts,"alternative")
+    if approach==alternative || proof_string(facts,"trigger")==contrast {
+        return reject_board("Indistinguishable alternatives or control")
+    }
+    let design=ConductorDesign {goal:q.goal.clone(),accept:[expected.clone(),contrast],alternatives:[approach,alternative]}
+    let task=ConductorTask {outcome:q.goal.clone(),files:q.files.clone(),tests:[q.testPath.clone()],check:expected}
+    let owner=ProposedOwner {id:task.id.clone(),by:"editor"}
+    std.json.encode(ConductorPlan {evidence:facts,design,plan:ConductorJobs {tasks:[task]},
+        approve:ConductorApproval {by:q.owner.clone()},dispatch:ConductorDispatch {assignments:[owner]}})
+}
+
+@derive(std.Json)
+struct EditObservation {hold:bool,empty:bool,count:u64,context:std.json.Value= .Null,missing:bool}
+@derive(std.Json)
+struct EditStep {stop:str="",permission:bool=false}
+fn conductor_edit(q:EditObservation) -> str {
+    if q.hold {
+        if !q.empty {return reject_board("Conflicting hold and edits")}
+        if q.missing {return reject_board("'missing_context'")}
+        let reason=conductor_line(q.context) ?? return reject_board("Invalid evidence")
+        return std.json.encode(EditStep {stop:"Editor requested context: ${reason}"})
+    }
+    if q.count<1 || q.count>20 {return reject_board("Missing or excessive edits")}
+    std.json.encode(EditStep {})
+}
+
+@derive(std.Json)
+struct ReviewSignals {
+    originalControlExit:i32=0,originalDefectExit:i32,
+    expectedFailureObserved:bool=true,patchedDefectExit:i32,patchedControlExit:i32=0,
+}
+@derive(std.Json)
+struct ReviewWitness {red:i32,green:i32,notes:Vec<std.json.Value> = []}
+@derive(std.Json)
+struct PublicReview {
+    observed:ReviewSignals,
+    @std.Json(omit_empty:true) investigateRisks:Vec<std.json.Value> = [],
+}
+@derive(std.Json)
+struct ReviewPacketPlan {fields:PublicReview,schema:ConductorSchema,permission:bool=false}
+fn conductor_review(q:ReviewWitness) -> str {
+    if q.red!=1 || q.green!=0 {return reject_board("Missing test evidence")}
+    let fields=PublicReview {observed:ReviewSignals {originalDefectExit:q.red,patchedDefectExit:q.green}}
+    for note in q.notes {
+        if fields.investigateRisks.len()==8 {break}
+        fields.investigateRisks.push(note.clone())
+    }
+    std.json.encode(ReviewPacketPlan {fields,schema:conductor_schema(0)})
+}
+
+@derive(std.Json)
+struct ReviewVote {stage:str,id:str="repair",by:str="independent",note:str,pass:bool}
+@derive(std.Json)
+struct ReviewVotes {checks:Vec<ReviewVote>,permission:bool=false}
+fn conductor_verdict(q:std.json.Value) -> str {
+    let error="Incomplete review"
+    if !conduct_keys(q,["matches","protected","reason","risk"]) {return reject_board(error)}
+    let matches=proof_field(q,"matches").as_bool() ?? return reject_board(error)
+    let protected=proof_field(q,"protected").as_bool() ?? return reject_board(error)
+    // The host requests each fresh ticket before consuming that note.
+    // Invalid quality evidence cannot hide an earlier specification veto.
+    let checks:Vec<ReviewVote> = [
+        ReviewVote {stage:"spec",pass:matches,note:conductor_line(proof_field(q,"reason")) ?? ""},
+        ReviewVote {stage:"quality",pass:protected,note:conductor_line(proof_field(q,"risk")) ?? ""}]
+    std.json.encode(ReviewVotes {checks})
+}
+
+fn conductor_request(action:i32,text:str) -> str {
+    try {
+        if action==201 {return repair_modes(std.json.decode<RepairOptions>(text)?)}
+        if action==202 {
+            let count=std.json.decode<u64>(text)?
+            if count==0 || count>5000 {return reject_board("Invalid project")}
+            return std.json.encode(conductor_schema(count))
+        }
+        if action==203 {return conductor_plan(std.json.decode<RepairBrief>(text)?)}
+        if action==204 {return conductor_edit(std.json.decode<EditObservation>(text)?)}
+        if action==205 {return conductor_review(std.json.decode<ReviewWitness>(text)?)}
+        if action==206 {return conductor_verdict(std.json.Value.parse(text)?)}
+        if action==207 {
+            let lines=Vec.new<str>()
+            for value in std.json.decode<Vec<std.json.Value>>(text)? {
+                lines.push(conductor_line(value) ?? return reject_board("Invalid evidence"))
+            }
+            return std.json.encode(lines)
+        }
+        "invalid-conductor"
+    } catch {std.json.Bad {..}=>reject_board(if action==201 {"Unknown local decision stage"} else {"Invalid evidence"})}
+}
+
+test "a review requires both independent decisions in order" {
+    let review=std.json.Value.parse("{\"matches\":false,\"protected\":true,\"reason\":\"  first  objection \",\"risk\":null}")?
+    let result=std.json.decode<ReviewVotes>(conductor_verdict(review))?
+    assert !result.permission && result.checks[0].stage=="spec" && !result.checks[0].pass
+    assert result.checks[0].note=="first objection" && result.checks[1].note==""
+}
+
+test "local repair stages cannot expand a challenge into another external call" {
+    let q=RepairOptions {signal:.Str {value:"expected output"},stages:["diagnosis","repair"],challenge:true,remote:true,examples:true,observations:false}
+    assert repair_modes(q).contains("Use local workers")
+    q.remote=false
+    assert repair_modes(q).contains("withheld")
+    q.observations=true
+    let plan=std.json.decode<RepairModes>(repair_modes(q))?
+    assert plan.focus==["--rank"] && plan.check=="--screen" && !plan.permission
+}

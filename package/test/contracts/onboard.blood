@@ -1,0 +1,63 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn onboarding(args:Vec<str>,map:std.json.Value,exit:u64) -> std.json.Value needs {Api} fails {std.json.Bad,std.Malformed} {
+    let result=invoke("call",dev_input(args,map)?)?
+    same(result,"status",std.json.Value.from_u64(exit))?
+    if exit==1 {return field(result,"stderr")?}
+    std.json.Value.parse(qa_text(field(result,"stdout")?)?)?
+}
+
+fn approved_map(map:std.json.Value,exit:u64) -> std.json.Value needs {Api} fails {std.json.Bad,std.Malformed} {
+    onboarding(["--map","map.json"],map,exit)?
+}
+
+fn csv_fixture(side:str,rows:str) needs {Api} fails {std.json.Bad,std.Malformed} {
+    let _written=qa_prompt(side,rows)?
+}
+
+fn onboard_cases(id:i32) -> bool needs {Api} fails {std.json.Bad,std.Malformed} {
+    if id==3 {
+        let result=accepted("checkup",.Null)?
+        for key in ["verified","staleRejected","failingTestObserved"] {expect(result,key,"true")?}
+        return invoke("files",.Null)?==std.json.Value.parse("[]")?
+    }
+    csv_fixture("a","SKU,\"Unit, USD\",Run ID,Protected,Notes\r\n001,\"8,900\",a1,true,private\r\n002,50,a1,false,\"note\nonly\"")?
+    csv_fixture("b","Price,Version,SKU\n90,a1,001\n50,a1,002")?
+    if id==4 {
+        expect(onboarding(["--template","review.json"],.Null,0)?,"state","\"needs-mapping\"")?
+        let repeat=qa_text(onboarding(["--template","review.json"],.Null,1)?)?
+        if !std.text.lower(repeat).contains("exist") {return false}
+        return qa_text(onboarding(["--map","review.json"],.Null,1)?)?.contains("Missing mapped")
+    }
+    let revision="Revision,Amount,Order ID,Keep\na1,22,001,"
+    if id==1 {csv_fixture("a","Value,SKU,Price,Run ID,Protected\n50,001,50,01,true")?}
+    if id==2 {csv_fixture("a","${revision}false")?}
+    let proposal=onboarding([],.Null,0)?
+    let map=field(proposal,"map")?
+    if id==2 {
+        expect(proposal,"state","\"review-map\"")?
+        expect(approved_map(map,2)?,"findings","[[\"unexpected\",\"002\"],[\"wrong\",\"001\"]]")?
+        for suffix in ["yes","false,extra"] {
+            csv_fixture("a","${revision}${suffix}")?
+            let _error=approved_map(map,1)?
+        }
+        return true
+    }
+    expect(proof_path(map,["expected","fields"])?,"value","null")?
+    if id==1 {
+        let _reused=approved_map(qa_edit(map,"expected.fields.value","\"SKU\"")?,1)?
+        csv_fixture("a","SKU,sku,Price,Run ID,Protected\n01,02,50,01,true")?
+        let _duplicate=onboarding([],.Null,1)?
+        return true
+    }
+    expect(proposal,"state","\"needs-mapping\"")?
+    if std.json.encode(proposal).contains("private") {return false}
+    let _required=approved_map(map,1)?
+    let selected=qa_edit(map,"expected.fields.value","\"Unit, USD\"")?
+    expect(approved_map(selected,2)?,"findings","[[\"protected\",\"001\"]]")?
+    csv_fixture("b","Price,Version,SKU\n50,a1,002\n\"8,900\",a1,001")?
+    expect(approved_map(selected,0)?,"state","\"clean\"")?
+    csv_fixture("b","Version,Price,SKU\na1,50,002\na1,\"8,900\",001")?
+    std.text.lower(qa_text(approved_map(selected,1)?)?).contains("header")
+}

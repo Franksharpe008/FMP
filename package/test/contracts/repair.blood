@@ -1,0 +1,153 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Calls go through the real project bindings, including parsing, worker policies
+// and errors. Only an explicit ValueError can satisfy a negative case.
+fn check_repair(op:str,move arguments:Vec<std.json.Value>) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("check",review_member(op,vector(move arguments)))?
+}
+
+fn repaired(op:str,move arguments:Vec<std.json.Value>) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    field(check_repair(op,move arguments)?,"value")?
+}
+
+fn repair_rejected(op:str,move arguments:Vec<std.json.Value>) needs {Api} fails {std.Malformed,std.json.Bad} {
+    expect(check_repair(op,move arguments)?,"rejected","true")?
+}
+
+fn trace_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let path="p/backend.py"
+    let method="    def quote(self, n):\n        return n + 1\n"
+    let src=proof_string("class Cart:\n${method}")
+    let corpus=review_member(path,src)
+    let frame=patch(std.json.Value.parse("{\"file\":\"p/backend.py\",\"method\":\"quote\",\"line\":3}")?,"sha256",invoke("digest",src)?)?
+    let origin=repaired("locate",[frame.clone(),corpus.clone()])?
+    same(origin,"owner",proof_string("Cart.quote"))?
+    if id==0 {
+        let files=std.json.Value.parse("[\"ui.py\",\"catalog.py\",\"more.py\"]")?
+        let call=check_repair("reserve",[origin.clone(),files.clone(),proof_string("Error in p/backend.py:quote input")])?
+        expect(call,"value","[\"p/backend.py\",\"ui.py\",\"catalog.py\"]")?
+        same(call,"after",files)?
+        let selected=vector([proof_string(path)])
+        return repaired("reserve",[origin.clone(),selected.clone(),proof_string("selected")])?==selected
+    }
+    if id==1 {
+        for (key,value) in [("sha256","\"\""),("method","\"foo\""),("line","true"),("line","1"),("line","999"),("line","-1"),("extra","\"x\"")] {
+            repair_rejected("locate",[changed(frame,key,value)?,corpus.clone()])?
+        }
+        let text=qa_text(src)?
+        repair_rejected("locate",[frame.clone(),review_member(path,proof_string("${text}# new"))])?
+        return true
+    }
+    if id==2 {
+        for bad in ["/tmp/a.py","../a.py","p/tests/a.py","test_a.py","p/a_test.py","p//a.py","p/./a.py","p/.git/test.py"] {
+            repair_rejected("locate",[patch(frame,"file",proof_string(bad))?,review_member(bad,src)])?
+        }
+        repair_rejected("locate",[frame.clone(),std.json.object().finish()])?
+        return true
+    }
+    if id==3 {
+        for cause in ["p/backend.py:quotes","other/p/backend.py:quote","p/backend.py.bak:quote","quote","p/backend.py",""] {
+            repair_rejected("reserve",[origin.clone(),vector([proof_string("a.py")]),proof_string(cause)])?
+        }
+        return true
+    }
+    if id==4 {
+        let nested=proof_string("def outer():\n    def quote(n):\n        return n\n    return quote(1)\n")
+        repair_rejected("locate",[patch(frame,"sha256",invoke("digest",nested)?)?,review_member(path,nested)])?
+        return true
+    }
+    if id==5 {
+        let budget=std.json.Value.from_u64(100)
+        if repaired("include",[origin.clone(),src.clone(),proof_string("unrelated text"),budget.clone()])?!=proof_string(method) {return false}
+        if repaired("include",[origin.clone(),src.clone(),src.clone(),budget.clone()])?!=src {return false}
+        repair_rejected("include",[origin.clone(),src.clone(),proof_string(""),std.json.Value.from_u64(5)])?
+        return true
+    }
+    false
+}
+
+fn trace_route_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let origin=std.json.Value.parse("{\"file\":\"core.py\",\"owner\":\"Logic.cost\",\"line\":5}")?
+    let proof=std.json.Value.parse("{\"input\":\"12\",\"output\":\"0\",\"expected\":\"12\",\"control\":\"0 stays 0\"}")?
+    if id==0 {
+        for (menu,position) in [("[\"one.py\",\"core.py\"]","[2]"),("[\"core.py\",\"other.py\"]","[1]")] {
+            let r=repaired("route",[origin.clone(),proof.clone(),std.json.Value.parse(menu)?])?
+            expect(r,"files",position)?
+            expect(r,"symbols","[\"Logic.cost\"]")?
+            same(r,"contrast",field(proof,"control")?)?
+            if !qa_text(field(r,"cause")?)?.contains("core.py:Logic.cost") {return false}
+        }
+        return true
+    }
+    if id==1 {
+        for bad in ["[]","[\"core.py\",\"core.py\"]","[\"different.py\"]"] {
+            repair_rejected("route",[origin.clone(),proof.clone(),std.json.Value.parse(bad)?])?
+        }
+        let menu=vector([proof_string("core.py")])
+        for (key,value) in [("input","\"0\""),("control","\"12\""),("output","\"\""),("expected","42"),("key","\"x\"")] {
+            repair_rejected("route",[origin.clone(),changed(proof,key,value)?,menu.clone()])?
+        }
+        repair_rejected("route",[origin.clone(),patch(proof,"output",proof_string(proof_repeat("x",301)))?,menu.clone()])?
+        repair_rejected("route",[origin.clone(),std.json.object().finish(),menu.clone()])?
+        return true
+    }
+    false
+}
+
+fn owner_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let query=proof_string("render HTML")
+    let symbol=vector([proof_string("Item")])
+    if id==0 {
+        let files=std.json.Value.parse("{\"item.py\":\"class Item(Asset): pass\",\"html.py\":\"def _visit_Asset(x): pass\"}")?
+        qa_equal(repaired("inspect",[files.clone(),vector([proof_string("item.py")]),symbol,query])?,"[[\"html.py\",[\"_visit_Asset\"]]]")?
+        return true
+    }
+    if id==1 || id==2 {
+        let files=review_member("a.py",proof_string("class Item:pass"))
+        let visit=proof_string("def _visit_Item(x): pass")
+        if id==1 {
+            files=patch(patch(files,"a/html.py",visit)?,"b/html.py",visit)?
+        } else {
+            files=patch(patch(patch(files,"b.py",proof_string(""))?,"c.py",proof_string(""))?,"html.py",visit)?
+        }
+        let used=std.json.Value.parse(if id==1 {"[\"a.py\"]"} else {"[\"a.py\",\"b.py\",\"c.py\"]"})?
+        qa_equal(repaired("inspect",[files.clone(),used,symbol,query])?,"[]")?
+        return true
+    }
+    if id==3 {
+        let names=repaired("prioritize",[proof_string("def _render_Invoice(self,x): pass"),vector([proof_string("Invoice")]),proof_string("print")])?
+        for i in 0..proof_length(names)? {if at_index(names,i)?==proof_string("_render_Invoice") {return true}}
+    }
+    false
+}
+
+fn import_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let front="p/front.py"
+    let owner="p/math.py"
+    let function=proof_string("def foo(): return 2")
+    let approved=vector([proof_string(front)])
+    let names=vector([proof_string("foo")])
+    let files=review_member(owner,function)
+    if id==0 {
+        files=patch(files,front,proof_string("def show():\n    from .math import foo as bar\n    return bar()\n"))?
+        let alias=vector([proof_string("bar")])
+        qa_equal(repaired("imported_owners",[files.clone(),approved.clone(),alias.clone()])?,"[[\"p/math.py\",[\"foo\"]]]")?
+        qa_equal(repaired("imported_owners",[files.clone(),approved.clone(),names.clone()])?,"[]")?
+        qa_equal(repaired("imported_owners",[files.clone(),vector([proof_string(front),proof_string(owner)]),alias.clone()])?,"[]")?
+        return true
+    }
+    if id==1 {
+        files=patch(files,front,proof_string("from .math import foo"))?
+        for (key,value) in [("p/math/__init__.py","def foo(): return 2"),("p/math.py","def foo(): pass\ndef foo(): pass"),
+            ("p/front.py","from .math import foo\nfrom .other import foo"),("p/front.py","from ..math import foo"),
+            ("p/front.py","from absent import foo"),("p/front.py","from tests.foo import foo")] {
+            let changed_files=patch(files,key,proof_string(value))?
+            if value=="from tests.foo import foo" {changed_files=patch(changed_files,"tests/foo.py",proof_string("def foo(): pass"))?}
+            qa_equal(repaired("imported_owners",[changed_files,approved.clone(),names.clone()])?,"[]")?
+        }
+        qa_equal(repaired("imported_owners",[files.clone(),std.json.Value.parse("[\"p/front.py\",\"abc\",\"def\"]")?,names.clone()])?,"[]")?
+        return true
+    }
+    false
+}

@@ -1,4 +1,5 @@
-import {test} from 'node:test'
+import {repairs} from './repair-api.mjs'
+import {contracts} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
@@ -6,65 +7,12 @@ import {evolve,compareTrial} from '../skills/fmp/scripts/dev-evolve.mjs'
 import {adapt} from '../skills/fmp/scripts/dev-cycle.mjs'
 import {stamp} from '../skills/fmp/scripts/dev-workspace.mjs'
 const cwd=fileURLToPath(new URL('../skills/fmp/scripts/',import.meta.url))
-const scope={project:'task',environment:'env',model:'model',evaluator:'test',version:'new'}
 const run=body=>execFileSync('python3',['-B','-c',body],{cwd,encoding:'utf8'}).trim()
-const build=states=>{
- const h={policy:'context',scope,goal:55,size:states.length,events:[]}
- for(const state of states){
-  const a=evolve(h)
-  h.events.push({scope:a.scope,policy:a.trial,state,case:'task'+h.events.length})
- }
- return h
-}
-test('missing implementation and reviewer veto lead to different, bounded recovery paths',()=>{
- const history=build(['missing-context','verified','review-blocked'])
- const prior=adapt({history,recoveries:[]})
- assert.equal(prior.method,'locate')
- assert.equal(prior.maxProposals,1)
- const after=adapt({history,recoveries:[{case:prior.case,state:'verified',revision:prior.revision}]})
- assert.equal(after.method,'counterexample')
- assert.equal(after.firstPass,1)
- assert.equal(after.firstPassHit,false)
- assert.equal(after.recovered,1)
- assert.equal(after.permission,false)
- assert.equal(after.credit,'recovery-only')
-})
-test('review block prevents promotion despite other qualifying fresh improvements',()=>{
- const h=build(['review-blocked','verified','verified','verified'])
- const cases=h.events.map((e,i)=>{
-  const input=stamp([i]),arm=(version,state,ms)=>({version,state,input,ms,scope:e.scope})
-  return {id:e.case,fresh:i>1,input,before:arm('old',i===0||i===2?'ineffective':'verified',20),after:arm('new',e.state,10)}
- })
- const d=compareTrial({baseline:'old',candidate:'new',scope,cases})
- assert.equal(d.keep,false)
- assert.equal(d.reason,'hold')
-})
-test('typed feedback cannot turn a hold, a stale reply or incomplete evidence into success',()=>{
- run(`from feedback import classify
-def result(**r):
- x=classify(r)
- assert not x['automaticRetry'] and not x['permission']
- return x['state']
-assert result(stage='context',error='Editor requested context: missing caller')=='missing-context'
-assert result(stage='review',review={'protected':False},error='Review requested changes')=='review-blocked'
-assert result(stage='review',error='Unbound worker reply')=='stale'
-assert result(stage='review',error='Process timed out')=='interrupted'
-assert result(stage='verified',verified=True)=='interrupted'
-assert result(stage='target',error='Defect remained',controlsAfterMiss=True)=='wrong-behavior'`)
-})
-test('read-only visitor hints are bounded and exclude editable files',()=>{
- run(`from owner_graph import support
-repo={'a.py':'class Invoice:pass','print/code.py':'def _print_Invoice(self,v): return v.price','print/log.py':'def _print(self,v): pass'}
-h=support(repo,['print/log.py'],'print Invoice')
-assert len(h)==1 and h[0][:2]==['print/code.py','_print_Invoice']
-assert sum(len(t) for _,_,t in support({f'print/{n}.py':'def _print(self,v): return '+repr('x'*1200) for n in range(10)},[],'print Invoice',2100))<=2100
-assert not support(repo,[],'sum prices')`)
-})
-test('same method in many classes selects the one tied to the report',()=>{
- run(`from scope24 import focus
-text=''.join('class Unit%d:\\n    def estimate(self):\\n        return %d\\n'%(j,j) for j in range(180))
-assert 'return 167' in focus(text,'Unit167.estimate', ['estimate'],1600)`)
-})
+repairs(46,[
+  "typed feedback cannot turn a hold, a stale reply or incomplete evidence into success",
+  "read-only visitor hints are bounded and exclude editable files",
+  "same method in many classes selects the one tied to the report"
+])
 import {mkdtempSync,writeFileSync,readFileSync,rmSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -97,17 +45,10 @@ print(json.dumps(dict(role=j['role'],answer=a,token=j['token'])))`)
  }
  const r=call('--run',call('--prepare',job))
  assert.equal(readFileSync(join(root,'viewer.py'),'utf8'),original)
- assert.equal(r.permission,false)
- assert.equal(r.feedback.automaticRetry,false)
  return r
 }
-for(const [mode,state] of [['hold','missing-context'],['veto','review-blocked'],['good','verified']]){
- test('conductor preserves inherited dispatch and patch context on '+mode,t=>{
-  const r=isolated(t,mode)
-  assert.equal(r.feedback.state,state,JSON.stringify(r))
-  assert.equal(r.verified,mode==='good')
-  assert.equal(r.calls.length,mode==='hold'?2:3)
-  if(mode==='good')assert.ok(r.staleRejected)
-  else assert.equal(r.receipt,undefined)
- })
-}
+contracts(63,[
+ "missing implementation and reviewer veto lead to different, bounded recovery paths",
+ "review block prevents promotion despite other qualifying fresh improvements",
+ ...["hold","veto","good"].map(x=>"conductor preserves inherited dispatch and patch context on "+x)
+],t=>({evolve,adapt,compareTrial,stamp,run:mode=>isolated(t,mode)}))

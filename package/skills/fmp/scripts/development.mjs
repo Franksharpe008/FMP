@@ -13,16 +13,6 @@ function guides([op,name,file]){
  return worktree(117,{op,name,file,version,documents},65536).guide
 }
 const text=x=>typeof x==='string'?x:''
-function checkPaths(jobs){
- // A host may expand a character to multiple code points when folding
- // Unicode paths. Check the exact local fold as well as the native one.
- const used=new Set()
- for(const {files,tests} of jobs)for(const f of [...files,...tests]){
-  const key=f.toLowerCase()
-  need(!used.has(key),'Conflicting file ownership. Combine related tasks.')
-  used.add(key)
- }
-}
 function report(s,root,op='status'){
  let stale=false
  if(s?.team&&s.final){
@@ -55,14 +45,9 @@ function packet(s,task){
  const proofs=Object.fromEntries(s.tasks.map(t=>[t.id,t.green?.files]))
  return worktree(117,{op:'packet',revision:s.revision,design:s.design,task,proofs},262144).packet
 }
-function task(s,key){const t=s.tasks.find(x=>x.id===key);need(t&&s.phase==='build'&&inspectBoard(s).ready.includes(key),'Task is not ready');return t}
+const task=(s,key)=>s.tasks[worktree(211,{board:boardFacts(s),key:text(key)}).index]
 // Preserve the actual journal object and job references. The concurrency
 // guard binds the original bytes to that object for the whole transaction.
-function update(s,action,key,facts,event){
- const {change,fields}=worktree(119,{board:boardFacts(s),action,key:text(key),revision:s.revision,...facts},32768)
- Object.assign(event,fields)
- applyChange(s,change)
-}
 function applyChange(s,change,rows){
  const apply=(target,fields)=>{
   for(const [name,value] of Object.entries(fields)){
@@ -129,12 +114,11 @@ function preliminary(root,s){
  return s.team&&process.env.FMP_FAST_GROUPS==='1'?sessionOperation(()=>snapshot(root),true):snapshot(root)
 }
 export function development(args,x={},cwd=process.cwd(),parallelReport=false,slot=null,session=null){
- const op=args[0]||'status'
- if(['catalog','guide'].includes(op))return guides(args)
+ const op=args[0]||'status',{kind,write,field}=worktree(210,text(op))
+ if(kind==='guide')return guides(args)
  const root=workspace(cwd)
- if(op==='isolate')return isolate(root,args[1])
- const read=['board','branch-packet','handoff','verify-handoff','status','diagnose','packet','history'].includes(op)
- const file=journal(root,!read)
+ if(kind==='isolate')return isolate(root,args[1])
+ const file=journal(root,write)
  let s=load(file)
  if(s?.team&&!(op==='design'&&s.phase==='closed')&&op!=='park')assertBranch(root,s)
  if(op==='board'){
@@ -143,9 +127,9 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   return r
  }
  if(op==='branch-packet')return branchPacket(root,s)
- if(['status','history','diagnose'].includes(op))return report(s,root,op)
+ if(kind==='report')return report(s,root,op)
  need(s||op==='design','Start a development design first')
- if(op==='handoff'||op==='verify-handoff'){
+ if(kind==='handoff'){
   need(s.final&&['finish','closed'].includes(s.phase)&&stamp(preliminary(root,s))===s.final.snapshot,'Missing or stale final evidence')
   const packet={protocol:'fmp/dev/1',revision:s.revision,scope:stamp(file),plan:stamp([s.design,s.tasks]),baseline:s.baseline.snapshot,tree:s.final.snapshot,proof:stamp(s.final)}
   if(s.team)packet.branchEvidence=approvedBranch(root,s)
@@ -160,8 +144,8 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  const rev=x.revision,model=profile(process.env.FMP_PROFILE||'default')
  const event={action:op,model,at:new Date().toISOString()}
  let prepared,assigned
- if(['design','plan','approve','finish'].includes(op)){
-  const input=op==='design'?x:op==='plan'?x.tasks:op==='approve'?x.by:x.decision
+ if(kind==='project'){
+  const input=field?x[field]:x
   const {project,fields,team}=worktree(175,{action:op,phase:s?.phase,revision:rev,prior:!!s,input,missing:input===undefined,
    previous:op==='design'&&s?{goal:s.design.goal,decision:s.decision,verified:s.final?.snapshot}:undefined,
    current:op==='finish'&&s.phase==='finish'&&stamp(preliminary(root,s))===s.final?.snapshot},4194560)
@@ -169,7 +153,8 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
    s={...project,history:s?.history??[]}
    if(team)s.team=createTeam(root)
   }else{
-   if(op==='plan')checkPaths(project.tasks)
+   // Check the host Unicode fold as well as the native one.
+   if(op==='plan')worktree(214,project.tasks.flatMap(t=>[...t.files,...t.tests].map(f=>f.toLowerCase())))
    if(op==='approve'){project.approvedSnapshot=stamp(snapshot(root));event.plan=stamp([s.design,s.tasks])}
    if(op==='finish')approvedBranch(root,s)
    Object.assign(s,project)
@@ -200,21 +185,22 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
    })
   }
   return record(runCheck(s,root,prepared))
- }else if(op==='dispatch'){
-  assigned=assign(s,x.assignments)
-  event.assignments=assigned.map(t=>({id:t.id,by:t.worker}))
- }else if(op==='branch-review'){
-  need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
-  const pkg=branchPacket(root,s),key=x.pass?undefined:x.id
-  update(s,op,key,{input:x,current:x.token===pkg.token,token:pkg.token,files:s.tasks.find(t=>t.id===key)?.green?.files},event)
- }else if(op==='review'){
-  const t=task(s,x.id)
-  const rows=reviewSnapshot(s,t,root,session?.lastGroup)
-  const files=subset(rows,[...t.files,...t.tests])
-  update(s,op,t.id,{input:x,files,current:t.green?.files===files,matched:!s.team||x.token===ticket(s,t)},event)
- }else if(['claim','respond','debug','reopen','park'].includes(op)){
-  const files=op==='respond'?s.tasks.find(t=>t.id===x.id)?.green?.files:undefined
-  update(s,op,x.id,{input:x,files},event)
+ }else if(kind==='dispatch'){
+  assigned=assign(s,x.assignments,event)
+ }else if(kind==='edit'){
+  let token,files
+  if(op==='branch-review'){
+   need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
+   token=branchPacket(root,s).token
+  }else if(op==='review'){
+   const t=task(s,x.id)
+   files=subset(reviewSnapshot(s,t,root,session?.lastGroup),[...t.files,...t.tests])
+   if(s.team)token=ticket(s,t)
+  }
+  const {change,fields}=worktree(212,{action:op,board:boardFacts(s),revision:rev,input:x,
+   key:text(x.id),submitted:text(x.token),token,files,marks:s.tasks.map(t=>text(t.green?.files))},32768)
+  Object.assign(event,fields)
+  applyChange(s,change)
  }else throw Error('Unknown development action')
  return record()
  function record(observation){

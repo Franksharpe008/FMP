@@ -1,0 +1,83 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn agent_completion() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let sample=patch(std.json.Value.parse("{\"attempt\":\"current\",\"tool\":\"read\"}")?,"inputDigest",qa_prompt("digest","first")?)?
+    let done=patch(sample,"status",proof_string("completed"))?
+    let good=vector([sample.clone(),done.clone(),.Bool {value:true}])
+    expect(invoke("completion",good)?,"accepted","true")?
+    for event in [std.json.Value.Null,patch(done,"attempt",proof_string("old"))?,
+        patch(done,"inputDigest",qa_prompt("digest","other")?)?,patch(done,"tool",proof_string("guess"))?,
+        patch(done,"status",proof_string("started"))?] {
+        expect(invoke("completion",qa_replace(good,1,event)?)?,"accepted","false")?
+    }
+    let pair=vector([sample,done])
+    expect(invoke("completion",pair)?,"accepted","false")?
+    for value in ["false","1","\"yes\""] {
+        expect(invoke("completion",qa_append(pair,std.json.Value.parse(value)?)?)?,"accepted","false")?
+    }
+}
+
+fn agent_solve(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let options=std.json.Value.parse("{\"input\":{\"rows\":[2,4,5]},\"scope\":{\"project\":\"unit\",\"profile\":\"model\",\"environment\":\"dev\",\"evaluator\":\"even\"}}")?
+    if id==1 {
+        let r=invoke("resolve",changed(options,"names","[\"model\",\"native\",\"extra\"]")?)?
+        let out=field(r,"out")?
+        expect(out,"state","\"verified\"")?
+        expect(out,"answer","2")?
+        if proof_length(field(out,"trace")?)?!=2 {fail std.Malformed {at:510}}
+        expect(r,"calls","1")?
+        expect(r,"reason","\"answer failed\"")?
+        expect(field(r,"input")?,"rows","[2,4,5]")?
+    } else if id==2 {
+        let r=invoke("resolve",changed(options,"names","[\"first\",\"second\",\"error\"]")?)?
+        expect(field(r,"out")?,"state","\"unresolved\"")?
+        expect(r,"undefinedAnswer","true")?
+        qa_equal(qa_columns(proof_path(r,["out","trace"])?,"reason")?,"[\"missing tool event\",\"different attempt\",\"execution failed\"]")?
+        rejected("resolve",changed(options,"names","[\"first\",\"first\"]")?)?
+    } else {
+        let q=changed(options,"names","[\"late\"]")?
+        let stopped=invoke("resolve",changed(q,"abort","true")?)?
+        expect(field(stopped,"out")?,"state","\"cancelled\"")?
+        expect(stopped,"calls","0")?
+        expect(field(invoke("resolve",changed(q,"budgetMs","3")?)?,"out")?,"state","\"time budget\"")?
+    }
+}
+
+fn agent_labels() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let labels=["0","00","X","x","é","é"]
+    let rows=Vec.new<std.json.Value>()
+    let expected=Vec.new<std.json.Value>()
+    for a in labels {for b in labels {for c in labels {for d in labels {
+        let left=vector([proof_string(a),proof_string(b)])
+        let right=vector([proof_string(c),proof_string(d)])
+        expected.push(.Bool {value:std.json.encode(left)!=std.json.encode(right)})
+        rows.push(vector([proof_string(a),proof_string(b),proof_string(c),proof_string(d)]))
+    }}}}
+    rows.len()==1296 && invoke("restartFlags",vector(rows))?==vector(expected)
+}
+
+fn agent_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {agent_completion()?}
+    else if id<4 {agent_solve(id)?}
+    else if id==4 {
+        let cards=Vec.new<std.json.Value>()
+        for name in ["alpha","bravo","charlie"] {
+            let card=std.json.Value.parse("{\"lesson\":\"Check the full request.\",\"eligible\":true,\"profile\":\"unit\"}")?
+            let tags=vector([proof_string("ticket"),proof_string(name)])
+            cards.push(patch(patch(card,"id",proof_string(name))?,"tags",tags)?)
+        }
+        let q=vector([proof_string("ticket alpha bravo charlie"),vector(cards),proof_string("unit")])
+        if proof_length(invoke("focus",q)?)?!=2 {return false}
+        qa_equal(invoke("focus",qa_replace(q,2,proof_string("other"))?)?,"[]")?
+        qa_equal(invoke("focus",qa_replace(q,0,proof_string("unrelated"))?)?,"[]")?
+    } else if id==5 {
+        let rows=std.json.Value.parse("[[\"R\",\"01\",\"R\",\"01\"],[\"R\",\"01\",\"r\",\"01\"],[\"R\",\"01\",\"R\",\"1\"],[\"1\",\"2\",\"2\",\"1\"]]")?
+        qa_equal(accepted("cli",rows)?,"{\"stale\":[false,true,true,true]}")?
+        for bad in ["[]","[null]","[[\"r\",\"a\",\"r\"]]","[[1,\"a\",\"r\",\"a\"]]","[[\"a\",\"b\",\"a\",\" \"]]"] {
+            rejected("restartFlags",std.json.Value.parse(bad)?)?
+        }
+        rejected("sparse",std.json.Value.from_u64(4))?
+    } else {return agent_labels()?}
+    true
+}

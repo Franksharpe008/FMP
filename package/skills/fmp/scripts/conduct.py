@@ -9,13 +9,6 @@ def need(ok,cause):
     if not ok:raise ValueError(cause)
 def pack(x):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
 def freeze(x):return hashlib.sha256(pack(x).encode()).hexdigest()
-def obj(**props):
-    return dict(type='object',additionalProperties=False,properties=props,required=list(props))
-string={'type':'string'}
-def strings():return dict(type='array',items=string)
-def line(x):
-    need(isinstance(x,str) and x.strip() and not any(ord(c)<32 and not c.isspace() for c in x),'Invalid evidence')
-    return ' '.join(x.split())[:480]
 def command(v):
     need(isinstance(v,list) and v and all(type(s)==str and s for s in v) and Path(v[0]).is_absolute() and os.access(v[0],os.X_OK),'Trusted absolute executable required')
     return v
@@ -69,18 +62,16 @@ def conduct(job,log,scratch,cli):
     need(job['worker']!=job['reviewer'],'Use a separate reviewer')
     for k in ('worker','reviewer','target','baseline'):command(job[k])
     need(job['target']!=job['baseline'],'Distinct controls required')
-    issue=job['issue'];line(issue)
-    upgrades=job.get('retroPlus',[])
-    need(type(upgrades)==list and len(set(upgrades))==len(upgrades) and set(upgrades)<={'diagnosis','repair','recovery'},'Unknown local decision stage')
-    signal=line(job['signal'])
-    if job.get('challenge'):
-        need('codex-once' not in job['worker'],'Use local workers for follow-up challenges')
-        if 'examples' in job['challenge']:
-            need('observations' in job['challenge'],'Examples require separate withheld observations')
-        if 'observations' in job['challenge']:appeal.validate(job['challenge']['observations'])
+    def policy(rule,data):return feedback.policy('repair-'+rule,data,cli[0])
+    issue=job['issue']
+    policy('lines',[issue])
+    extra=job.get('challenge') or {}
+    modes=policy('modes',dict(stages=job.get('retroPlus',[]),signal=job['signal'],challenge=bool(extra),remote='codex-once' in job['worker'],
+                              examples='examples' in extra,observations='observations' in extra))
+    if 'observations' in extra:appeal.validate(extra['observations'])
     name=job['testPath']
     need(re.fullmatch(r'[a-zA-Z][\w-]*\.(txt|json|py)',name) and name not in job['paths'],'Invalid test path')
-    goal=line(job['goal']);owner=line(job['by'])
+    goal,owner=policy('lines',[job['goal'],job['by']])
     env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','FMP_')) and k not in ('NODE_OPTIONS','PYTHONPATH','PYTHONHOME')}
     env.update(FMP_HOME=str(scratch/'state'),FMP_PERSON='conductor',FMP_PROFILE='repair',FMP_PROJECT='isolated',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_TERMINAL_PROMPT='0')
     root=scratch/'work';root.mkdir()
@@ -126,16 +117,15 @@ def conduct(job,log,scratch,cli):
         import trace_origin
         origin=trace_origin.locate(job['traceOrigin'],corpus)
         log['traceOrigin']=origin
-    ranked='diagnosis' in upgrades
-    mapping=search(issue,corpus,ranked,cli[0])
-    tip=api('focus',mapping,'--rank') if ranked else api('focus',mapping)
+    mapping=search(issue,corpus,bool(modes['focus']),cli[0])
+    tip=api('focus',mapping,*modes['focus'])
     # Use approved paths only. Give the investigator context around exact hits.
     excerpts=[]
     for entry in tip['candidates']:
         text=corpus[entry['file']].splitlines()
         chunks=['\n'.join(text[max(0,h['line']-4):h['line']+5])[:750] for h in entry['hits']]
         excerpts.append([menu['files'].index(entry['file'])+1,entry['file'],chunks])
-    schema=obj(files=dict(type='array',minItems=1,maxItems=3,items=dict(type='integer',minimum=1,maximum=len(menu['files']))),symbols=strings(),cause=string,trigger=string,expected=string,contrast=string,approach=string,alternative=string)
+    schema=policy('schema',len(menu['files']))
     discovery=dict(issue=issue,goal=goal,excerpts=excerpts,menu=list(enumerate(menu['files'],1)))
     if origin:discovery['traceOrigin']=origin
     if job.get('publicTrace'):
@@ -179,28 +169,25 @@ def conduct(job,log,scratch,cli):
     original={f:corpus[f] for f in files}
     need(api('focus',dict(mapping,prior=tip),'--verify')['matched'],'Stale map')
     names,locations=anchors(nav,original)
-    evidence={k:line(nav[k]) for k in ('cause','trigger','expected','contrast','approach','alternative')}
-    need(evidence['approach']!=evidence['alternative'] and evidence['trigger']!=evidence['contrast'],'Indistinguishable alternatives or control')
+    plan=policy('plan',dict(facts=nav,goal=goal,owner=owner,files=files,testPath=name))
+    evidence=plan['evidence']
     log.update(diagnosis=evidence,locations=locations,files=files,stage='baseline')
     for f,v in original.items():
         path=root/f;path.parent.mkdir(exist_ok=True,parents=True);path.write_text(v)
     git('init','-qb','repair')
     before=commit('Starting revision')
-    acceptance=evidence['expected']
-    dev('design',scope='project',team=True,goal=goal,accept=[acceptance,evidence['contrast']],alternatives=[evidence['approach'],evidence['alternative']],choice=0)
-    dev('plan',tasks=[dict(id='repair',outcome=goal,files=files,tests=[name],check=acceptance,resources=['source'])])
-    dev('approve',by=owner)
+    for action in ('design','plan','approve'):dev(action,**plan[action])
     base=job['baseline'];target=job['target']
     need(dev('run','baseline','--',*base)['check']['exit']==0,'Baseline failed')
-    brief=dev('dispatch',assignments=[dict(id='repair',by='editor')])['packets'][0]
+    brief=dev('dispatch',**plan['dispatch'])['packets'][0]
     (root/name).write_text(job['evidence'])
     log['stage']='red'
-    red=dev('run','red','repair','--',*target,signal=signal)['check']
+    red=dev('run','red','repair','--',*target,signal=modes['signal'])['check']
     need(red['exit']==1 and all((root/f).read_text()==v for f,v in original.items()),'Failure not reproduced on original')
     log['diagnosisProof']=freeze([menu['snapshot'],locations,evidence,red['output']])
     # The editor receives no grading assets or hidden test details.
     ctx=dict(task='repair',issue=issue,sources=[dict(file=k,source=v)for k,v in original.items()],selected=files)
-    prior=api('repair',ctx,'--lean') if 'repair' in upgrades else api('repair',ctx)
+    prior=api('repair',ctx,*modes['prepare'])
     visible={k:src.focus(v,query,owner_graph.prioritize(v,names,query),88000//len(files))for k,v in original.items()}
     if origin:
         f=origin['file']
@@ -224,14 +211,14 @@ def conduct(job,log,scratch,cli):
     result=request('edit',editor,schema)
     log['proposals'].append(result)
     need(git('rev-parse','HEAD')==before and (root/name).read_text()==job['evidence'],'Workspace changed before edit')
-    if result.get('decision')=='hold':
-        need(result.get('edits')==[],'Conflicting hold and edits')
-        line(result['missing_context'])
+    hold=result.get('decision')=='hold'
+    step=policy('edit',dict(hold=hold,empty=result.get('edits')==[],count=0 if hold else len(result['edits']),
+                            context=result.get('missing_context'),missing='missing_context' not in result))
+    if step['stop']:
         log['stage']='context'
-        raise ValueError('Editor requested context: '+line(result['missing_context']))
-    need(1<=len(result['edits'])<=20,'Missing or excessive edits')
+        raise ValueError(step['stop'])
     proposal=src.apply(result,original)
-    verdict=api('repair',dict(context=ctx,prior=prior,proposal=proposal),'--screen' if 'repair' in upgrades else '--check')
+    verdict=api('repair',dict(context=ctx,prior=prior,proposal=proposal),modes['check'])
     if 'screen' in verdict:
         log['preflight']={k:verdict[k] for k in ('screen','notes','proposal')}
     need(verdict['action']=='test','No verified replacement')
@@ -273,7 +260,7 @@ def conduct(job,log,scratch,cli):
         text=run(cmd+[str(spec)])
         need(hashlib.sha256(spec.read_bytes()).hexdigest()==extra['sha256'],'Challenge changed')
         need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Challenge changed implementation')
-        challenge=dict(objection=line(extra['objection']),executed=spec.read_text()[:2800],exit=0,proof=freeze([job['contract'],head,changes,extra['sha256'],text]))
+        challenge=dict(objection=policy('lines',[extra['objection']])[0],executed=spec.read_text()[:2800],exit=0,proof=freeze([job['contract'],head,changes,extra['sha256'],text]))
         if 'observations' in extra:
             if 'examples' in extra:
                 questions,examples=appeal.checked_examples(extra['observations'],extra['examples'],text)
@@ -284,9 +271,8 @@ def conduct(job,log,scratch,cli):
         log['challenge']=challenge
     log['stage']='review'
     need(len(patch)<=18000,'Require human review for this diff')
-    reviewData=dict(issue=issue,patch=patch,sourceContext=git('diff','--unified=14',before,head,'--',*changes)[:6500],observed=dict(originalControlExit=0,originalDefectExit=red['exit'],expectedFailureObserved=True,patchedDefectExit=green['exit'],patchedControlExit=0))
-    if log.get('preflight',{}).get('notes'):
-        reviewData['investigateRisks']=log['preflight']['notes'][:8]
+    public=policy('review',dict(red=red['exit'],green=green['exit'],notes=log.get('preflight',{}).get('notes') or []))
+    reviewData=dict(issue=issue,patch=patch,sourceContext=git('diff','--unified=14',before,head,'--',*changes)[:6500],**public['fields'])
     if questions:
         # Neither the expected answers, executed test script nor actual results go to this reviewer.
         if 'examples' in extra:
@@ -297,14 +283,15 @@ def conduct(job,log,scratch,cli):
         log['predictions']=predictions
         review=appeal.grade(predictions,extra['observations'])
     else:
-        review=request('review',dict(reviewData,challenge=challenge),obj(matches=boolType,protected=boolType,reason=string,risk=string))
-    need(set(review)=={'matches','protected','reason','risk'} and all(type(review[k])==bool for k in ('matches','protected')),'Incomplete review')
+        review=request('review',dict(reviewData,challenge=challenge),public['schema'])
+    votes=policy('votes',review)['checks']
     log['review']=review
     need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Work changed during review')
-    for stage,key,field in [('spec','matches','reason'),('quality','protected','risk')]:
+    for vote in votes:
         ticket=dev('board',read=True)['active'][0]['token']
-        dev('review',stage=stage,id='repair',by='independent',token=ticket,note=line(review[field]),**{'pass':review[key]})
-        need(review[key],'Review requested changes')
+        need(vote['note'],'Invalid evidence')
+        dev('review',token=ticket,**vote)
+        need(vote['pass'],'Review requested changes')
     log['stage']='regression'
     need(dev('run','verify','--',*base)['check']['exit']==0,'Regression detected')
     log['stage']='branch'
@@ -331,7 +318,6 @@ def conduct(job,log,scratch,cli):
     source.write_bytes(content)
     receive();fresh()
     log.update(stage='verified',staleRejected=True,receipt=receipt,verified=True)
-boolType={'type':'boolean'}
 if __name__=='__main__':
     start=time.monotonic()
     log=dict(stage='manifest',verified=False,permission=False,calls=[],checks=[],usage=[],proposals=[])

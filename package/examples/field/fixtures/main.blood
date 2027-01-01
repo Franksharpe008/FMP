@@ -12,6 +12,13 @@ fn eval_trial(action:i32,src:str) -> str fails {std.json.Bad} {
     if action==3 {
         if replay(std.json.decode<Observations>(src)?) is Option.Some(result) {return std.json.encode(result)}
     }
+    if action==4 {return std.json.encode(dispatch_cases())}
+    if action==5 {
+        if src=="null" {return std.json.encode(review_trials())}
+        if checkpoint(std.json.decode<Frames>(src)?) is Option.Some(result) {return std.json.encode(result)}
+    }
+    if action==6 {return std.json.encode(label_plan(std.json.decode<LabelSpec>(src)?))}
+    if action==7 {return question(std.json.decode<Question>(src)?)}
     ""
 }
 
