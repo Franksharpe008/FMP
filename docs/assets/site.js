@@ -286,22 +286,6 @@ byId('corrected').onclick=()=>{
   checkBatch(true)
 }
 byId('save-report').onclick=()=>{if(report)save('fmp-report.json',report)}
-for(const button of all('.copy'))button.onclick=async()=>{
-  const code=button.previousElementSibling
-  const report=byId('copy-status')
-  button.parentElement.after(report)
-  try{
-    await navigator.clipboard.writeText(code.textContent)
-    byId('copy-status').textContent='Copied '+button.dataset.what+'.'
-  }catch{
-    const range=document.createRange()
-    range.selectNodeContents(code)
-    const selection=getSelection()
-    selection.removeAllRanges();selection.addRange(range)
-    byId('copy-status').textContent='Command selected. Copy it with your keyboard or device menu.'
-  }
-}
-
 // Assistants receive the checker’s result and aggregate counts. Keep raw CSV rows,
 // IDs and example values out of their context. Suggestions never decide a check.
 const toolHelp=(()=>{

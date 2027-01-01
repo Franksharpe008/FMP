@@ -2,9 +2,13 @@
 
 # FMP · First Motion Protocol
 
+[**Download ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Install with Git**](#install) · [**ZIP setup**](#prefer-a-download) · [**Setup & undo**](START.md) · [**Verify the ZIP**](docs/downloads/SHA256.txt)
+
+If FMP helps you, use **Star** at the top of this page to save the project for later.
+
 **An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
 
-[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
+[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Read the engine**](package/engine/main.blood)
 
 [**Field tests**](BENCHMARKS.md) · The FMP development build finished first in 46 of 46 six-worker coordination trials against Superpowers’ helpers, with a median speed ratio of **1.65×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
 
