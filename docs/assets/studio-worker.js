@@ -78,7 +78,7 @@ async function load(size){
 let editor
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true})
 async function openEditor(){
-  const asset=await fetch(new URL('./studio.wasm?v=15',import.meta.url))
+  const asset=await fetch(new URL('./studio.wasm?v=16',import.meta.url))
   if(!asset.ok)throw Error('network')
   const {instance}=await WebAssembly.instantiate(await asset.arrayBuffer(),{})
   editor=instance.exports
@@ -125,28 +125,26 @@ const seedForTurn=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>2
 async function draft({brief,detail='',parts,locks,aims,labels,domain='',angle,change=''}){
  const written=parts.slice(),seed=seedForTurn()
  const common={brief:clean(brief),detail:clean(detail),locks,aims,labels,domain,angle:clean(angle),change:clean(change),seed}
+ const subject=brief.toLowerCase().match(/[a-z]{4,}/g)||[],phrase=words(common.detail).join('')
+ const has=s=>self.hasFmpDetail(s,detail)
  for(let i=0;i<3;i++){
-   if(locks[i])continue
-   const has=s=>self.hasFmpDetail(s,detail)
-   const p=decide(2,{...common,slot:i,parts:written.map(clean),contains:written.map(has),original:clean(parts[i])})
-   const bare=v=>p.needed&&words(v).join('')===words(common.detail).join('')
-   const generate=(prompt,offset)=>write(pair(p.system,prompt),i,seed+i+offset)
-   notify('part',{i})
-   let text=await generate(p.prompt,0)
-   const verdict=decide(3,{slot:i,domain,detail,brief:common.brief,needed:p.needed,found:has(text),
-     bare:bare(text),words:words(text),text:text.toLowerCase(),subject:brief.toLowerCase().match(/[a-z]{4,}/g)||[],
-     earlier:written.filter((v,j)=>v&&(j<=i||locks[j])).map(words)})
-   if(verdict.retry){
-     notify('retry',{i,missing:verdict.missing})
-     const alternative=await generate(p.retry+verdict.extra,1000)
-     if(!bare(alternative)&&(!p.needed||verdict.missing||has(alternative)))text=alternative
-     if(bare(text)){
-       text=await generate(p.recovery,2000)
-       if(bare(text))throw Error('short')
+   const input={...common,slot:i,parts:written.map(clean),contains:written.map(has),original:clean(parts[i])}
+   const job={input,subject,phrase,prior:written.map(words),attempts:[]}
+   for(;;){
+     const step=decide(8,job)
+     if(step.state==='keep')break
+     if(step.state==='written'){
+       written[i]=step.text
+       notify('written',{i,text:step.text})
+       break
      }
+     if(step.state==='short')throw Error('short')
+     if(!step.messages.length||job.attempts.length>=3)throw Error('runtime')
+     if(step.state==='part')notify('part',{i})
+     if(step.state==='retry')notify('retry',{i,missing:step.missing})
+     const text=await write(step.messages,i,step.seed)
+     job.attempts.push({text,lower:text.toLowerCase(),words:words(text),found:has(text)})
    }
-   written[i]=text
-   notify('written',{i,text})
  }
  notify('complete',{parts:written})
 }

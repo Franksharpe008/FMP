@@ -53,10 +53,15 @@ fn variation(seed:u64) -> str {
 }
 
 fn plan(q:Brief) -> str {
+    let line=line_direction(q) ?? return ""
+    std.json.encode(line)
+}
+
+fn line_direction(q:Brief) -> Option<Direction> {
     if q.slot>=3 || q.parts.len()!=3 || q.labels.len()!=3 || q.locks.len()!=3 ||
-        q.contains.len()!=3 || q.aims.len()!=3 || q.seed>1073741823 {return ""}
+        q.contains.len()!=3 || q.aims.len()!=3 || q.seed>1073741823 {return .None}
     let i=q.slot
-    if q.locks[i] {return ""}
+    if q.locks[i] {return .None}
     let kept=Vec.new<str>()
     let needed=q.detail.len>0
     for j in 0..3 {
@@ -88,7 +93,7 @@ fn plan(q:Brief) -> str {
     items.push("For this brief: ${q.brief}\n${aim}")
     let lines=std.text.join(items,"\n")
     let voice=perspective(q.domain)
-    std.json.encode(Direction {
+    .Some(Direction {
         system:"${voice} Follow the brief. Reply in its language with only one vivid sentence under 32 words. No labels or commentary.",
         prompt:"${header}${lines}",retry,
         recovery:"${header}${context}\n${aim} Describe one specific action in a complete sentence.",

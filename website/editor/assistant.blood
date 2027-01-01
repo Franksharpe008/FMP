@@ -40,7 +40,12 @@ fn assistant_request(p:PageRequest) -> Question {
         notes.push("FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.")
     }
     if p.tool && p.entered=="" {notes.push(p.info.clone())}
-    if p.invitation {
+    let requests=Vec.new<str>()
+    for pair in p.history {requests.push(pair.prompt.clone())}
+    requests.push(p.question.clone())
+    let name=named_event(requests)
+    if name!="" {notes.push("Use “${name}” as the event title, never as a venue.")}
+    if p.invitation || name!="" {
         notes.push("Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.")
     }
 

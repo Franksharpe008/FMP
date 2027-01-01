@@ -1,0 +1,94 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// One bounded decision per draft step. The host runs inference and supplies
+// the same Unicode word boundaries used by the page's exact-detail checker.
+namespace editor
+
+@derive(std.Json)
+struct DraftCandidate {text:str,lower:str,words:Vec<str>,found:bool}
+
+@derive(std.Json)
+struct DraftCycle {
+    input:Brief,
+    subject:Vec<str>,
+    phrase:str,
+    prior:Vec<Vec<str>>,
+    attempts:Vec<DraftCandidate>,
+}
+
+@derive(std.Json)
+struct DraftStep {
+    state:str,
+    messages:Vec<Turn> = [],
+    seed:u64=0,
+    missing:bool=false,
+    text:str="",
+}
+
+fn request_line(stage:str,system:str,prompt:str,seed:u64,missing:bool) -> DraftStep {
+    DraftStep {state:stage.clone(),seed:seed,missing:missing,messages:[
+        Turn {role:"system",content:system.clone()},
+        Turn {role:"user",content:prompt.clone()},
+    ]}
+}
+
+fn draft_step(job:DraftCycle) -> DraftStep {
+    let input=job.input
+    let i=input.slot
+    let attempts=job.attempts
+    if i>=3 || input.locks.len()!=3 || job.prior.len()!=3 || attempts.len()>3 {
+        return DraftStep {state:"invalid"}
+    }
+    if input.locks[i] {return DraftStep {state:"keep"}}
+    let direction=line_direction(input) ?? return DraftStep {state:"invalid"}
+    let seed=input.seed+i
+    if attempts.len()==0 {return request_line("part",direction.system,direction.prompt,seed,false)}
+    let first=attempts[0]
+    let earlier=Vec.new<Vec<str>>()
+    for j in 0..3 {
+        if (j<=i || input.locks[j]) && job.input.parts[j].len>0 {earlier.push(job.prior[j].clone())}
+    }
+    let bare=direction.needed && std.text.join(first.words,"")==job.phrase
+    let opinion=review(Inspection {slot:i,domain:input.domain.clone(),detail:input.detail.clone(),
+        brief:input.brief.clone(),needed:direction.needed,found:first.found,bare:bare,
+        text:first.lower.clone(),words:first.words.clone(),subject:job.subject.clone(),earlier:earlier})
+    if opinion.retry {
+        if attempts.len()==1 {
+            let retry=direction.retry.clone()
+            retry.push(opinion.extra)
+            return request_line("retry",direction.system,retry,seed+1000,opinion.missing)
+        }
+        let alternate=attempts[1]
+        let echo=direction.needed && std.text.join(alternate.words,"")==job.phrase
+        if !echo && (!direction.needed || opinion.missing || alternate.found) {
+            return DraftStep {state:"written",text:alternate.text.clone()}
+        }
+        if bare {
+            if attempts.len()==2 {
+                return request_line("recover",direction.system,direction.recovery,seed+2000,false)
+            }
+            if std.text.join(attempts[2].words,"")==job.phrase {return DraftStep {state:"short"}}
+            return DraftStep {state:"written",text:attempts[2].text.clone()}
+        }
+    }
+    DraftStep {state:"written",text:first.text.clone()}
+}
+
+test "protected lines stay put and an echo gets only two more chances" {
+    let input=Brief {slot:1,seed:3,brief:"The kite",angle:"Fly",detail:"kite",
+        parts:["A hand rises.","","Sky."],original:"",locks:[false,true,false],
+        aims:["Begin","Move","End"],labels:["A","B","C"],contains:[false,false,false]}
+    let job=DraftCycle {input:input,subject:["kite"],phrase:"kite",prior:[["hand"],[],["sky"]],attempts:[]}
+    assert draft_step(job).state=="keep"
+    job.input.locks[1]=false
+    assert draft_step(job).seed==4
+    let echo=DraftCandidate {text:"Kite!",lower:"kite!",found:true,words:["kite"]}
+    job.attempts.push(echo.clone())
+    assert draft_step(job).state=="retry" && draft_step(job).missing
+    job.attempts.push(echo.clone())
+    assert draft_step(job).state=="recover" && draft_step(job).seed==2004
+    job.attempts.push(echo)
+    assert draft_step(job).state=="short"
+    job.attempts[2].words.push("rises")
+    job.attempts[2].text="Kite rises."
+    assert draft_step(job).text=="Kite rises."
+}

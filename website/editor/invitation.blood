@@ -1,0 +1,71 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A visitor can supply an event name without giving a location. Limit the
+// correction to explicit names in requests for real event invitations.
+namespace editor
+
+fn named_event(instructions:Vec<str>) -> str {
+    if !check_schedule(instructions) {return ""}
+    let title=""
+    for instruction in instructions {
+        let words=instruction.split(" ")
+        for i in 1..words.len() {
+            if i+1>=words.len() {break}
+            let marker=std.text.lower(words[i])
+            if marker!="called" && marker!="named" && marker!="titled" {continue}
+            match std.text.lower(words[i-1]) {
+                "workshop" | "concert" | "meetup" | "class" | "talk" | "show" | "conference" |
+                "seminar" | "festival" | "webinar" | "event" | "party" | "meeting" => {},
+                _ => continue,
+            }
+            let parts=Vec.new<str>()
+            for j in i+1..words.len() {
+                let word=words[j].trim()
+                if word.len==0 {continue}
+                let token=std.text.lower(word)
+                if token=="at" || token=="on" || token=="starting" || token=="from" ||
+                   token=="this" || token=="next" || token=="tomorrow" || token=="today" {break}
+                let terminal=word.ends_with(".") || word.ends_with(",") || word.ends_with("!") || word.ends_with("?")
+                if terminal {word=word[0..word.len-1].clone()}
+                if word.len>0 {parts.push(word)}
+                if terminal || parts.len()>6 {break}
+            }
+            if parts.len()==0 || parts.len()>6 {return ""}
+            let name=std.text.join(parts," ")
+            if name.len>120 || (title!="" && title!=name) {return ""}
+            title=name
+        }
+    }
+    if title=="" {return ""}
+    let place=std.text.lower(" at ${title}")
+    for source in instructions {
+        let sentence=std.text.lower(" ${source}")
+        if sentence.contains(place) {return ""}
+    }
+    title
+}
+
+fn keep_event_name(instructions:Vec<str>,answer:str) -> str {
+    let title=named_event(instructions)
+    if title=="" {return answer.clone()}
+    let parts=answer.split(" at ${title}")
+    if parts.len()!=2 || parts[0].len==0 {return answer.clone()}
+    let tail=parts[1]
+    if tail!="" && tail!="." && tail!="!" && tail!="?" && !tail.starts_with(" on ") &&
+       !tail.starts_with(" this ") && !tail.starts_with(" from ") {return answer.clone()}
+    let left=parts[0]
+    if left.contains(title) {return answer.clone()}
+    "${title} — ${left}${tail}"
+}
+
+test "a named workshop does not supply a venue" {
+    let instructions:Vec<str> = ["Write an invitation to a free workshop called Seaglass on Sunday."]
+    let answer="Join us for a free workshop on Sunday at Seaglass."
+    assert keep_event_name(instructions,answer)=="Seaglass — Join us for a free workshop on Sunday."
+    assert keep_event_name(instructions,"Meet us at Seaglass Hall.")=="Meet us at Seaglass Hall."
+    instructions.push("The event is at Seaglass.")
+    assert keep_event_name(instructions,answer)==answer
+    assert keep_event_name(["Write an invite at a venue called Seaglass."],answer)==answer
+    assert keep_event_name(["Invitation for a class named River Light on Friday.","Shorter."],
+        "Join us at River Light on Friday!")=="River Light — Join us on Friday!"
+    assert keep_event_name(["A sample invite to a workshop called Seaglass."],answer)==answer
+}
