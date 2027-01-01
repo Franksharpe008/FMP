@@ -93,6 +93,7 @@ function size(){
 }
 function toggle(value){
  playing=value
+ window.dispatchEvent(new CustomEvent('fmp-motion',{detail:playing}))
  motion.setAttribute('aria-label',motion.title=value?'Pause motion':'Play motion')
  motion.querySelector('path').setAttribute('d',value?'M8 5v14M16 5v14':'M6 4l13 8-13 8Z')
  if(!value){stop();aimX=aimY=0}

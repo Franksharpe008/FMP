@@ -5,12 +5,12 @@
  const section=document.getElementById('support')
  if(!section)return
  function loop(){
-   const canvas=document.getElementById('join-light'),button=document.getElementById('join-motion')
+   const canvas=document.getElementById('join-light')
    const render=window.fmpMotion?.footer,ctx=canvas?.getContext('2d')
-   if(!ctx||!button||!render||!window.IntersectionObserver||!window.ResizeObserver)return
+   if(!ctx||!render||!window.IntersectionObserver||!window.ResizeObserver)return
    let frame=0,last=0,elapsed=0,visible=false,paused=false,w=0,h=0
    function paint(){
-     if(w&&h&&render(ctx,w,h,elapsed/1000))button.hidden=canvas.hidden=false
+     if(w&&h&&render(ctx,w,h,elapsed/1000))canvas.hidden=false
    }
    function draw(now){
      if(!last||now-last>=32){
@@ -23,7 +23,7 @@
    function sync(){
      cancelAnimationFrame(frame)
      last=0
-     if(reduce.matches){canvas.hidden=button.hidden=true;return}
+     if(reduce.matches){canvas.hidden=true;return}
      if(!visible||document.hidden||document.getElementById('first-light').open)return
      if(paused)paint()
      else frame=requestAnimationFrame(draw)
@@ -37,12 +37,7 @@
      sync()
    }).observe(target)
    new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(target)
-   button.onclick=()=>{
-     paused=!paused
-     button.setAttribute('aria-label',paused?'Play logo animation':'Pause logo animation')
-     button.querySelector('path').setAttribute('d',paused?'M6 4l13 8-13 8Z':'M8 5v14M16 5v14')
-     sync()
-   }
+   window.addEventListener('fmp-motion',event=>{paused=!event.detail;sync()})
    document.addEventListener('visibilitychange',sync)
    reduce.addEventListener('change',sync)
    new MutationObserver(sync).observe(document.getElementById('first-light'),{attributes:true,attributeFilter:['open']})
