@@ -1,0 +1,224 @@
+[
+  {
+    "id": "D13",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 12,
+        "second": 9,
+        "handoff": 1
+      },
+      "saved": 8,
+      "permission": false
+    }
+  },
+  {
+    "id": "D14",
+    "report": {
+      "mode": "solo",
+      "reason": "write-conflict",
+      "guidance": "Use serial work for a shared edit. Two people changing one destination could overwrite each other. Keep one final writer.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D15",
+    "report": {
+      "mode": "solo",
+      "reason": "prerequisite",
+      "guidance": "Use serial work. Complete and check the prerequisite before starting the dependent task.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D16",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 16,
+        "second": 11,
+        "handoff": 4
+      },
+      "saved": 7,
+      "permission": false
+    }
+  },
+  {
+    "id": "D17",
+    "report": {
+      "mode": "solo",
+      "reason": "handoff",
+      "guidance": "Use serial work. The handoff takes at least as long as the overlap would save.",
+      "estimate": {
+        "first": 4,
+        "second": 10,
+        "handoff": 5
+      },
+      "saved": 0,
+      "permission": false
+    }
+  },
+  {
+    "id": "D18",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 14,
+        "second": 14,
+        "handoff": 1
+      },
+      "saved": 13,
+      "permission": false
+    }
+  },
+  {
+    "id": "D19",
+    "report": {
+      "mode": "solo",
+      "reason": "prerequisite",
+      "guidance": "Use serial work. Complete and check the prerequisite before starting the dependent task.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D20",
+    "report": {
+      "mode": "solo",
+      "reason": "timing",
+      "guidance": "Keep one owner until both task estimates and the cost of handing work off are known.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D21",
+    "report": {
+      "mode": "solo",
+      "reason": "timing",
+      "guidance": "Keep one owner until both task estimates and the cost of handing work off are known.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D22",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 7,
+        "second": 7,
+        "handoff": 3
+      },
+      "saved": 4,
+      "permission": false
+    }
+  },
+  {
+    "id": "D23",
+    "report": {
+      "mode": "solo",
+      "reason": "write-conflict",
+      "guidance": "Use serial work for a shared edit. Two people changing one destination could overwrite each other. Keep one final writer.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D24",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 13,
+        "second": 7,
+        "handoff": 6
+      },
+      "saved": 1,
+      "permission": false
+    }
+  },
+  {
+    "id": "D25",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 8,
+        "second": 6,
+        "handoff": 3
+      },
+      "saved": 3,
+      "permission": false
+    }
+  },
+  {
+    "id": "D26",
+    "report": {
+      "mode": "solo",
+      "reason": "write-conflict",
+      "guidance": "Use serial work for a shared edit. Two people changing one destination could overwrite each other. Keep one final writer.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D27",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 13,
+        "second": 13,
+        "handoff": 2
+      },
+      "saved": 11,
+      "permission": false
+    }
+  },
+  {
+    "id": "D28",
+    "report": {
+      "mode": "solo",
+      "reason": "prerequisite",
+      "guidance": "Use serial work. Complete and check the prerequisite before starting the dependent task.",
+      "permission": false
+    }
+  },
+  {
+    "id": "D29",
+    "report": {
+      "mode": "solo",
+      "reason": "handoff",
+      "guidance": "Use serial work. The handoff takes at least as long as the overlap would save.",
+      "estimate": {
+        "first": 7,
+        "second": 16,
+        "handoff": 8
+      },
+      "saved": 0,
+      "permission": false
+    }
+  },
+  {
+    "id": "D30",
+    "report": {
+      "mode": "consider-parallel",
+      "reason": "savings",
+      "guidance": "Consider parallel work only if the stated outputs are separate. The two-job estimate saves time after handoff. Confirm access, dependencies and available workers first.",
+      "estimate": {
+        "first": 12,
+        "second": 12,
+        "handoff": 5
+      },
+      "saved": 7,
+      "permission": false
+    }
+  }
+]
