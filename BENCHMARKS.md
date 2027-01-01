@@ -183,6 +183,35 @@ On the only two joint decision passes, the median ratio of Superpowers time to F
 
 [Questions and keys](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/inventory.blood) · [First revision](docs/downloads/order-first.json) · [Final replay](docs/downloads/order-replay.json) · [How to reproduce](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/README.md#inventory-replay)
 
+### Would you spend $50 on a $20 budget?
+
+One FMP practice answer added up ten $5 customer deposits, called the $50 total a cost, then said it fit a $20 budget. It also proposed counting sign-ups. The owner wanted to see who would put money down. The answer passed the format check.
+
+The new Blood draft check flagged both mistakes on the saved answer (practice 28, second run). The revised proposals used existing paper to record paid orders, counted buyers by the end of the weekend and offered refunds below five. That number is a proposed decision rule. No customers were contacted.
+
+#### Following a four-line business brief
+
+| Task | What the revised FMP answer counted | FMP replay | Superpowers replay |
+| --- | --- | ---: | ---: |
+| Test a luggage service before leasing space | Requests on a free interest list | 2/2 | 1/2 |
+| Sell tickets at a fixed price | Purchases through a dedicated ticket link | 2/2 | 1/2 |
+| Test demand for a custom bag | Paid deposits | 2/2 | 0/2 |
+| Get regulars back to a pottery class | Invited people who came back within seven days | 2/2 | 0/2 |
+| **Original unseen draw** | Before practice | **0/8** | **2/8** |
+| **Replay after tuning FMP** | Same four questions, twice each | **8/8** | **2/8** |
+
+We checked whether generation finished, the four lines began with the requested labels in order, the required term appeared, the answer stayed within 100 words, and the measurement or stop line contained a digit. This last check can accept a date without a useful cutoff. One Superpowers answer proposed a pottery and coffee event and measured attendance, yet lost the point for omitting the requested word. That idea could still appeal to a class owner. Neither this score nor the review measures creativity, actual attendance or sales.
+
+Only FMP received revisions. We kept the same model and settings and reversed which workflow went first on the second seed. Each case was replayed separately. We checked all 16 replay inputs against the final build and retained the original Superpowers inputs. Only two pairs passed on both sides. With so few shared successes and different cache histories, we draw no speed conclusion.
+
+#### What happened during practice?
+
+We kept all **136 FMP practice answers** across 68 two-run attempts. There were 30 answers about luggage, 18 about tickets, 24 about bags and 64 about class attendance. One interrupted run produced no answers. The final paired replays are separate. The 33 format misses remain misses. Of the 103 answers that followed the format, the revised checker asked for a second look at 35. It also flagged all 33 format misses. The 35 flags are requests for review. Some may be unnecessary.
+
+The new checks compare a stated trial cost with a single clear dollar cap, keep the selling price separate from promotion expenses and distinguish registrations from visits. They can miss an implied cost, a conflicting deadline or a paraphrase. The class example illustrates the trade-off. Invitations are easy to count, but the owner needs to check who actually attended again. The next independent comparison needs unseen questions and human judgments of whether the plans would work.
+
+[Original draw](docs/downloads/guide-fresh.json) · [Eight paired replays](docs/downloads/business-replay.json) · [All practice grades and later checks](docs/downloads/business-practice.csv) · [Replay method](https://github.com/Franksharpe008/FMP/tree/blood-rewrite/benchmark)
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
