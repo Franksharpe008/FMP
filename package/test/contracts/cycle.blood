@@ -1,0 +1,151 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+@derive(std.Json)
+struct RecoveryTrial {history:KaizenBatch,recoveries:Vec<std.json.Value> = []}
+
+fn recovery_history(states:Vec<str>) -> KaizenBatch needs {Api} fails {std.Malformed,std.json.Bad} {
+    let scope=std.json.Value.parse("{\"project\":\"p\",\"environment\":\"e\",\"model\":\"m\",\"evaluator\":\"g\",\"version\":\"v\"}")?
+    let h=KaizenBatch {scope,size:states.len()}
+    for i in 0..states.len() {
+        let next=invoke("evolve",kaizen_input(h)?)?
+        let event=std.json.object()
+        event.push("scope",field(next,"scope")?)
+        event.push("policy",field(next,"trial")?)
+        event.push("state",proof_string(states[i]))
+        event.push("case",proof_string("x${i}"))
+        h.events.push(event.finish())
+    }
+    h
+}
+
+fn recovery_input(q:RecoveryTrial) -> std.json.Value fails {std.json.Bad} {
+    std.json.Value.parse(std.json.encode(q))?
+}
+
+fn recovery_result(q:RecoveryTrial) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("adapt",recovery_input(q)?)?
+}
+
+fn recovery_add(mut q:RecoveryTrial,state:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let next=recovery_result(q)?
+    let row=std.json.object()
+    if next.get_view("case") is Option.Some(key) {row.push("case",key.to_owned())}
+    row.push("state",proof_string(state))
+    row.push("revision",field(next,"revision")?)
+    q.recoveries.push(row.finish())
+}
+
+@derive(std.Json)
+struct CycleArm {version:str,state:str,input:str,scope:str,ms:u64=8}
+
+@derive(std.Json)
+struct CyclePair {id:str,fresh:bool,input:str,before:CycleArm,after:CycleArm}
+
+@derive(std.Json)
+struct CycleCheck {baseline:str="old",candidate:str="new",scope:std.json.Value,cases:Vec<CyclePair> = []}
+
+@derive(std.Json)
+struct CycleTrial {history:KaizenBatch,comparison:CycleCheck}
+
+fn cycle_pair(states:Vec<str>) -> CycleTrial needs {Api} fails {std.Malformed,std.json.Bad} {
+    let history=recovery_history(states)?
+    let comparison=CycleCheck {scope:history.scope.clone()}
+    for i in 0..history.events.len() {
+        let event=history.events[i]
+        let scope=proof_text(field(event,"scope")?)?
+        let name=proof_text(field(event,"case")?)?
+        let key=proof_text(invoke("stamp",vector([std.json.Value.from_u64(i)]))?)?
+        let before=CycleArm {version:"old",state:if i==1 {"syntax"} else {states[i].clone()},input:key.clone(),scope:scope.clone()}
+        let after=CycleArm {version:"new",state:states[i].clone(),input:key.clone(),scope}
+        comparison.cases.push(CyclePair {id:name,fresh:i%2==1,input:key,before,after})
+    }
+    CycleTrial {history,comparison}
+}
+
+fn cycle_input(q:CycleTrial) -> std.json.Value fails {std.json.Bad} {
+    std.json.Value.parse(std.json.encode(q))?
+}
+
+fn cycle_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let methods=["trace","concrete","compatibility","structure","owner"]
+        let history=recovery_history(["verified","wrong-behavior","ineffective","regression","syntax","selection"])?
+        let q=RecoveryTrial {history}
+        for method in methods {
+            let result=recovery_result(q)?
+            same(result,"method",proof_string(method))?
+            expect(result,"maxProposals","1")?
+            expect(result,"permission","false")?
+            recovery_add(mut q,"verified")?
+            recovery_result(q)?
+        }
+        let finalPass=recovery_result(q)?
+        expect(finalPass,"firstPass","1")?
+        expect(finalPass,"recovered","5")?
+        expect(finalPass,"firstPassHit","false")?
+        expect(finalPass,"action","\"compare\"")?
+        return true
+    }
+    if id==1 {
+        let q=RecoveryTrial {history:recovery_history(["syntax","regression"])?}
+        let _=q.history.events.pop() ?? fail std.Malformed {at:37}
+        expect(recovery_result(q)?,"action","\"finish-first-pass\"")?
+        return true
+    }
+    if id==2 || id==3 {
+        let reason=if id==2 {"stale"} else {"interrupted"}
+        let paused=RecoveryTrial {history:recovery_history(["ineffective",reason.clone()])?}
+        expect(recovery_result(paused)?,"action","\"hold\"")?
+        let q=RecoveryTrial {history:recovery_history(["syntax","selection"])?}
+        recovery_add(mut q,reason)?
+        expect(recovery_result(q)?,"action","\"hold\"")?
+        recovery_add(mut q,"verified")?
+        rejected("adapt",recovery_input(q)?)?
+        return true
+    }
+    if id>=4 && id<=8 {
+        let q=RecoveryTrial {history:recovery_history(["ineffective","syntax"])?}
+        recovery_add(mut q,"verified")?
+        recovery_result(q)?
+        let row=q.recoveries[0].clone()
+        if id==4 {q.history.scope=changed(q.history.scope,"model","\"other\"")?}
+        else if id==7 {q.recoveries.push(row)}
+        else {
+            let key=if id==5 {"case"} else if id==6 {"revision"} else {"extra"}
+            q.recoveries[0]=changed(row,key,"\"bad\"")?
+        }
+        rejected("adapt",recovery_input(q)?)?
+        return true
+    }
+    if id==9 {
+        let q=cycle_pair(["verified","verified","verified","syntax"])?
+        let result=invoke("advance",cycle_input(q)?)?
+        expect(result,"promoted","true")?
+        expect(result,"retained","\"new\"")?
+        expect(result,"nextGoal","76")?
+        expect(result,"permission","false")?
+        return true
+    }
+    if id==10 {
+        let q=cycle_pair(["verified","verified","syntax","syntax"])?
+        expect(invoke("advance",cycle_input(q)?)?,"promoted","false")?
+        let partial=cycle_pair(Vec.filled<str>(5,"verified"))?
+        let _=partial.comparison.cases.pop() ?? fail std.Malformed {at:37}
+        expect(invoke("advance",cycle_input(partial)?)?,"promoted","false")?
+        return true
+    }
+    let q=cycle_pair(Vec.filled<str>(4,"verified"))?
+    if id==11 {
+        q.comparison.cases[0].after.ms=10
+        expect(invoke("advance",cycle_input(q)?)?,"retained","\"old\"")?
+        q.comparison.cases[0].after.state="syntax"
+        rejected("advance",cycle_input(q)?)?
+        return true
+    }
+    if id==12 {
+        expect(invoke("advance",cycle_input(q)?)?,"objective","\"reduce-time-with-perfect-quality\"")?
+        return true
+    }
+    false
+}

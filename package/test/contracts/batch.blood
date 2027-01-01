@@ -1,0 +1,159 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn batch_labels() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let plan=invoke("plan",.Null)?
+    let kinds=field(plan,"presets")?
+    let stages=field(plan,"stages")?
+    match stages {
+        .Object {values,..} => {
+            if !kinds.is_array() || kinds.len()==0 || values.len()==0 {fail std.Malformed {at:240}}
+            for i in 0..kinds.len() {
+                for j in 0..values.len() {
+                    let inputs=values.get(j)
+                    if !inputs.is_array() || inputs.len()==0 {fail std.Malformed {at:241}}
+                    for k in 0..inputs.len() {
+                        let request=vector([at_index(kinds,i)?,at_index(inputs,k)?])
+                        let sample=invoke("cases",request)?
+                        let batch=field(sample,"batch")?
+                        let labels=field(sample,"issues")?
+                        same(invoke("reconcile",batch)?,"findings",labels)?
+                        same(invoke("browser",batch)?,"findings",labels)?
+                    }
+                }
+            }
+        },
+        _ => fail std.Malformed {at:242},
+    }
+}
+
+fn batch_csv(text:str,kind:str) -> std.json.Value {
+    vector([.Str {value:text.clone()},.Str {value:kind.clone()}])
+}
+
+fn batch_invalid(batch:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let long=std.text.join(Vec.filled<str>(513,"a"),"")
+    for suffix in ["","a,1,,true","x,1,1,True","x,1,1","a,2,a\",true","a,2,\"x\"z,true","a,1,\"x,true",
+        "a,1,1,true,","a,1,1,true\na,2,1,true","a,1,x,false\n\n","a,1,\u{202e}x,false","a,1,${long},true"] {
+        rejected("parse",batch_csv("id,run,value,keep\n${suffix}","expected"))?
+    }
+    rejected("parse",batch_csv("id,run,value\na,r,v","expected"))?
+    rejected("huge",std.json.Value.from_u64(1048577))?
+    rejected("reconcile",std.json.Value.parse("{\"expected\":[],\"returned\":[]}")?)?
+    rejected("reconcile",changed(batch,"unexpected","true")?)?
+    let first=at_index(field(batch,"expected")?,0)?
+    let single=patch(batch,"expected",vector([first]))?
+    for (key,value) in [("id","3"),("value","null"),("run","4"),("surrogate","null"),("uncertain","true"),("keep","1")] {
+        if key=="surrogate" {rejected("surrogate",single)?}
+        else {rejected("reconcile",qa_edit(single,"expected.0.${key}",value)?)?}
+    }
+}
+
+fn batch_agent_scope(batch:std.json.Value,issues:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let opts=std.json.Value.parse("{\"project\":\"plan\",\"profile\":\"small\",\"environment\":\"test\"}")?
+    let empty=std.json.Value.parse("[]")?
+    let first=invoke("agent",vector([batch.clone(),opts.clone(),empty.clone()]))?
+    same(first,"findings",issues)?
+    qa_equal(qa_columns(field(first,"attempts")?,"name")?,"[\"agent\",\"index\"]")?
+    let next=qa_call("cases","[\"publishing\",7,177]")?
+    let args=vector([field(next,"batch")?,opts,empty])
+    let follow=invoke("agent",args)?
+    same(follow,"findings",field(next,"issues")?)?
+    expect(follow,"first","\"index\"")?
+    for (key,value) in [("project","\"elsewhere\""),("profile","\"other\""),("environment","\"new\"")] {
+        expect(invoke("agent",qa_edit(args,"1.${key}",value)?)?,"first","\"agent\"")?
+    }
+    qa_command("person","\"separate\"")?
+    expect(invoke("agent",args)?,"first","\"agent\"")?
+    let documents=invoke("saved",.Null)?
+    let ids=qa_columns(field(batch,"expected")?,"id")?
+    for i in 0..documents.len() {
+        let text=qa_text(at_index(documents,i)?)?
+        for j in 0..ids.len() {
+            if text.contains(qa_text(at_index(ids,j)?)?) {fail std.Malformed {at:243}}
+        }
+    }
+}
+
+fn batch_agent_results(batch:std.json.Value,issues:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let opts=std.json.Value.parse("{\"project\":\"batch\",\"environment\":\"local\"}")?
+    let double=issues.clone()
+    let partial=Vec.new<std.json.Value>()
+    let reverse=Vec.new<std.json.Value>()
+    for i in 0..issues.len() {
+        double=qa_append(double,at_index(issues,i)?)?
+        if i>0 {partial.push(at_index(issues,i)?)}
+        reverse.push(at_index(issues,issues.len()-1-i)?)
+    }
+    let wrong=vector([.Null,std.json.Value.parse("[\"a\"]")?,double,vector(partial)])
+    for i in 0..wrong.len() {
+        let profile=patch(opts,"profile",.Str {value:"v${i}"})?
+        let result=invoke("agent",vector([batch.clone(),profile,at_index(wrong,i)?]))?
+        same(result,"findings",issues)?
+        if qa_columns(field(result,"attempts")?,"name")?.len()!=2 {fail std.Malformed {at:244}}
+    }
+    let good=invoke("agent",vector([batch.clone(),changed(opts,"profile","\"v5\"")?,vector(reverse)]))?
+    if qa_columns(field(good,"attempts")?,"name")?.len()!=1 {fail std.Malformed {at:245}}
+    expect(good,"first","\"agent\"")?
+    let cancel=vector([batch.clone(),changed(opts,"profile","\"v6\"")?,std.json.Value.parse("[]")?,.Bool {value:true}])
+    refused_for("agent",cancel,"cancelled")?
+}
+
+fn batch_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let fail_report=qa_call("cli","[\"expected\",\"returned\"]")?
+        expect(fail_report,"status","2")?
+        let findings=std.json.Value.parse(qa_text(field(fail_report,"stdout")?)?)?
+        expect(findings,"findings","[[\"duplicate\",\"003\"],[\"missing\",\"004\"],[\"protected\",\"002\"],[\"stale\",\"001\"]]")?
+        let pass=qa_call("cli","[\"expected\",\"corrected\"]")?
+        expect(pass,"status","0")?
+        expect(std.json.Value.parse(qa_text(field(pass,"stdout")?)?)?,"state","\"clean\"")?
+        expect(qa_call("cli","[\"expected\",\"returned\",\"expected\"]")?,"status","1")?
+        return true
+    }
+    if id==1 {batch_labels()?;return true}
+    if id==2 {
+        let returned=Vec.new<std.json.Value>()
+        let expected=Vec.new<std.json.Value>()
+        for key in ["007","7","__proto__","ABC","abc","constructor","Å","A\u{30a}","𝌆"] {
+            let row=std.json.Value.parse("{\"id\":\"${key}\",\"run\":\"R2\",\"value\":\"go\"}")?
+            expected.push(changed(row,"keep","false")?)
+            returned.push(row)
+        }
+        let base=review_member("expected",vector(expected))
+        let q=patch(base,"returned",vector(returned))?
+        expect(invoke("reconcile",q)?,"state","\"clean\"")?
+        let changed_ids=field(qa_edit(q,"returned.0.id","\"ABC\"")?,"returned")?
+        let extra=std.json.Value.parse("{\"id\":\"x\",\"run\":\"R2\",\"value\":\"go\"}")?
+        let dup=patch(base,"returned",qa_append(qa_append(changed_ids,extra)?,extra)?)?
+        expect(invoke("reconcile",dup)?,"findings","[[\"duplicate\",\"ABC\"],[\"duplicate\",\"x\"],[\"missing\",\"007\"],[\"unexpected\",\"x\"]]")?
+        return true
+    }
+    if id==3 {
+        let a=std.json.Value.parse("{\"id\":\"A\",\"run\":\"2\",\"value\":\"red\"}")?
+        let b=std.json.Value.parse("{\"id\":\"A\",\"run\":\"1\",\"value\":\"blue\"}")?
+        let base=review_member("expected",vector([changed(a,"keep","true")?]))
+        let stale=patch(base,"returned",vector([b.clone()]))?
+        expect(invoke("reconcile",stale)?,"findings","[[\"stale\",\"A\"]]")?
+        expect(invoke("reconcile",patch(base,"returned",vector([b,a]))?)?,"findings","[[\"duplicate\",\"A\"]]")?
+        expect(invoke("reconcile",changed(base,"returned","[]")?)?,"findings","[[\"missing\",\"A\"]]")?
+        refused_for("conflict",stale,"disagree")?
+        return true
+    }
+    if id==4 {
+        let text="\u{FEFF}id,run,value,keep\r\n\"03\", r,\"a, \"\"b\"\"\r\nc\",true\r\n"
+        let parsed=invoke("parse",batch_csv(text,"expected"))?
+        qa_equal(parsed,"[{\"id\":\"03\",\"run\":\" r\",\"value\":\"a, \\\"b\\\"\\r\\nc\",\"keep\":true}]")?
+        qa_equal(invoke("parse",batch_csv("id,run,value\n","returned"))?,"[]")?
+        let formula=invoke("parse",batch_csv("id,run,value\na,r,=1+1","returned"))?
+        expect(at_index(formula,0)?,"value","\"=1+1\"")?
+        return true
+    }
+    let sample=invoke("sample",.Null)?
+    let batch=field(sample,"batch")?
+    if id==5 {batch_invalid(batch)?;return true}
+    let labels=field(sample,"issues")?
+    if id==6 {batch_agent_scope(batch,labels)?;return true}
+    if id==7 {batch_agent_results(batch,labels)?;return true}
+    false
+}

@@ -20,14 +20,12 @@ const ops={
  reverse:xs=>xs.slice().reverse(),
 }
 const vocabulary=Object.freeze(Object.keys(ops))
-function values(v,max=48){
- need(Array.isArray(v)&&v.length<=max&&Array.from(v).every(x=>typeof x==='string'&&x.length<=192),'Expected a bounded list of text values')
- return v
+function bounded(list,max,accept,error){
+ need(Array.isArray(list)&&list.length<=max&&Array.from(list).every(accept),error)
+ return list
 }
-function valid(program){
- need(Array.isArray(program)&&program.length<=8&&Array.from(program).every(k=>typeof k==='string'&&Object.hasOwn(ops,k)),'Unknown or excessive operations')
- return program
-}
+const values=(v,max=48)=>bounded(v,max,x=>typeof x==='string'&&x.length<=192,'Expected a bounded list of text values')
+const valid=p=>bounded(p,8,k=>typeof k==='string'&&Object.hasOwn(ops,k),'Unknown or excessive operations')
 function transform(input,program){
  return valid(program).reduce((xs,name)=>ops[name](xs),values(input,4096).slice())
 }
@@ -35,84 +33,74 @@ function labels(rows,n){
  need(Array.isArray(rows)&&rows.length>=n&&rows.length<=12,'Missing or excessive evidence')
  for(const pair of rows){values(pair?.input);values(pair?.expected)}
 }
-// Breadth-first search. Merge equivalent outputs only on training examples.
-// A previously checked pipeline may seed a new search. Its answer is never assumed correct.
-function search(rows,banned,seed,deadline){
- const start=rows.map(x=>x.input),init={steps:[],out:start}
- const queue=[init],seen=new Set([hash(start)])
- let evaluated=0
- const matches=out=>rows.every((r,i)=>same(out[i],r.expected))
- if(matches(start))return {program:[],evaluated}
- if(seed?.length&&seed.length<=6&&!seed.some(k=>banned.has(k))){
-  const out=start.map(xs=>transform(xs,seed))
-  evaluated++
-  if(matches(out))return {program:seed.slice(),evaluated}
-  queue.unshift({steps:seed,out})
- }
- for(let pos=0;pos<queue.length;pos++){
-  const {steps,out}=queue[pos]
-  if(steps.length>=6)continue
-  for(const key of vocabulary){
-   if(banned.has(key))continue
-   if(evaluated>=5000||performance.now()>=deadline)return {evaluated,reason:'budget exhausted'}
-   const next=out.map(ops[key])
-   evaluated++
-   const program=[...steps,key]
-   if(matches(next))return {program,evaluated}
-   const id=hash(next)
-   if(!seen.has(id)&&queue.length<1200){seen.add(id);queue.push({steps:program,out:next})}
-  }
- }
- return {evaluated,reason:'no match within the search limits'}
+// The offline comparison script installs this engine after the method API.
+const engine=()=>typeof module==='object'&&module.exports?require('./core.cjs'):globalThis.fmpCsvEngine()
+const mask=banned=>vocabulary.reduce((m,k,i)=>banned.has(k)?m|1<<i:m,0)
+const encode=steps=>steps.reduce((n,k)=>n*11+1+vocabulary.indexOf(k),0)
+function decode(code){
+ const steps=[]
+ for(;code;code=Math.floor(code/11))steps.unshift(vocabulary[code%11-1])
+ return steps
 }
-// Only test properties declared by the task owner. Counterexamples are synthetic.
-function probe(program,checks){
- const results=[]
- for(const check of checks){
-  const samples=[[' x ','X','x',''],['B','a','B'],['a.b.c','dir/x.txt','b.b.b'],['  ','', '0'],['red','RED','red'],['A B','a  b']]
-  let failed=0
-  for(const input of samples){
-   const y=transform(input,program)
-   if(check==='idempotent'&&!same(transform(y,program),y))failed++
-   if(check==='keep-count'&&y.length!==input.length)failed++
-   if(check==='unique'&&new Set(y).size!==y.length)failed++
-   if(check==='nonblank'&&y.some(v=>!v.trim()))failed++
+function search(rows,banned,seed,deadline){
+ const start=rows.map(r=>r.input),seen=new Set([hash(start)]),pool=[start,start]
+ const matches=out=>rows.every((r,i)=>same(out[i],r.expected))
+ if(matches(start))return {program:[],evaluated:0}
+ const hint=seed?.length&&seed.length<=6&&!seed.some(k=>banned.has(k))?encode(valid(seed)):0
+ const core=engine(),skip=mask(banned),n=core.method_words(),p=core.blood_alloc(n*4,16)>>>0
+ need(p,'No method workspace')
+ let out=start,fresh=-1
+ try{
+  for(;;){
+   const code=core.method_step(p,n,skip,hint,fresh,+(performance.now()>=deadline))
+   const [slot,parent,evaluated]=new Int32Array(core.memory.buffer,p,3)
+   need(code!==-3,'Invalid method state')
+   if(code<0)return {evaluated,reason:code===-2?'budget exhausted':'no match within the search limits'}
+   if(slot>=0)pool[slot]=out
+   out=parent<0?start.map(xs=>transform(xs,seed)):pool[parent].map(ops[vocabulary[code%11-1]])
+   if(matches(out))return {program:decode(code),evaluated}
+   const before=seen.size
+   fresh=+(parent>=0&&seen.add(hash(out)).size>before)
   }
-  results.push({check,trials:samples.length,failed})
- }
- return results
+ }finally{core.blood_free(p,n*4)}
+}
+// Use the actual transformation for independent property checks.
+const failures={
+ idempotent:(x,y,p)=>!same(transform(y,p),y),
+ 'keep-count':(x,y)=>y.length!==x.length,
+ unique:(x,y)=>new Set(y).size!==y.length,
+ nonblank:(x,y)=>y.some(v=>!v.trim())
+}
+function probe(program,checks){
+ const rows=[[' x ','X','x',''],['B','a','B'],['a.b.c','dir/x.txt','b.b.b'],['  ','', '0'],['red','RED','red'],['A B','a  b']]
+ return [...checks].map(check=>{
+  const fail=typeof check==='string'&&Object.hasOwn(failures,check)?failures[check]:()=>false
+  const failed=rows.filter(x=>fail(x,transform(x,program),program)).length
+  return {check,trials:rows.length,failed}
+ })
 }
 function properties(list){
  need(Array.isArray(list)&&list.length<=4&&new Set(list).size===list.length&&
-  list.every(x=>['idempotent','keep-count','unique','nonblank'].includes(x)),'Invalid declared property')
+  list.every(x=>typeof x==='string'&&Object.hasOwn(failures,x)),'Invalid declared property')
  return list.slice().sort()
 }
-// Find a question that distinguishes two otherwise consistent methods.
-// Neither a witness nor an alternative changes the current expected answers.
+// Challenge only alternatives consistent with all reserved answers and properties.
 function ambiguity(program,banned,rows,checks){
  const probes=[['Fox',' fox ','FOX'],['blue  sky','BLUE SKY'],['A.B.C','A.B','blue'],[' C ','B','b','A'],['box/a','a','BOX/B'],['  ','','X']]
- const alternatives=[]
- for(let i=0;i<program.length;i++){
-   alternatives.push(program.filter((_,k)=>k!==i))
-   if(i>0){
-    const copy=program.slice()
-    copy.splice(i-1,2,program[i],program[i-1])
-    alternatives.push(copy)
-   }
- }
- for(const k of vocabulary)if(!banned.has(k))alternatives.push([k,...program],[...program,k])
- for(const other of alternatives){
-  if(other.length>8||!rows.every(r=>same(transform(r.input,other),r.expected))||probe(other,checks).some(v=>v.failed))continue
+ const core=engine(),source=encode(program),skip=mask(banned)
+ for(let i=0;;i++){
+  const code=core.method_variant(source,skip,i)
+  if(code<0)return null
+  const other=decode(code)
+  if(!rows.every(r=>same(transform(r.input,other),r.expected))||probe(other,checks).some(v=>v.failed))continue
   for(const input of probes){
    const current=transform(input,program),alternative=transform(input,other)
    if(!same(current,alternative))return {input,current,alternative}
   }
  }
- return null
 }
 
-// The browser can propose a method and challenge it. Only the installed engine
-// can decide to keep it, after the local Blood and scope checks.
+// Proposals never persist a method. Only the installed CLI may keep one.
 function propose(examples,holdout){
  labels(examples,3);labels(holdout,2)
  const all=[...examples,...holdout]

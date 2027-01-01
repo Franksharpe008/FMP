@@ -1,0 +1,108 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn live_frames(id:str,last:u64) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let request=std.json.Value.parse("{\"goal\":\"Measure motion\",\"work\":{\"input\":{\"frames\":{\"first\":1,\"last\":${last},\"step\":1}}}}")?
+    patch(review_member("id",proof_string(id)),"request",request)?
+}
+
+fn live_snapshot(jobs:std.json.Value,revision:std.json.Value,audit:bool) -> std.json.Value {
+    let body=std.json.object()
+    body.push("jobs",jobs)
+    body.push("revision",revision)
+    body.push("audit",.Bool {value:audit})
+    body.finish()
+}
+
+fn live_run(jobs:std.json.Value,previous:std.json.Value,audit:bool) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let revision=if previous.is_null() {std.json.Value.Null} else {field(previous,"revision")?}
+    invoke("live",live_snapshot(jobs,revision,audit))?
+}
+
+fn live_prices() needs {Api} fails {std.Malformed,std.json.Bad} {
+    let prices=std.json.Value.parse("{\"region\":\"US\",\"protected\":[\"001\"],\"rows\":[[\"001\",\"US\",1],[\"002\",\"US\",1]],\"old\":1,\"new\":2}")?
+    let candidate=std.json.Value.parse("{\"prices\":[2,2]}")?
+    let goal="Prices"
+    let output=std.json.Value.Null
+    for step in 0..4 {
+        if step==1 {prices=changed(prices,"protected","[\"002\"]")?}
+        if step==2 {candidate=changed(candidate,"prices","[2,1]")?}
+        if step==3 {goal="Review prices"}
+        let source=review_member("input",review_member("prices",prices))
+        let work=patch(source,"candidate",candidate)?
+        let request=patch(review_member("goal",proof_string(goal)),"work",work)?
+        let jobs=vector([patch(review_member("id",proof_string("p")),"request",request)?])
+        output=live_run(jobs,output,false)?
+        expect(output,"computed","1")?
+        same(output,"batch",invoke("cycleBatch",jobs)?)?
+    }
+}
+
+fn live_patch(revision:std.json.Value,id:str,last:u64) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    patch(review_member("revision",revision),"patch",vector([live_frames(id,last)?]))?
+}
+
+fn live_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let a=live_frames("a",10)?
+    let b=live_frames("b",22)?
+    let jobs=vector([a.clone(),b.clone()])
+    if id==0 {
+        let original=live_run(jobs,.Null,false)?
+        expect(original,"computed","2")?
+        let changedJobs=vector([live_frames("b",17)?,a.clone()])
+        let edited=live_run(changedJobs,original,false)?
+        expect(edited,"reused","1")?
+        expect(edited,"computed","1")?
+        same(edited,"batch",invoke("cycleBatch",changedJobs)?)?
+        let smaller=live_run(vector([a]),edited,false)?
+        if proof_length(proof_path(smaller,["batch","items"])?)?!=1 {return false}
+        expect(smaller,"reused","1")?
+        let audit=live_run(jobs,smaller,true)?
+        expect(audit,"computed","2")?
+        expect(audit,"reused","0")?
+        return true
+    }
+    if id==1 {
+        let first=live_run(jobs,.Null,false)?
+        let rev=field(first,"revision")?
+        rejected("live",live_snapshot(jobs,.Null,false))?
+        rejected("other",live_snapshot(jobs,rev,false))?
+        let invalid=vector([live_frames("a",1)?,live_frames("b",0)?])
+        rejected("live",live_snapshot(invalid,rev,false))?
+        rejected("live",live_snapshot(vector([a.clone(),a]),rev,false))?
+        expect(live_run(jobs,first,false)?,"reused","2")?
+        rejected("live",live_snapshot(jobs,rev,false))?
+        return true
+    }
+    if id==2 {
+        let queue=std.json.Value.parse("[{\"id\":\"review\",\"request\":{\"goal\":\"Assess lookup\",\"adaptation\":{\"language\":\"ruby\",\"source\":\"s\"}}}]")?
+        let result=std.json.Value.Null
+        for i in 0..17 {
+            result=live_run(queue,result,false)?
+            expect(field(result,"batch")?,"state","\"review\"")?
+        }
+        expect(result,"computed","1")?
+        return true
+    }
+    if id==3 {live_prices()?;return true}
+    if id==4 {
+        let review=std.json.Value.parse("{\"id\":\"outstanding\",\"request\":{\"goal\":\"Check\",\"adaptation\":{\"language\":\"new\",\"source\":\"a\"}}}")?
+        let first=live_run(vector([a,b,review.clone()]),.Null,false)?
+        let rev=field(first,"revision")?
+        rejected("live",live_patch(rev,"absent",1)?)?
+        rejected("live",live_patch(rev,"a",0)?)?
+        let second=invoke("live",live_patch(rev,"a",17)?)?
+        expect(second,"delta","true")?
+        let batch=field(second,"batch")?
+        if proof_length(field(batch,"items")?)?!=1 {return false}
+        expect(batch,"review","[\"outstanding\"]")?
+        expect(batch,"state","\"review\"")?
+        let next=live_patch(field(second,"revision")?,"b",6)?
+        let audit=invoke("live",changed(next,"audit","true")?)?
+        expect(audit,"delta","false")?
+        let all=vector([live_frames("a",17)?,live_frames("b",6)?,review])
+        same(audit,"batch",invoke("cycleBatch",all)?)?
+        return true
+    }
+    false
+}

@@ -1,0 +1,35 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn ready_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let finishing=std.json.Value.parse("{\"id\":\"finishing\",\"state\":\"open\",\"resource\":\"line\",\"requires\":[\"prep\"]}")?
+    let prep=std.json.Value.parse("{\"id\":\"prep\",\"state\":\"done\",\"requires\":[]}")?
+    let paint=std.json.Value.parse("{\"id\":\"paint\",\"state\":\"open\",\"resource\":\"line\",\"requires\":[]}")?
+    let delivery=std.json.Value.parse("{\"id\":\"handoff\",\"state\":\"open\",\"requires\":[\"finishing\"]}")?
+    let hold=std.json.Value.parse("{\"id\":\"on-hold\",\"state\":\"hold\",\"requires\":[]}")?
+    let meeting=std.json.Value.parse("{\"id\":\"meet\",\"state\":\"open\",\"requires\":[]}")?
+    if id==0 {
+        let rows:Vec<std.json.Value> =[finishing,prep,paint,delivery,hold,meeting]
+        let queue=vector(rows.clone())
+        if invoke("ready",queue)?!=std.json.Value.parse("[\"finishing\",\"meet\"]")? {return false}
+        for batch in ["[\"finishing\"]","[\"paint\",\"meet\"]","[\"meet\",\"finishing\"]",
+            "[\"finishing\",\"handoff\",\"meet\"]","[\"on-hold\"]","null"] {
+            let claim=changed(review_member("queue",queue),"batch",batch)?
+            if invoke("verify",claim)?.as_bool()!=.Some(false) {return false}
+        }
+        rows.push(std.json.Value.parse("{\"id\":\"busy\",\"state\":\"running\",\"requires\":[],\"resource\":\"line\"}")?)
+        let busy=vector(move rows)
+        if invoke("ready",busy)?!=vector([proof_string("meet")]) {return false}
+        return invoke("cli",busy)?==std.json.Value.parse("{\"batch\":[\"meet\"],\"verified\":true}")?
+    }
+    if id==1 {
+        if invoke("ready",vector([hold]))?!=vector([]) {return false}
+        for invalid in [vector([finishing]),vector([prep.clone(),prep.clone()]),
+            vector([changed(prep,"requires","[\"prep\"]")?]),
+            vector([changed(prep,"requires","[\"meet\"]")?,meeting]),vector([changed(prep,"state","\"todo\"")?])] {
+            rejected("ready",invalid)?
+        }
+        return true
+    }
+    false
+}

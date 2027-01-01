@@ -1,0 +1,38 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn reserve_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 || id==1 {invoke("wait",std.json.Value.from_u64(130))?}
+    if id==0 {
+        if invoke("exists",.Null)?.as_bool()!=.Some(false) {return false}
+        invoke("replace",.Null)?
+        expect(invoke("run",.Null)?,"exit","0")?
+        if invoke("read",.Null)?!=proof_string("new") {return false}
+        rejected("run",.Null)?
+        return true
+    }
+    if id==1 {
+        invoke("close",.Null)?
+        rejected("run",.Null)?
+        return invoke("exists",.Null)?.as_bool()==.Some(false)
+    }
+    if id==2 {
+        rejected("run",proof_string("other.cjs"))?
+        if invoke("exists",.Null)?.as_bool()!=.Some(false) {return false}
+        for name in ["--help","../outside.cjs","bad.js","/abs.cjs"] {
+            if !invoke("probe",proof_string(name))?.is_null() {return false}
+        }
+        return invoke("options",.Null)?.is_null()
+    }
+    if id==3 {
+        invoke("seed",.Null)?
+        let first=invoke("run",.Null)?
+        expect(first,"exit","1")?
+        if invoke("fresh",.Null)?.as_bool()!=.Some(true) {return false}
+        invoke("inspect",.Null)?
+        let second=invoke("run",.Null)?
+        expect(second,"exit","0")?
+        return field(first,"log")?!=field(second,"log")?
+    }
+    false
+}

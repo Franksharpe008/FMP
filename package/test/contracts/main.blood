@@ -84,6 +84,13 @@ pub fn case_count(suite:i32) -> i32 {
     if suite==32 {return 10}
     if suite==33 {return 13}
     if suite==34 {return 7}
+    if suite==24 {return 8}
+    if suite==35 {return 5}
+    if suite==36 {return 7}
+    if suite==37 {return 13}
+    if suite==38 {return 2}
+    if suite==39 {return 2}
+    if suite==40 {return 4}
     0
 }
 
@@ -114,6 +121,13 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
     if suite==32 {return suite_cases(id)?}
     if suite==33 {return kaizen_cases(id)?}
     if suite==34 {return focus_cases(id)?}
+    if suite==24 {return batch_cases(id)?}
+    if suite==35 {return live_cases(id)?}
+    if suite==36 {return campaign_cases(id)?}
+    if suite==37 {return cycle_cases(id)?}
+    if suite==38 {return task_evidence_cases(id)?}
+    if suite==39 {return ready_cases(id)?}
+    if suite==40 {return reserve_cases(id)?}
     false
 }
 

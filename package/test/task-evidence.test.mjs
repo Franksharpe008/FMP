@@ -1,13 +1,13 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
+import {contracts} from './contracts.mjs'
+import {taskEvidence} from '../skills/fmp/scripts/engine.mjs'
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync,readFileSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {development} from '../skills/fmp/scripts/development.mjs'
-import {fileURLToPath} from 'node:url'
 
-function fixture(t){
+function fixture(t,i){
+ if(i===1)return {taskEvidence}
  const dir=mkdtempSync(join(tmpdir(),'fmp-crew-')),root=join(dir,'work'),env={...process.env}
  t.after(()=>{process.env=env;rmSync(dir,{recursive:true,force:true})})
  mkdirSync(root)
@@ -18,73 +18,37 @@ function fixture(t){
  write('math.cjs','module.exports=x=>x')
  write('legacy.cjs',"require('node:assert').equal(require('./math.cjs')(0),0)")
  git('add','-A');git('commit','-qm','Baseline')
- const design={team:true,scope:'project',goal:'Double quantities',accept:['Double input','Keep zero'],choice:0,alternatives:['Multiply','Add twice']}
- const task={id:'double',outcome:'Double the number',files:['math.cjs'],tests:['new.cjs'],resources:['data'],check:'Two becomes four'}
- let revision=0
- const read=(...args)=>development(args,{},root)
- function send(op,body={}){
-  const r=development(Array.isArray(op)?op:[op],{revision,...body},root)
-  revision=r.revision;return r
+ let revision=0,file,raw
+ function send(args,body){
+  const result=development(args,{revision,...body},root)
+  revision=result.revision
+  return result
  }
- const run=(phase,name,extra={})=>send(['run',phase,...(name?[name]:[]),'--',process.execPath,name?'new.cjs':'legacy.cjs'],extra)
- function begin(tasks=[task]){
-  git('switch','-qc','work')
-  send('design',design);send('plan',{tasks});send('approve',{by:'owner'});run('baseline')
+ return {
+  work:()=>git('switch','-qc','work'),
+  submit:({op,body})=>send([op],body),
+  read:args=>development(args,{},root),
+  run:({phase,id,body})=>send(['run',phase,...(id?[id]:[]),'--',process.execPath,id?'new.cjs':'legacy.cjs'],body),
+  test:()=>{write('new.cjs',"require('node:assert').equal(require('./math.cjs')(2),4,'wrong total')");return true},
+  multiply:()=>{write('math.cjs','module.exports=x=>x*2');return true},
+  save:()=>{git('add','-A');return git('commit','-qm','Repair')},
+  verify:receipt=>development(['verify-handoff'],receipt,root),
+  original:()=>{
+   const home=join(process.env.FMP_HOME,'development-v1')
+   file=join(home,readdirSync(home).find(x=>x.endsWith('.json')))
+   raw=readFileSync(file)
+   return JSON.parse(raw).tasks[0]
+  },
+  replace:task=>{
+   const state=JSON.parse(raw)
+   state.tasks[0]=task
+   writeFileSync(file,JSON.stringify(state))
+   return true
+  },
+  restore:()=>{writeFileSync(file,raw);return true}
  }
- return {git,write,root,design,task,read,send,run,begin}
 }
-import {readdirSync} from 'node:fs'
-import {taskEvidence} from '../skills/fmp/scripts/engine.mjs'
-test('Team receipts recheck task evidence through Blood after closure',t=>{
-
- const p=fixture(t);p.begin()
- p.write('new.cjs',"require('node:assert').equal(require('./math.cjs')(2),4,'wrong total')")
- assert.throws(()=>p.run('red','double',{signal:'wrong total'}),/Assign/)
- p.send('dispatch',{assignments:[{id:'double',by:'writer'}]})
- p.run('red','double',{signal:'wrong total'})
- p.write('math.cjs','module.exports=x=>x*2')
- p.run('green','double')
- for(const stage of ['spec','quality']){
-  const x={id:'double',stage,pass:true,note:'Test reviewed',by:'independent'}
-  assert.throws(()=>p.send('review',x),/review token/)
-  p.send('review',{...x,token:p.read('board').active[0].token})
- }
- p.git('add','-A');p.git('commit','-qm','Repair')
- p.run('verify')
- assert.throws(()=>p.send('finish',{decision:'keep'}),/branch review/)
- const pkg=p.read('branch-packet')
- const review={by:'reviewer',token:pkg.token,pass:true,note:'Checked change against the complete brief'}
- assert.throws(()=>p.send('branch-review',{...review,by:'writer'}),/independent/)
- assert.throws(()=>p.send('branch-review',{...review,token:'wrong'}),/stale/i)
- p.send('branch-review',review)
- p.send('finish',{decision:'keep'})
- const receipt=p.read('handoff')
- const output=development(['verify-handoff'],receipt,p.root)
- assert.equal(output.decision,'accept_check')
- assert.equal(output.permission,false)
- assert.throws(()=>development(['verify-handoff'],{...receipt,permission:true},p.root),/Stale/)
- const d=join(process.env.FMP_HOME,'development-v1')
- const file=join(d,readdirSync(d).find(x=>x.endsWith('.json')))
- const raw=readFileSync(file)
- for(const update of [
-  x=>{delete x.red},x=>x.red.exit=0,x=>x.green.exit=1,x=>x.red.command='other',
-  x=>x.quality.by=x.worker,x=>x.spec.pass=false,x=>x.depends=['missing'],
-  x=>x.confirm='outdated',x=>x.green.output='',x=>x.red.tests='changed'
- ]){
-  const state=JSON.parse(raw)
-  update(state.tasks[0]);writeFileSync(file,JSON.stringify(state))
-  assert.throws(()=>p.read('handoff'),/Recheck task/)
-  assert.throws(()=>development(['verify-handoff'],receipt,p.root),/Recheck task/)
-  writeFileSync(file,raw)
- }
- assert.deepEqual(p.read('handoff'),receipt)
-})
-test('Blood checks reject missing or contradictory task facts',()=>{
- const good=[1,2,2,3,4,4,1,0,5,5,5,5,6,6,1,1]
- assert.equal(taskEvidence(good),'checked')
- for(let i=0;i<16;i++){
-  const bad=good.slice();bad[i]=i===7?1:0
-  assert.notEqual(taskEvidence(bad),'checked')
- }
- assert.throws(()=>taskEvidence(good.slice(1)))
-})
+contracts(38,[
+ "Team receipts recheck task evidence through Blood after closure",
+ "Blood checks reject missing or contradictory task facts"
+],fixture)

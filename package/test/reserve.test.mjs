@@ -1,5 +1,4 @@
-import test from 'node:test'
-import assert from 'node:assert/strict'
+import {contracts} from './contracts.mjs'
 import {mkdtempSync,writeFileSync,rmSync,readFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -13,44 +12,33 @@ function prepare(t){
  const cmd=[process.execPath,'test.cjs']
  const source=join(root,'test.cjs'),mark=join(root,'ran')
  writeFileSync(source,"require('node:fs').writeFileSync('ran','old')")
- const slot=reserveOne(root,cmd)
- t.after(()=>slot.close())
- return {root,cmd,source,slot,mark}
+ function reserve(name){
+  const slot=reserveOne(root,name?[cmd[0],name]:cmd)
+  if(slot)t.after(()=>slot.close())
+  return slot
+ }
+ let slot=reserve()
+ const write=body=>()=>{writeFileSync(source,body);return true}
+ return {
+  wait:ms=>wait(ms,true),exists:()=>existsSync(mark),read:()=>readFileSync(mark,'utf8'),
+  close:()=>slot.close().then(()=>true),
+  run:name=>{
+   try{return slot.run(root,name?[cmd[0],name]:cmd)}
+   catch(e){return {synchronousError:e.message}}
+  },
+  probe:reserve,fresh:()=>!!(slot=reserve()),
+  options:()=>{
+   process.env.NODE_OPTIONS='--trace-warnings'
+   try{return reserve()}finally{delete process.env.NODE_OPTIONS}
+  },
+  replace:write("require('node:assert/strict').equal(require.main,module);require('node:fs').writeFileSync('ran','new')"),
+  seed:write("global.x=7;console.log(process.pid);process.exitCode=1"),
+  inspect:write("require('node:assert/strict').equal(global.x,undefined);console.log(process.pid)")
+ }
 }
-test('The reserved process reads the final script only on release and is single use',async t=>{
- const {root,cmd,source,slot,mark}=prepare(t)
- await wait(130)
- assert.equal(existsSync(mark),false)
- writeFileSync(source,"require('node:assert/strict').equal(require.main,module);require('node:fs').writeFileSync('ran','new')")
- assert.equal((await slot.run(root,cmd)).exit,0)
- assert.equal(readFileSync(mark,'utf8'),'new')
- await assert.rejects(slot.run(root,cmd))
-})
-test('Unused slots close without executing the script',async t=>{
- const {root,slot,cmd,mark}=prepare(t)
- await wait(130)
- await slot.close()
- await assert.rejects(slot.run(root,cmd))
- assert.equal(existsSync(mark),false)
-})
-test('No other command may claim a waiting process',async t=>{
- const {slot,root,cmd,mark}=prepare(t)
- await assert.rejects(slot.run(root,[cmd[0],'other.cjs']))
- assert.equal(existsSync(mark),false)
- for(const x of ['--help','../outside.cjs','bad.js','/abs.cjs'])assert.equal(reserveOne(root,[cmd[0],x]),null)
- process.env.NODE_OPTIONS='--trace-warnings'
- assert.equal(reserveOne(root,cmd),null)
- delete process.env.NODE_OPTIONS
-})
-test('Consecutive reserved processes have separate globals, modules and exit evidence',async t=>{
- const {root,cmd,source,slot}=prepare(t)
- writeFileSync(source,"global.x=7;console.log(process.pid);process.exitCode=1")
- const first=await slot.run(root,cmd)
- assert.equal(first.exit,1)
- const second=reserveOne(root,cmd)
- t.after(()=>second.close())
- writeFileSync(source,"require('node:assert/strict').equal(global.x,undefined);console.log(process.pid)")
- const result=await second.run(root,cmd)
- assert.equal(result.exit,0)
- assert.notEqual(result.log,first.log)
-})
+contracts(40,[
+ "The reserved process reads the final script only on release and is single use",
+ "Unused slots close without executing the script",
+ "No other command may claim a waiting process",
+ "Consecutive reserved processes have separate globals, modules and exit evidence"
+],prepare)

@@ -1,0 +1,135 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn campaign_draw(start:u64) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let tasks=Vec.new<std.json.Value>()
+    for i in start..(start+4) {
+        let row=std.json.object()
+        row.push("id",proof_string("t${i}"))
+        row.push("input",invoke("stamp",vector([std.json.Value.from_u64(i)]))?)
+        row.push("fresh",.Bool {value:i%2==1})
+        tasks.push(row.finish())
+    }
+    vector(move tasks)
+}
+
+fn campaign_event(result:std.json.Value,state:str) -> std.json.Value fails {std.Malformed} {
+    let task=field(result,"task")?
+    let event=std.json.object()
+    event.push("id",field(task,"id")?)
+    event.push("input",field(task,"input")?)
+    event.push("state",proof_string(state))
+    event.push("ms",std.json.Value.from_u64(100))
+    event.push("token",field(result,"token")?)
+    event.finish()
+}
+
+fn campaign_send(op:str,body:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("send",team_message(op,body)?)?
+}
+
+fn campaign_record(result:std.json.Value,state:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    campaign_send("record",campaign_event(result,state)?)?
+}
+
+fn campaign_close(v:std.json.Value,compare:bool) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let token=review_member("token",field(v,"token")?)
+    if !compare {return patch(token,"baseline",.Null)?}
+    let sample=campaign_draw(0)?
+    let cases=Vec.new<std.json.Value>()
+    for i in 0..4 {
+        let task=at_index(sample,i)?
+        let row=std.json.object()
+        row.push("id",field(task,"id")?)
+        row.push("input",field(task,"input")?)
+        row.push("ms",std.json.Value.from_u64(130))
+        row.push("scope",field(v,"scope")?)
+        row.push("version",proof_string("v1"))
+        row.push("state",proof_string(if i==1 {"syntax"} else {"verified"}))
+        cases.push(row.finish())
+    }
+    patch(token,"baseline",vector(move cases))?
+}
+
+fn campaign_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let base=std.json.Value.parse("{\"token\":null,\"incumbent\":\"v1\",\"candidate\":\"v2\",\"goal\":55}")?
+    let begin=patch(base,"tasks",campaign_draw(0)?)?
+    let empty=std.json.object().finish()
+    if id==0 {
+        let first=invoke("cli",team_message("begin",begin)?)?
+        let result=invoke("cli",team_message("record",campaign_event(first,"wrong-behavior")?)?)?
+        same(invoke("cli",team_message("status",empty)?)?,"token",field(result,"token")?)?
+        expect(field(result,"tactic")?,"method","\"caller\"")?
+        rejected("send",team_message("record",campaign_event(first,"verified")?)?)?
+        let other=changed(invoke("scope",.Null)?,"model","\"different\"")?
+        rejected("send",team_message("status",review_member("scope",other))?)?
+        expect(result,"permission","false")?
+        return true
+    }
+    let current=campaign_send("begin",begin)?
+    if id==1 {
+        let wrong=changed(campaign_event(current,"verified")?,"id","\"t3\"")?
+        rejected("send",team_message("record",wrong)?)?
+        rejected("send",team_message("close",campaign_close(current,true)?)?)?
+        current=campaign_record(current,"regression")?
+        for i in 0..3 {current=campaign_record(current,"verified")?}
+        expect(current,"action","\"challenge\"")?
+        expect(field(current,"tactic")?,"method","\"compatibility\"")?
+        rejected("send",team_message("record",campaign_event(current,"verified")?)?)?
+        rejected("send",team_message("close",campaign_close(current,true)?)?)?
+        current=campaign_send("recover",campaign_event(current,"verified")?)?
+        expect(current,"firstPass","3")?
+        expect(current,"recovered","1")?
+        let end=campaign_send("close",campaign_close(current,true)?)?
+        expect(field(end,"decision")?,"retained","\"v1\"")?
+        expect(field(end,"decision")?,"nextGoal","55")?
+        return true
+    }
+    if id==2 {
+        for i in 0..4 {current=campaign_record(current,"verified")?}
+        let end=campaign_send("close",campaign_close(current,true)?)?
+        expect(field(end,"decision")?,"promoted","true")?
+        expect(field(end,"decision")?,"nextGoal","100")?
+        let next=patch(begin,"token",field(end,"token")?)?
+        next=changed(next,"incumbent","\"v2\"")?
+        next=changed(next,"candidate","\"v3\"")?
+        next=changed(next,"goal","100")?
+        rejected("send",team_message("begin",next)?)?
+        for (fieldName,value) in [("goal","99"),("incumbent","\"v1\"")] {
+            let fresh=patch(next,"tasks",campaign_draw(4)?)?
+            rejected("send",team_message("begin",changed(fresh,fieldName,value)?)?)?
+        }
+        let trial=campaign_send("begin",patch(next,"tasks",campaign_draw(4)?)?)?
+        expect(trial,"round","2")?
+        expect(field(trial,"previous")?,"firstPass","4")?
+        return true
+    }
+    if id==3 {
+        current=campaign_record(current,"wrong-behavior")?
+        let end=campaign_send("close",campaign_close(current,false)?)?
+        expect(field(end,"decision")?,"promoted","false")?
+        let fresh=patch(begin,"tasks",campaign_draw(4)?)?
+        let next=campaign_send("begin",patch(fresh,"token",field(end,"token")?)?)?
+        expect(field(next,"tactic")?,"method","\"caller\"")?
+        expect(next,"incumbent","\"v1\"")?
+        return true
+    }
+    if id==4 || id==5 {
+        current=campaign_record(current,if id==4 {"interrupted"} else {"stale"})?
+        expect(current,"action","\"hold\"")?
+        expect(current,"task","null")?
+        let end=campaign_send("close",campaign_close(current,false)?)?
+        expect(field(end,"decision")?,"retained","\"v1\"")?
+        return true
+    }
+    if id==6 {
+        let codes=invoke("race",campaign_event(current,"verified")?)?
+        if proof_length(codes)?!=2 {return false}
+        let wins=0u64
+        for i in 0..2 {if at_index(codes,i)?==std.json.Value.from_u64(0) {wins+=1}}
+        if wins!=1 {return false}
+        expect(campaign_send("status",empty)?,"firstPass","1")?
+        return true
+    }
+    false
+}

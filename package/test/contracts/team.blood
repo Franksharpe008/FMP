@@ -85,17 +85,17 @@ fn team_reviews(key:str,requireToken:bool) needs {Api} fails {std.Malformed,std.
     }
 }
 
-fn team_approval(design:std.json.Value,task:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+fn team_receipt(design:std.json.Value,task:std.json.Value,work:std.json.Value,commit:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
     team_begin(design,vector([task.clone()]))?
     invoke("test",.Null)?
     let red=team_run("red","double",true)?
     refused_for("run",red,"Assign")?
     team_send("dispatch",team_dispatch([team_owner("double","writer")?]))?
     invoke("run",red)?
-    invoke("multiply",proof_string("double"))?
+    invoke("multiply",work)?
     invoke("run",team_run("green","double",false)?)?
     team_reviews("double",true)?
-    invoke("save",proof_string("Repair"))?
+    invoke("save",commit)?
     invoke("run",team_run("verify","",false)?)?
     let finish=review_member("decision",proof_string("keep"))
     refused_for("submit",team_message("finish",finish)?,"branch review")?
@@ -111,6 +111,11 @@ fn team_approval(design:std.json.Value,task:std.json.Value) needs {Api} fails {s
     expect(output,"decision","\"accept_check\"")?
     expect(output,"permission","false")?
     refused_for("verify",changed(receipt,"permission","true")?,"Stale")?
+    receipt
+}
+
+fn team_approval(design:std.json.Value,task:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let receipt=team_receipt(design,task,proof_string("double"),proof_string("Repair"))?
     invoke("advance",.Null)?
     refused_for("verify",receipt,"Stale")?
 }

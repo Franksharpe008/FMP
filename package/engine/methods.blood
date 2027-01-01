@@ -1,0 +1,148 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Each operation has one stable digit from 1 to 10. Eight base-11 digits
+// fit in an i32. Zero denotes the identity, never a callable operation.
+namespace firstmove
+
+fn method_depth(code:i32) -> i32 {
+    let value=code
+    let n=0i32
+    while value>0 {
+        if value%11==0 {return -1}
+        value/=11
+        n+=1
+    }
+    if code<0 || n>8 {-1} else {n}
+}
+
+fn method_allowed(mask:i32,digit:i32) -> bool {
+    mask & (1 << (digit-1)) == 0
+}
+
+// The host owns opaque Unicode outputs and hash equivalence. Only the
+// ordered paths are kept here, for up to 1200 distinct output groups.
+@export("method_words")
+pub fn method_words() -> i32 {1206}
+
+// Header words: where to retain the last output, which output to expand,
+// evaluations performed, current parent, last operation and queue length.
+// A fresh search starts with observed=-1. Thereafter pass 1 for an unseen
+// output or 0 to merge it. A seed is tried once before the ordinary queue.
+@export("method_step")
+pub fn method_step(mut state:[i32],mask:i32,seed:i32,observed:i32,expired:i32) -> i32 {
+    if state.len()!=method_words().to_u64() || mask<0 || mask>1023 {return -3}
+    state[0]=-1
+    if observed == -1 {
+        let n=method_depth(seed)
+        if n<0 || n>6 {return -3}
+        state[2]=0
+        state[3]=0
+        state[4]=0
+        state[5]=1
+        state[6]=0
+        let hint=seed
+        while hint>0 {
+            if !method_allowed(mask,hint%11) {return -3}
+            hint/=11
+        }
+        if seed!=0 {
+            state[1]=-1
+            state[2]=1
+            state[5]=2
+            state[6]=seed
+            state[7]=0
+            return seed
+        }
+    } else {
+        if observed<0 || observed>1 || state[3]<0 || state[3]>=state[5] ||
+            state[5]>1200 || state[2]<1 || state[2]>5000 || state[4]<0 || state[4]>10 {return -3}
+        if state[1]== -1 {
+            state[0]=0
+        } else if observed==1 && state[5]<1200 {
+            let parent=state[6+state[3].to_u64()]
+            if parent<0 || parent>=161051 {return -3}
+            let slot=state[5]
+            state[6+slot.to_u64()]=parent*11+state[4]
+            state[0]=slot
+            state[5]+=1
+        }
+    }
+    while state[3]<state[5] {
+        let parent=state[6+state[3].to_u64()]
+        let depth=method_depth(parent)
+        if depth<0 {return -3}
+        if depth<6 {
+            while state[4]<10 {
+                state[4]+=1
+                if !method_allowed(mask,state[4]) {continue}
+                if state[2]>=5000 || expired!=0 {return -2}
+                state[1]=state[3]
+                state[2]+=1
+                return parent*11+state[4]
+            }
+        }
+        state[3]+=1
+        state[4]=0
+    }
+    -1
+}
+
+// Enumerate edits in a stable order. A missing step is tested first,
+// followed by its adjacent swap, then the allowed prefixes and suffixes.
+@export("method_variant")
+pub fn method_variant(program:i32,mask:i32,index:i32) -> i32 {
+    let depth=method_depth(program)
+    if depth<0 || mask<0 || mask>1023 || index<0 {return -1}
+    let at=0i32
+    let radix=1i32
+    for _ in 0..depth.to_u64() {radix*=11}
+    let scale=radix
+    for i in 0..depth.to_u64() {
+        scale/=11
+        let head=program/scale
+        let tail=program%scale
+        if at==index {return (head/11)*scale+tail}
+        at+=1
+        if i>0 {
+            if at==index {
+                let swap=(head/121)*121+(head%11)*11+(head/11)%11
+                return swap*scale+tail
+            }
+            at+=1
+        }
+    }
+    if depth<8 {
+        for d in 1..11 {
+            let digit=d.to_i32()
+            if !method_allowed(mask,digit) {continue}
+            if at==index {return digit*radix+program}
+            if at+1==index {return program*11+digit}
+            at+=2
+        }
+    }
+    -1
+}
+
+test "seed is tried once, then extended before the root without using a blocked operation" {
+    let state:[i32;1206]=[0;1206]
+    assert method_step(mut state,1,1,-1,0)== -3
+    assert method_step(mut state,1,3,-1,1)==3
+    assert method_step(mut state,1,3,0,0)==35
+    assert state[0]==0 && state[1]==0 && state[2]==2
+    assert method_step(mut state,1,3,1,0)==36
+    assert state[0]==2
+    for _ in 0..7 {let _n=method_step(mut state,1,3,0,0)}
+    assert method_step(mut state,1,3,0,0)==2
+    assert state[1]==1
+    assert method_step(mut state,1,3,0,1)== -2
+    assert method_step(mut state,1023,0,-1,1)== -1
+}
+
+test "edits preserve order and forbid a ninth operation" {
+    assert method_variant(13,1,0)==2
+    assert method_variant(13,1,1)==1
+    assert method_variant(13,1,2)==23
+    assert method_variant(13,1,3)==255
+    assert method_variant(13,1,4)==145
+    assert method_variant(214358880,0,15)== -1
+    assert method_variant(11,0,0)== -1
+}

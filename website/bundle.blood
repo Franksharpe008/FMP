@@ -1,6 +1,6 @@
 // Embedded to keep the opening synchronous and usable offline.
 namespace motion
-pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, std.sys.Nonzero } {
     provide { std.sys.Host } {
         let args=std.os.args()
         if args.len()==1 && args[0]=="compare" {

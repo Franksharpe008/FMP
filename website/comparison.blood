@@ -36,17 +36,18 @@ fn bindings(host:str,creative:str,engine:str) -> str fails {std.Malformed} {
     fill_once(normalized,"/*__REVIEW__*/",gate)?
 }
 
-fn compare_bundle() needs {std.sys.Fs} fails {std.sys.IoError,std.Malformed} {
+fn compare_bundle() needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Stdio} fails {std.sys.IoError,std.Malformed,std.sys.Nonzero} {
     let scripts="../package/skills/fmp/scripts"
     let host=std.sys.Fs.read_text("comparison.js")?
     let creative=std.sys.Fs.read_text("${scripts}/creative.mjs")?
     let engine=std.sys.Fs.read_text("${scripts}/engine.mjs")?
-    let wasm=std.sys.Fs.read("${scripts}/engine.wasm")?
     let batch=std.sys.Fs.read_text("${scripts}/batch.cjs")?
+    let methods=std.sys.Fs.read_text("${scripts}/methods.cjs")?
     let binding=bindings(host,creative,engine)?
-    let script=fill_once(binding,"__BLOOD_MODULE__",embedded(wasm)?)?
+    let script=fill_once(binding,"__BLOOD_MODULE__",browser_module()?)?
     std.sys.Fs.write_atomic("../docs/assets/blood.js",script)?
     std.sys.Fs.write_atomic("../docs/assets/batch.js",batch)?
+    std.sys.Fs.write_atomic("../docs/assets/methods.js",methods)?
 }
 
 test "offline comparison reuses the intended exported section only" {

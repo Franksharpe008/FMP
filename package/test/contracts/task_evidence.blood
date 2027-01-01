@@ -1,0 +1,61 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn evidence_handoff() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let design=std.json.Value.parse("{\"team\":true,\"scope\":\"project\",\"goal\":\"Double quantities\",\"accept\":[\"Double input\",\"Keep zero\"],\"choice\":0,\"alternatives\":[\"Multiply\",\"Add twice\"]}")?
+    let task=std.json.Value.parse("{\"id\":\"double\",\"outcome\":\"Double the number\",\"files\":[\"math.cjs\"],\"tests\":[\"new.cjs\"],\"resources\":[\"data\"],\"check\":\"Two becomes four\"}")?
+    team_receipt(design,task,.Null,.Null)?
+}
+
+fn evidence_without_red(task:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let stripped=std.json.object()
+    match task {
+        .Object {keys,values} => {
+            for i in 0..keys.len() {if keys[i]!="red" {stripped.push(keys.get(i),values.get(i))}}
+        },
+        _ => fail std.Malformed {at:38},
+    }
+    stripped.finish()
+}
+
+fn evidence_damage(task:std.json.Value,step:u64) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    if step==0 {return evidence_without_red(task)?}
+    if step==1 {return patch(task,"red",changed(field(task,"red")?,"exit","0")?)?}
+    if step==2 {return patch(task,"green",changed(field(task,"green")?,"exit","1")?)?}
+    if step==3 {return patch(task,"red",changed(field(task,"red")?,"command","\"other\"")?)?}
+    if step==4 {return patch(task,"quality",patch(field(task,"quality")?,"by",field(task,"worker")?)?)?}
+    if step==5 {return patch(task,"spec",changed(field(task,"spec")?,"pass","false")?)?}
+    if step==6 {return changed(task,"depends","[\"missing\"]")?}
+    if step==7 {return changed(task,"confirm","\"outdated\"")?}
+    if step==8 {return patch(task,"green",changed(field(task,"green")?,"output","\"\"")?)?}
+    patch(task,"red",changed(field(task,"red")?,"tests","\"changed\"")?)?
+}
+
+fn task_evidence_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let receipt=evidence_handoff()?
+        let task=invoke("original",.Null)?
+        for i in 0..10 {
+            invoke("replace",evidence_damage(task,i)?)?
+            refused_for("read",vector([proof_string("handoff")]),"Recheck task")?
+            refused_for("verify",receipt,"Recheck task")?
+            invoke("restore",.Null)?
+        }
+        return team_read("handoff")?==receipt
+    }
+    if id==1 {
+        let good:Vec<u64> =[1,2,2,3,4,4,1,0,5,5,5,5,6,6,1,1]
+        let checked=proof_string("checked")
+        if invoke("taskEvidence",std.json.Value.parse(std.json.encode(good))?)?!=checked {return false}
+        let partial=Vec.new<std.json.Value>()
+        for i in 0..good.len() {
+            let bad=good.clone()
+            bad[i]=if i==7 {1} else {0}
+            if invoke("taskEvidence",std.json.Value.parse(std.json.encode(bad))?)?==checked {return false}
+            if i>0 {partial.push(std.json.Value.from_u64(good[i]))}
+        }
+        rejected("taskEvidence",vector(move partial))?
+        return true
+    }
+    false
+}

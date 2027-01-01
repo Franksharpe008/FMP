@@ -52,11 +52,25 @@ window.addEventListener('load',openView,{once:true})
 document.querySelectorAll('a[href="#blood"],a[href="#lab"],a[href="#studio"]').forEach(a=>a.addEventListener('click',()=>{
   if(location.hash===a.hash)openView()
 }))
-const preset=[
-  [' Red |RED|Blue','red|blue'],['   |GOLD| Teal ','gold|teal'],['lime|Slate|LIME ','lime|slate'],
-  ['JADE | JADE|| SunSET  ','jade|sunset'],['Moss|oak| MOSS |  ','moss|oak']
-]
-const words={trim:'Trim spaces',compact:'Condense spaces',lower:'Lowercase',upper:'Uppercase',nonempty:'Drop empty items',unique:'Remove repeats',basename:'Keep filenames',stem:'Remove extensions',sort:'Sort',reverse:'Reverse'}
+const lessons=(window.fmpIdeas?.bank||JSON.parse(byId('fmp-catalog').textContent)).lists
+const preset=lessons.examples
+const words=Object.fromEntries(FMPMethods.vocabulary.map((k,i)=>[k,lessons.labels[i]]))
+const bit=k=>1<<FMPMethods.vocabulary.indexOf(k)
+// Keep dynamic fields in the browser. The offline engine sees only a
+// practice request, synthetic names, or numeric comparison observations.
+function listPractice(kind,steps,text=''){
+  const core=fmpMotion.core,data=new TextEncoder().encode(text),size=data.length+512
+  const p=core.blood_alloc(size,16)>>>0
+  if(!p)throw Error('Practice buffer unavailable')
+  try{
+    new Uint8Array(core.memory.buffer,p,data.length).set(data)
+    if(kind<0)return core.list_help(p,data.length)
+    const mask=typeof steps==='number'?steps:steps.reduce((v,s)=>v|bit(s),0)
+    const n=core.list_example(kind,mask,p,data.length,p+data.length,512)
+    if(n<0)throw Error('Invalid practice words')
+    return new TextDecoder().decode(new Uint8Array(core.memory.buffer,p+data.length,n)).split('\x1f')
+  }finally{core.blood_free(p,size)}
+}
 const rows=preset.map((unused,i)=>{
   const row=document.createElement('div'),tag=document.createElement('span')
   row.className='row';tag.className='case'
@@ -73,7 +87,7 @@ const rows=preset.map((unused,i)=>{
     return field
   })
 })
-let evidence=null,program=null,choices=[],methodNote=''
+let evidence=null,program=null,choices=[],methodNote='',methodIssues=0
 let sampleMethod=null
 function methodFields(){return [...rows.flat().map(field=>field.value),byId('fresh').value]}
 function announceTool(key){
@@ -82,7 +96,7 @@ function announceTool(key){
 function resetMethod(keepChoices=false){
   if(keepChoices!==true)choices=[]
   byId('choice-log').hidden=true
-  evidence=null;program=null;methodNote=''
+  evidence=null;program=null;methodNote='';methodIssues=0
   byId('program').textContent=''
   byId('method-result').hidden=true
   message(byId('method-msg'))
@@ -139,9 +153,10 @@ function solve(refining,scroll=true){
       methodNote=result.failed.map(k=>{
         const wanted=holdout[k].expected,actual=result.predictions[k]
         const sameWith=fn=>actual.length===wanted.length&&actual.every((v,i)=>fn(v)===fn(wanted[i]))
-        const difference=actual.length!==wanted.length?'different item counts':
-          sameWith(v=>v.trim())?'outer spaces differ':sameWith(v=>v.toLowerCase())?'capitalization differs':
-          JSON.stringify([...actual].sort())===JSON.stringify([...wanted].sort())?'the order differs':'the values differ'
+        const issue=fmpMotion.core.list_issue(+(actual.length===wanted.length),+sameWith(v=>v.trim()),
+          +sameWith(v=>v.toLowerCase()),+(JSON.stringify([...actual].sort())===JSON.stringify([...wanted].sort())))
+        methodIssues|=1<<issue
+        const difference=lessons.issues[issue]
         return 'Test '+(k+1)+' failed ('+difference+').'
       }).join(' ')+' Rejected steps: '+(result.program.map(n=>words[n]).join(' then ')||'no changes')+'.'
       const failed=result.failed.map(k=>'Test '+(k+1)+' produced '+JSON.stringify(result.predictions[k])).join('. ')
@@ -298,14 +313,7 @@ const toolHelp=(()=>{
     while(pool.length)out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0])
     return out
   }
-  const sampleRules=[
-    ['Clean track titles','Echo Chorus Loop Piano Drums Bass Vocals Bridge Intro Verse Guitar Strings', (a,b)=>[' '+a+' |'+a.toUpperCase()+'|'+b+' ',a.toLowerCase()+'|'+b.toLowerCase()]],
-    ['Extract file names','Forest River Snow Porch Beach Alley Station Cafe Sunrise Rain Storm Harbor', (a,b)=>['raw/'+a+'.jpg|edits/'+b+'.png',a+'|'+b]],
-    ['Sort a guest list','Inez Miles Sam Zoe Devin Mona Rio Blake Emma Kai April Dan', (a,b)=>{const [x,y]=[a,b].sort();return [y+'|'+x+'|'+y,x+'|'+y]}],
-    ['Make inventory codes','cap mug bag pin pen tag mat kit tee hat pad jar', (a,b)=>[' '+a+'|'+b+' ',a.toUpperCase()+'|'+b.toUpperCase()]],
-    ['Reverse a shot list','Close Wide Drone Door Street Room Cut Fade Pan Tilt Zoom Dolly', (a,b)=>[a+'|'+b+'|Hold','Hold|'+b+'|'+a]],
-    ['Remove blank stops','Hill Market Port School Park Square Plaza Cafe Gate Station Lake Garden', (a,b)=>['|'+a+'| |'+b+'|',a+'|'+b]]
-  ]
+  const sampleRules=lessons.samples
   const sampleBatches=[
     ['Concert check-in','Seat',['duplicate','missing','stale']],
     ['Bakery orders','Box',['wrong','protected','missing']],
@@ -328,7 +336,11 @@ const toolHelp=(()=>{
         !confirm('Replace your current examples and test list with a practice set?'))return
     const rule=lastRule=selected||pick(sampleRules,lastRule)
     const names=shuffle(rule[1].split(' '))
-    const cases=Array.from({length:6},(_,i)=>rule[2](names[i*2],names[i*2+1]))
+    const kind=sampleRules.indexOf(rule)
+    const cases=Array.from({length:6},(_,i)=>{
+      const sample=listPractice(kind<0?6:kind,rule[2]||[],names[i*2]+' '+names[i*2+1])
+      return kind<0?[sample.join('|'),FMPMethods.transform(sample,rule[2]).join('|')]:sample
+    })
     fillMethod(true,cases,cases[5][0])
     solve(false,false)
     return rule[0]
@@ -365,11 +377,7 @@ const toolHelp=(()=>{
     const msg=byId('method-msg').textContent
     if(program){
       const label=byId('program').textContent
-      const example=['Zoo','Ant','Zoo']
-      if(program.some(op=>op==='basename'||op==='stem'))example[0]='Trip/Zoo.jpg'
-      if(program.includes('trim'))example.push(' Ant ')
-      if(program.includes('compact'))example.push('Tree   frog')
-      if(program.includes('nonempty'))example.splice(1,0,'')
+      const example=listPractice(7,program)
       const proof='Example · '+visibleList(example)+' → '+visibleList(FMPMethods.transform(example,program))
       const explain=byId('challenge').hidden?'':'Two rules fit. The result buttons let the visitor choose.'
       return outcome('Explain my method','Both tests passed · '+label+'. '+proof,
@@ -411,15 +419,7 @@ const toolHelp=(()=>{
       const ops=program.slice()
       return text=>{
         const name=text.trim().replace(/[.!]$/,'')
-        const seed=/^[a-z]{3,14}$/i.test(name)&&!['name','example','test','word','anna'].includes(name.toLowerCase())?name:'Zoe'
-        const duo=['Anna',seed[0].toUpperCase()+seed.slice(1).toLowerCase()].sort().reverse()
-        let trial=[duo[0],duo[1],duo[0]]
-        if(ops.includes('upper'))trial=trial.map(t=>t.toLowerCase())
-        if(ops.some(s=>s==='basename'||s==='stem'))trial=trial.map(t=>'photos/'+t+'.jpg')
-        if(ops.includes('reverse'))trial.push('Oak')
-        if(ops.includes('compact'))trial[1]+='   Park'
-        if(ops.includes('trim'))trial[0]=' '+trial[0]+' '
-        if(ops.includes('nonempty'))trial.splice(1,0,'')
+        let trial=listPractice(8,ops,name)
         const lines=['Practice list · '+visibleList(trial)]
         if(!ops.length)lines.push('No changes. The original list is the result.')
         for(const [i,op] of ops.entries()){
@@ -431,21 +431,8 @@ const toolHelp=(()=>{
       }
     }
     if(!methodNote)return
-    const reason=methodNote.split(' Rejected steps:')[0]
-    return text=>{
-      const proposed=text.trim().replace(/[.!]$/,'')
-      const generated=/^[a-z]{3,15}$/i.test(proposed)&&!['error','failed','test','example','word','unknown'].includes(proposed.toLowerCase())
-      const word=generated?proposed.toLowerCase():'mango'
-      const examples=[
-        ['capitalization',word+' and '+word.toUpperCase(),'Check whether the result should keep its original case.'],
-        ['spaces','“ '+word+' ” and “'+word+'”','Compare the spaces at each end.'],
-        ['counts',word+'|'+word+' and '+word,'Check the treatment of blanks and repeats.'],
-        ['order',word+'|lime and lime|'+word,'Check which item should come first.']
-      ]
-      const match=examples.find(([kind])=>reason.includes(kind))
-      const advice=match?match[2]+' Try comparing '+match[1]+'.':'Compare the first different item with your original example.'
-      return reason+' '+advice+' Keep the expected answer unless you find an error in it.'
-    }
+    const reason=methodNote.split(' Rejected steps:')[0],issues=methodIssues
+    return text=>reason+' '+listPractice(9,issues,text.trim().replace(/[.!]$/,''))[0]
   }
   function explainMatch(){
     if(!report)return
@@ -479,26 +466,11 @@ const toolHelp=(()=>{
         return 'Show the same method on a new practice list. Suggest a single name only.'
       }
     }
-    // Build practice rows only for a positive request with known operations.
-    if(!/^(please |can you |show me how to |help me |i want to |i need to )?(sort|reverse|clean|remove|drop|trim|dedup|uppercase|lowercase|extract|capitalize|make |turn |strip |put |keep |convert |use |get )/i.test(text)||
-      /\b(not|never|without|except|instead|don.t|no|descending|numeric|numbers|last|first|dates|why|explain)\b/i.test(text))return
-    const steps=[
-      ['trim',/\btrim|outer spaces/i],['compact',/extra spaces|condense/i],
-      ['basename',/file ?names?|paths?/i],['stem',/extensions?/i],
-      ['lower',/lowercase|lower case/i],['upper',/uppercase|upper case|all caps/i],
-      ['nonempty',/empty|blank/i],['unique',/dedup|duplicate|repeat|unique/i],
-      ['sort',/\bsort|alphabeti/i],['reverse',/\breverse/i]
-    ].filter(([,pattern])=>pattern.test(text)).map(([op])=>op)
-    if(!steps.length||steps.length>5||steps.includes('upper')&&steps.includes('lower')||steps.includes('sort')&&steps.includes('reverse'))return
+    const selected=listPractice(-1,[],text.replace(/[A-Z]/g,c=>c.toLowerCase()))
+    if(!selected)return
+    const steps=lessons.order.filter(s=>selected&bit(s))
     const label=steps.map(s=>words[s]).join(' → ')
-    const rule=[label,'Amber Jade Ivory Coral Teal Plum Gold Navy Blue Pine Onyx Sage',(a,b)=>{
-      const seq=steps.some(s=>s==='basename'||s==='stem')?['img/'+a+'.png','photos/'+b+'.jpg','img/'+a+'.png']:[a,b,a]
-      if(steps.includes('trim'))seq[1]=' '+seq[1]+'  '
-      if(steps.includes('compact'))seq[0]+='   sky'
-      if(steps.includes('nonempty'))seq.splice(1,0,'')
-      if(steps.includes('sort'))seq.sort().reverse()
-      return [seq.join('|'),FMPMethods.transform(seq,steps).join('|')]
-    }]
+    const rule=[label,lessons.custom,steps]
     if(!changeMethod(rule))return false
     return 'Show '+label+' on a practice list. Suggest a single short name only.'
   }
