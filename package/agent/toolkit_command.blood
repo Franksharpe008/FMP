@@ -10,7 +10,7 @@ fn toolkit_request(action:i32,text:str) -> str {
         if action==147 {return toolkit_guide(std.json.decode<GuideRequest>(text)?)}
         if action==148 {return toolkit_scans(std.json.decode<ScanSet>(text)?)}
         if action==149 {return toolkit_opening(std.json.decode<OpeningFacts>(text)?)}
-        "invalid-toolkit"
+        adaptive_request(action,text)
     } catch {std.json.Bad {..} => "invalid-toolkit"}
 }
 

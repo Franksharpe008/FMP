@@ -1,0 +1,224 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn team_message(op:str,body:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    patch(review_member("op",proof_string(op)),"body",body)?
+}
+
+fn team_send(op:str,body:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("submit",team_message(op,body)?)?
+}
+
+fn team_read(op:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("read",vector([proof_string(op)]))?
+}
+
+fn team_run(phase:str,key:str,signal:bool) -> std.json.Value fails {std.Malformed} {
+    let body=if signal {review_member("signal",proof_string("wrong total"))} else {std.json.object().finish()}
+    let trial=patch(review_member("phase",proof_string(phase)),"body",body)?
+    if key.len==0 {trial} else {patch(trial,"id",proof_string(key))?}
+}
+
+fn team_begin(design:std.json.Value,tasks:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("work",.Null)?
+    team_send("design",design)?
+    team_send("plan",review_member("tasks",tasks))?
+    team_send("approve",review_member("by",proof_string("owner")))?
+    let _=invoke("run",team_run("baseline","",false)?)?
+}
+
+@derive(Copy)
+enum TeamLink {Independent,Shared,RequiresDouble}
+
+fn team_job(task:std.json.Value,key:str,filename:str,relation:TeamLink) -> std.json.Value fails {std.Malformed} {
+    let job=patch(task,"id",proof_string(key))?
+    job=patch(job,"files",vector([proof_string("${key}.cjs")]))?
+    job=patch(job,"tests",vector([proof_string(filename)]))?
+    job=patch(job,"resources",if relation is TeamLink.Shared {vector([proof_string("data")])} else {vector([])})?
+    patch(job,"depends",if relation is TeamLink.RequiresDouble {vector([proof_string("double")])} else {vector([])})?
+}
+
+fn team_owner(key:str,author:str) -> std.json.Value fails {std.Malformed} {
+    patch(review_member("id",proof_string(key)),"by",proof_string(author))?
+}
+
+fn team_dispatch(move owners:Vec<std.json.Value>) -> std.json.Value {
+    review_member("assignments",vector(move owners))
+}
+
+fn team_assignments(design:std.json.Value,task:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let blocked=team_job(task,"blocked","test-blocked.cjs",.Shared)?
+    let other=team_job(task,"other","test-other.cjs",.Independent)?
+    let after=team_job(task,"after","test-after.cjs",.RequiresDouble)?
+    team_begin(design,vector([task.clone(),blocked,other,after]))?
+    let first=team_owner("double","one")?
+    expect(team_read("board")?,"available","[\"double\",\"other\"]")?
+    for bad in [team_dispatch([first.clone(),team_owner("blocked","two")?]),
+        team_dispatch([team_owner("after","one")?]),team_dispatch([first.clone(),team_owner("other","one")?]),
+        team_dispatch([first.clone(),first.clone()])] {
+        rejected("submit",team_message("dispatch",bad)?)?
+        expect(team_read("board")?,"active","[]")?
+    }
+    let assigned=team_send("dispatch",team_dispatch([first.clone(),team_owner("other","two")?]))?
+    let packets=field(assigned,"packets")?
+    if proof_length(packets)?!=2 {fail std.Malformed {at:40}}
+    let packet=at_index(packets,0)?
+    same(packet,"revision",field(assigned,"revision")?)?
+    expect(field(packet,"task")?,"files","[\"math.cjs\"]")?
+    let old=patch(team_dispatch([first]),"revision",std.json.Value.from_u64(0))?
+    refused_for("submit",team_message("dispatch",old)?,"Stale")?
+}
+
+fn team_reviews(key:str,requireToken:bool) needs {Api} fails {std.Malformed,std.json.Bad} {
+    for stage in ["spec","quality"] {
+        let review=team_owner(key,if requireToken {"independent"} else {"observer"})?
+        review=patch(review,"stage",proof_string(stage))?
+        review=patch(review,"pass",.Bool {value:true})?
+        review=patch(review,"note",proof_string(if requireToken {"Test reviewed"} else {"Checked task"}))?
+        if requireToken {refused_for("submit",team_message("review",review)?,"review token")?}
+        let active=field(team_read("board")?,"active")?
+        let token=for i in 0..proof_length(active)? {
+            let owner=at_index(active,i)?
+            if field(owner,"id")?==proof_string(key) {break field(owner,"token")?}
+        } else {fail std.Malformed {at:41}}
+        team_send("review",patch(review,"token",token)?)?
+    }
+}
+
+fn team_approval(design:std.json.Value,task:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    team_begin(design,vector([task.clone()]))?
+    invoke("test",.Null)?
+    let red=team_run("red","double",true)?
+    refused_for("run",red,"Assign")?
+    team_send("dispatch",team_dispatch([team_owner("double","writer")?]))?
+    invoke("run",red)?
+    invoke("multiply",proof_string("double"))?
+    invoke("run",team_run("green","double",false)?)?
+    team_reviews("double",true)?
+    invoke("save",proof_string("Repair"))?
+    invoke("run",team_run("verify","",false)?)?
+    let finish=review_member("decision",proof_string("keep"))
+    refused_for("submit",team_message("finish",finish)?,"branch review")?
+    let packet=team_read("branch-packet")?
+    let approval=std.json.Value.parse("{\"by\":\"reviewer\",\"pass\":true,\"note\":\"Checked change against the complete brief\"}")?
+    let review=patch(approval,"token",field(packet,"token")?)?
+    refused_for("submit",team_message("branch-review",changed(review,"by","\"writer\"")?)?,"independent")?
+    refused_for("submit",team_message("branch-review",changed(review,"token","\"wrong\"")?)?,"Stale")?
+    team_send("branch-review",review)?
+    team_send("finish",finish)?
+    let receipt=team_read("handoff")?
+    let output=invoke("verify",receipt)?
+    expect(output,"decision","\"accept_check\"")?
+    expect(output,"permission","false")?
+    refused_for("verify",changed(receipt,"permission","true")?,"Stale")?
+    invoke("advance",.Null)?
+    refused_for("verify",receipt,"Stale")?
+}
+
+fn team_collect(design:std.json.Value,task:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let second=changed(task,"id","\"second\"")?
+    second=changed(second,"files","[\"other.cjs\"]")?
+    second=changed(second,"tests","[\"test2.cjs\"]")?
+    second=patch(second,"resources",vector([]))?
+    team_begin(design,vector([task.clone(),second]))?
+    let row=team_send("dispatch",team_dispatch([team_owner("double","a")?,team_owner("second","b")?]))?
+    let req=changed(review_member("revision",field(row,"revision")?),"ids","[\"double\",\"second\"]")?
+    let before=team_read("board")?
+    let result=invoke("collect",req)?
+    expect(result,"state","\"review\"")?
+    expect(result,"permission","false")?
+    let answers=field(result,"results")?
+    if proof_length(answers)?!=2 {return false}
+    let folders=Vec.new<std.json.Value>()
+    for i in 0..2 {
+        let note=std.json.Value.parse(proof_text(field(at_index(answers,i)?,"note")?)?)?
+        folders.push(at_index(note,0)?)
+        let source=if i==0 {"math.cjs"} else {"other.cjs"}
+        if at_index(note,1)?!=vector([proof_string(source)]) || at_index(note,2)?!=(std.json.Value.Bool {value:false}) ||
+            !at_index(note,3)?.is_null() {return false}
+    }
+    if folders[0]==folders[1] {return false}
+    expect(invoke("forged",req)?,"state","\"hold\"")?
+    expect(invoke("blocked",req)?,"state","\"hold\"")?
+    if team_read("board")?!=before {return false}
+    rejected("relative",req)?
+    rejected("worker",patch(req,"revision",std.json.Value.from_u64(0))?)?
+    true
+}
+
+fn team_finish_checks(ids:Vec<str>) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke("save",proof_string("Branch changes"))?
+    for key in ids {invoke("run",team_run("confirm",key,true)?)?}
+    invoke("run",team_run("verify","",false)?)?
+    team_read("branch-packet")?
+}
+
+fn team_correction(design:std.json.Value,task:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let after=team_job(task,"after","after-test.cjs",.RequiresDouble)?
+    let separate=team_job(task,"separate","separate-test.cjs",.Independent)?
+    team_begin(design,vector([task.clone(),after,separate]))?
+    let ids:Vec<str> =["double","after","separate"]
+    let source=""
+    for key in ids {
+        team_send("dispatch",team_dispatch([team_owner(key,"author-${key}")?]))?
+        invoke("conditional",proof_string(key))?
+        invoke("run",team_run("red",key,true)?)?
+        source=proof_text(invoke("multiply",proof_string(key))?)?
+        invoke("run",team_run("green",key,true)?)?
+        team_reviews(key,false)?
+    }
+    let original=team_finish_checks(ids)?
+    if source.len==0 || !proof_text(field(original,"patch")?)?.contains(source) {return false}
+    let token=field(original,"token")?
+    let issue=std.json.Value.parse("{\"id\":\"double\",\"by\":\"approver\",\"pass\":false,\"note\":\"Avoid multiplication on the current interface\"}")?
+    team_send("branch-review",patch(issue,"token",token)?)?
+    let current=team_read("board")?
+    expect(current,"done","[\"separate\"]")?
+    expect(current,"blocked","[\"after\"]")?
+    let active=field(current,"active")?
+    if proof_length(active)?!=1 {return false}
+    expect(at_index(active,0)?,"id","\"double\"")?
+    refused_for("read",vector([proof_string("packet"),proof_string("after")]),"not ready")?
+    let feedback=std.json.Value.parse("{\"reproduction\":\"Review issue\",\"cause\":\"Wrong approach\",\"experiment\":\"Add inputs\"}")?
+    for key in ["double","after"] {
+        team_send("debug",patch(feedback,"id",proof_string(key))?)?
+        let green=team_run("green",key,true)?
+        if key=="double" {
+            refused_for("run",green,"feedback")?
+            invoke("add",.Null)?
+        }
+        invoke("run",green)?
+        team_reviews(key,false)?
+    }
+    let fixed=team_finish_checks(ids)?
+    let next=field(fixed,"token")?
+    if token==next {return false}
+    let response=std.json.Value.parse("{\"by\":\"approver\",\"pass\":true,\"note\":\"Correction verified\"}")?
+    refused_for("submit",team_message("branch-review",patch(response,"token",token)?)?,"Stale")?
+    team_send("branch-review",patch(response,"token",next)?)?
+    expect(invoke("verify",team_read("handoff")?)?,"matched","true")?
+    true
+}
+
+fn team_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let design=std.json.Value.parse("{\"team\":true,\"scope\":\"project\",\"goal\":\"Double quantities\",\"accept\":[\"Double input\",\"Keep zero\"],\"choice\":0,\"alternatives\":[\"Multiply\",\"Add twice\"]}")?
+    let task=std.json.Value.parse("{\"id\":\"double\",\"outcome\":\"Double the number\",\"files\":[\"math.cjs\"],\"tests\":[\"new.cjs\"],\"resources\":[\"data\"],\"check\":\"Two becomes four\"}")?
+    if id==0 {
+        refused_for("submit",team_message("design",design)?,"feature branch")?
+        team_begin(design,vector([task]))?
+        invoke("other",.Null)?
+        refused_for("read",vector([proof_string("board")]),"branch changed")?
+        return true
+    }
+    if id==1 {team_assignments(design,task)?;return true}
+    if id==2 {team_approval(design,task)?;return true}
+    if id==3 {
+        let meta=std.json.Value.parse(proof_text(invoke("export",.Null)?)?)?
+        expect(meta,"activated","false")?
+        rejected("export",.Null)?
+        return proof_text(invoke("skill",.Null)?)?.contains("branch-review")
+    }
+    if id==4 {return team_collect(design,task)?}
+    if id==5 {return team_correction(design,task)?}
+    false
+}

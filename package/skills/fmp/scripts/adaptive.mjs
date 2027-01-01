@@ -1,31 +1,28 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Reorder an explicit set of trusted read-only methods. No saved prompts or code.
 import fs from 'node:fs'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {digest,stableJSON} from './engine.mjs'
-import {memoryPolicy} from './memory-port.mjs'
-import {resolveTask} from './agent.mjs'
+import {memoryPolicy as decide} from './memory-port.mjs'
+import {advise} from './advisor.mjs'
+import {resolveTask,scopeLabels} from './agent.mjs'
 import {memoryDirectory,readPrivate} from './continuity.mjs'
 
 export async function adapt(options){
   const {scope,strategies,family,version}=options
   const started=performance.now()
-  if(![family,version,scope?.environment,scope?.profile,scope?.evaluator,scope?.project]
-    .every(x=>typeof x==='string'&&/^[a-zA-Z0-9_.:/-]{1,112}$/.test(x))||
+  if(!decide(150,{mode:'adapt',labels:scopeLabels(scope,family,version)})||
     !Array.isArray(strategies)||!strategies.every(s=>s.readOnly===true))
     throw Error('Supply a versioned task family, a full scope and read-only strategies')
   const key=digest(stableJSON([family,version,scope,strategies.map(s=>[s.name,s.tool])]))
-  const dir=memoryDirectory()
-  const file=path.join(dir,'route-'+key+'.json')
+  const file=path.join(memoryDirectory(),'route-'+key+'.json')
   const prior=readPrivate(file)
   const snapshot={prior:prior||null,key,count:strategies.length,now:Date.now()}
-  const index=memoryPolicy(73,snapshot)
-  const ordered=strategies.slice()
-  if(index)ordered.unshift(...ordered.splice(index,1))
+  const ordered=decide(151,snapshot).map(i=>strategies[i])
   const result=await resolveTask({...options,strategies:ordered})
   const finish=action=>({...result,adaptation:{action,first:ordered[0].name,elapsedMs:performance.now()-started}})
-  const {action,index:winner,write}=memoryPolicy(73,{...snapshot,state:result.state,
+  const {action,index:winner,write}=decide(73,{...snapshot,state:result.state,
     names:strategies.map(s=>s.name),last:result.trace.at(-1)?.name})
   if(!write)return finish(action)
   const lock=file+'.lock',tmp=path.join(lock,'new')
@@ -39,15 +36,17 @@ export async function adapt(options){
   }finally{fs.rmSync(tmp,{force:true});fs.rmdirSync(lock)}
 }
 
-// One built-in read-only example. Keep both tests independent of the verifier.
-export async function files(names,project,practice=false){
-  if(!Array.isArray(names)||names.length>20000||!Array.from(names).every(n=>typeof n==='string'&&n.length>0&&n.length<=1024&&!/[\r\n]/.test(n)))
-    throw Error('Supply a JSON array of plain filename strings')
-  const methods=[['literal',n=>n.endsWith('.csv')],['folded',n=>n.toLowerCase().endsWith('.csv')]]
-  const result=await adapt({family:'csv-filenames',version:'1',input:names,
-    scope:{project,profile:'local-js',environment:'node-'+process.versions.node.split('.')[0],evaluator:'final-extension-v1'},
-    strategies:methods.map(([name,filter])=>({name,tool:'filter',readOnly:true,
-      run(list,event){return {answer:list.filter(filter),event:{...event,status:'completed'}}}})),
+// Keep the verifier independent of both candidate methods.
+export async function files(input,project,practice=false){
+  const sizes=Array.isArray(input)&&input.length<=20000
+    ?Array.from(input,n=>typeof n==='string'&&!/[\r\n]/.test(n)?n.length:0):null
+  const plan=decide(152,{sizes,node:process.versions.node.split('.')[0]})
+  plan.scope.project=project
+  for(const method of plan.strategies)method.run=(list,event)=>{
+    const ids=advise(153,JSON.stringify({method:method.name,endings:list.map(n=>n.slice(-4))}),131072)
+    return {answer:ids.map(i=>list[i]),event:{...event,status:'completed'}}
+  }
+  const result=await adapt({...plan,input,
     verify:(list,value)=>stableJSON(list.filter(n=>/\.csv$/i.test(n)))===stableJSON(value)})
   if(result.state!=='verified')throw Error('No verified answer')
   return {matches:practice?result.answer.length:result.answer,attempts:result.trace.map(x=>x.name),...result.adaptation}

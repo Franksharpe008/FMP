@@ -1,0 +1,182 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn proof_string(s:str) -> std.json.Value { .Str {value:s.clone()} }
+
+fn proof_path(v:std.json.Value,keys:Vec<str>) -> std.json.Value fails {std.Malformed} {
+    let item=v.clone()
+    for key in keys {item=field(item,key)?}
+    item
+}
+
+fn proof_text(v:std.json.Value) -> str fails {std.Malformed} {
+    v.as_str() ?? fail std.Malformed {at:12}
+}
+
+fn proof_length(v:std.json.Value) -> u64 fails {std.Malformed} {
+    match v {
+        .List {items} => items.len(),
+        _ => fail std.Malformed {at:13},
+    }
+}
+
+fn exchange_packet(key:str,data:std.json.Value) -> std.json.Value fails {std.json.Bad,std.Malformed} {
+    let request=std.json.Value.parse("{\"protocol\":\"fmp/1\",\"id\":\"orders\",\"revision\":\"007\"}")?
+    let task=review_member("goal",proof_string("Review the current delivery"))
+    patch(request,"task",patch(task,key,data)?)?
+}
+
+fn delivery_with(expected:std.json.Value,returned:std.json.Value) -> std.json.Value fails {std.json.Bad,std.Malformed} {
+    exchange_packet("batch",patch(review_member("expected",expected),"returned",returned)?)?
+}
+
+fn artwork(prior:std.json.Value,idea:std.json.Value,changes:std.json.Value) -> std.json.Value fails {std.json.Bad,std.Malformed} {
+    let dir=changed(idea,"fitsBrief","true")?
+    let base=review_member("brief",proof_string("Build a new poster"))
+    let choices=patch(patch(base,"references",vector([prior.clone()]))?,"directions",vector([dir]))?
+    match changes {
+        .Object {keys,values} => {
+            for i in 0..keys.len() {choices=patch(choices,keys.get(i),values.get(i))?}
+        },
+        _ => fail std.Malformed {at:14},
+    }
+    exchange_packet("concepts",choices)?
+}
+
+fn exchange_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let row=std.json.Value.parse("{\"id\":\"001\",\"run\":\"a\",\"value\":\"01\"}")?
+    let wanted=changed(row,"keep","true")?
+    let expected=vector([wanted.clone()])
+    let returned=vector([row.clone()])
+    let q=delivery_with(expected,returned)?
+    if id==0 {
+        let receipt=accepted("send",q)?
+        expect(receipt,"action","\"accept_check\"")?
+        let reverse=std.json.object()
+        for key in ["task","revision","id","protocol"] {reverse.push(key.clone(),field(q,key)?)}
+        expect(accepted("confirm",handoff(reverse.finish(),receipt))?,"matched","true")?
+        expect(invoke("confirm",handoff(changed(q,"revision","\"7\"")?,receipt))?,"status","1")?
+        return true
+    }
+    if id==1 {
+        let wrong=delivery_with(expected,vector([changed(row,"value","\"1\"")?]))?
+        let response=invoke("send",wrong)?
+        expect(response,"status","2")?
+        let receipt=field(response,"body")?
+        expect(receipt,"action","\"resolve\"")?
+        expect(proof_path(receipt,["report","result","batch"])?,"findings","[[\"protected\",\"001\"]]")?
+        expect(invoke("confirm",handoff(wrong,receipt))?,"status","2")?
+        rejected("verify",handoff(wrong,changed(receipt,"action","\"accept_check\"")?))?
+        let stripped=std.json.object()
+        match receipt {
+            .Object {keys,values} => {
+                for i in 0..keys.len() {if keys[i]!="report" {stripped.push(keys.get(i),values.get(i))}}
+            },
+            _ => return false,
+        }
+        rejected("verify",handoff(wrong,stripped.finish()))?
+        return true
+    }
+    if id==2 {
+        let receipt=invoke("exchange",q)?
+        let task=changed(field(q,"task")?,"goal","\"Same result, new content\"")?
+        for other in [changed(q,"id","\"Orders\"")?,changed(q,"revision","\"7\"")?,patch(q,"task",task)?] {
+            rejected("verify",handoff(other,receipt))?
+        }
+        return true
+    }
+    if id==3 {
+        for (key,value) in [("protocol","\"fmp/2\""),("revision","7"),("revision","\"\""),("id","\"x\\n\""),
+            ("task","null"),("execute","true")] {
+            rejected("exchange",changed(q,key,value)?)?
+        }
+        rejected("exchange",patch(q,"task",patch(field(q,"task")?,"previous",.Null)?)?)?
+        rejected("exchange",delivery_with(vector([wanted.clone(),wanted.clone()]),returned)?)?
+        rejected("verify",review_member("request",q))?
+        rejected("exchange",exchange_packet("work",std.json.Value.parse("{\"input\":{\"forecast\":{}}}")?)?)?
+        return true
+    }
+    let idea=std.json.Value.parse("{\"id\":\"v\",\"idea\":\"vintage bent spoons\",\"mechanism\":\"tiny falling lights\",\"structure\":\"spiral motion\"}")?
+    let prior=std.json.Value.parse("{\"id\":\"n\",\"idea\":\"marble engines\",\"mechanism\":\"wind blows\",\"structure\":\"street panorama\"}")?
+    let empty=std.json.Value.parse("{}")?
+    let noRefs=review_member("references",vector([]))
+    if id==4 {
+        for change in [noRefs,review_member("directions",vector([idea.clone()])),
+            std.json.Value.parse("{\"locked\":[\"idea\"],\"required\":{\"idea\":\"original ivory cathedral\"}}")?,
+            changed(review_member("required",idea),"locked","[\"idea\",\"structure\"]")?] {
+            let req=artwork(prior,idea,change)?
+            let receipt=invoke("exchange",req)?
+            expect(receipt,"action","\"resolve\"")?
+            expect(field(receipt,"report")?,"state","\"review\"")?
+            let job=patch(review_member("id",proof_string("a")),"request",field(req,"task")?)?
+            let live=patch(review_member("revision",.Null),"jobs",vector([job]))?
+            expect(field(invoke("live",live)?,"batch")?,"review","[\"a\"]")?
+        }
+        return true
+    }
+    if id==5 {
+        let req=artwork(prior,idea,empty)?
+        let receipt=invoke("exchange",req)?
+        expect(receipt,"action","\"human_review\"")?
+        expect(invoke("verify",handoff(req,receipt))?,"action","\"human_review\"")?
+        let copy=changed(prior,"id","\"x\"")?
+        expect(invoke("exchange",artwork(prior,copy,empty)?)?,"action","\"resolve\"")?
+        return true
+    }
+    if id==6 {
+        for brief in ["Leave the layout untouched.","Change only the date on a poster.","Only replace the headline.",
+            "Keep the colors intact.","Do not alter the logo."] {
+            let req=exchange_packet("brief",proof_string(brief))?
+            let report=field(invoke("exchange",req)?,"report")?
+            expect(proof_path(report,["result","inspiration"])?,"scope","\"preserve\"")?
+            if invoke("creativeContext",proof_string(brief))?!=proof_string("") {return false}
+            if !proof_text(field(report,"next")?)?.contains("protected details") {return false}
+        }
+        let next=exchange_packet("brief",proof_string("Design a poster to change the world."))?
+        return proof_length(proof_path(invoke("exchange",next)?,["report","result","inspiration","directions"])?)?==3
+    }
+    if id==7 {
+        let changedRows=vector([patch(wanted,"value",proof_string("🪁\n007"))?])
+        let req=delivery_with(changedRows,returned)?
+        same(invoke("exchange",req)?,"requestDigest",invoke("referenceDigest",req)?)?
+        rejected("exchange",delivery_with(changedRows,vector([changed(row,"phantom","true")?]))?)?
+        return true
+    }
+    if id==8 {
+        let stream=invoke("stream",vector([empty,q.clone()]))?
+        expect(stream,"status","0")?
+        let rows=field(stream,"rows")?
+        let bad=at_index(rows,0)?
+        expect(bad,"state","\"rejected\"")?
+        if bad.get_view("action") is Option.Some {return false}
+        expect(invoke("verify",handoff(q,at_index(rows,1)?))?,"action","\"accept_check\"")?
+        return true
+    }
+    if id==9 {
+        let labels=std.json.Value.parse("{\"accept_check\":\"completed\",\"reject\":\"refresh\",\"human_review\":\"art\",\"resolve\":\"repair\"}")?
+        let stale=std.json.Value.parse("{\"protocol\":\"fmp/1\",\"matched\":false,\"action\":\"reject\",\"destination\":\"refresh\"}")?
+        for (req,want) in [(q,"completed"),(artwork(prior,idea,empty)?,"art"),(artwork(prior,idea,noRefs)?,"repair")] {
+            let receipt=invoke("exchange",req)?
+            let input=patch(handoff(req,receipt),"destinations",labels)?
+            same(invoke("route",input)?,"destination",proof_string(want))?
+            let old=patch(input,"request",changed(req,"revision","\"9\"")?)?
+            if invoke("route",old)?!=stale {return false}
+            let forged=patch(input,"receipt",changed(receipt,"destination","\"completed\"")?)?
+            expect(invoke("route",forged)?,"action","\"reject\"")?
+            for bad in ["Completed","not a label"] {
+                rejected("route",patch(input,"destinations",patch(labels,"reject",proof_string(bad))?)?)?
+            }
+        }
+        return true
+    }
+    if id==10 {
+        let input=changed(handoff(q,invoke("exchange",q)?),"destinations","{\"accept_check\":\"A\",\"resolve\":\"B\",\"human_review\":\"C\",\"reject\":\"D\"}")?
+        expect(accepted("destination",input)?,"destination","\"A\"")?
+        expect(invoke("conflict",input)?,"status","1")?
+        let result=invoke("streamRoute",vector([input]))?
+        expect(result,"status","0")?
+        expect(at_index(field(result,"rows")?,0)?,"destination","\"A\"")?
+        return proof_length(field(result,"rows")?)?==1
+    }
+    false
+}

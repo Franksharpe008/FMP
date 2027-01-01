@@ -1,0 +1,136 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn workflow_built(op:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let result=invoke(op,.Null)?
+    qa_equal(qa_columns(field(result,"steps")?,"action")?,"[\"built\",\"built\",\"built\"]")?
+}
+
+fn workflow_path(scope:std.json.Value,record:std.json.Value,path:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let q=patch(review_member("scope",scope),"record",record)?
+    same(invoke("choose",q)?,"path",.Str {value:path.clone()})?
+}
+
+fn workflow_route(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let scope=qa_call("fixture","\"scope\"")?
+    let record=qa_call("fixture","\"record\"")?
+    let trial=field(record,"trial")?
+    if id==8 {
+        workflow_path(scope,record,"candidate")?
+        match scope {
+            .Object {keys,..} => {
+                for i in 0..keys.len() {
+                    workflow_path(changed(scope,keys.get(i),"\"new\"")?,record,"current")?
+                }
+            },
+            _ => fail std.Malformed {at:60},
+        }
+        workflow_path(scope,.Null,"current")?
+        let fresh=field(trial,"fresh")?
+        let runs=field(fresh,"runs")?
+        let stale=changed(at_index(runs,0)?,"after","\"stale\"")?
+        let edited=patch(fresh,"runs",qa_replace(runs,0,stale)?)?
+        workflow_path(scope,patch(record,"trial",patch(trial,"fresh",edited)?)?,"current")?
+    } else {
+        let cases=field(trial,"cases")?
+        let first=at_index(cases,0)?
+        let runs=field(first,"runs")?
+        let slower=Vec.new<std.json.Value>()
+        for i in 0..runs.len() {
+            let r=at_index(runs,i)?
+            let time=field(r,"beforeMs")?.as_f64() ?? fail std.Malformed {at:61}
+            slower.push(patch(r,"afterMs",std.json.Value.from_f64(time*0.83))?)
+        }
+        let edited=patch(first,"runs",vector(slower))?
+        let next=patch(trial,"cases",qa_replace(cases,0,edited)?)?
+        workflow_path(scope,patch(record,"trial",next)?,"current")?
+    }
+}
+
+fn workflow_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        qa_equal(qa_call("reuse","[true,true,true,0.1,0.078]")?,"true")?
+        for bad in ["[false,true,true,3,0]","[true,false,true,3,0]","[true,true,false,3,0]",
+            "[true,true,true,0.1,0.08]","[true,true,true,0.049,0]"] {
+            qa_equal(qa_call("reuse",bad)?,"false")?
+        }
+        qa_equal(qa_call("nonfinite","[true,true,true]")?,"false")?
+        return true
+    }
+    if id==1 {
+        let plan=accepted("cli",.Null)?
+        qa_equal(qa_columns(plan,"action")?,"[\"verify before reuse\",\"run\",\"run\",\"run\"]")?
+        qa_equal(qa_columns(plan,"level")?,"[1,1,2,3]")?
+        return true
+    }
+    if id==8 || id==9 {workflow_route(id)?;return true}
+    if id==10 {expect(accepted("route",.Null)?,"path","\"candidate\"")?;return true}
+    let task=std.json.Value.parse("{\"project\":\"art\",\"environment\":\"node20\"}")?
+    let steps=Vec.new<std.json.Value>()
+    let depends=std.json.Value.parse("[]")?
+    for name in ["a","b","c"] {
+        let step=std.json.Value.parse("{\"version\":\"1\",\"input\":{\"n\":1},\"pure\":true}")?
+        steps.push(patch(patch(step,"id",.Str {value:name.clone()})?,"depends",depends)?)
+        depends=vector([.Str {value:name.clone()}])
+    }
+    let setup=review_member("task",patch(task,"steps",vector(steps))?)
+    if id==7 {setup=changed(setup,"options","{\"immutable\":true}")?}
+    let _ready=invoke("setup",setup)?
+    if id==2 {
+        qa_command("check","1")?
+        qa_command("run","null")?
+        qa_equal(qa_call("mutate","0")?,"0")?
+        qa_command("input","8")?
+        let second=invoke("run",.Null)?
+        qa_equal(qa_columns(field(second,"steps")?,"action")?,"[\"reused\",\"built\",\"built\"]")?
+        expect(field(field(second,"outputs")?,"c")?,"n","10")?
+        qa_equal(invoke("count",.Null)?,"2")?
+        qa_command("step","[0,\"version\",\"2\"]")?
+        workflow_built("run")?
+        return true
+    }
+    if id==3 {
+        qa_command("run","null")?
+        for key in ["profile","environment","project"] {
+            let _scope=invoke("scope",vector([.Str {value:key.clone()},.Str {value:"other"}]))?
+            workflow_built("run")?
+        }
+        qa_command("step","[0,\"pure\",false]")?
+        qa_command("run","null")?
+        workflow_built("run")?
+        return true
+    }
+    if id==4 {
+        qa_command("run","null")?
+        qa_command("retry","2")?
+        workflow_built("run")?
+        refused_for("run",.Null,"Verification failed")?
+        return true
+    }
+    if id==5 {
+        qa_command("trap","null")?
+        qa_command("step","[2,\"depends\",[\"c\"]]")?
+        refused_for("run",.Null,"Dependencies")?
+        qa_command("step","[2,\"depends\",[\"a\"]]")?
+        qa_command("map","null")?
+        refused_for("plan",.Null,"JSON")?
+        qa_command("step","[2,\"input\",null]")?
+        qa_command("step","[2,\"verify\",\"true\"]")?
+        refused_for("run",.Null,"verify")?
+        return true
+    }
+    if id==6 {
+        qa_command("begin","null")?
+        refused_for("run",.Null,"concurrent")?
+        qa_command("finish","null")?
+        workflow_built("fresh")?
+        return true
+    }
+    if id==7 {
+        qa_command("run","null")?
+        qa_equal(qa_call("mutate","27")?,"\"TypeError\"")?
+        expect(field(field(invoke("run",.Null)?,"outputs")?,"c")?,"n","3")?
+        return true
+    }
+    false
+}

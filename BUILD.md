@@ -8,7 +8,7 @@ Use Node.js 20 or newer, npm, Python 3, and Git. Start from a clean copy. In the
 
 ## Rebuild the tests for the public commands
 
-The five suites for shop scheduling, shifts, timing gains, price revisions and mixed records use [Blood test cases](package/test/contracts). The [host](package/test/contracts.mjs) calls the actual functions and command line. The test module receives just one named import. The [linker helper](package/test/testlink/main.blood) permits that import for this test build only. The installed skill never loads the test module.
+The suites for scheduling, record checks, creative guidance, saved work and team coordination use [Blood test cases](package/test/contracts). The [host](package/test/contracts.mjs) calls the actual functions and command line. The test module receives just one named import. The [linker helper](package/test/testlink/main.blood) permits that import for this test build only. The installed skill never loads the test module. When a case waits for an asynchronous result, the test host records each completed call. It checks the operation and input on resume before reusing the recorded result. A changed request stops the test.
 
 From the repository root with Blood 0.0.30 and Zig on the path, build in a temporary directory and compare the result before replacing anything.
 
@@ -24,7 +24,7 @@ From the repository root with Blood 0.0.30 and Zig on the path, build in a tempo
   (cd contracts && "$BLOOD" check && "$BLOOD" lint && BLOOD_WASM_LD="$stage/wasm-ld" "$BLOOD" build checks.exercise --emit cdylib --target wasm32-unknown-unknown --dev --opt 3 --lto off -o "$stage/contracts.wasm")
   cmp "$stage/contracts.wasm" contracts.wasm
   cd ..
-  node --test test/shop.test.mjs test/shift.test.mjs test/gains.test.mjs test/rates.test.mjs test/resolve.test.mjs
+  node --test --test-concurrency=2 test/*.test.mjs
 )
 ```
 

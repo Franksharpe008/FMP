@@ -1,0 +1,139 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Rebuild just the selected branch of a test document. Arrays keep their order.
+fn qa_edit(root:std.json.Value,path:str,literal:str) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let keys=std.text.split(path,".")
+    let parents=Vec.new<std.json.Value>()
+    let v=root.clone()
+    for i in 0..keys.len() {
+        parents.push(v.clone())
+        if i+1<keys.len() {
+            v=if v.is_array() {at_index(v,std.json.decode<u64>(keys[i])?)?} else {field(v,keys[i])?}
+        }
+    }
+    v=std.json.Value.parse(literal)?
+    let i=keys.len()
+    while i>0 {
+        i-=1
+        let p=parents[i]
+        v=if p.is_array() {qa_replace(p,std.json.decode<u64>(keys[i])?,v)?} else {patch(p,keys[i],v)?}
+    }
+    v
+}
+
+fn qa_stdout(op:str,data:str) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
+    let result=invoke(op,.Str {value:data.clone()})?
+    expect(result,"status","0")?
+    qa_text(field(result,"stdout")?)?.trim()
+}
+
+fn readiness_states(q:std.json.Value,labels:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    qa_equal(qa_columns(field(invoke("assessBatch",q)?,"results")?,"state")?,labels)?
+}
+
+fn readiness_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let batch=std.json.Value.parse("{\"batch\":\"ship\",\"protocol\":\"fmp/readiness/1\",\"revision\":3,\"now\":81}")?
+    let base=std.json.Value.parse("{\"id\":\"label\",\"work\":{\"run\":\"004\",\"version\":\"02\",\"artifact\":\"vC\"},\"proof\":{\"run\":\"004\",\"version\":\"02\",\"artifact\":\"vC\",\"expires\":82,\"by\":\"Kim\",\"author\":\"Ray\",\"checks\":{\"audit\":true,\"build\":true}},\"human\":false,\"needs\":[],\"tests\":[\"build\",\"audit\"]}")?
+    let rows=vector([base.clone(),changed(base,"id","\"price\"")?,changed(base,"id","\"manifest\"")?])
+    let q=patch(batch,"items",rows)?
+    if id==0 {
+        for (key,value,reason) in [("run","\"4\"","run"),("version","\"2\"","version"),("artifact","\"vc\"","artifact"),
+            ("expires","81","expired"),("by","\"Ray\"","reviewer"),("checks","{\"build\":true}","checks"),
+            ("checks","{\"build\":false,\"audit\":true}","checks")] {
+            let x=qa_edit(q,"items.0.proof.${key}",value)?
+            let result=invoke("assessBatch",qa_edit(x,"items.0.human","true")?)?
+            let row=at_index(field(result,"results")?,0)?
+            if row.len()!=3 {return false}
+            expect(row,"id","\"label\"")?
+            same(row,"reason",.Str {value:reason.clone()})?
+            expect(row,"state","\"recheck\"")?
+        }
+        let x=qa_edit(q,"items.0.proof","null")?
+        readiness_states(qa_edit(x,"items.2.human","true")?,"[\"recheck\",\"ready\",\"review\"]")?
+        rejected("readinessCode",vector(Vec.filled<std.json.Value>(14,std.json.Value.from_u64(7))))?
+        return true
+    }
+    if id==1 {
+        let a=qa_edit(q,"items.0.needs","[\"price\"]")?
+        let b=qa_edit(a,"items.1.needs","[\"manifest\"]")?
+        let x=qa_edit(b,"items.2.human","true")?
+        readiness_states(x,"[\"recheck\",\"recheck\",\"review\"]")?
+        let list=field(x,"items")?
+        let reverse=patch(x,"items",vector([at_index(list,2)?,at_index(list,1)?,at_index(list,0)?]))?
+        readiness_states(reverse,"[\"review\",\"recheck\",\"recheck\"]")?
+        refused_for("assessBatch",qa_edit(reverse,"items.0.needs","[\"label\"]")?,"Cyclic")?
+        refused_for("assessBatch",qa_edit(reverse,"items.0.needs","[\"unknown\"]")?,"unknown")?
+        return true
+    }
+    if id==2 {
+        let duplicate=vector([base.clone(),at_index(rows,1)?,at_index(rows,2)?,base.clone()])
+        rejected("assessBatch",patch(q,"items",duplicate)?)?
+        for (path,value) in [("now","-1"),("items.0.proof.by","\"\""),("items.0.tests","[]"),
+            ("items.0.proof.checks.build","1"),("items.1.work.run","4"),("items.0.proof.checks.other","true"),
+            ("items.0.human","0"),("items.0.id","\"unsafe id\""),("items.0.permission","true"),
+            ("items.0.needs","[\"price\",\"price\"]")] {
+            rejected("assessBatch",qa_edit(q,path,value)?)?
+        }
+        return true
+    }
+    if id==3 {
+        let receipt=invoke("assessBatch",q)?
+        let pair=patch(review_member("current",q),"receipt",receipt)?
+        if invoke("receiveBatch",pair)?!=receipt {return false}
+        for (path,value) in [("current.revision","4"),("current.batch","\"different\""),("current.items.0.proof.expires","83"),
+            ("receipt.results.0.reason","\"another\""),("receipt.permission","true")] {
+            rejected("receiveBatch",qa_edit(pair,path,value)?)?
+        }
+        return true
+    }
+    if id==4 {
+        let x=qa_edit(qa_edit(q,"items.0.proof","null")?,"items.1.human","true")?
+        let pair=patch(review_member("current",x),"receipt",invoke("assessBatch",x)?)?
+        let zones=changed(pair,"destinations","{\"recheck\":\"red\",\"review\":\"orange\",\"ready\":\"green\"}")?
+        let ctx=changed(zones,"proposal","{\"label\":\"green\",\"price\":\"orange\",\"manifest\":\"green\"}")?
+        let check=invoke("probe",ctx)?
+        let result=field(check,"result")?
+        let routes=field(result,"routes")?
+        qa_equal(qa_columns(routes,"source")?,"[\"corrected\",\"confirmed\",\"confirmed\"]")?
+        qa_equal(qa_columns(routes,"destination")?,"[\"red\",\"orange\",\"green\"]")?
+        expect(result,"permission","false")?
+        expect(check,"label","\"green\"")?
+        rejected("routeBatch",changed(ctx,"proposal","{}")?)?
+        rejected("routeBatch",qa_edit(ctx,"destinations.ready","\"RED\"")?)?
+        let direct=field(invoke("routeBatch",patch(ctx,"proposal",.Null)?)?,"routes")?
+        for i in 0..direct.len() {expect(at_index(direct,i)?,"source","\"direct\"")?}
+        return direct.is_array()
+    }
+    let wire=std.json.encode(q)
+    if id==5 {
+        let _saved=invoke("save",.Str {value:wire.clone()})?
+        qa_equal(invoke("empty",.Null)?,"\"\"")?
+        if !qa_text(invoke("local",.Null)?)?.contains("label=ready") {return false}
+        let summary=qa_text(invoke("local",.Null)?)?
+        for term in ["Kim","Ray","004","vC"] {if summary.contains(term) {return false}}
+        if !qa_text(invoke("outside",.Null)?)?.contains("unavailable") {return false}
+        let _changed=invoke("write",.Str {value:"${wire} "})?
+        return qa_text(invoke("local",.Null)?)?.contains("unavailable")
+    }
+    if id==6 {
+        let lines=std.text.lines(qa_stdout("stream","{}\n${wire}\ninvalid\n")?)
+        if lines.len()<3 {return false}
+        let replies=Vec.new<std.json.Value>()
+        for line in lines {replies.push(std.json.Value.parse(line)?)}
+        expect(replies[0],"state","\"rejected\"")?
+        if replies[1]!=invoke("assessBatch",q)? {return false}
+        expect(replies[2],"state","\"rejected\"")?
+        return true
+    }
+    if id==7 {
+        let halves=try {std.text.split_once(wire,"\"audit\":true")?} catch {std.NotFound {} => return false}
+        let duplicate=std.json.Value.Str {value:"${halves.before}\"audit\":false,\"\\u0061udit\":true${halves.after}"}
+        refused_for("strictRecord",duplicate,"Duplicate")?
+        let sample=std.json.Value.parse("{\"a\":{\"b\":\"\\\"}: {:\\\"\"},\"b\":[{\"b\":\"{\\\\\\\"\"},{\"b\":\"key:\"}]}")?
+        if invoke("strictRecord",.Str {value:std.json.encode(sample)})?!=sample {return false}
+        let p=invoke("cli",duplicate)?
+        return field(p,"status")?!=std.json.Value.from_u64(0) && qa_text(field(p,"stderr")?)?.contains("Duplicate")
+    }
+    false
+}

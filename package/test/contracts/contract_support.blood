@@ -1,0 +1,32 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn qa_text(value:std.json.Value) -> str fails {std.Malformed} {
+    value.as_str() ?? fail std.Malformed {at:12}
+}
+
+fn qa_columns(rows:std.json.Value,key:str) -> std.json.Value fails {std.Malformed} {
+    if !rows.is_array() {fail std.Malformed {at:13}}
+    let values=Vec.new<std.json.Value>()
+    for i in 0..rows.len() {values.push(field(at_index(rows,i)?,key)?)}
+    vector(values)
+}
+
+fn qa_replace(rows:std.json.Value,index:u64,row:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    if !rows.is_array() || index>=rows.len() {fail std.Malformed {at:14}}
+    let out=Vec.new<std.json.Value>()
+    for i in 0..rows.len() {out.push(if i==index {row.clone()} else {at_index(rows,i)?})}
+    vector(out)
+}
+
+fn qa_call(op:str,literal:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke(op,std.json.Value.parse(literal)?)?
+}
+
+fn qa_command(op:str,literal:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let _reply=qa_call(op,literal)?
+}
+
+fn qa_equal(value:std.json.Value,literal:str) fails {std.Malformed,std.json.Bad} {
+    if value!=std.json.Value.parse(literal)? {fail std.Malformed {at:15}}
+}

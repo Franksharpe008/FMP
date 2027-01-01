@@ -1,0 +1,123 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn watch_source(reply:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    at_index(field(reply,"sources")?,0)?
+}
+
+fn watch_refresh() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    qa_call("go","[[\"refresh\"]]")?
+}
+
+fn watch_args(op:str,payload:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let status=qa_call("go","[[\"status\"]]")?
+    let args=Vec.new<std.json.Value>()
+    args.push(.Str {value:op.clone()})
+    args.push(.Str {value:"example"})
+    if op=="compare" || op=="select" {
+        args.push(.Str {value:"--"})
+        let paths=invoke("adapter",.Null)?
+        args.push(at_index(paths,0)?)
+        args.push(at_index(paths,1)?)
+    }
+    vector([vector(args),patch(payload,"revision",field(status,"revision")?)?])
+}
+
+fn watch_rejected(query:std.json.Value,reason:str) needs {Api} fails {std.Malformed} {
+    let out=Vec.filled<u8>(8192,0)
+    let n=Api.run("go",std.json.encode(query),mut out)
+    if n>=0 || n< -8192 {fail std.Malformed {at:70}}
+    let note=std.text.from_utf8_slice(out[0..(-n).to_u64()])?
+    if !std.text.ascii_lower_str(note).contains(reason) {fail std.Malformed {at:71}}
+}
+
+fn watch_comparison(plan:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let empty=std.json.Value.parse("{}")?
+    let approval=std.json.Value.parse("{\"version\":\"v2\",\"by\":\"tester\"}")?
+    let _planned=invoke("go",watch_args("plan",plan)?)?
+    qa_command("regression","null")?
+    let bad=invoke("go",watch_args("compare",empty)?)?
+    expect(field(bad,"report")?,"state","\"review\"")?
+    watch_rejected(watch_args("select",approval)?,"evidence")?
+    qa_command("gain","null")?
+    let good=invoke("go",watch_args("compare",empty)?)?
+    expect(field(good,"report")?,"wins","12")?
+    expect(watch_source(good)?,"baseline","\"v1\"")?
+    qa_command("save","null")?
+    qa_command("change","null")?
+    watch_rejected(watch_args("select",approval)?,"changed")?
+    qa_command("restore","null")?
+    let selected=invoke("go",watch_args("select",approval)?)?
+    expect(watch_source(selected)?,"baseline","\"v2\"")?
+    let previous=invoke("go",watch_args("rollback",empty)?)?
+    expect(watch_source(previous)?,"baseline","\"v1\"")?
+    watch_rejected(watch_args("select",approval)?,"evidence")?
+}
+
+fn watch_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==1 {
+        for name in ["http://127.0.0.1","../secret","org/project?token=x","org/..","org/repo#x"] {
+            rejected("url",vector([.Str {value:"github-release"},.Str {value:name.clone()}]))?
+        }
+        rejected("url",std.json.Value.parse("[\"url\",\"http://localhost\"]")?)?
+        for (args,match_text) in [("[\"github-head\",\"obra/superpowers\"]","commits"),
+            ("[\"npm\",\"@scope/name\"]","registry.npmjs.org"),("[\"pypi\",\"openpyxl\"]","pypi.org")] {
+            if !qa_text(qa_call("url",args)?)?.contains(match_text) {return false}
+        }
+        return true
+    }
+    if id==0 {qa_equal(invoke("freshness",.Null)?,"\"\"")?}
+    qa_command("go","[[\"watch\",\"example\"],{\"revision\":0,\"kind\":\"github-release\",\"name\":\"example/project\",\"baseline\":\"v1\",\"hours\":1}]")?
+    if id==0 {
+        qa_equal(invoke("redirects",.Null)?,"[]")?
+        if !qa_text(invoke("freshness",.Null)?)?.contains("due") {return false}
+        let result=watch_refresh()?
+        expect(watch_source(result)?,"status","\"candidate\"")?
+        expect(watch_source(result)?,"baseline","\"v1\"")?
+        if std.json.encode(result).contains("untrusted") {return false}
+        let _cached=watch_refresh()?
+        qa_equal(invoke("redirects",.Null)?,"[\"error\"]")?
+        qa_command("tick","3600001")?
+        qa_command("version","\"cache\"")?
+        expect(watch_source(watch_refresh()?)?,"seen","\"v2\"")?
+        qa_command("tick","3600001")?
+        qa_command("version","\"fail\"")?
+        let failed=watch_source(watch_refresh()?)?
+        expect(failed,"status","\"unknown\"")?
+        expect(failed,"baseline","\"v1\"")?
+    } else if id==3 {
+        qa_command("go","[[\"watch\",\"other\"],{\"revision\":1,\"kind\":\"pypi\",\"name\":\"openpyxl\",\"baseline\":\"3.1.3\"}]")?
+        for count in ["1","2","2"] {
+            qa_command("entry","null")?
+            qa_equal(invoke("offline",.Null)?,count)?
+        }
+        expect(watch_source(qa_call("go","[[\"status\"]]")?)?,"status","\"unknown\"")?
+    } else if id==2 || id==4 {
+        let _first=watch_refresh()?
+        let roster=Vec.new<std.json.Value>()
+        for n in 1..5 {
+            let row=std.json.object()
+            row.push("id",.Str {value:"c${n}"})
+            row.push("input",std.json.Value.from_u64(n))
+            row.push("expected",std.json.Value.from_u64(n*n))
+            row.push("reserved",.Bool {value:n==4})
+            roster.push(row.finish())
+        }
+        let plan=changed(review_member("roster",vector(roster)),"repeats","3")?
+        if id==2 {watch_comparison(plan)?}
+        else {
+            let args=std.json.Value.parse("[\"plan\",\"example\"]")?
+            let _planned=invoke("go",vector([args,changed(plan,"revision","2")?]))?
+            qa_command("tick","3600001")?
+            qa_command("version","\"v3\"")?
+            let fresh=watch_refresh()?
+            let source=watch_source(fresh)?
+            if source.get_view("planned") is Option.Some {return false}
+            let trial=std.json.Value.parse("[\"compare\",\"example\",\"--\",\"test\",\"test\"]")?
+            watch_rejected(vector([trial,review_member("revision",field(fresh,"revision")?)]),"register")?
+        }
+    } else {return false}
+    let redirects=invoke("redirects",.Null)?
+    for i in 0..redirects.len() {qa_equal(at_index(redirects,i)?,"\"error\"")?}
+    true
+}

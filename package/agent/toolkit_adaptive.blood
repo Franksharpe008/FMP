@@ -1,0 +1,93 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host keeps the callbacks, receipts, independent verifier and clock.
+// A remembered route may change order, never the set of authorized callbacks.
+namespace agent
+
+fn adaptive_request(action:i32,text:str) -> str {
+    try {
+        if action==150 {return task_check(std.json.decode<TaskCheck>(text)?)}
+        if action==151 {return std.json.encode(callback_order(std.json.decode<RouteObservation>(text)?)?)}
+        if action==152 {return filename_plan(std.json.decode<FilenameBatch>(text)?)}
+        if action==154 {return std.json.encode(task_state(std.json.decode<TaskProgress>(text)?))}
+        let q=std.json.decode<FilenameMatch>(text)?
+        if action!=153 || q.endings.len()>20000 || (q.method!="literal" && q.method!="folded") {return "invalid-filter"}
+        std.json.encode(csv_positions(q.endings,q.method=="folded"))
+    } catch {std.json.Bad {..} => if action==151 {reject_board("Invalid route record")} else {"invalid-adaptive"}}
+}
+
+fn callback_order(q:RouteObservation) -> Vec<u64> fails {std.json.Bad} {
+    let first=std.json.decode<u64>(remember_route(q))?
+    let order=Vec.new<u64>()
+    // resolveTask checks the strategy count and rejects zero or more than eight.
+    if q.count==0 || q.count>8 {return order}
+    order.push(first)
+    for i in 0..q.count {if i!=first {order.push(i)}}
+    order
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FilenameBatch {sizes:Option<Vec<u64>>,node:str}
+
+@derive(std.Json)
+struct FilenameScope {profile:str="local-js",environment:str,evaluator:str="final-extension-v1"}
+
+@derive(std.Json)
+struct FilenameMethod {name:str,tool:str="filter",readOnly:bool=true}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FilenameMatch {method:str,endings:Vec<str>}
+
+@derive(std.Json)
+struct FilenamePlan {
+    family:str="csv-filenames",
+    version:str="1",
+    scope:FilenameScope,
+    strategies:Vec<FilenameMethod>,
+}
+
+// The stable scope identifies the existing Node evaluator and its private
+// local cache. Size zero also represents a non-string or multiline item.
+fn filename_plan(batch:FilenameBatch) -> str {
+    let issue="Supply a JSON array of plain filename strings"
+    let sizes=batch.sizes ?? return reject_board(issue)
+    if sizes.len()>20000 {return reject_board(issue)}
+    for n in sizes {if n==0 || n>1024 {return reject_board(issue)}}
+    let scope=FilenameScope {environment:"node-${batch.node}"}
+    let strategies:Vec<FilenameMethod> = [FilenameMethod {name:"literal"},FilenameMethod {name:"folded"}]
+    std.json.encode(FilenamePlan {scope,strategies})
+}
+
+// Only the last four UTF-16 units enter the matcher. Return positions, so
+// identical names, non-ASCII prefixes and unpaired surrogates remain intact.
+fn csv_positions(endings:Vec<str>,folded:bool) -> Vec<u64> {
+    let selected=Vec.new<u64>()
+    for i in 0..endings.len() {
+        let ending=endings[i]
+        if ending==".csv" || (folded && ending.len==4 && std.text.lower(ending)==".csv") {selected.push(i)}
+    }
+    selected
+}
+
+test "the current scoped winner runs first with all other callbacks still available" {
+    assert task_scope(["family","1","node-24","host","exact","path:/data_1"],6)
+    assert !task_scope(["family","1","node-24","host","exact","data\n"],6)
+    let saved=RouteMemory {key:"scope",index:2,at:1.0,revision:"preference"}
+    let q=RouteObservation {key:"scope",count:4,now:2.0,prior:.Some(saved)}
+    assert callback_order(q)?==[2u64,0,1,3]
+    q.now=604800001.0
+    assert callback_order(q)?==[0u64,1,2,3]
+    q.key="different"
+    assert adaptive_request(151,std.json.encode(q)).contains("Invalid route record")
+}
+
+test "the literal method stays separate from the mixed-case retry" {
+    let suffixes:Vec<str> = [".csv",".CSV",".cSv",".bak"," .cv","CSV",".csv"]
+    assert csv_positions(suffixes,false)==[0u64,6]
+    assert csv_positions(suffixes,true)==[0u64,1,2,6]
+    let q=FilenameBatch {node:"24",sizes:.Some([1u64,1024])}
+    assert filename_plan(q).contains("node-24")
+    q.sizes=.Some([1025u64])
+    assert filename_plan(q).contains("plain filename strings")
+}

@@ -1,0 +1,99 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only callback names, type observations and monotonic durations cross this
+// boundary. Events still require independent verification on a fresh input.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CallbackFacts {name:str,tool:str,callable:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TaskCheck {
+    mode:str,
+    labels:Vec<str> = [],
+    trusted:bool=false,
+    count:i64=0,
+    limit:f64=0.0,
+    calls:Vec<Option<CallbackFacts>> = [],
+}
+
+fn task_label(field:str) -> bool {
+    if field.len==0 || field.len>112 {return false}
+    let bytes:[u8]=field
+    for byte in bytes {
+        let c=std.text.ascii_lower(byte)
+        if (c>=97 && c<=122) || (c>=48 && c<=57) {continue}
+        if c!=46 && c!=95 && c!=58 && c!=47 && c!=45 {return false}
+    }
+    true
+}
+
+fn task_scope(labels:Vec<str>,count:u64) -> bool {
+    if labels.len()!=count {return false}
+    for field in labels {if !task_label(field) {return false}}
+    true
+}
+
+fn task_check(q:TaskCheck) -> str {
+    if q.mode=="adapt" {return std.json.encode(task_scope(q.labels,6))}
+    if q.mode=="focus" {
+        if !q.trusted || q.count<0 || q.count>64 {return reject_board("Expected task text and scoped check cards")}
+        if q.limit<1.0 || q.limit>4.0 {return reject_board("Select one to four checks")}
+    } else if q.mode=="resolve" {
+        if !task_scope(q.labels,4) {return reject_board("Missing task scope")}
+        if !q.trusted || q.count<1 || q.count>8 {return reject_board("Use one to eight trusted strategies and an independent verifier")}
+    } else if q.mode=="callbacks" {
+        let issue="Strategies must be distinct trusted callbacks"
+        let seen=Set.new<str>()
+        for item in q.calls {
+            match item {
+                .Some(call) => {
+                    if !call.callable || !task_label(call.name) || !task_label(call.tool) || seen.contains(call.name) {return reject_board(issue)}
+                    seen.insert(call.name.clone())
+                },
+                .None => {
+                    // A missing slot in a sparse host array also counts as a
+                    // distinct value for the original duplicate-name check.
+                    if seen.contains("") {return reject_board(issue)}
+                    seen.insert("")
+                },
+            }
+        }
+        if q.limit<1.0 || q.limit>600000.0 {return reject_board("Invalid task budget")}
+    } else {return "invalid-check"}
+    "true"
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TaskProgress {aborted:bool,elapsed:f64,budgetMs:u64,reason:str}
+
+fn task_state(q:TaskProgress) -> str {
+    if q.aborted {return "cancelled"}
+    if q.elapsed>=q.budgetMs.to_f64() {return "time budget"}
+    if q.reason=="verified" {return "verified"}
+    ""
+}
+
+test "scope and callback rejection precede invalid deadlines" {
+    let q=TaskCheck {mode:"resolve",count:3,trusted:true,labels:["test","host","judge","model one"]}
+    assert task_check(q).contains("Missing task scope")
+    let r=CallbackFacts {name:"probe",tool:"read",callable:true}
+    q.mode="callbacks"
+    q.calls=[.Some(r.clone()),.Some(r.clone())]
+    assert task_check(q).contains("distinct trusted callbacks")
+    q.calls=[.Some(r)]
+    assert task_check(q).contains("Invalid task budget")
+    q.limit=500.0
+    assert task_check(q)=="true"
+}
+
+test "verified outputs after the deadline or a cancellation cannot be released" {
+    let p=TaskProgress {aborted:false,elapsed:9.999,budgetMs:10,reason:"verified"}
+    assert task_state(p)=="verified"
+    p.elapsed=10.0
+    assert task_state(p)=="time budget"
+    p.aborted=true
+    assert task_state(p)=="cancelled"
+}

@@ -1,0 +1,40 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn session_row(args:std.json.Value,input:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    patch(review_member("args",args),"input",input)?
+}
+
+fn session_trial(command:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let argv=Vec.new<std.json.Value>()
+    for flag in ["run","baseline","--"] {argv.push(proof_string(flag))}
+    for i in 0..proof_length(command)? {argv.push(at_index(command,i)?)}
+    session_row(vector(move argv),review_member("revision",std.json.Value.from_u64(3)))?
+}
+
+fn session_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id!=0 {return false}
+    let commands=invoke("commands",.Null)?
+    let design=std.json.Value.parse("{\"team\":true,\"scope\":\"project\",\"revision\":0,\"goal\":\"Scope tasks\",\"alternatives\":[\"Check price\",\"Check invoice\"],\"choice\":0,\"accept\":[\"Test approval\"]}")?
+    let plan=std.json.Value.parse("{\"revision\":1,\"tasks\":[{\"id\":\"price\",\"outcome\":\"Preserve values\",\"files\":[\"price.js\"],\"tests\":[\"test.js\"],\"check\":\"Check zero\"}]}")?
+    let rows=Vec.new<std.json.Value>()
+    rows.push(session_row(vector([proof_string("design")]),design)?)
+    rows.push(session_row(vector([proof_string("plan")]),plan)?)
+    rows.push(session_row(vector([proof_string("approve")]),std.json.Value.parse("{\"revision\":2,\"by\":\"lead\"}")?)?)
+    rows.push(session_trial(field(commands,"denied")?)?)
+    let permitted=session_trial(field(commands,"allowed")?)?
+    rows.push(permitted.clone())
+    rows.push(permitted)
+    rows.push(proof_string("bad-json"))
+    rows.push(session_row(vector([proof_string("isolate"),proof_string("copy")]),review_member("revision",std.json.Value.from_u64(4)))?)
+    rows.push(session_row(vector([proof_string("board")]),std.json.object().finish())?)
+    let result=invoke("session",vector(move rows))?
+    expect(result,"status","0")?
+    expect(result,"wrote","false")?
+    let replies=field(result,"rows")?
+    if proof_length(replies)?!=9 {return false}
+    for index in [3u64,5,6,7] {expect(at_index(replies,index)?,"state","\"rejected\"")?}
+    expect(field(at_index(replies,4)?,"result")?,"phase","\"build\"")?
+    expect(field(at_index(replies,8)?,"result")?,"revision","4")?
+    true
+}

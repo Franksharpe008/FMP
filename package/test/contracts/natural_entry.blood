@@ -1,0 +1,97 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn natural_line(text:str,terms:Vec<str>) -> bool {
+    for line in std.text.lines(text) {
+        let at:u64=0
+        let found=for term in terms {
+            if line.find_sub_in(at,line.len,term) is Option.Some(pos) {at=pos+term.len}
+            else {break false}
+        } else {true}
+        if found {return true}
+    }
+    false
+}
+
+fn natural_annotation(text:str,expected:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let got=qa_text(qa_prompt("entry",text)?)?
+    if expected.len>0 {
+        if !got.starts_with("FMP entry · ${expected}") {fail std.Malformed {at:110}}
+    } else if got.len!=0 {fail std.Malformed {at:111}}
+    expect(qa_prompt("recommend",text)?,"authorized","false")?
+    let raw=std.json.Value.Str {value:text.clone()}
+    let part=patch(review_member("type",.Str {value:"text"}),"text",raw)?
+    let msg=patch(review_member("role",.Str {value:"user"}),"content",vector([part]))?
+    let _opened=invoke("open",review_member("messages",vector([msg])))?
+    let _once=invoke("annotate",.Null)?
+    let twice=qa_columns(invoke("annotate",.Null)?,"text")?
+    let wanted=if got.len>0 {vector([.Str {value:got.clone()},raw.clone()])} else {vector([raw.clone()])}
+    if twice!=wanted {fail std.Malformed {at:112}}
+    if expected.starts_with("inspire") {
+        if !got.contains(qa_text(qa_prompt("creativeContext",text)?)?) ||
+            qa_text(qa_prompt("creativeContext",text)?)?.len==0 {fail std.Malformed {at:113}}
+    }
+}
+
+fn natural_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let review="What do you think of my creation FMP skill?"
+    if id==0 {
+        for (text,name) in [(review,"find"),("Fix this bug in my code","dev repair"),("Review this code for bugs","dev status"),
+            ("Build me a landing page for my bakery","inspire · interface"),("Write a poem about the sea","inspire · writing"),
+            ("Fix the bug, don’t touch tests","dev repair"),("Check this invoice for a duplicate fee","scratch-that"),
+            ("Check this invoice for duplicate charges and missing records","choices"),("Check for duplicate invoices","choices"),
+            ("Review this animation","studio"),("Create a poster and check my invoice","choices"),
+            ("No need for FMP. Write a poem",""),("Do not fix that bug",""),("No new calls. What did FMP do on the poster?",""),
+            ("Did you use FMP for that animation?",""),("Can I install this music app?",""),("Thanks","")] {
+            natural_annotation(text,name)?
+        }
+        return true
+    }
+    if id==1 {
+        let md=qa_text(invoke("skill",.Null)?)?
+        if !natural_line(md,["Review FMP itself","references/entry.md"]) ||
+            !std.text.ascii_lower_str(md).contains("sandbox") || !md.contains("Blood is") ||
+            !natural_line(md,["Core","continuity.md","evidence.md","activation.md"]) {return false}
+        if !natural_line(qa_text(qa_prompt("entry",review)?)?,["capabilities.md","entry.md"]) {return false}
+        let bugs=qa_text(qa_prompt("entry","Review this code for bugs")?)?
+        return std.text.ascii_lower_str(bugs).contains("review")
+    }
+    if id==2 {
+        for (q,name) in [(review,"find"),("Make an animation","motion"),("No need for FMP. Write a poem","skipped"),
+            ("Do not fix this bug","held"),("Thanks","no match"),("Write a poem and check invoices","choices")] {
+            let input="${q} private-token-832"
+            let line=qa_stdout("short",input)?
+            if line.contains("\n") || !line.contains(name) || line.contains("832") ||
+                !std.text.ascii_lower_str(line).contains("local") {return false}
+            let reply=qa_cli("suggest",input)?
+            if reply!=qa_prompt("recommend",input)? {return false}
+        }
+        return true
+    }
+    if id==3 {
+        for q in ["Give me a poster and check the invoices.","I need an illustration and a check for missing records.",
+            "I want a headline and then verify the invoice."] {
+            let decision=qa_prompt("recommend",q)?
+            if decision.get_view("choice") is Option.Some(value) {
+                if !value.is_null() && value.as_bool()!=.Some(false) && value.as_u64()!=.Some(0) && value.as_str()!=.Some("") {return false}
+            }
+            let options=field(decision,"options")?
+            if options.len()!=2 {return false}
+            let found=false
+            for i in 0..options.len() {
+                let row=at_index(options,i)?
+                if row.get_view("name") is Option.Some(name) {
+                    if name.as_str()==.Some("inspire") {found=true}
+                }
+            }
+            if !found || !qa_text(qa_prompt("entry",q)?)?.starts_with("FMP entry · choices") {return false}
+            expect(decision,"authorized","false")?
+        }
+        for q in ["Give me a review of this poster","Will my poster print?",
+            "No need for FMP. Give me a poster and check the invoices."] {
+            qa_equal(qa_prompt("entry",q)?,"\"\"")?
+        }
+        return true
+    }
+    false
+}

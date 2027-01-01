@@ -1,0 +1,141 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn qa_prompt(op:str,text:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    invoke(op,.Str {value:text.clone()})?
+}
+
+fn adoption_submit(brief:str) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let submit=std.json.Value.Str {value:"UserPromptSubmit"}
+    let event=patch(review_member("hook_event_name",submit),"prompt",.Str {value:brief.clone()})?
+    let result=qa_cli("submit",std.json.encode(event))?
+    let output=patch(review_member("hookEventName",submit),"additionalContext",qa_prompt("entry",brief)?)?
+    if result!=review_member("hookSpecificOutput",output) {fail std.Malformed {at:100}}
+    let wrong=changed(event,"hook_event_name","\"PreToolUse\"")?
+    let large=patch(event,"prompt",.Str {value:std.text.join(Vec.filled<str>(33000,"x"),"")})?
+    for body in ["null","{","{\"prompt\":\"poster\",\"prompt\":\"other\"}",std.json.encode(wrong),std.json.encode(large)] {
+        qa_equal(qa_cli("submit",body)?,"{}")?
+    }
+}
+
+fn adoption_skills(brief:str,skills:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let prompt=std.json.Value.Str {value:brief.clone()}
+    let reverse=vector([at_index(skills,2)?,at_index(skills,1)?,at_index(skills,0)?])
+    for list in [skills.clone(),reverse] {
+        let result=invoke("skills",vector([prompt.clone(),list.clone()]))?
+        let matches=field(result,"matches")?
+        let found=Vec.new<std.json.Value>()
+        for i in 0..matches.len() {
+            let indices=field(at_index(matches,i)?,"indices")?
+            let pick=at_index(indices,0)?.as_u64() ?? fail std.Malformed {at:101}
+            found.push(at_index(list,pick)?)
+        }
+        qa_equal(vector(found),"[\"Three.js\",\"Web Audio\"]")?
+        let pairs=field(field(result,"inspiration")?,"complements")?
+        if !pairs.is_array() {fail std.Malformed {at:102}}
+        for i in 0..pairs.len() {
+            if qa_text(field(at_index(pairs,i)?,"why")?)?.len==0 {fail std.Malformed {at:103}}
+        }
+        let mode=field(result,"coordination")?
+        expect(mode,"mode","\"solo\"")?
+        expect(mode,"permission","false")?
+    }
+    let choices=std.json.Value.parse("[\"3D\",\"WebGL\",\"disabled Web Audio\"]")?
+    let result=invoke("skills",vector([prompt,choices]))?
+    qa_equal(qa_columns(field(result,"matches")?,"status")?,"[\"compare\",\"unmatched\"]")?
+    let opted=invoke("skills",vector([.Str {value:"Skip FMP. ${brief}"},skills.clone()]))?
+    expect(field(opted,"coordination")?,"mode","\"hold\"")?
+}
+
+fn adoption_proof(team:std.json.Value,current:std.json.Value,receipt:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let evidence=patch(review_member("current",current),"receipt",receipt)?
+    qa_replace(team,2,patch(at_index(team,2)?,"evidence",evidence)?)?
+}
+
+fn adoption_team(id:i32,skills:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let plan=std.json.Value.parse("{\"queue\":[{\"id\":\"a\",\"state\":\"open\",\"requires\":[],\"resource\":\"logo\"},{\"id\":\"b\",\"state\":\"open\",\"requires\":[],\"resource\":\"poster\"}],\"slots\":2,\"overlapMs\":2000,\"overheadMs\":120}")?
+    let team=vector([.Str {value:"Make two posters"},skills.clone(),plan])
+    if id==4 {
+        let mode=field(invoke("skills",team)?,"coordination")?
+        expect(mode,"permission","false")?
+        expect(mode,"mode","\"consider-parallel\"")?
+        let same_file=qa_edit(qa_edit(team,"2.queue.0.resource","\"same\"")?,"2.queue.1.resource","\"same\"")?
+        let split=qa_edit(qa_edit(team,"2.queue.0.resource","\"x\"")?,"2.queue.1.resource","\"y\"")?
+        for other in [qa_edit(team,"2.worker","true")?,qa_edit(team,"2.slots","1")?,
+            qa_edit(team,"2.overheadMs","2000")?,same_file,qa_edit(split,"2.queue.1.requires","[\"a\"]")?] {
+            expect(field(invoke("skills",other)?,"coordination")?,"mode","\"solo\"")?
+        }
+        expect(field(invoke("missing",split)?,"coordination")?,"mode","\"solo\"")?
+        rejected("skills",qa_edit(team,"2.queue","[{\"id\":\"a\",\"state\":\"open\",\"requires\":[\"a\"],\"resource\":\"x\"}]")?)?
+    } else {
+        let current=std.json.Value.parse("{\"protocol\":\"fmp/readiness/1\",\"batch\":\"trial\",\"revision\":1,\"now\":10,\"items\":[{\"work\":{\"artifact\":\"scene\",\"run\":\"demo\",\"version\":\"2\"},\"proof\":{\"artifact\":\"scene\",\"run\":\"demo\",\"version\":\"1\",\"checks\":{\"render\":true},\"author\":\"designer\",\"by\":\"reviewer\",\"expires\":20},\"id\":\"board\",\"needs\":[],\"tests\":[\"render\"],\"human\":false}]}")?
+        let receipt=invoke("assessBatch",current)?
+        let original=invoke("skills",adoption_proof(team,current,receipt)?)?
+        expect(field(original,"coordination")?,"mode","\"hold\"")?
+        let valid=qa_edit(current,"items.0.proof.version","\"2\"")?
+        rejected("skills",adoption_proof(team,valid,receipt)?)?
+        for (item,mode) in [(valid.clone(),"consider-parallel"),(qa_edit(valid,"items.0.human","true")?,"review")] {
+            let evidence=adoption_proof(team,item,invoke("assessBatch",item)?)?
+            same(field(invoke("skills",evidence)?,"coordination")?,"mode",.Str {value:mode.clone()})?
+        }
+    }
+}
+
+fn adoption_bridge(brief:str,skills:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let task=review_member("task",.Str {value:brief.clone()})
+    let input=patch(task,"skills",qa_append(skills,.Str {value:"private-888"})?)?
+    let cli=qa_cli("suggest",std.json.encode(input))?
+    same(field(cli,"inspiration")?,"cue",.Str {value:qa_stdout("prompt",brief)?})?
+    if std.json.encode(cli).contains("888") {fail std.Malformed {at:104}}
+    let wire="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n"
+    let call=std.json.Value.parse("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\"}")?
+    let params=patch(review_member("name",.Str {value:"fmp_suggest"}),"arguments",input)?
+    wire.push(std.json.encode(patch(call,"params",params)?))
+    wire.push("\n")
+    let replies=std.text.lines(qa_stdout("bridge",wire)?)
+    if replies.len()==0 {fail std.Malformed {at:105}}
+    let reply=std.json.Value.parse(replies[replies.len()-1])?
+    let content=field(field(reply,"result")?,"content")?
+    let text=qa_text(field(at_index(content,0)?,"text")?)?
+    if std.json.Value.parse(text)?!=cli {fail std.Malformed {at:106}}
+    refused("suggest",.Str {value:std.json.encode(changed(input,"extras","true")?)})?
+}
+
+fn adoption_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let brief="Build an interactive 3D animation. Play a sound effect at the turn. Leave existing projects untouched."
+    let skills=std.json.Value.parse("[\"Web Audio\",\"Three.js\",\"editorial\"]")?
+    if id==0 {
+        let p=qa_prompt("inspire",brief)?
+        for key in ["directions","practices"] {
+            let items=field(p,key)?
+            if !items.is_array() || items.len()!=3 {return false}
+        }
+        expect(p,"specialties","[\"3D motion\",\"sound design\"]")?
+        for q in ["Make a poster. Leave the layout untouched. Leave existing projects untouched.","Fix only the typo in this logo."] {
+            expect(qa_prompt("inspire",q)?,"scope","\"preserve\"")?
+        }
+        expect(qa_prompt("inspire","Create a silent 3D animation with sound off")?,"specialties","[\"3D motion\"]")?
+        return true
+    }
+    if id==1 {
+        let q="${brief} sample-785129-private"
+        let r=qa_prompt("recommend",q)?
+        let dirs=field(qa_prompt("inspire",q)?,"directions")?
+        same(field(r,"inspiration")?,"directions",dirs)?
+        let challenge=qa_text(field(at_index(dirs,2)?,"challenge")?)?
+        if !qa_text(qa_prompt("entry",q)?)?.contains(challenge) || std.json.encode(r).contains("785129") {return false}
+        for message in ["Before I mentioned FMP, did you use it? Point to a sound or visual.",
+            "No new calls. Describe the animation.","No FMP. ${brief}"] {
+            qa_equal(qa_prompt("entry",message)?,"\"\"")?
+        }
+        if !qa_text(qa_prompt("entry","What is next? Design a poster.")?)?.contains("choices") {return false}
+        let choice=qa_prompt("recommend","Draft a creative brief for a launch page that turns ideas into one next step.")?
+        expect(field(choice,"choice")?,"name","\"inspire\"")?
+        return true
+    }
+    if id==2 {adoption_submit(brief)?;return true}
+    if id==3 {adoption_skills(brief,skills)?;return true}
+    if id==4 || id==5 {adoption_team(id,skills)?;return true}
+    if id==6 {adoption_bridge(brief,skills)?;return true}
+    false
+}

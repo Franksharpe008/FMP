@@ -1,0 +1,156 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+fn parallel_message(op:str,args:Vec<str>,input:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let packet=std.json.object()
+    packet.push("args",std.json.Value.parse(std.json.encode(args))?)
+    packet.push("input",input)
+    invoke(op,packet.finish())?
+}
+
+fn parallel_see(key:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    field(parallel_message("send",[key.clone()],std.json.object().finish())?,"result")?
+}
+
+fn parallel_exits(r:std.json.Value,wanted:str) fails {std.Malformed,std.json.Bad} {
+    let reports=qa_columns(field(r,"checks")?,"proof")?
+    qa_equal(qa_columns(reports,"exit")?,wanted)?
+}
+
+fn parallel_interruption(id:i32,request:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let progress=invoke("parallel",request)?
+    expect(at_index(progress,0)?,"observed","0")?
+    if id==2 {
+        let stopped=qa_call("park","{\"revision\":5,\"reason\":\"New instructions arrived\"}")?
+        expect(stopped,"phase","\"closed\"")?
+    } else if id==3 {
+        qa_command("write","[\"price\",2]")?
+    } else {qa_command("commit","null")?}
+    expect(invoke("resume",.Null)?,"state","\"rejected\"")?
+    let state=parallel_see("status")?
+    expect(state,"revision",if id==2 {"6"} else {"5"})?
+    expect(state,"phase",if id==2 {"\"closed\""} else {"\"build\""})?
+    let tasks=field(state,"tasks")?
+    if !tasks.is_array() {fail std.Malformed {at:61}}
+    for i in 0..tasks.len() {expect(at_index(tasks,i)?,"state","\"claimed\"")?}
+}
+
+fn parallel_bad_jobs(jobs:std.json.Value,node:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let first=at_index(jobs,0)?
+    let second=at_index(jobs,1)?
+    let command=vector([node.clone(),.Str {value:"--version"}])
+    for wrong in [first,patch(second,"argv",command)?,changed(second,"signal","\"not the requested failure\"")?] {
+        let bad=qa_replace(jobs,1,wrong)?
+        let input=patch(std.json.Value.parse("{\"revision\":5}")?,"jobs",bad)?
+        expect(parallel_message("send",["group","red"],input)?,"state","\"rejected\"")?
+        expect(parallel_see("board")?,"revision","5")?
+    }
+}
+
+fn parallel_group(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id<0 || id>=5 {return false}
+    let session=invoke("begin",.Bool {value:id>=2})?
+    expect(session,"revision","5")?
+    let jobs=field(session,"jobs")?
+    let batch=review_member("jobs",jobs)
+    if id>=2 {
+        parallel_interruption(id,changed(batch,"revision","5")?)?
+        return true
+    }
+    if id==0 {parallel_bad_jobs(jobs,field(session,"node")?)?}
+    let red=parallel_message("record",["group","red"],batch)?
+    if id==0 {parallel_exits(red,"[1,1]")?}
+    if id==1 && suite==17 {
+        let proofs=qa_columns(field(red,"checks")?,"proof")?
+        for i in 0..proofs.len() {expect(at_index(proofs,i)?,"launcher","\"single-use\"")?}
+    }
+    qa_command("write","[\"price\",1]")?
+    qa_command("write",if id==0 {"[\"shipping\",1]"} else {"[\"shipping\",2]"})?
+    let clean=Vec.new<std.json.Value>()
+    for i in 0..jobs.len() {
+        let job=at_index(jobs,i)?
+        clean.push(patch(review_member("id",field(job,"id")?),"argv",field(job,"argv")?)?)
+    }
+    let next=review_member("jobs",vector(clean))
+    if id==1 {
+        let failed=parallel_message("send",["group","green"],changed(next,"revision","6")?)?
+        expect(failed,"state","\"failed\"")?
+        parallel_exits(field(failed,"result")?,"[0,1]")?
+        qa_equal(qa_columns(field(parallel_see("board")?,"active")?,"state")?,"[\"spec\",\"diagnose\"]")?
+        let hand=parallel_message("send",["handoff"],std.json.object().finish())?
+        expect(hand,"state","\"rejected\"")?
+        return true
+    }
+    let green=parallel_message("record",["group","green"],next)?
+    parallel_exits(green,"[0,0]")?
+    expect(green,"permission","false")?
+    qa_equal(qa_columns(field(parallel_see("board")?,"active")?,"state")?,"[\"spec\",\"spec\"]")?
+    let events=invoke("events",.Null)?
+    let counts=Vec.new<std.json.Value>()
+    for i in 0..events.len() {
+        let e=at_index(events,i)?
+        expect(e,"provisional","true")?
+        if e.get_view("permission") is Option.Some(v) {
+            qa_equal(v.to_owned(),"false")?
+        }
+        if field(e,"phase")?.as_str()==.Some("green") {counts.push(field(e,"observed")?)}
+    }
+    qa_equal(vector(counts),"[0,1,2]")?
+    true
+}
+
+fn parallel_pending(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let task=qa_call("begin","true")?
+    expect(task,"revision","5")?
+    let start=patch(std.json.Value.parse("{\"revision\":5}")?,"jobs",field(task,"jobs")?)?
+    let _progress=invoke("parallel",start)?
+    let stop=suite==19 && id==3
+    if suite==18 {
+        match id {
+            0 => qa_command("change","\"permission\"")?,
+            1 => qa_command("change","\"replacement\"")?,
+            2 => qa_command("commit","\"Other\"")?,
+            3 => qa_command("journal","\"changed\"")?,
+            4 => qa_command("change","\"symlink\"")?,
+            _ => return false,
+        }
+    } else {
+        match id {
+            0 => qa_command("change","\"unexpected\"")?,
+            1 => qa_command("journal","\"another\"")?,
+            2 => qa_command("change","\"replacement\"")?,
+            3 => qa_command("park","{\"revision\":5,\"reason\":\"Cancelled\"}")?,
+            _ => return false,
+        }
+    }
+    expect(invoke("resume",.Null)?,"state","\"rejected\"")?
+    let status=parallel_see("status")?
+    expect(status,"revision",if stop {"6"} else {"5"})?
+    let tasks=field(status,"tasks")?
+    if !tasks.is_array() {return false}
+    for i in 0..tasks.len() {expect(at_index(tasks,i)?,"state","\"claimed\"")?}
+    true
+}
+
+fn parallel_baseline(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let task=qa_call("begin","false")?
+    expect(task,"revision","3")?
+    match id {
+        0 => {},
+        1 => qa_command("write","[\"price\",2]")?,
+        2 => expect(qa_call("park","{\"revision\":3,\"reason\":\"Withdrawn job\"}")?,"phase","\"closed\"")?,
+        3 => qa_command("journal","\"different-owner\"")?,
+        4 => qa_command("branch","true")?,
+        5 => qa_command("commit","\"other\"")?,
+        _ => return false,
+    }
+    let result=invoke("resume",.Null)?
+    expect(result,"state",if id==0 {"\"recorded\""} else {"\"rejected\""})?
+    if id==4 {qa_command("branch","false")?}
+    let state=invoke("journal",.Null)?
+    expect(state,"revision",if id==0 || id==2 {"4"} else {"3"})?
+    expect(state,"baseline",if id==0 {"true"} else {"false"})?
+    if id==0 {expect(state,"launcher","\"single-use\"")?}
+    if id==3 {expect(state,"approver","\"different-owner\"")?}
+    true
+}
