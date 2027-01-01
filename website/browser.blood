@@ -4,7 +4,7 @@
 namespace motion
 
 fn page_exports() -> Vec<str> {
-    ["csv_fields","batch_csv","batch_call","creative_review","creative_pair","draft_comparison","batch_index",
+    ["csv_fields","batch_csv","batch_call","batch_field","batch_findings","batch_problem","creative_review","creative_pair","draft_comparison","batch_index",
      "method_words","method_step","method_variant", "method_case", "method_evidence"]
 }
 
@@ -64,8 +64,8 @@ fn browser_module() -> str needs {std.sys.Fs,std.sys.Process,std.sys.Env,std.sys
         std.sys.write_text("${dir}/${file}",body)?
     }
     let compiler=std.sys.Env.var_non_empty("BLOOD") ?? "blood"
-    let cmd=std.sys.argv_command([compiler,"build","firstmove.draft_comparison","--dev",
-        "--opt","z","--lto","off","--target","wasm32-unknown-unknown",
+    let cmd=std.sys.argv_command([compiler,"build","firstmove.draft_comparison","--release",
+        "--opt","z","--lto","full","--target","wasm32-unknown-unknown",
         "--emit","cdylib","-o","browser.wasm"])
     std.sys.in_dir(mut cmd,dir)
     cmd.stdout=std.sys.Stream.Capture

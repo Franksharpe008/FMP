@@ -112,7 +112,7 @@ fn home_page(report:str) -> str {
     let bank=studio_data()
     if bank.len==0 {return ""}
     let content=std.text.join([hero(),examples(),script_help(),workbench(),story(),report.clone(),installer(),support()],"\n")
-    let parts:Vec<str> = [intro(),node("script",[("src","assets/first-light.js?v=dev19")],[]),icons(),
+    let parts:Vec<str> = [intro(),node("script",[("src","assets/first-light.js?v=dev20")],[]),icons(),
         node("a",[("href","#lab"),("class","skip")],["Skip to the tools"]),header(),
         node("main",[],["\n",content,"\n"]),assistant_dialog(),footer(),bank,guide_data()]
     let body=node("body",[("id","top")],["\n",std.text.join(parts,"\n"),"\n"])

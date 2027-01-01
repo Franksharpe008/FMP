@@ -43,8 +43,8 @@ fn decoder_bytes() -> std.bytes.Bytes needs {std.sys.Fs,std.sys.Process,std.sys.
     defer stage.close_quiet()
     let dest="${stage.path()}/loader.wasm"
     let compiler=std.sys.Env.var_non_empty("BLOOD") ?? "blood"
-    let cmd=std.sys.argv_command([compiler,"build","lift.unpack","--frozen","--dev",
-        "--target","wasm32-unknown-unknown","--emit","cdylib","--opt","z","--lto","off","-o",dest.clone()])
+    let cmd=std.sys.argv_command([compiler,"build","lift.unpack","--frozen","--release",
+        "--target","wasm32-unknown-unknown","--emit","cdylib","--opt","z","--lto","full","-o",dest.clone()])
     std.sys.in_dir(mut cmd,"decoder")
     cmd.stdout=std.sys.Stream.Capture
     let result=std.sys.Process.run_status(cmd)?

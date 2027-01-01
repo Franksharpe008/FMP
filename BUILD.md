@@ -69,9 +69,13 @@ printf '%s' '[["a","1","a","1"],["a","1","a","2"]]' | "$out/fmp-blood" check-run
 
 Expect `{"stale":[false,true]}`. A malformed or empty batch should exit with an error and an empty standard output.
 
+## Link the two offline website modules
+
+The opening animation, comparison engine and their shared decoder ship in release mode. Their build uses Blood 0.0.30 with full link-time optimization. Use a compatible linker for these three targets. Zig 0.16.0 with LLD 21.1.0 built this snapshot. The earlier Zig 0.14.1 linker cannot read the compiler’s release bitcode. You can keep using it for the separate package build. To use an isolated Zig 0.16.0, put its directory first on the build shell’s PATH before running the commands below.
+
 ## Update the browser comparison
 
-After rebuilding the engine or changing the originality check, run `node tools/build-blood-web.mjs` from the repository root. The direct equivalent is `(cd website && "$BLOOD" run motion.main -- compare)`. The [Blood assembly step](website/comparison.blood) uses the [browser binding](website/comparison.js) and stops if an expected section is missing. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js` and copies the shared CSV parser into `docs/assets/batch.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
+After rebuilding the engine or changing the originality check, use the website linker above and run `node tools/build-blood-web.mjs` from the repository root. The direct equivalent is `(cd website && "$BLOOD" run motion.main -- compare)`. The [Blood assembly step](website/comparison.blood) uses the [browser binding](website/comparison.js) and stops if an expected section is missing. It bundles the same compiled WebAssembly and comparison logic into `docs/assets/blood.js` and copies the shared CSV parser into `docs/assets/batch.js`. The page can then compare two sets of descriptions without sending them anywhere. Check the sample pair on the site, change the ending and repeat the check. Also try your own pair of descriptions and an empty field.
 
 ## Rebuild the page and animation
 
@@ -89,7 +93,7 @@ cd website
 (cd decoder && "$BLOOD" pkg fetch --frozen && "$BLOOD" check && "$BLOOD" test)
 "$BLOOD" check
 "$BLOOD" test
-"$BLOOD" build motion.first_light --emit cdylib --target wasm32-unknown-unknown --dev --opt z --lto off -o motion.wasm
+"$BLOOD" build motion.first_light --emit cdylib --target wasm32-unknown-unknown --release --opt z --lto full -o motion.wasm
 "$BLOOD" run motion.main
 cd ..
 ```

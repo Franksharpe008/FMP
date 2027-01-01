@@ -145,3 +145,119 @@ test "sorted batch audit withholds duplicate and unexpected pairs from restart c
     let short=Vec.filled<i32>(2,0)
     assert batch_call(1,rows,2,mut short,mut space)<0
 }
+
+// Read UTF-16 directly. A replacement character cannot distinguish invalid
+// surrogate input from an actual U+FFFD in a customer value.
+fn record_space(c:u16) -> bool {
+    (c>=9 && c<=13) || c==32 || c==160 || c==5760 ||
+    (c>=8192 && c<=8202) || c==8232 || c==8233 || c==8239 ||
+    c==8287 || c==12288 || c==65279
+}
+
+@export("batch_field")
+pub fn batch_field(column:i32,text:[u16]) -> i32 {
+    if column<0 || column>2 || text.len()==0 || text.len()>512 {return 13}
+    let content=false
+    let split=false
+    let i=0u64
+    while i<text.len() {
+        let c=text[i]
+        i+=1
+        if c<9 || c==11 || c==12 || (c>=14 && c<=31) || c==127 ||
+            (c>=8234 && c<=8238) || (c>=8294 && c<=8297) {return 13}
+        if c>=55296 && c<=57343 {
+            if c>=56320 || i>=text.len() || text[i]<56320 || text[i]>57343 {return 13}
+            i+=1
+        }
+        if c==9 || c==10 || c==13 {split=true}
+        if !record_space(c) {content=true}
+    }
+    if !content {return 13}
+    if split && column!=2 {return 14}
+    0
+}
+
+// Callback results enter a new allocation after the host releases the first
+// workspace. A stale run overrides value errors. A duplicated unexpected ID
+// reports both issues. Output pairs retain first-seen order for the raw API.
+@export("batch_findings")
+pub fn batch_findings(flags:[i32],mut pairs:[i32]) -> i32 {
+    let n=pairs.len()/2
+    if pairs.len()%2!=0 || n>20000 || (flags.len()!=n && flags.len()!=3*n) {return -1}
+    let count=0u64
+    for i in 0..n {
+        let issues=flags[i]
+        if flags.len()!=n && flags[n+i]!=0 {
+            let stale=flags[n*2+i]
+            if stale<0 || stale>1 {return -1}
+            if stale==1 {issues=2}
+        }
+        if issues==0 {continue}
+        if issues<0 || issues>48 {return -1}
+        for kind in 0..6 {
+            if issues & (1 << kind.to_i32()) !=0 {
+                if count>=pairs.len() {return -1}
+                pairs[count]=i.to_i32()*8+kind.to_i32()
+                count+=1
+            }
+        }
+    }
+    count.to_i32()
+}
+
+// Both hosts report identical diagnostics. Values from the records never
+// enter these messages. Record numbers are one-based in CSV and object mode.
+@export("batch_problem")
+pub fn batch_problem(issue:i32,index:i32) -> i32 {
+    let text:[u8]=match issue {
+        1=>"Unclosed quote.",
+        2=>"Use up to 10,000 rows.",
+        3=>"Too many columns.",
+        4=>"Column count differs from the header.",
+        5=>"Unexpected text after a closing quote.",
+        6=>"Unexpected quote.",
+        7=>"A field exceeds 512 characters.",
+        8=>"Start with {field}.",
+        9=>"Use true or false for keep.",
+        10=>"Use up to 10,000 {side} rows.",
+        11=>"Expected needs at least one data row.",
+        12=>"{side} record {record} must have {field}.",
+        13=>"{side} record {record} needs a nonblank text {field} (up to 512 characters).",
+        14=>"{side} record {record} needs a single-line {field}.",
+        15=>"{side} record {record} needs true or false for keep.",
+        16=>"{side} record {record} repeats an expected ID. Supply one reference per ID.",
+        17=>"Supply just expected and returned arrays.",
+        18=>"Choose expected or returned.",
+        19=>"{side} CSV exceeds 1 MiB.",
+        20=>"Invalid CSV text.",
+        21=>"Invalid record index",
+        22=>"Run check incomplete.",
+        23=>"Run check unavailable.",
+        24=>"Independent checks disagree. Review the source before proceeding.",
+        _=>"Invalid file.",
+    }
+    if index<0 || index.to_u64()>=text.len() {return 0}
+    text[index.to_u64()].to_i32()
+}
+
+test "invalid text outranks line breaks and the bound counts surrogate pairs twice" {
+    assert batch_field(0,[65,10,0])==13
+    assert batch_field(0,[65,10])==14
+    assert batch_field(1,[65,13,9])==14
+    assert batch_field(2,[65,10])==0
+    assert batch_field(2,[9,10,160,5760,8192,8232,8239,8287,12288,65279])==13
+    assert batch_field(2,[55356,57275])==0
+    assert batch_field(2,[55356])==13 && batch_field(2,[57275])==13
+    assert batch_field(0,[65,8294])==13 && batch_field(0,[65533])==0
+    let text:[u16;513]=[65;513]
+    assert batch_field(1,text[0..512])==0 && batch_field(1,text)==13
+}
+
+test "restarts suppress value findings, preserving both findings on unknown duplicates" {
+    let flags:[i32;9]=[4,48,8,1,0,3,1,0,0]
+    let pairs:[i32;6]=[0;6]
+    assert batch_findings(flags,mut pairs)==4
+    assert pairs==[1,12,13,19,0,0]
+    flags[6]=2
+    assert batch_findings(flags,mut pairs)<0
+}
