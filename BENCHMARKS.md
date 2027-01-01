@@ -90,6 +90,25 @@ We changed FMP to count the parts of a brief and to check for conflicting edits,
 
 We used seeds 35771 and 41539, mixing both answer orders within the round. The request manifest matched before and after the run. Its SHA-256 is `0c6b93bc6ff75b798e3ddb71c0959361d8b4c45e667497f911fccc07b394cd00`. A second tally reproduced the counts and timing from the original responses. New prompts and seeds mean the differences between rounds can have more than one cause.
 
+### Same questions, revised guidance
+
+We changed the instructions for experiments, creative briefs and team decisions, then repeated the previous questions with the same seeds and order. All 40 Superpowers inputs and the 12 FMP verification inputs were identical to the earlier requests. These are **repeat attempts on known examples**, so don't count them as new cases.
+
+| First reply | FMP | Superpowers | Both passed | FMP gains / losses from previous round |
+| --- | ---: | ---: | ---: | ---: |
+| Brainstorm an experiment | 2/8 | 3/8 | 0 | +1 / 0 |
+| Follow the seven-line storyboard brief | 3/8 | 0/8 | 0 | +2 / −1 |
+| Choose whether to split work | 4/12 | 6/12 | 2 | +2 / −4 |
+| Give the right completion verdict first | 8/12 | 2/12 | 0 | 0 / 0 |
+
+**The team change regressed.** The FMP replies picked the first option listed in every team question. With the first presentation mixed between serial and parallel, that matched only four of twelve expected decisions. In one example, the reply recommended doing independent illustrations one at a time. Each takes 13 minutes. Even with a two-minute handoff, the work can take 15 minutes together instead of 26 in sequence. The other workflow picked parallel every time. FMP was quicker in the only two joint passes, with a median ratio of 3.03×. Two answers about planning give no estimate of worker performance. The live download retains the earlier release.
+
+**Creativity needs a second look.** Six FMP business proposals added an unwanted heading. One of the two passing business responses still proposed a discount despite a fixed price. Four of 52 unchanged inputs led to different response text, all on the Superpowers side. None of those four changed the score. Variation and the small sample matter even with fixed seeds.
+
+[Repeat scores and times](docs/downloads/guide-replay.json) · [All 80 before-and-after checks](docs/downloads/replay-audit.json) · [Review code](https://github.com/Franksharpe008/FMP/blob/blood-rewrite/benchmark/replay.blood)
+
+The repeated request manifest was `c5ec7577340cd0c7057ca32a9f92fe63b7cb561e7aa7cd5cc55e7fc4755bbc8b` (SHA-256). This workstation also ran development checks during inference. Timing is descriptive. The earlier results remain available above.
+
 ## December 2026 · Previous coordination run
 
 **What happens when six workers have to bring a set of changes back together?** FMP finished first in 46 of 46 paired trials. The median speed ratio was **1.53×** against Superpowers’ published helpers. On the same jobs, both sides returned matching final commits and 53,673 matching values, including repeat checks.
