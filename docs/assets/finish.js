@@ -3,23 +3,52 @@
 (()=>{
  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
  const section=document.getElementById('support')
- if(!section||!section.animate)return
- const artwork=section.querySelector('.join-art')
- const sweep=artwork.querySelector('.join-streak')
- const shine=()=>{
-   if(reduce.matches)return
-   sweep.getAnimations().forEach(a=>a.cancel())
-   sweep.animate([{transform:'translateX(-180%) skewX(-20deg)'},{transform:'translateX(440%) skewX(-20deg)'}],{duration:890,easing:'ease-in-out'})
- }
- const seen=new IntersectionObserver(([entry])=>{
-   if(entry.isIntersecting){
-     seen.disconnect()
-     shine()
+ if(!section)return
+ function loop(){
+   const canvas=document.getElementById('join-light'),button=document.getElementById('join-motion')
+   const render=window.fmpMotion?.footer,ctx=canvas?.getContext('2d')
+   if(!ctx||!button||!render||!window.IntersectionObserver||!window.ResizeObserver)return
+   let frame=0,last=0,elapsed=0,visible=false,paused=false,w=0,h=0
+   function paint(){
+     if(w&&h&&render(ctx,w,h,elapsed/1000))button.hidden=canvas.hidden=false
    }
- },{threshold:.55})
- seen.observe(artwork)
- artwork.addEventListener('pointerenter',shine)
- artwork.addEventListener('focus',shine)
+   function draw(now){
+     if(!last||now-last>=32){
+       if(last)elapsed+=Math.min(now-last,100)
+       last=now
+       paint()
+     }
+     frame=requestAnimationFrame(draw)
+   }
+   function sync(){
+     cancelAnimationFrame(frame)
+     last=0
+     if(reduce.matches){canvas.hidden=button.hidden=true;return}
+     if(!visible||document.hidden||document.getElementById('first-light').open)return
+     if(paused)paint()
+     else frame=requestAnimationFrame(draw)
+   }
+   const target=canvas.parentElement
+   new ResizeObserver(()=>{
+     const scale=Math.min(2,window.devicePixelRatio||1)
+     w=target.clientWidth;h=target.clientHeight
+     canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+     ctx.setTransform(scale,0,0,scale,0,0)
+     sync()
+   }).observe(target)
+   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(target)
+   button.onclick=()=>{
+     paused=!paused
+     button.setAttribute('aria-label',paused?'Play logo animation':'Pause logo animation')
+     button.querySelector('path').setAttribute('d',paused?'M6 4l13 8-13 8Z':'M8 5v14M16 5v14')
+     sync()
+   }
+   document.addEventListener('visibilitychange',sync)
+   reduce.addEventListener('change',sync)
+   new MutationObserver(sync).observe(document.getElementById('first-light'),{attributes:true,attributeFilter:['open']})
+ }
+ loop()
+ if(!section.animate)return
  const reveals=new Map()
  for(const panel of section.querySelectorAll('.questions > details')){
    const title=panel.querySelector('summary')

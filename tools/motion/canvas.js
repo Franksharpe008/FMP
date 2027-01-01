@@ -15,7 +15,7 @@
    return {p,size,view:()=>new Float64Array(core.memory.buffer,p,size)}
  }
  const frames=buffer(core.frame_size())
- Object.defineProperty(window,'fmpMotion',{value:Object.freeze({core,buffer})})
+ Object.defineProperty(window,'fmpMotion',{value:Object.freeze({core,buffer,footer})})
  const dialog=document.getElementById('first-light'),canvas=dialog.querySelector('canvas')
  const ctx=canvas.getContext('2d'),motion=matchMedia('(prefers-reduced-motion: reduce)')
  if(!ctx||!dialog.showModal)return
@@ -31,6 +31,17 @@
  function draw(now){
    const n=core.first_light(w,h,Math.max(0,now-start)/1000,frames.p,frames.size)
    if(n<1){close();return}
+   paint(ctx,w,h,n)
+   if(dialog.open&&!motion.matches)frame=requestAnimationFrame(draw)
+ }
+ function footer(context,width,height,seconds){
+   const n=core.footer_light(width,height,seconds,frames.p,frames.size)
+   if(n>0)paint(context,width,height,n)
+   return n>0
+ }
+ function paint(ctx,w,h,n){
+   ctx.globalAlpha=1
+   ctx.globalCompositeOperation='source-over'
    const a=frames.view()
    let i=0
    const poly=count=>{
@@ -72,7 +83,6 @@
        dialog.style.clipPath='polygon(0% 0%,100% 0%,100% '+a[i++]+'%,0 '+a[i++]+'%)'
      }else{close();return}
    }
-   if(dialog.open&&!motion.matches)frame=requestAnimationFrame(draw)
  }
  function close(){
    cancelAnimationFrame(frame);clearTimeout(timer)

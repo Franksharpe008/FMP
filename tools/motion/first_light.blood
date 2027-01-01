@@ -26,64 +26,86 @@ fn curve(time: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
 // Each output block starts with an opcode. See the browser binding for the
 // argument order. The bound includes a spare word for the terminator.
 @export("frame_size")
-pub fn frame_size() -> i32 { 24576 }
+pub fn frame_size() -> i32 { capacity() }
+fn capacity() -> i32 { 24576 }
 
 @export("first_light")
 pub fn first_light(w: f64, h: f64, t: f64, mut cmd: [f64]) -> i32 {
-    if cmd.len() < frame_size().to_u64() || !(w > 0.0 && h > 0.0 && w <= 100000.0 && h <= 100000.0 && t >= 0.0 && t <= 10.0) { return -1 }
+    light_frame(w,h,t,false,mut cmd)
+}
+
+// Hold the assembled mark from First Light. Every oscillator completes
+// a whole number of turns in eight seconds, including the seam.
+@export("footer_light")
+pub fn footer_light(w:f64,h:f64,seconds:f64,mut cmd:[f64]) -> i32 {
+    if !(seconds>=0.0 && seconds<1.0e12) {return -1}
+    light_frame(w,h,8.0*fraction(seconds/8.0),true,mut cmd)
+}
+
+fn light_frame(w:f64,h:f64,t:f64,looping:bool,mut cmd:[f64]) -> i32 {
+    if cmd.len() < capacity().to_u64() || !(w > 0.0 && h > 0.0 && w <= 100000.0 && h <= 100000.0 && t >= 0.0 && t <= 10.0) { return -1 }
     let cx = w/2.0
-    let cy = h*0.46
-    let scale = std.num.min(w*0.0056,h*0.0066)
+    let phase = t*0.7853981633974483
+    let breath = phase.sin()
+    let cy = if looping {h*(0.454+0.011*breath)} else {h*0.46}
+    let scale = if looping {std.num.min(w*0.0066,h*0.0122)} else {std.num.min(w*0.0056,h*0.0066)}
     let radius = (w*w+h*h).sqrt()*0.64
-    let charge = ease(t/0.97)
-    let pulse = ease((t-0.91)/1.5)
+    let charge = if looping {1.0} else {ease(t/0.97)}
+    let pulse = if looping {0.48+0.095*breath} else {ease((t-0.91)/1.5)}
     let burst = (t-0.98)*5.0
     let at: u64 = 0
     cmd[at] = 1.0
     cmd[at+1] = cx
     cmd[at+2] = cy
     cmd[at+3] = radius
-    cmd[at+4] = 0.14+0.44*(-(burst*burst)).exp()
+    cmd[at+4] = if looping {0.25+0.065*breath} else {0.14+0.44*(-(burst*burst)).exp()}
     at += 5
     // Braided waves converge on the same point as the three strokes.
     let amplitude = std.num.min(w,h)*(0.3-0.24*charge+0.21*pulse)
-    let denom = std.num.max(w*0.42,260.0)
-    let fade = 1.0-0.78*ease((t-0.86)/1.6)
+    let denom = if looping {w*0.44} else {std.num.max(w*0.42,260.0)}
+    let fade = if looping {0.35+0.055*breath} else {1.0-0.78*ease((t-0.86)/1.6)}
+    let drift_time=if looping {phase} else {t*1.65}
+    let fold_time=if looping {phase*2.0} else {1.25*t}
+    let lines:u64=if looping {18} else {32}
+    let segments:u64=if looping {64} else {98}
     for k in 0..3 {
         let dir = if k == 1 { -1.0 } else { 1.0 }
         let x0 = cx+dir*(1.0-charge)*w*0.4
-        let y0 = cy+(k.to_f64()-1.0)*scale*13.0
-        for line in 0..32 {
-            let v = line.to_f64()/32.0
+        let y0 = cy+(k.to_f64()-1.0)*scale*(if looping {10.5} else {13.0})
+        for line in 0..lines {
+            let v = line.to_f64()/lines.to_f64()
             cmd[at] = 2.0
             cmd[at+1] = k.to_f64()
             cmd[at+2] = if line%11 == 0 { 1.35 } else { 0.65 }
             cmd[at+3] = (0.16+0.35*(1.0-v))*fade
-            cmd[at+4] = 99.0
+            cmd[at+4] = (segments+1).to_f64()
             at += 5
-            for j in 0..99 {
-                let x = w*j.to_f64()/98.0
+            for j in 0..(segments+1) {
+                let x = w*j.to_f64()/segments.to_f64()
                 let dx = (x-x0)/denom
                 let spread = unit(dx.abs()*1.6+0.5*(1.0-charge))
-                let drift = (dx*3.1+v*0.99-t*1.65+k.to_f64()*1.95).sin()
-                let fold = (dx*6.3+v*1.9+k.to_f64()+1.25*t).cos()
+                let drift = (dx*3.1+v*0.99-drift_time+k.to_f64()*1.95).sin()
+                let fold = (dx*6.3+v*1.9+k.to_f64()+fold_time).cos()
                 cmd[at] = x
                 cmd[at+1] = y0+amplitude*spread*(drift+fold*0.49-0.25)
                 at += 2
             }
         }
     }
-    for i in 0..370 {
+    let sparks:u64=if looping {134} else {370}
+    for i in 0..sparks {
         let b = (i*137%367).to_f64()/367.0
         let z = (i*83%211).to_f64()/211.0
-        let speed = unit((t-0.89)*(0.65+z))
+        let speed = if looping {1.0} else {unit((t-0.89)*(0.65+z))}
         let distance = (0.025+(1.0-charge)*b+ease(speed)*b)*radius
-        let (y,x) = (i.to_f64()*2.39996+t*0.09).sin_cos()
+        let a=i.to_f64()*2.39996
+        let turn=if looping {0.12*(phase+a).sin()} else {t*0.09}
+        let (y,x) = (a+turn).sin_cos()
         let tail = distance+1.0+z*(12.0*(1.0-charge)+36.0*speed*(1.0-speed))
         cmd[at] = 2.0
         cmd[at+1] = if z > 0.77 { 3.0 } else { 4.0 }
         cmd[at+2] = z*1.55
-        cmd[at+3] = 0.65*z*(1.0-0.7*speed)
+        cmd[at+3] = if looping {z*(0.21+0.18*(phase*2.0+a).sin())} else {0.65*z*(1.0-0.7*speed)}
         cmd[at+4] = 2.0
         cmd[at+5] = cx+x*distance
         cmd[at+6] = cy+y*distance
@@ -95,7 +117,7 @@ pub fn first_light(w: f64, h: f64, t: f64, mut cmd: [f64]) -> i32 {
     let shape: [f64;24] = [15.0,1.0,48.0,1.0,44.0,10.0,11.0,10.0,
         10.0,14.0,35.0,14.0,31.0,23.0,6.0,23.0,5.0,27.0,16.0,27.0,11.0,39.0,0.0,39.0]
     for i in 0..3 {
-        let off = 1.0-ease((t-0.12-i.to_f64()*0.11)/0.82)
+        let off = if looping {0.0} else {1.0-ease((t-0.12-i.to_f64()*0.11)/0.82)}
         let sign = if i == 1 { 1.0 } else { -1.0 }
         let x = cx+sign*off*w*0.71
         let y = cy+(i.to_f64()-1.0)*off*h*0.35
@@ -112,7 +134,9 @@ pub fn first_light(w: f64, h: f64, t: f64, mut cmd: [f64]) -> i32 {
                 at += 2
             }
             if j == 9 {
-                let sweep = x+(t-1.43-i.to_f64()*0.08)*scale*115.0
+                // The highlight wraps beyond the clipped edge of every stroke.
+                let travel=if looping {100.0*(fraction((t-1.6-i.to_f64()*0.14)/4.0)-0.5)} else {(t-1.43-i.to_f64()*0.08)*115.0}
+                let sweep = x+travel*scale
                 cmd[at] = x-24.0*scale
                 cmd[at+1] = y
                 cmd[at+2] = x+24.0*scale
@@ -128,6 +152,10 @@ pub fn first_light(w: f64, h: f64, t: f64, mut cmd: [f64]) -> i32 {
                 at += 12
             }
         }
+    }
+    if looping {
+        cmd[at]=0.0
+        return (at+1).to_i32()
     }
     for i in 0..3 {
         let v = curve((t-1.04-i.to_f64()*0.08)/0.62,0.27,0.86,0.32,1.0)
@@ -158,4 +186,17 @@ test "opening frame fits its host buffer and title lands before the exit" {
     assert image[23175] == 0.0 && image[23176] == -40.0
     let small = Vec.filled<f64>(34,0.0)
     assert first_light(390.0,850.0,0.1,mut small) == -1
+}
+
+test "footer repeats the settled mark without opening the title or curtain" {
+    let a=Vec.filled<f64>(frame_size().to_u64(),0.0)
+    let b=Vec.filled<f64>(frame_size().to_u64(),0.0)
+    assert footer_light(0.0,200.0,0.0,mut a)== -1
+    let n=footer_light(400.0,210.0,0.0,mut a)
+    assert n>0 && n<frame_size()
+    assert footer_light(400.0,210.0,8.0,mut b)==n
+    for i in 0..n.to_u64() {assert a[i]==b[i]}
+    assert a[n.to_u64()-1]==0.0
+    assert footer_light(400.0,210.0,2.0,mut b)==n
+    assert a[2]!=b[2]
 }
