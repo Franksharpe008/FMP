@@ -1,20 +1,34 @@
-// Frank Sharpe · MIT. Pass only validated records for the current profile.
-// Keep references to the approved objects here. The matcher returns no content.
-import {select,validate,profile} from './engine.mjs'
+// Frank Sharpe · MIT. The host supplies Unicode facts and keeps approved objects.
 import {advise} from './advisor.mjs'
-export function recall(prompt,cards,model='default'){
+import {memoryPolicy as check} from './memory-port.mjs'
+
+export const label=x=>typeof x==='string'&&x.length<=64&&x.isWellFormed()?x:''
+export function profile(x='default'){
+  if(!advise(105,label(x)))throw Error('Use a short model profile without spaces')
+  return x
+}
+const fold=s=>s.normalize('NFKC').toLowerCase()
+function facts(c,recall=false){
+  const s=typeof c?.lesson==='string'?c.lesson:''
+  const tag=t=>typeof t==='string'&&t.length<=40&&fold(t)===t&&/^[\p{L}\p{N}]+$/u.test(t)?t:''
+  return {id:label(c?.id),profile:c?.profile===undefined?'default':label(c.profile),
+    size:s.length,trimmed:/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s)?0:s.trim().length,
+    tags:Array.isArray(c?.tags)&&c.tags.length<=8?Array.from(c.tags,tag):[],
+    intent:recall&&s.length<=280?s.toLowerCase().toWellFormed():undefined}
+}
+export function validate(card){
+  check(106,{mode:'validate',cards:[facts(card)]})
+}
+export function choose(mode,prompt,cards,model,limit=1){
   profile(model)
   const active=[]
-  for(const card of cards){
-    if(card.profile!==model||!card.eligible)continue
-    validate(card)
-    active.push(card)
-  }
-  if(!active.length)return null
-  const task=prompt.slice(0,32768).normalize('NFKC').toLowerCase()
-  const lessons=active.map(c=>({tags:c.tags.slice().sort().join(' '),lesson:c.lesson.toLowerCase()}))
-  const {matches,other}=advise(44,JSON.stringify({task,lessons,local:model==='default'}))
-  if(matches.length>1)return null
-  if(matches.length===1)return active[matches[0]]
-  return select(prompt,other.map(i=>active[i]),model)
+  for(const c of cards)if(c.profile===model&&(mode==='focus'?c.eligible===true:c.eligible))active.push(c)
+  if(mode==='recall'&&!active.length)return []
+  const recall=mode==='recall',task=fold(prompt.slice(0,32768))
+  const picked=check(106,{mode,model,limit,task:recall?task.toWellFormed():undefined,
+    terms:task.match(/[\p{L}\p{N}]+/gu)??[],cards:active.map(c=>facts(c,recall))})
+  return picked.map(i=>active[i])
+}
+export function recall(prompt,cards,model='default'){
+  return choose('recall',prompt,cards,model)[0]??null
 }

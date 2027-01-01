@@ -1,6 +1,9 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=105 && action<=109 {return runtime_request(action,text)}
+    if action>=110 && action<=112 {return session_request(action,text)}
+    if action>=115 && action<=119 {return evolution_request(action,text)}
     if action>=90 && action<=94 {return front_request(action,text)}
     if action==95 {return check_focus_request(text)}
     if action>=100 && action<=104 {return progress_request(action,text)}

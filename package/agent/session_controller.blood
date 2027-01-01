@@ -1,0 +1,67 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// No arguments, paths or commands cross the boundary. The controller still
+// compares every command with the host's original list before scheduling.
+namespace agent
+
+@derive(std.Json)
+struct SessionOperation {
+    name:str,
+    phase:str="",
+    count:u64=0,
+    grouped:bool=false,
+    early:bool=false,
+    fast:bool=false,
+    stream:bool=false,
+}
+
+@derive(std.Json)
+struct SessionStep {
+    route:str,
+    split:u64=0,
+    reserve:bool=false,
+    prepare:bool=false,
+    suite:bool=false,
+    baseline:bool=false,
+    retry:bool=false,
+    red:bool=false,
+    confirm:bool=false,
+}
+
+fn repository_route(name:str,phase:str) -> str {
+    if is_one_of(["board","plan","dispatch","claim","respond","review","packet","reopen","debug"],name) {return "compare"}
+    if name=="run" && is_one_of(["red","green","refactor","confirm"],phase) {return "compare"}
+    if is_one_of(["status","history","branch-packet","handoff","verify-handoff","diagnose","design","approve","run","branch-review","finish","park"],name) {return "git"}
+    "hold"
+}
+
+fn session_step(q:SessionOperation) -> str {
+    let route=repository_route(q.name,q.phase)
+    if q.count==0 {return std.json.encode(route)}
+    let step=SessionStep {route,red:q.phase=="red",confirm:q.phase=="confirm"}
+    if q.name=="group" {
+        if !q.grouped || q.count!=2 {return reject_board("Grouped checks are opt-in")}
+        step.route="group"
+    } else if step.route=="hold" {return reject_board("Unsupported session command")}
+    else if q.name=="run" {
+        step.suite=q.phase=="baseline" || q.phase=="verify"
+        step.split=if step.suite {2} else {3}
+        step.reserve=if step.suite {q.early} else {q.fast}
+        step.prepare=q.fast
+        step.baseline=step.reserve && q.phase=="baseline"
+    } else {
+        let expected=if q.name=="packet" {2u64} else {1u64}
+        if q.count!=expected {return reject_board("Unexpected arguments")}
+        step.retry=q.stream && q.fast && q.name=="review"
+    }
+    std.json.encode(step)
+}
+
+test "only intermediate steps may compare native metadata" {
+    assert repository_route("run","confirm")=="compare"
+    for name in ["branch-review","finish","verify-handoff","status"] {
+        assert repository_route(name,"confirm")=="git"
+    }
+    assert repository_route("unknown","")=="hold"
+    assert session_step(SessionOperation {name:"group",count:2}).contains("opt-in")
+    assert session_step(SessionOperation {name:"packet",count:1}).contains("Unexpected arguments")
+}

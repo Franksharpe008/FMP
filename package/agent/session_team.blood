@@ -1,0 +1,30 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Readiness receipts are rechecked by the receiver first. A stale result
+// outranks review, even if the queue or worker count is otherwise unknown.
+namespace agent
+
+@derive(std.Json)
+struct TeamIntake {solo:Option<bool>,states:Vec<str> = []}
+
+fn team_intake(q:TeamIntake) -> str {
+    if q.solo is Option.Some(combined) {
+        let reason=if combined {"Keep shared timing with one owner. Use complementary skills together."}
+            else {"A single outcome needs no extra handoff."}
+        return std.json.encode(no_split("solo",reason))
+    }
+    let state=if q.states.contains("recheck") {"recheck"}
+        else if q.states.contains("review") {"review"}
+        else {return "false"}
+    let facts=TeamFacts {evidenceState:state,slots:.None,overlapMs:.None,overheadMs:.None}
+    let hold=team_advice(facts) ?? return "invalid-session"
+    std.json.encode(hold)
+}
+
+test "a failed prerequisite takes priority over an outstanding human review" {
+    let both=TeamIntake {solo:.None,states:["ready","review","recheck"]}
+    assert team_intake(both)==team_request("{\"evidenceState\":\"recheck\"}")
+    both.states=["ready","review"]
+    assert team_intake(both)==team_request("{\"evidenceState\":\"review\"}")
+    both.states=["ready"]
+    assert team_intake(both)=="false"
+}

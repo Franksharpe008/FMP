@@ -5,16 +5,10 @@ import {development,checkGroup} from './development.mjs'
 import {strictRecord} from './strict-record.mjs'
 import {streamJSON} from './live.mjs'
 import {need,sessionOperation,overlapReview} from './dev-workspace.mjs'
-const actions=new Set(['status','history','board','packet','branch-packet','handoff','verify-handoff','diagnose','design','plan','approve','run','dispatch','claim','review','respond','debug','reopen','branch-review','finish','park'])
+import {memoryPolicy} from './memory-port.mjs'
 const valid=v=>Array.isArray(v)&&v.length&&v.length<=128&&v.every(s=>typeof s==='string'&&s.length<=2048&&!s.includes('\0'))
-// Small, closed choices for a trusted host. Only intermediate actions can use
-// native metadata. The command allowlist and all evidence gates still apply.
-const routine=new Set(['board','plan','dispatch','claim','respond','review','packet','reopen','debug'])
-const phases=new Set(['red','green','refactor','confirm'])
-export function repositoryRoute(action,phase){
- if(!actions.has(action))return 'hold'
- if(routine.has(action)||(action==='run'&&phases.has(phase)))return 'compare'
- return 'git'
+export function repositoryRoute(name,phase){
+ return typeof name==='string'?memoryPolicy(111,{name,phase:typeof phase==='string'?phase:''}):'hold'
 }
 export async function session(spec){
  const config=JSON.parse(spec??'[]')
@@ -27,6 +21,7 @@ export async function session(spec){
  const tests=new Map()
  const early=pool&&process.env.FMP_OVERLAP_CHECKS==='1'
  const fast=early&&process.env.FMP_FAST_GROUPS==='1'
+ const options={grouped,early:!!early,fast:!!fast,stream:!!stream}
  try{
  if(early)pool.prepareSuite()
  else pool?.fill()
@@ -34,54 +29,48 @@ export async function session(spec){
   const row=strictRecord(raw)
   need(row&&Object.keys(row).sort().join(' ')==='args input'&&valid(row.args)&&row.input&&typeof row.input==='object'&&!Array.isArray(row.input),'Missing command or payload')
   const {args,input}=row
-  if(args[0]==='group'){
-   need(grouped&&args.length===2,'Grouped checks are opt-in')
+  const phase=args[0]==='run'||args[0]==='group'?args[1]:undefined
+  const step=memoryPolicy(111,{...options,name:args[0],phase,count:args.length})
+  if(step.route==='group'){
    const progress=observed=>{
     if(process.env.FMP_DEV_PROGRESS==='1'){
      process.stderr.write(JSON.stringify({event:'group-progress',revision:input.revision,phase:args[1],observed,total:input.jobs.length,provisional:true,permission:false})+'\n')
     }
    }
    return checkGroup(args[1],input,config,progress,pool).then(async result=>{
-    if(stream&&!result.failed&&args[1]==='red'){
+    if(stream&&!result.failed&&step.red){
      for(const j of input.jobs)tests.set(j.id,j.argv)
     }
     if(pool){
      if(!fast||result.failed)await pool.close()
-     if(!result.failed&&args[1]!=='confirm')pool.fill()
+     if(!result.failed&&!step.confirm)pool.fill()
      else if(early&&!result.failed)pool.prepareSuite()
     }
     return JSON.stringify({state:result.failed?'failed':'recorded',result})
    },async error=>{if(pool)await pool.close();throw error})
   }
-  const route=repositoryRoute(args[0],args[1])
-  need(route!=='hold','Unsupported session command')
-  if(args[0]==='run'){
-   const split=['baseline','verify'].includes(args[1])?2:3
-   need(args[split]==='--'&&allowed.some(cmd=>isDeepStrictEqual(cmd,args.slice(split+1))),'Test is outside this session')
-  }else need(args.length===(args[0]==='packet'?2:1),'Unexpected arguments')
-  // Git CLI is authoritative at final boundary. Never memoize branch, file or test state.
-  // Align reservations before reading Git. No await is allowed between
-  // entering the synchronous evidence scope and reading its observations.
-  const suite=early&&args[0]==='run'&&['baseline','verify'].includes(args[1])
-  const single=fast&&args[0]==='run'&&!suite
-  if(stream&&single)await pool.leaveRoom(args.slice(4))
-  if(stream&&fast&&suite)await pool.align([args.slice(3)])
+  const {route,split}=step
+  const cmd=split?args.slice(split+1):null
+  if(args[0]==='run')need(split&&args[split]==='--'&&allowed.some(a=>isDeepStrictEqual(a,cmd)),'Test is outside this session')
+  // Align before the synchronous evidence scope when streaming. Always
+  // read current Git state at the final boundary.
+  const align=()=>step.suite?pool.align([cmd]):pool.leaveRoom(cmd)
+  if(stream&&step.prepare)await align()
   const execute=async()=>{
-   if(!stream&&single)await pool.leaveRoom(args.slice(4))
-   if(!stream&&fast&&suite)await pool.align([args.slice(3)])
-   const slot=suite?pool.take(args.slice(3)):single?pool.take(args.slice(4)):null
+   if(!stream&&step.prepare)await align()
+   const slot=step.reserve?pool.take(cmd):null
    let result
    try{
     const pending=sessionOperation(()=>development(args,input,process.cwd(),Boolean(pool),slot,fast?pool:null),route==='compare')
-    if(suite&&slot&&args[1]==='baseline'&&pending instanceof Promise)pool.fill(1)
+    if(step.baseline&&slot&&pending instanceof Promise)pool.fill(1)
     result=await pending
-    if(stream&&fast&&args[0]==='review'&&input.pass===false)await pool.prepareRetry(tests.get(input.id))
-    if(suite&&args[1]==='baseline'){
+    if(step.retry&&input.pass===false)await pool.prepareRetry(tests.get(input.id))
+    if(step.baseline){
      if(!slot||result.check?.exit)await pool.close()
      if(!result.check?.exit)pool.fill()
     }
    }finally{if(slot)await slot.close()}
-   return JSON.stringify({state:result.check?.exit&&args[1]!=='red'?'failed':'recorded',result})
+   return JSON.stringify({state:result.check?.exit&&!step.red?'failed':'recorded',result})
   }
   return route==='compare'?execute():overlapReview(args[0],execute)
  })

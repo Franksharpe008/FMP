@@ -1,0 +1,108 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host verifies the scope, checksum and lock. Policy sees only rule IDs,
+// digests and the clock. A proposed update still needs an independent probe.
+namespace agent
+
+@derive(std.Json)
+struct SavedLesson {samples:Vec<str>,blocked:bool,at:u64}
+
+@derive(std.Json)
+struct LessonObservation {id:str,sample:str,repaired:bool,at:u64}
+
+@derive(std.Json)
+struct LessonRule {id:str,check:str}
+
+@derive(std.Json)
+struct LessonRequest {
+    cards:Map<str,SavedLesson>,
+    rules:Vec<LessonRule>,
+    now:u64,
+    keys:Vec<str> = [],
+    events:Vec<LessonObservation> = [],
+}
+
+@derive(std.Json)
+struct RecalledLesson {
+    @std.Json(flatten:true) rule:LessonRule,
+    distinctExamples:u64,
+}
+
+@derive(std.Json)
+struct LessonPlan {
+    retrieved:Vec<RecalledLesson> = [],
+    remaining:Vec<str> = [],
+    state:str="review",
+    probed:Vec<str> = [],
+    probes:Vec<LessonProbe> = [],
+    learned:Vec<str> = [],
+    staged:Map<str,SavedLesson>,
+}
+
+fn lesson_digest(s:str) -> bool {s.len==64 && hex_object(s)}
+
+fn current_lesson(row:SavedLesson,now:u64) -> bool {
+    !row.blocked && now<=row.at+604800000
+}
+
+fn lesson_plan(q:LessonRequest) -> str {
+    let invalid="Invalid lesson record"
+    if q.now>9007199254740991 {return reject_board(invalid)}
+    let known=Vec.new<str>()
+    for rule in q.rules {known.push(rule.id.clone())}
+    for id in q.cards.keys_view() {
+        let row=q.cards.get(id) ?? return reject_board(invalid)
+        if !known.contains(id) || row.at>q.now || row.samples.len()>8 {return reject_board(invalid)}
+        for digest in row.samples {if !lesson_digest(digest) {return reject_board(invalid)}}
+    }
+    // Retrieval describes the previous snapshot even when this batch learns.
+    let plan=LessonPlan {staged:Map.new<str,SavedLesson>()}
+    let recalled=Vec.new<str>()
+    for rule in q.rules {
+        let row=q.cards.get(rule.id) ?? continue
+        if q.keys.contains(rule.id) && current_lesson(row,q.now) {
+            plan.retrieved.push(RecalledLesson {rule:rule.clone(),distinctExamples:row.samples.len()})
+            recalled.push(rule.id.clone())
+        }
+    }
+    for key in q.keys {if !recalled.contains(key) {plan.remaining.push(key.clone())}}
+    if plan.remaining.len()==0 && recalled.len()>0 {plan.state="checked"}
+    for event in q.events {
+        let id=event.id
+        if event.at>9007199254740991 || !known.contains(id) || !lesson_digest(event.sample) {return reject_board(invalid)}
+        if !plan.probed.contains(id) {
+            plan.probed.push(id.clone())
+            plan.probes.push(lesson_probe(id,event.sample))
+        }
+        if !event.repaired {continue}
+        let row=SavedLesson {samples:[],blocked:false,at:event.at}
+        let prior=plan.staged.get(id) ?? q.cards.get(id) ?? row.clone()
+        if prior.blocked {continue}
+        if current_lesson(prior,event.at) {
+            if prior.samples.contains(event.sample) {continue}
+            let first=if prior.samples.len()==8 {1u64} else {0u64}
+            for j in first..prior.samples.len() {row.samples.push(prior.samples[j].clone())}
+        }
+        row.samples.push(event.sample.clone())
+        plan.staged.insert(id.clone(),row)
+        if !plan.learned.contains(id) {plan.learned.push(id.clone())}
+    }
+    std.json.encode(plan)
+}
+
+test "duplicates do not renew a lesson and a retired rule stays retired" {
+    let id="frames"
+    let sample="123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+    let cards=Map.new<str,SavedLesson>()
+    cards.insert(id.clone(),SavedLesson {at:1,samples:[sample.clone()],blocked:false})
+    let event=LessonObservation {id:id.clone(),sample,repaired:true,at:604800001}
+    let q=LessonRequest {cards,keys:[id.clone()],rules:[LessonRule {id:id.clone(),check:"count"}],events:[event],now:604800001}
+    let last=std.json.decode<LessonPlan>(lesson_plan(q))?
+    assert last.state=="checked" && last.learned.len()==0 && last.probes.len()==1
+    q.now+=1
+    q.events[0].at+=1
+    let expired=std.json.decode<LessonPlan>(lesson_plan(q))?
+    assert expired.state=="review" && expired.learned.len()==1
+    q.cards.insert(id.clone(),SavedLesson {at:1,samples:[],blocked:true})
+    let blocked=std.json.decode<LessonPlan>(lesson_plan(q))?
+    assert blocked.learned.len()==0 && blocked.remaining.contains(id)
+}

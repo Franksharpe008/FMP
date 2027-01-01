@@ -1,0 +1,102 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The caller retains the catalog. A query supplies only postings for known
+// terms and document norms, in original order, with no source text.
+namespace agent
+
+@derive(std.Json)
+struct BuiltinRule {id:str,text:str,check:str,source:str="FMP rule"}
+
+fn runtime_rule(id:str,words:str,check:str) -> BuiltinRule {
+    BuiltinRule {id:id.clone(),text:"${words} ${check}",check:check.clone()}
+}
+
+fn builtin_rules() -> Vec<BuiltinRule> {
+    [
+        runtime_rule("files","filename filenames suffix extension csv backup uppercase lowercase",
+            "Check the final extension case-insensitively. Keep the original filenames and order."),
+        runtime_rule("stale","restart restarted stale jobs run version revisions",
+            "A completed result must match both the current run and version. A restart can invalidate an earlier result."),
+        runtime_rule("prices","price prices invoice protected exemptions exceptions discount region frozen",
+            "Apply the regional replacement only to matching amounts. Keep all protected IDs unchanged."),
+        runtime_rule("frames","timing frames animation stride sampling sampled motion",
+            "Count the first sample. Step through the last allowed frame inclusively.")
+    ]
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TermPostings {weight:f64,ids:Vec<u64>,bytes:Vec<u8> = []}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct LookupQuery {
+    mode:str,
+    limit:u64=3,
+    norms:Vec<f64> = [],
+    terms:Vec<TermPostings> = [],
+}
+
+// Select in input order for equal weights. The smallest chosen score is
+// also the cutoff for the coarse pass when enough documents exist.
+fn leading_documents(scores:Vec<f64>,limit:u64) -> Vec<u64> {
+    let selected=Vec.new<u64>()
+    for i in 0..scores.len() {
+        if scores[i]<=0.0 {continue}
+        let j=selected.len()
+        while j>0 && scores[i]>scores[selected[j-1]] {j-=1}
+        if j>=limit {continue}
+        if selected.len()<limit {selected.push(i)}
+        let pos=selected.len()-1
+        while pos>j {
+            selected[pos]=selected[pos-1]
+            pos-=1
+        }
+        selected[j]=i
+    }
+    selected
+}
+
+fn lookup_documents(q:LookupQuery) -> str {
+    if q.mode=="rules" {return std.json.encode(builtin_rules())}
+    if q.limit<1 || q.limit>10 || !is_one_of(["exact","compact","coarse"],q.mode) {
+        return reject_board("Invalid retrieval query")
+    }
+    let n=q.norms.len()
+    let scores=Vec.filled<f64>(n,0.0)
+    let exact=q.mode=="exact"
+    for norm in q.norms {if !norm.is_finite() || norm<=0.0 {return "invalid-norm"}}
+    for term in q.terms {
+        if !term.weight.is_finite() || term.weight<=0.0 ||
+            (!exact && term.ids.len()!=term.bytes.len()) {return "invalid-postings"}
+        for i in 0..term.ids.len() {
+            let id=term.ids[i]
+            if id>=n || (i>0 && id<=term.ids[i-1]) {return "invalid-postings"}
+            scores[id]+=if exact {term.weight/q.norms[id]} else {term.bytes[i].to_f64()}
+        }
+    }
+    let leaders=leading_documents(scores,q.limit)
+    if q.mode!="compact" {return std.json.encode(leaders)}
+    let cutoff=if leaders.len()<q.limit {0.0} else {scores[leaders[q.limit-1]]}
+    // Rounding down loses less than a single byte unit per term. Include
+    // every possible tie, even if the coarse score rounded down to zero.
+    let margin=q.terms.len().to_f64()
+    let refined=Vec.filled<f64>(n,0.0)
+    for term in q.terms {
+        for id in term.ids {
+            if scores[id]+margin>=cutoff {refined[id]+=term.weight/q.norms[id]}
+        }
+    }
+    std.json.encode(leading_documents(refined,q.limit))
+}
+
+test "compact lookup rescans possible ties including quantized zero" {
+    let term=TermPostings {weight:1.0,ids:[0,1,2],bytes:[0,1,1]}
+    let q=LookupQuery {mode:"compact",limit:2,norms:[5.0,4.0,3.0],terms:[term]}
+    assert lookup_documents(q)=="[2,1]"
+    q.limit=3
+    assert lookup_documents(q)=="[2,1,0]"
+    q.mode="coarse"
+    assert lookup_documents(q)=="[1,2]"
+    q.mode="exact"
+    assert lookup_documents(q)=="[2,1,0]"
+}

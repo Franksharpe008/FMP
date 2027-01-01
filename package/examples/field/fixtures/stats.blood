@@ -1,0 +1,98 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace fixtures
+
+@derive(Copy)
+struct Reading {hit:bool,skip:bool,calls:u64,time:f64}
+
+@derive(Copy,std.Json)
+struct Measured {
+    exact:u64=0,total:u64=0,unscorable:u64=0,calls:u64=0,totalMs:f64=0.0,medianMs:f64=0.0,
+}
+
+fn record(mut b:RecordBook,key:str,a:Observation,transfer:bool) -> bool {
+    let t=(if transfer {a.totalMs} else {a.ms}) ?? return false
+    if t<=0.0 || !t.is_finite() {return false}
+    let skip=a.error || a.malformed || a.status=="truncated" || a.status=="shape"
+    let readings=b.scores.get(key) ?? []
+    readings.push(Reading {hit:a.correct,skip,calls:a.calls ?? 1,time:t})
+    b.scores.insert(key.clone(),readings)
+    true
+}
+
+fn evaluate(data:Vec<Reading>) -> Measured {
+    let score=Measured {}
+    let times=Vec.new<f64>()
+    for item in data {
+        if item.hit {score.exact+=1}
+        if item.skip {score.unscorable+=1}
+        score.calls+=item.calls
+        times.push(item.time)
+    }
+    times.sort_by {a,b => if a<b {std.Ordering.Less} else if a>b {std.Ordering.Greater} else {std.Ordering.Equal}}
+    for t in times {score.totalMs+=t}
+    let n=times.len()
+    score.total=n
+    if n>0 {score.medianMs=(times[(n-1)/2]+times[n/2])/2.0}
+    score
+}
+
+fn eligible(rows:Vec<PromptTrial>,model:str,kind:str) -> bool {
+    let gains=0u64
+    let old=0.0
+    let new=0.0
+    for row in rows {
+        if row.model!=model || row.kind!=kind {continue}
+        if row.plain.correct && !row.guided.correct {return false}
+        if !row.plain.correct && row.guided.correct {gains+=1}
+        old+=row.plain.ms ?? return false
+        new+=row.guided.ms ?? return false
+    }
+    gains>0 && new<=old*1.15
+}
+
+@derive(std.Json)
+struct Candidate {model:str,kind:str}
+
+@derive(std.Json)
+struct Scoreboard {
+    summaries:Vec<Measured>,
+    instructionEligible:Vec<Candidate>,
+    firstRecovered:u64,
+    followUpNoCall:u64,
+}
+
+fn summarize(q:Observations,b:RecordBook) -> Option<Scoreboard> {
+    let series=Vec.new<Measured>()
+    let stages=["calibration","validation","reserved","format","transfer"]
+    let counts=[18u64,18,36,16,16]
+    for i in 0..stages.len() {
+        let stage=stages[i]
+        let modes:Vec<str>=if stage=="transfer" {["model","adaptive","local"]}
+            else if stage=="format" {["string","object"]} else {["plain","guided"]}
+        for model in q.models {
+            for mode in modes {
+                let rows=b.scores.get("${stage}/${model}/${mode}") ?? return .None
+                if rows.len()!=counts[i] {return .None}
+                series.push(evaluate(rows))
+            }
+        }
+    }
+    let enough=Vec.new<Candidate>()
+    for model in q.models {
+        for kind in q.presets {
+            if eligible(q.calibration,model,kind) && eligible(q.validation,model,kind) {
+                enough.push(Candidate {model:model.clone(),kind:kind.clone()})
+            }
+        }
+    }
+    .Some(Scoreboard {summaries:series,instructionEligible:enough,firstRecovered:b.recovered,followUpNoCall:b.follow})
+}
+
+test "medians include failed observations and local work carries no model call" {
+    let sample=Reading {hit:true,skip:false,calls:0,time:1.0}
+    let fail_item=Reading {hit:false,skip:true,calls:1,time:5.0}
+    let both=evaluate([fail_item,sample])
+    assert both.exact==1 && both.total==2 && both.calls==1 && both.unscorable==1
+    assert both.medianMs==3.0 && both.totalMs==6.0
+    assert evaluate([sample,fail_item,sample]).medianMs==1.0
+}

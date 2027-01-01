@@ -1,22 +1,14 @@
 // Frank Sharpe · First Move Protocol · MIT
 // Host owns execution and verification. Model text never supplies a receipt or executable.
-import {completion,digest,profile,select,stableJSON} from './engine.mjs'
+import {completion,digest,stableJSON} from './engine.mjs'
+import {choose} from './intent.mjs'
 import {randomUUID} from 'node:crypto'
 const need=(ok,msg)=>{if(!ok)throw Error(msg)}
 const label=x=>typeof x==='string'&&/^[A-Za-z0-9_.:/-]{1,112}$/.test(x)
 export function focus(text,cards,model='default',max=2){
   need(typeof text==='string'&&Array.isArray(cards)&&cards.length<=64,'Expected task text and scoped check cards')
   need(Number.isInteger(max)&&max>=1&&max<=4,'Select one to four checks')
-  profile(model)
-  const active=cards.filter(c=>c.eligible===true&&c.profile===model)
-  const selected=[]
-  while(active.length&&selected.length<max){
-    const pick=select(text,active,model)
-    if(!pick)break
-    active.splice(active.indexOf(pick),1)
-    if(!selected.some(c=>c.id===pick.id))selected.push(pick)
-  }
-  return selected.map(c=>({id:c.id,check:c.lesson}))
+  return choose('focus',text,cards,model,max).map(c=>({id:c.id,check:c.lesson}))
 }
 export async function resolveTask({input,scope,strategies,verify,budgetMs=30000,signal}){
   need([scope?.project,scope?.environment,scope?.evaluator,scope?.profile].every(label),'Missing task scope')

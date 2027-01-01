@@ -1,0 +1,162 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Reference data is read from the installed catalog, never from a project.
+namespace agent
+
+@derive(std.Json)
+struct GuideIndex {
+    source:str="FMP",
+    version:str,
+    edition:str="0.8.0-rc.31",
+    @std.Json(omit_empty:true) compatibilityOnly:Option<bool> = .None,
+    @std.Json(omit_empty:true) commit:Option<std.json.Value> = .None,
+    @std.Json(omit_empty:true) skills:Option<Vec<str>> = .None,
+    license:str="MIT",
+    @std.Json(omit_empty:true) mode:Option<str> = .None,
+    @std.Json(omit_empty:true) key:Option<str> = .None,
+    @std.Json(omit_empty:true) text:Option<str> = .None,
+    @std.Json(omit_empty:true) related:Option<Vec<str>> = .None,
+}
+
+@derive(std.Json)
+struct GuideAnswer {guide:GuideIndex,permission:bool=false}
+
+fn guide_answer(input:std.json.Value) -> str {
+    let name=proof_string(input,"name")
+    let file=proof_string(input,"file")
+    let key=if file.len==0 {"${name}/SKILL.md"} else {"${name}/${file}"}
+    let skills=Vec.new<str>()
+    let related=Vec.new<str>()
+    let documents=proof_field(input,"documents")
+    let unknown="Unknown reference or skill"
+    match documents {
+        .Object {keys, ..} => {
+            for i in 0..keys.len() {
+                let path=keys[i]
+                if path.ends_with("/SKILL.md") {skills.push(path.split("/")[0].clone())}
+                if path!=key && path.starts_with("${name}/") {related.push(path.clone())}
+            }
+        },
+        _ => {return reject_board(unknown)},
+    }
+    let answer=GuideIndex {version:proof_string(input,"version")}
+    if proof_string(input,"op")=="catalog" {
+        answer.compatibilityOnly=.Some(true)
+        answer.commit=.Some(.Null)
+        answer.mode=.Some("read-only reference")
+        answer.skills=.Some(skills)
+    } else {
+        if !skills.contains(name) || documents.get_view(key) is Option.None {return reject_board(unknown)}
+        answer.text=.Some(proof_string(documents,key))
+        answer.related=.Some(related)
+        answer.key=.Some(key)
+    }
+    std.json.encode(GuideAnswer {guide:answer})
+}
+
+@derive(std.Json)
+struct AssignmentRequest {
+    revision:u64,
+    design:ProposedDesign,
+    task:std.json.Value,
+    proofs:Map<str,str>,
+}
+
+@derive(std.Json)
+struct AssignmentProof {id:str,proof:str}
+
+@derive(std.Json)
+struct AssignmentPacket {
+    revision:u64,
+    goal:str,
+    requirements:Vec<str>,
+    approach:str,
+    task:std.json.Value,
+    mode:str="One worker per task. Coordinate edits only within the listed files. Review requirements separately from implementation quality.",
+    prerequisites:Vec<AssignmentProof>,
+}
+
+@derive(std.Json)
+struct AssignmentAnswer {packet:AssignmentPacket,permission:bool=false}
+
+fn assignment_answer(r:AssignmentRequest) -> str {
+    let error="Task is not ready"
+    let design=r.design
+    if design.choice<0 || design.choice.to_u64()>=design.alternatives.len() {return reject_board(error)}
+    let prerequisites=Vec.new<AssignmentProof>()
+    match proof_field(r.task,"depends") {
+        .List {items} => {
+            for i in 0..items.len() {
+                let id=items[i].as_str() ?? return reject_board(error)
+                let proof=r.proofs.get(id) ?? return reject_board(error)
+                prerequisites.push(AssignmentProof {id,proof})
+            }
+        },
+        _ => {return reject_board(error)},
+    }
+    let packet=AssignmentPacket {revision:r.revision,goal:design.goal.clone(),requirements:design.accept.clone(),
+        approach:design.alternatives[design.choice.to_u64()].clone(),task:r.task.clone(),prerequisites}
+    std.json.encode(AssignmentAnswer {packet})
+}
+
+@derive(std.Json)
+struct ProjectInspection {
+    status:WorkStatus,
+    branch:str="",
+    updated:Option<str> = .None,
+    design:Option<ProposedDesign> = .None,
+}
+
+@derive(std.Json)
+struct BranchStatus {branch:str,review:bool,required:bool}
+
+@derive(std.Json)
+struct JobStatus {id:str,state:str}
+
+@derive(std.Json)
+struct EvolutionSummary {
+    phase:str,
+    revision:u64,
+    @std.Json(omit_empty:true) updated:Option<str>,
+    @std.Json(omit_empty:true) next:Option<str> = .None,
+    @std.Json(omit_empty:true) team:Option<BranchStatus> = .None,
+    @std.Json(omit_empty:true) design:Option<ProposedDesign>,
+    ready:Vec<str>,
+    tasks:Vec<JobStatus> = [],
+    @std.Json(omit_empty:true) verified:Option<bool> = .None,
+}
+
+@derive(std.Json)
+struct InspectionAnswer {
+    report:EvolutionSummary,
+    @std.Json(omit_empty:true) diagnosis:Option<WorkDiagnosis>,
+    permission:bool=false,
+}
+
+fn inspect_project(op:str,r:ProjectInspection) -> str {
+    let status=r.status
+    let raw=work_status(status)
+    if op=="active" {return raw}
+    let summary=try {std.json.decode<WorkSummary>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let report=EvolutionSummary {phase:summary.phase.clone(),revision:status.revision,updated:r.updated.clone(),
+        design:r.design.clone(),ready:summary.ready.clone()}
+    if status.phase!="idle" {report.next=.Some(summary.next.clone())}
+    if status.team {
+        report.team=.Some(BranchStatus {branch:r.branch.clone(),review:status.reviewed,required:summary.required})
+    }
+    for job in status.tasks {report.tasks.push(JobStatus {id:job.id.clone(),state:job.state.clone()})}
+    if status.verifiedRun {report.verified=.Some(summary.verified)}
+    std.json.encode(InspectionAnswer {report,diagnosis:summary.diagnosis.clone()})
+}
+
+fn evolution_read(text:str) -> str {
+    try {
+        let input=std.json.Value.parse(text)?
+        let op=proof_string(input,"op")
+        if op=="catalog" || op=="guide" {return guide_answer(input)}
+        if op=="packet" {return assignment_answer(std.json.decode<AssignmentRequest>(text)?)}
+        if is_one_of(["status","history","diagnose","active"],op) {
+            return inspect_project(op,std.json.decode<ProjectInspection>(text)?)
+        }
+        "invalid-inspection"
+    } catch {std.json.Bad { .. } => "invalid-inspection"}
+}

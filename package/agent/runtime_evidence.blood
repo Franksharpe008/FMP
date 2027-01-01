@@ -1,0 +1,101 @@
+// Frank Sharpe · First Move Protocol · MIT
+// Base verdict and counts come from the offline engine. Interned input and
+// result ids preserve exact host JSON equality without revealing the payload.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialPoint {id:str,input:u64,error:str=""}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialFacts {
+    cases:Vec<TrialPoint>,
+    repeats:u64,
+    decision:i32,
+    counts:Vec<u64>,
+    fresh:Option<TrialPoint> = .None,
+    reserved:Vec<u64> = [],
+}
+
+@derive(std.Json)
+struct LessonEvidence {
+    cases:u64,
+    repeats:u64,
+    pairs:u64,
+    before:u64,
+    after:u64,
+    fixed:u64,
+    regressed:u64,
+    faster:u64,
+    @std.Json(omit_empty:true) freshPassed:Option<bool> = .None,
+}
+
+@derive(std.Json)
+struct LessonAssessment {decision:str,eligible:bool,evidence:LessonEvidence}
+
+// A reserved case may veto a gain but cannot count toward the original grade.
+fn reserved_passed(rows:Vec<u64>,speed:bool) -> bool {
+    let faster=0u64
+    let at=0u64
+    while at<rows.len() {
+        if rows[at]!=rows[at+2] {return false}
+        if speed {
+            let before=rows[at+3]
+            let after=rows[at+4]
+            if before==0 || before>100000000 || after==0 || after>100000000 || after>2*before {return false}
+            if 20*after<=17*before {faster+=1}
+        }
+        at+=5
+    }
+    !speed || faster*5>=(rows.len()/5)*4
+}
+
+fn assess_lesson(q:TrialFacts) -> str {
+    let cases=q.cases.len()
+    if cases==0 || cases>256 {return reject_board("Expected 1–256 cases")}
+    if q.repeats==0 || q.repeats>32 {return reject_board("Expected 1–32 pairs per case")}
+    let names=Set.new<str>()
+    let inputs=Set.new<u64>()
+    for point in q.cases {
+        if !lesson_id(point.id) || names.contains(point.id) {return reject_board("Case IDs must be distinct")}
+        if inputs.contains(point.input) {return reject_board("Repeated input cannot count as a new case")}
+        if point.error.len>0 {return reject_board(point.error)}
+        inputs.insert(point.input)
+        names.insert(point.id.clone())
+    }
+    let counts=q.counts
+    if counts.len()!=5 || q.decision< -4 || q.decision>2 {return "invalid-verdict"}
+    let verdict=match q.decision {
+        -4 => "invalid samples",
+        -3 => "unresolved error",
+        -2 => "regression",
+        -1 => "need three cases",
+        0 => "no proven gain",
+        1 => "accuracy improved",
+        _ => "speed improved",
+    }
+    let evidence=LessonEvidence {cases,repeats:q.repeats,pairs:cases*q.repeats,
+        before:counts[0],after:counts[1],fixed:counts[2],regressed:counts[3],faster:counts[4]}
+    let eligible=q.decision>0
+    if q.fresh is Option.Some(fresh) {
+        if !lesson_id(fresh.id) || names.contains(fresh.id) || inputs.contains(fresh.input) {
+            return reject_board("The fresh case must be distinct")
+        }
+        if fresh.error.len>0 {return reject_board(fresh.error)}
+        if q.reserved.len()!=5*q.repeats {return reject_board("Missing fresh pairs")}
+        let passed=reserved_passed(q.reserved,q.decision==2)
+        evidence.freshPassed=.Some(passed)
+        if eligible && !passed {eligible=false;verdict="fresh check failed"}
+    }
+    std.json.encode(LessonAssessment {decision:verdict,eligible,evidence})
+}
+
+test "held out timings require eighty percent gains and veto any spike" {
+    let rows:Vec<u64> = [1,0,1,100,85,1,1,1,100,80,1,1,1,100,70,1,1,1,100,60,1,1,1,100,200]
+    assert reserved_passed(rows,true)
+    rows[24]=201
+    assert !reserved_passed(rows,true) && reserved_passed(rows,false)
+    rows[2]=2
+    assert !reserved_passed(rows,false)
+}

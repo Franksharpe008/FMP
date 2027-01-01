@@ -1,0 +1,85 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A slot number identifies a command in the trusted controller's own list.
+// The planner never receives a command, script path or process handle.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct SlotRequest {
+    mode:str,
+    count:u64,
+    parallel:u64,
+    active:u64=0,
+    readOnly:Vec<i32> = [],
+    waiting:Vec<i32> = [],
+    targets:Vec<i32> = [],
+}
+
+@derive(std.Json)
+struct SlotPlan {
+    stop:Vec<i32> = [],
+    start:Vec<i32> = [],
+    cap:u64=0,
+    permission:bool=false,
+}
+
+fn schedule_slots(r:SlotRequest) -> str {
+    let invalid="invalid-reservation"
+    if r.parallel==0 || r.parallel>8 || r.count>64 || r.readOnly.len()>64 || r.waiting.len()>r.parallel {return invalid}
+    for i in r.readOnly {if i<0 || i.to_u64()>=r.count {return invalid}}
+    for i in r.waiting {if i<0 || i.to_u64()>=r.count {return invalid}}
+    let plan=SlotPlan {cap:r.parallel}
+    if r.mode=="fill" {
+        // Reserve the last partial wave first, leaving capacity for the
+        // currently active checks. Try later choices if a launch fails.
+        let remainder=r.readOnly.len()%r.parallel
+        plan.cap=if r.active>=r.parallel {0} else {r.parallel-r.active}
+        if remainder>0 && remainder<plan.cap {plan.cap=remainder}
+        for i in r.readOnly {if !r.waiting.contains(i) {plan.start.push(i)}}
+    } else if r.mode=="suite" {
+        if r.waiting.len()==0 {
+            for i in 0..r.count {
+                if !r.readOnly.contains(i.to_i32()) {plan.start.push(i.to_i32()); break}
+            }
+        }
+    } else if r.mode=="align" {
+        // Only the first wave is eligible, even when a later command is
+        // already waiting and an earlier one has no usable reservation.
+        let first=Set.new<i32>()
+        for i in 0..r.targets.len() {
+            if i>=r.parallel {break}
+            first.insert(r.targets[i])
+        }
+        for i in r.waiting {if !first.contains(i) {plan.stop.push(i)}}
+    } else if r.mode=="retry" || r.mode=="room" {
+        if r.targets.len()!=1 {return invalid}
+        let next=r.targets[0]
+        if !r.waiting.contains(next) && (r.mode=="room" || r.readOnly.contains(next)) {
+            if r.waiting.len()>=r.parallel {plan.stop.push(r.waiting[r.waiting.len()-1])}
+            if r.mode=="retry" {plan.start.push(next)}
+        }
+    } else {return invalid}
+    std.json.encode(plan)
+}
+
+test "test reservations keep only the earliest wave and never promote a suite to a retry" {
+    let request=SlotRequest {mode:"align",count:4,parallel:2,readOnly:[2,1,3],waiting:[1,2],targets:[3,1,2]}
+    let align=std.json.decode<SlotPlan>(schedule_slots(request))?
+    assert align.stop==[2] && align.start.len()==0 && !align.permission
+    request.mode="retry"
+    request.targets=[0]
+    let suite=std.json.decode<SlotPlan>(schedule_slots(request))?
+    assert suite.stop.len()==0 && suite.start.len()==0
+    request.targets=[3]
+    let retry=std.json.decode<SlotPlan>(schedule_slots(request))?
+    assert retry.stop==[2] && retry.start==[3]
+    request.mode="fill"
+    request.waiting=[]
+    assert std.json.decode<SlotPlan>(schedule_slots(request))?.cap==1
+    request.active=2
+    assert std.json.decode<SlotPlan>(schedule_slots(request))?.cap==0
+    request.mode="suite"
+    assert std.json.decode<SlotPlan>(schedule_slots(request))?.start==[0]
+    request.readOnly=[-1]
+    assert schedule_slots(request)=="invalid-reservation"
+}

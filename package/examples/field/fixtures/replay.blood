@@ -1,0 +1,87 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace fixtures
+
+fn slot(names:Vec<str>,name:str) -> Option<u64> {
+    for i in 0..names.len() {if names[i]==name {return .Some(i)}}
+    .None
+}
+
+fn paired(arms:Vec<str>,swap:bool,a:str,b:str) -> bool {
+    arms.len()==2 && if swap {arms[0]==b && arms[1]==a} else {arms[0]==a && arms[1]==b}
+}
+
+fn prompt_stage(q:Observations,mut b:RecordBook,rows:Vec<PromptTrial>,stage:str,first:u64,last:u64) -> bool {
+    if rows.len()!=(last-first)*q.models.len()*q.presets.len() {return false}
+    for r in rows {
+        if r.stage!=stage || r.repeat!=0 || r.n<first || r.n>=last {return false}
+        let m=slot(q.models,r.model) ?? return false
+        let kind=slot(q.presets,r.kind) ?? return false
+        if !paired(r.order,(m+r.n+kind)%2==1,"plain","guided") {return false}
+        if !register(mut b,r.model,r.modelDigest,r.n,stage,r.kind,0) {return false}
+        let trial=build(Draw {kind:r.kind.clone(),n:r.n,seed:q.seed}) ?? return false
+        if fingerprint_data(std.json.encode(trial.batch))!=r.inputDigest {return false}
+        let target=expected_keys(trial)
+        if !valid_outcome(r.plain,target) || !valid_outcome(r.guided,target) {return false}
+        let key="${stage}/${r.model}"
+        if !record(mut b,"${key}/plain",r.plain,false) || !record(mut b,"${key}/guided",r.guided,false) {return false}
+    }
+    true
+}
+
+fn format_stage(q:Observations,mut b:RecordBook) -> bool {
+    if q.format.len()!=32 {return false}
+    for r in q.format {
+        if r.n<48 || r.n>=64 || r.kind!=q.presets[r.n%3] {return false}
+        let m=slot(q.models,r.model) ?? return false
+        if !paired(r.order,(r.n+m)%2==1,"string","object") {return false}
+        if !register(mut b,r.model,r.modelDigest,r.n,"format",r.kind,0) {return false}
+        let trial=build(Draw {kind:r.kind.clone(),n:r.n,seed:1417293}) ?? return false
+        if fingerprint_data(std.json.encode(trial.batch))!=r.inputDigest {return false}
+        let target=expected_keys(trial)
+        if !valid_format(r.string,target) || !valid_format(r.object,target) {return false}
+        let key="format/${r.model}"
+        if !record(mut b,"${key}/string",r.string,false) || !record(mut b,"${key}/object",r.object,false) {return false}
+    }
+    true
+}
+
+fn transfer_stage(q:Observations,mut b:RecordBook) -> bool {
+    if q.transfer.len()!=32 {return false}
+    let keys=["shipping","sound","publishing","sound","shipping","publishing","shipping","sound"]
+    let ids=[25u64,26,28,31,34,37,39,43]
+    for r in q.transfer {
+        if r.rep>1 || r.idx>=8 || r.kind!=keys[r.idx] || r.n!=ids[r.idx] {return false}
+        let m=slot(q.models,r.profile) ?? return false
+        let order:Vec<str> = if (m+r.idx+r.rep)%2==1 {["model","local","adaptive"]} else {["adaptive","local","model"]}
+        if r.order!=order || !register(mut b,r.profile,r.modelDigest,r.n,"transfer",r.kind,r.rep) {return false}
+        let trial=build(Draw {kind:r.kind.clone(),n:r.n,seed:730191+r.rep*935}) ?? return false
+        let target=fingerprint_data(std.json.encode(trial.issues))
+        let a=r.adaptive
+        if !valid_transfer("model",r.model,target) || !valid_transfer("local",r.local,target) ||
+            !valid_transfer("adaptive",a,target) {return false}
+        let key="transfer/${r.profile}"
+        if !record(mut b,"${key}/model",r.model,true) || !record(mut b,"${key}/local",r.local,true) ||
+            !record(mut b,"${key}/adaptive",a,true) {return false}
+        if r.idx==0 && a.calls==.Some(1) && a.rawCorrect==.Some(false) && a.correct &&
+            a.attempts[a.attempts.len()-1].name=="index" {b.recovered+=1}
+        if r.idx>0 && a.calls==.Some(0) && a.first=="index" && a.correct {b.follow+=1}
+    }
+    true
+}
+
+fn replay(q:Observations) -> Option<Scoreboard> {
+    if q.models.len()!=2 || q.models[0]==q.models[1] || q.presets.len()!=3 {return .None}
+    let b=book()
+    if !prompt_stage(q,mut b,q.calibration,"calibration",0,6) ||
+       !prompt_stage(q,mut b,q.validation,"validation",6,12) ||
+       !prompt_stage(q,mut b,q.reserved,"reserved",12,24) ||
+       !format_stage(q,mut b) || !transfer_stage(q,mut b) {return .None}
+    summarize(q,b)
+}
+
+test "a paired comparison requires both arms in the prescribed order" {
+    assert paired(["left","right"],false,"left","right")
+    assert !paired(["left","right"],true,"left","right")
+    assert !paired(["left"],false,"left","right")
+    assert !paired(["left","left"],false,"left","right")
+}

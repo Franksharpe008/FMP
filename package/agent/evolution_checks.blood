@@ -1,0 +1,65 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host computes file and subset digests. Compare the complete set of
+// changes before any task-specific advice. An exemption never adds ownership.
+namespace agent
+
+@derive(std.Json)
+struct ObservedFiles {
+    id:str,
+    state:str,
+    files:Vec<str>,
+    tests:Vec<str>,
+    proof:str="",
+    current:str="",
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TreeDelta {
+    tasks:Vec<ObservedFiles>,
+    changed:Option<Vec<str>>,
+    except:str="",
+}
+
+fn check_delta(input:TreeDelta) -> str {
+    let unplanned="Unplanned change. Reconcile the worktree."
+    let changed=input.changed ?? return reject_board(unplanned)
+    let edits=Set.new<str>()
+    for path in changed {edits.insert(path.clone())}
+    let affected=Set.new<str>()
+    let reason=""
+    for t in input.tasks {
+        let source=false
+        for path in t.files {
+            if edits.contains(path) {affected.insert(path.clone()); source=true}
+        }
+        for path in t.tests {if edits.contains(path) {affected.insert(path.clone())}}
+        if t.id==input.except || reason.len>0 {continue}
+        if t.state=="done" && (t.proof.len==0 || t.proof!=t.current) {
+            reason="A reviewed file changed. Reopen the task."
+        }
+        if (t.state=="open" || t.state=="claimed") && source {
+            reason="Implementation changed before its failing test"
+        }
+    }
+    if affected.len()!=edits.len() {return reject_board(unplanned)}
+    if reason.len>0 {return reject_board(reason)}
+    checkpoint_ok("consistent")
+}
+
+test "ownership includes exempt tests but no changes outside the plan" {
+    let input=TreeDelta {tasks:[
+        ObservedFiles {id:"a",state:"claimed",files:["a"],tests:["test"]},
+        ObservedFiles {id:"b",state:"done",files:["b"],tests:["check"],proof:"reviewed",current:"reviewed"}],
+        changed:.Some(["test"])}
+    assert check_delta(input)==checkpoint_ok("consistent")
+    input.changed=.Some(["a","test","other"])
+    assert check_delta(input).contains("Unplanned")
+    input.changed=.Some(["a","test"])
+    assert check_delta(input).contains("before its failing")
+    input.except="a"
+    input.tasks[1].current="newer"
+    assert check_delta(input).contains("reviewed file")
+    input.changed=.None
+    assert check_delta(input).contains("Unplanned")
+}

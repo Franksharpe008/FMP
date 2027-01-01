@@ -5,7 +5,7 @@ import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual} from 'node:util'
-import {need,id,rel,stamp} from './dev-workspace.mjs'
+import {need,worktree,stamp} from './dev-workspace.mjs'
 import {digest} from './engine.mjs'
 const parser=fileURLToPath(new URL('./extract-examples.py',import.meta.url))
 const read=(root,file)=>{
@@ -32,22 +32,17 @@ export function examples(request,verify=false){
  const keys=verify?'allow prior task':'allow task'
  need(request&&Object.keys(request).sort().join(' ')===keys,'Provide a task and an explicit allowlist of public examples')
  const {allow,task}=request
- id(task)
- need(Array.isArray(allow)&&allow.length>0&&allow.length<=16&&new Set(allow).size===allow.length,'Select 1 to 16 distinct public examples')
- const files=new Map(),names=[]
+ const {names}=worktree(115,{task,allow},32768)
+ const files=new Map()
  let total=0
- for(const key of allow){
-  need(typeof key==='string'&&key.length<=320,'Invalid example selector')
-  const [file,...symbols]=key.split('::')
-  need(rel(file).startsWith('tests/')&&file.endsWith('.py')&&symbols.length>=1&&symbols.length<=2&&
-    symbols.every(s=>/^[A-Za-z_]\w*$/.test(s))&&symbols.at(-1).startsWith('test_'),'Expected tests/file.py::test_function or a class method')
+ for(const {file,error} of names){
+  need(!error,error)
   if(!files.has(file)){
    const raw=read(root,file)
    total+=raw.length
    need(total<=1048576,'Example selection exceeds 1 MiB')
    files.set(file,{key:digest(raw),source:new TextDecoder('utf-8',{fatal:true}).decode(raw)})
   }
-  names.push({file,symbols})
  }
  const out=spawnSync('python3',['-I','-B',parser],{input:JSON.stringify({files:Object.fromEntries(files),names}),encoding:'utf8',timeout:5000,maxBuffer:262144})
  need(!out.error&&out.status===0,'A selected function is missing, ambiguous, invalid or too large. Use Python 3.10 or later.')

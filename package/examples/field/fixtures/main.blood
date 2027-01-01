@@ -9,6 +9,9 @@ fn eval_trial(action:i32,src:str) -> str fails {std.json.Bad} {
     if action==2 {
         if stress(std.json.decode<Stress>(src)?) is Option.Some(result) {return std.json.encode(result)}
     }
+    if action==3 {
+        if replay(std.json.decode<Observations>(src)?) is Option.Some(result) {return std.json.encode(result)}
+    }
     ""
 }
 

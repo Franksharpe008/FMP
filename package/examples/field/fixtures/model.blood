@@ -1,0 +1,143 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The report is a replay of immutable observations, independent of the
+// production reconciliation engine or a live model connection.
+namespace fixtures
+
+@derive(std.Json)
+struct Attempt {name:str,reason:str}
+
+@derive(std.Json)
+struct Observation {
+    correct:bool,
+    ms:Option<f64> = .None,
+    totalMs:Option<f64> = .None,
+    internalMs:Option<f64> = .None,
+    error:bool=false,
+    malformed:bool=false,
+    calls:Option<u64> = .None,
+    received:Option<u64> = .None,
+    empty:Option<bool> = .None,
+    count:Option<u64> = .None,
+    missing:Option<u64> = .None,
+    extra:Option<u64> = .None,
+    answerDigest:str="",
+    status:str="",
+    answer:Option<std.json.Value> = .None,
+    attempts:Vec<Attempt> = [],
+    first:str="",
+    rawCorrect:Option<bool> = .None,
+}
+
+@derive(std.Json)
+struct PromptTrial {
+    stage:str,model:str,modelDigest:str,kind:str,n:u64,repeat:u64,inputDigest:str,
+    order:Vec<str>,plain:Observation,guided:Observation,
+}
+
+@derive(std.Json)
+struct FormatTrial {
+    model:str,modelDigest:str,kind:str,n:u64,inputDigest:str,
+    order:Vec<str>,string:Observation,object:Observation,
+}
+
+@derive(std.Json)
+struct TransferTrial {
+    profile:str,modelDigest:str,kind:str,n:u64,idx:u64,rep:u64,
+    order:Vec<str>,model:Observation,local:Observation,adaptive:Observation,
+}
+
+@derive(std.Json)
+struct Observations {
+    models:Vec<str>,presets:Vec<str>,seed:u64,
+    calibration:Vec<PromptTrial>,validation:Vec<PromptTrial>,reserved:Vec<PromptTrial>,
+    format:Vec<FormatTrial>,transfer:Vec<TransferTrial>,
+}
+
+struct RecordBook {
+    identities:Map<str,str>,seen:Set<str>,scores:Map<str,Vec<Reading>>,
+    recovered:u64=0,follow:u64=0,
+}
+
+fn book() -> RecordBook {
+    RecordBook {identities:Map.new(),seen:Set.new(),scores:Map.new()}
+}
+
+fn fingerprint_data(text:str) -> str {
+    let bytes:[u8]=text
+    std.enc.hex_str(std.crypto.sha256(bytes))
+}
+
+fn digest_valid(d:str) -> bool {
+    if d.len!=64 {return false}
+    let bytes:[u8]=d
+    for b in bytes {
+        if (b<48 || b>57) && (b<97 || b>102) {return false}
+    }
+    true
+}
+
+fn register(mut b:RecordBook,model:str,digest:str,n:u64,stage:str,kind:str,repeat:u64) -> bool {
+    if !digest_valid(digest) || (b.identities.get(model) ?? digest.clone())!=digest {return false}
+    let parts:Vec<str> = [stage.clone(),model.clone(),kind.clone(),"${n}","${repeat}"]
+    let key=std.json.encode(parts)
+    if b.seen.contains(key) {return false}
+    b.seen.insert(key)
+    b.identities.insert(model.clone(),digest.clone())
+    true
+}
+
+fn expected_keys(trial:Trial) -> Vec<str> {
+    let pairs=Vec.new<str>()
+    for pair in trial.issues {pairs.push("${pair[0]}|${pair[1]}")}
+    pairs.sort()
+    pairs
+}
+
+fn valid_outcome(obs:Observation,target:Vec<str>) -> bool {
+    if obs.error {return !obs.correct}
+    let expected=fingerprint_data(std.json.encode(target))
+    if !digest_valid(obs.answerDigest) || obs.correct!=(obs.answerDigest==expected) {return false}
+    let count=obs.received ?? return false
+    if obs.count!=.Some(target.len()) || obs.empty!=.Some(count==0) {return false}
+    !obs.correct || (count==target.len() && obs.missing==.Some(0) && obs.extra==.Some(0))
+}
+
+fn valid_format(obs:Observation,target:Vec<str>) -> bool {
+    if obs.status=="shape" || obs.status=="truncated" {return !obs.correct}
+    if obs.status!="correct" && obs.status!="incorrect" {return false}
+    let got=obs.answer ?? return false
+    let hit=std.json.encode(got)==std.json.encode(target)
+    hit==obs.correct && hit==(obs.status=="correct")
+}
+
+fn valid_transfer(mode:str,obs:Observation,expected:str) -> bool {
+    let outer=obs.totalMs ?? return false
+    let inner=obs.internalMs ?? return false
+    let answer=obs.answer ?? return false
+    let digest=match answer {.Str {value} => value.clone(), _ => return false}
+    if inner<=0.0 || outer<inner || !digest_valid(digest) || obs.correct!=(digest==expected) {return false}
+    if obs.malformed && obs.rawCorrect!=.Some(false) {return false}
+    if mode=="model" {return obs.calls==.Some(1) && obs.rawCorrect==.Some(obs.correct)}
+    if mode=="local" {return obs.calls==.Some(0) && obs.first=="index"}
+    let steps=obs.attempts
+    if steps.len()==0 || steps[0].name!=obs.first || steps[steps.len()-1].reason!="verified" {return false}
+    let count=0u64
+    for step in steps {if step.name=="agent" {count+=1}}
+    obs.calls==.Some(count)
+}
+
+test "a second measurement cannot change identity or claim the same case twice" {
+    let b=book()
+    let fingerprint=fingerprint_data("first")
+    assert register(mut b,"one",fingerprint,0,"calibration","sound",0)
+    assert !register(mut b,"one",fingerprint,0,"calibration","sound",0)
+    assert !register(mut b,"one",fingerprint_data("next"),7,"validation","sound",0)
+    assert register(mut b,"one",fingerprint,7,"validation","sound",0)
+}
+
+test "unscorable responses never get credit" {
+    let item=Observation {correct:false,error:true,status:"truncated"}
+    assert valid_outcome(item,[]) && valid_format(item,[])
+    item.correct=true
+    assert !valid_outcome(item,[]) && !valid_format(item,[])
+}

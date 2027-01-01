@@ -1,0 +1,124 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host hashes ordered trial identities and reads the selected files.
+namespace agent
+
+@derive(std.Json)
+struct TrialKeys {controls:Vec<str>,permission:bool=false}
+
+fn trial_keys(scope:std.json.Value) -> str {
+    let error="Freeze the project, environment, evaluator, model and version"
+    let order=["project","environment","evaluator","model","version"]
+    match scope {
+        .Object {keys, ..} => {
+            if keys.len()!=order.len() {return reject_board(error)}
+            for key in order {if scope.get_view(key) is Option.None {return reject_board(error)}}
+        },
+        _ => {return reject_board(error)},
+    }
+    let controls=Vec.new<str>()
+    for name in order {
+        let value=proof_string(scope,name)
+        if !short_id(value) {return reject_board("Expected a short ID")}
+        controls.push(value)
+    }
+    std.json.encode(TrialKeys {controls})
+}
+
+fn example_symbol(name:str) -> bool {
+    if name.len==0 {return false}
+    let bytes:[u8]=name
+    for i in 0..bytes.len() {
+        let c=std.text.ascii_lower(bytes[i])
+        if c==95 || (c>=97 && c<=122) || (i>0 && c>=48 && c<=57) {continue}
+        return false
+    }
+    true
+}
+
+@derive(std.Json)
+struct ExampleName {
+    file:str="",
+    symbols:Vec<str> = [],
+    @std.Json(omit_empty:true) error:str="",
+}
+
+fn select_example(selector:std.json.Value) -> ExampleName {
+    let invalid=ExampleName {error:"Invalid example selector"}
+    let value=selector.as_str() ?? return invalid
+    if value.utf16_count()>320 {return invalid}
+    let parts=value.split("::")
+    if !project_path(parts[0]) {return ExampleName {error:"Expected a safe relative path"}}
+    let wrong=ExampleName {error:"Expected tests/file.py::test_function or a class method"}
+    if !parts[0].starts_with("tests/") || !parts[0].ends_with(".py") || parts.len()<2 ||
+        parts.len()>3 || !parts[parts.len()-1].starts_with("test_") {return wrong}
+    let name=ExampleName {file:parts[0].clone()}
+    for i in 1..parts.len() {
+        if !example_symbol(parts[i]) {return wrong}
+        name.symbols.push(parts[i].clone())
+    }
+    name
+}
+
+@derive(std.Json)
+struct ExampleSelection {names:Vec<ExampleName>,permission:bool=false}
+
+fn evolution_inputs(input:std.json.Value) -> str {
+    if input.get_view("scope") is Option.Some(scope) {return trial_keys(scope)}
+    if !short_id(proof_string(input,"task")) {return reject_board("Expected a short ID")}
+    let error="Select 1 to 16 distinct public examples"
+    match proof_field(input,"allow") {
+        .List {items} => {
+            if items.len()==0 || items.len()>16 {return reject_board(error)}
+            let names=Vec.new<ExampleName>()
+            let seen=Set.new<str>()
+            for i in 0..items.len() {
+                let selector=items[i]
+                // JSON objects are distinct identities. All primitive
+                // duplicates fail the allowlist check before name parsing.
+                match selector {
+                    .Object { .. } => {},
+                    .List { .. } => {},
+                    _ => {
+                        let value=std.json.encode(selector)
+                        if seen.contains(value) {return reject_board(error)}
+                        seen.insert(value)
+                    },
+                }
+                // Validation errors stay in input order alongside the live
+                // reads. A missing first file takes precedence over a bad second name.
+                names.push(select_example(selector))
+            }
+            std.json.encode(ExampleSelection {names})
+        },
+        _ => reject_board(error),
+    }
+}
+
+fn evolution_request(action:i32,text:str) -> str {
+    try {
+        if action==115 {return evolution_inputs(std.json.Value.parse(text)?)}
+        if action==116 {return schedule_slots(std.json.decode<SlotRequest>(text)?)}
+        if action==117 {return evolution_read(text)}
+        if action==118 {return check_delta(std.json.decode<TreeDelta>(text)?)}
+        if action==119 {return record_action(std.json.decode<ProjectAction>(text)?)}
+        "invalid-evolution"
+    } catch {std.json.Bad { .. } => "invalid-evolution"}
+}
+
+test "trial labels are fixed in journal order even when input keys differ" {
+    let keys="{\"model\":\"m\",\"version\":\"1\",\"project\":\"p\",\"environment\":\"e\",\"evaluator\":\"v\"}"
+    let result=std.json.decode<TrialKeys>(trial_keys(std.json.Value.parse(keys)?))?
+    assert result.controls==["p","e","v","m","1"] && !result.permission
+    assert trial_keys(std.json.Value.parse(keys.replace("version","build"))?).contains("Freeze")
+    assert trial_keys(std.json.Value.parse(keys.replace("\"m\"","[]"))?).contains("short ID")
+}
+
+test "select public Python examples without requesting imports or alternate paths" {
+    let request="{\"task\":\"cost\",\"allow\":[\"tests/例.py::Group_1::test_a\",\"tests/../secret.py::test_x\",\"tests/a.py::test_b.c\"]}"
+    let selection=std.json.decode<ExampleSelection>(evolution_request(115,request))?
+    assert !selection.permission && selection.names[0].file=="tests/例.py" && selection.names[0].symbols==["Group_1","test_a"]
+    assert selection.names[1].error.contains("relative") && selection.names[2].error.contains("method")
+    for pair in ["\"x\",\"x\"","3,3","null,null","false,false"] {
+        assert evolution_request(115,"{\"task\":\"a\",\"allow\":[${pair}]}").contains("distinct")
+    }
+}

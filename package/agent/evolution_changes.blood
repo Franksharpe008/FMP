@@ -1,0 +1,103 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Construct journal metadata from the same validated transition that
+// updates the project. A rejected observation has no event or edits.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ProjectAction {
+    action:str,
+    board:BoardRequest,
+    revision:u64,
+    key:str="",
+    files:str="",
+    token:str="",
+    current:bool=false,
+    matched:bool=false,
+    input:std.json.Value,
+}
+
+@derive(std.Json)
+struct RecordedAction {change:WorkUpdate,fields:std.json.Value,permission:bool=false}
+
+fn record_action(a:ProjectAction) -> str {
+    let action=a.action
+    let input=a.input
+    let invalid="Use a short single line of sanitized context"
+    let event=std.json.object()
+    if action=="park" {
+        let decision=next_checkpoint(Checkpoint {action:"park",phase:a.board.phase.clone(),team:a.board.team})
+        let phase=try {std.json.decode<CheckStep>(decision)?.next} catch {std.json.Bad { .. } => {return decision}}
+        let reason=design_line(proof_string(input,"reason")) ?? return reject_board(invalid)
+        event.push("reason",.Str {value:reason})
+        let patch=std.json.object()
+        patch.push("phase",.Str {value:phase})
+        patch.push("decision",.Str {value:"parked"})
+        patch.push("final",.Null)
+        let change=WorkUpdate {project:patch.finish(),branch:std.json.object().finish(),tasks:[],capture:false}
+        return std.json.encode(RecordedAction {change,fields:event.finish()})
+    }
+    if !is_one_of(["review","branch-review","claim","reopen","respond","debug"],action) {
+        return reject_board("Unknown development action")
+    }
+    let result=WorkResult {board:a.board.clone(),action:action.clone(),key:a.key.clone(),revision:a.revision,
+        files:a.files.clone(),token:a.token.clone(),current:a.current,matched:a.matched}
+    if action=="claim" || action=="review" || action=="branch-review" {result.by=proof_string(input,"by")}
+    if action=="review" || action=="branch-review" {
+        let pass=proof_field(input,"pass")
+        if !pass.is_null() {
+            let value=pass.as_bool() ?? return "invalid-review"
+            result.passed=.Some(value)
+        }
+        result.note=proof_string(input,"note")
+        if action=="review" {result.stage=proof_string(input,"stage")}
+    }
+    if action=="respond" {result.response=proof_string(input,"action")}
+    let raw=work_result(result)
+    let change=try {std.json.decode<WorkUpdate>(raw)?} catch {std.json.Bad { .. } => {return raw}}
+    let outcome=if result.passed ?? false {"pass"} else {"changes"}
+    if action=="review" {
+        event.push("stage",.Str {value:result.stage.clone()})
+        event.push("task",.Str {value:a.key.clone()})
+        event.push("outcome",.Str {value:outcome})
+        let review=proof_field(change.tasks[0].fields,result.stage)
+        for key in ["by","pass","note","files"] {event.push(key,proof_field(review,key))}
+    } else if action=="branch-review" {
+        event.push("by",.Str {value:result.by.clone()})
+        event.push("note",.Str {value:design_line(result.note) ?? return reject_board(invalid)})
+        event.push("outcome",.Str {value:outcome})
+        event.push("token",.Str {value:a.token.clone()})
+        if !(result.passed ?? false) {event.push("task",.Str {value:a.key.clone()})}
+    } else if action=="respond" || action=="reopen" {
+        let reason=design_line(proof_string(input,"reason")) ?? return reject_board(invalid)
+        event.push("reason",.Str {value:reason})
+        if action=="respond" {event.push("outcome",.Str {value:result.response.clone()})}
+        event.push("task",.Str {value:a.key.clone()})
+    } else {
+        event.push("task",.Str {value:a.key.clone()})
+        if action=="claim" {event.push("by",.Str {value:result.by.clone()})}
+        if action=="debug" {
+            for name in ["reproduction","cause","experiment"] {
+                let value=design_line(proof_string(input,name)) ?? return reject_board(invalid)
+                event.push(name,.Str {value})
+            }
+        }
+    }
+    std.json.encode(RecordedAction {change,fields:event.finish()})
+}
+
+test "review history uses only the fields accepted by the workflow" {
+    let board=BoardRequest {phase:"build",team:true,assignments:.None,
+        tasks:[BoardItem {id:"a",state:"spec",worker:"writer",failedFirst:true}]}
+    let input=std.json.Value.parse("{\"stage\":\"spec\",\"pass\":false,\"by\":\"peer\",\"note\":\" Check once \",\"files\":\"wrong\"}")?
+    let action=ProjectAction {action:"review",input,key:"a",board,revision:4,current:true,matched:true,files:"actual"}
+    let saved=std.json.decode<RecordedAction>(record_action(action))?
+    assert proof_string(saved.fields,"files")=="actual" && proof_string(saved.fields,"note")=="Check once"
+    assert proof_string(saved.fields,"outcome")=="changes" && !saved.permission
+    action.matched=false
+    assert record_action(action).contains("Refresh")
+    action.action="park"
+    assert record_action(action).contains("single line")
+    action.input=std.json.Value.parse("{\"reason\":\" owner choice \"}")?
+    assert proof_string(std.json.decode<RecordedAction>(record_action(action))?.fields,"reason")=="owner choice"
+}

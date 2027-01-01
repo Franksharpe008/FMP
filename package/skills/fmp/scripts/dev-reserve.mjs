@@ -3,7 +3,7 @@
 import {execFile} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {realpathSync} from 'node:fs'
-import {resolve} from 'node:path'
+import {worktree} from './dev-workspace.mjs'
 const gate=fileURLToPath(new URL('./dev-gate.cjs',import.meta.url))
 export function reserveOne(root,argv){
  if(process.env.NODE_OPTIONS||process.env.NODE_PATH||argv.length!==2||
@@ -33,63 +33,34 @@ export function reserveOne(root,argv){
  }}
 }
 export function reservationPool(policy){
- const waiting=new Map()
- const close=async()=>{
-  const stopped=[...waiting.values()].map(w=>w.close())
-  waiting.clear()
-  await Promise.all(stopped)
- }
- function prepareSuite(){
-  if(waiting.size)return
-  const suite=policy.commands.find(a=>!policy.readOnly.some(b=>JSON.stringify(a)===JSON.stringify(b)))
-  if(!suite)return
-  let slot
-  try{slot=reserveOne(process.cwd(),suite)}catch{return}
-  if(slot)waiting.set(JSON.stringify(suite),slot)
- }
- function fill(active=0){
-  const cap=Math.min(policy.parallel-active,policy.readOnly.length%policy.parallel||policy.parallel)
-  for(const cmd of policy.readOnly){
-   if(waiting.size>=cap)break
-   const key=JSON.stringify(cmd)
-   if(!waiting.has(key)){
-    let slot
-    try{slot=reserveOne(process.cwd(),cmd)}catch{continue}
-    if(slot)waiting.set(key,slot)
-   }
-  }
- }
- function take(cmd){
-  const key=JSON.stringify(cmd),slot=waiting.get(key)
-  waiting.delete(key)
+ const waiting=new Map(),commands=new Map(policy.commands.map(c=>[JSON.stringify(c),c]))
+ const keys=[...commands.keys()]
+ const index=cmd=>keys.indexOf(JSON.stringify(cmd))
+ const readOnly=policy.readOnly.map(index),parallel=policy.parallel
+ const plan=(mode,targets=[],active=0)=>worktree(116,{mode,count:keys.length,parallel,readOnly,waiting:[...waiting.keys()],targets,active})
+ function remove(i){
+  const slot=waiting.get(i)
+  waiting.delete(i)
   return slot
  }
- // Match the earliest permitted commands before releasing any test. A
- // reserved slot can never consume a second job, even on a retry.
- async function align(commands){
-  const keep=new Set(commands.slice(0,policy.parallel).map(c=>JSON.stringify(c)))
-  const stops=[]
-  for(const [key,slot]of waiting){
-   if(!keep.delete(key)){waiting.delete(key);stops.push(slot.close())}
+ async function stop(list){await Promise.all(list.map(i=>remove(i).close()))}
+ function warm({start,cap}){
+  for(const i of start){
+   if(waiting.size>=cap)break
+   if(waiting.has(i))continue
+   let slot
+   try{slot=reserveOne(process.cwd(),commands.get(keys[i]))}catch{continue}
+   if(slot)waiting.set(i,slot)
   }
-  await Promise.all(stops)
  }
- async function leaveRoom(cmd){
-  if(waiting.has(JSON.stringify(cmd))||waiting.size<policy.parallel)return
-  const key=Array.from(waiting.keys()).at(-1)
-  const slot=waiting.get(key)
-  waiting.delete(key)
-  await slot.close()
- }
- // A rejected review or an accepted response may tell us which test is
- // coming. Only the prior host-authorized command may be reserved. This
- // cannot release the test and never displaces an active check.
  async function prepareRetry(argv){
-  if(!argv||waiting.has(JSON.stringify(argv))||!policy.readOnly.some(c=>JSON.stringify(c)===JSON.stringify(argv)))return
-  await leaveRoom(argv)
-  let slot
-  try{slot=reserveOne(process.cwd(),argv)}catch{return}
-  if(slot)waiting.set(JSON.stringify(argv),slot)
+  if(!argv)return
+  const next=plan('retry',[index(argv)])
+  await stop(next.stop)
+  warm(next)
  }
- return {fill,take,close,prepareSuite,align,leaveRoom,prepareRetry}
+ return {prepareRetry,take:cmd=>remove(index(cmd)),close:()=>stop([...waiting.keys()]),
+  fill:(active=0)=>warm(plan('fill',[],active)),prepareSuite:()=>warm(plan('suite')),
+  align:commands=>stop(plan('align',commands.map(index)).stop),
+  leaveRoom:cmd=>stop(plan('room',[index(cmd)]).stop)}
 }

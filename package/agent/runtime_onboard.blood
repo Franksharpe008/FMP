@@ -1,0 +1,97 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compare header positions only. No row data or filesystem paths enter here.
+namespace agent
+
+fn field_alias(field:str,name:str) -> bool {
+    if field=="id" {
+        return is_one_of(["id","sku","order id","invoice id","job id","shipment id","item id","record id","ticket id","work order","line id"],name)
+    }
+    if field=="run" {return is_one_of(["run","run id","revision","version","batch id","attempt","export version","revision id"],name)}
+    if field=="value" {return is_one_of(["value","amount","price","unit price","total","quantity","status","destination","result","invoice total"],name)}
+    field=="keep" && is_one_of(["keep","protected","locked","price locked","exception","protected price"],name)
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct HeaderReview {
+    side:str,
+    names:Vec<str> = [],
+    approved:bool=false,
+    layout:Vec<str> = [],
+    same:bool=false,
+    fields:Vec<str> = [],
+    positions:Vec<i32> = [],
+    pending:bool=false,
+}
+
+@derive(std.Json)
+struct HeaderChoice {indices:Vec<i32> = [],ignored:Vec<u64> = [],missing:Vec<str> = []}
+
+@derive(std.Json)
+struct MapProposal {state:str,next:str}
+
+fn checked_headers(q:HeaderReview) -> str {
+    if q.side=="proposal" {
+        return std.json.encode(MapProposal {state:if q.pending {"needs-mapping"} else {"review-map"},
+            next:"Confirm field meanings and ignored columns. Save only the map object, filling missing fields with exact header names. Rerun with --map. No records have been accepted."})
+    }
+    let side=q.side
+    let keys:Vec<str> = ["id","run","value"]
+    if side=="expected" {keys.push("keep")} else if side!="returned" {return "invalid-headers"}
+    let names=Set.new<str>()
+    for name in q.names {
+        if name.len==0 || names.contains(name) {return reject_board("${side} has duplicate, empty or unsupported headers")}
+        names.insert(name.clone())
+    }
+    let result=HeaderChoice {}
+    if q.approved {
+        if !q.same || q.layout.len()!=2 || !q.layout.contains("headers") || !q.layout.contains("fields") {
+            return reject_board("${side} headers changed. Create a new proposal.")
+        }
+        if q.fields.len()!=keys.len() || q.positions.len()!=keys.len() {return reject_board("Review the required fields for ${side}")}
+        for key in keys {
+            if !q.fields.contains(key) {return reject_board("Review the required fields for ${side}")}
+        }
+        for i in 0..keys.len() {
+            let position=q.positions[i]
+            if position<0 || position>=q.names.len().to_i32() {
+                return reject_board("Missing mapped column for ${side}.${keys[i]}")
+            }
+        }
+        for position in q.positions {
+            if result.indices.contains(position) {return reject_board("Do not reuse a column")}
+            result.indices.push(position)
+        }
+    } else {
+        for key in keys {
+            let index= -1i32
+            for i in 0..q.names.len() {
+                if field_alias(key,q.names[i]) {
+                    if index>=0 {index= -1;break}
+                    index=i.to_i32()
+                }
+            }
+            result.indices.push(index)
+            if index<0 {result.missing.push("${side}.${key}")}
+        }
+    }
+    for i in 0..q.names.len() {
+        if !result.indices.contains(i.to_i32()) {result.ignored.push(i)}
+    }
+    std.json.encode(result)
+}
+
+test "ambiguous aliases require review and approved columns cannot be shared" {
+    let q=HeaderReview {side:"expected",names:["order id","price","total","version","keep"]}
+    assert checked_headers(q).contains("expected.value")
+    q.approved=true
+    q.layout=["headers","fields"]
+    q.same=true
+    q.fields=["id","run","value","keep"]
+    q.positions=[0,3,1,1]
+    assert checked_headers(q).contains("Do not reuse a column")
+    q.positions[3]=4
+    assert checked_headers(q).contains("[0,3,1,4]")
+    q.same=false
+    assert checked_headers(q).contains("headers changed")
+}

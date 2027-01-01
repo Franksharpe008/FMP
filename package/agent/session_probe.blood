@@ -1,0 +1,57 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A fixed counterexample per observed rule. Only the first six hex digits
+// select the numbers, never a filename, task string or prior answer.
+namespace agent
+
+@derive(std.Json)
+struct LessonProbe {id:str,input:std.json.Value,expected:std.json.Value}
+
+fn probe_list(move values:Vec<std.json.Value>) -> std.json.Value {
+    .List {items:values.items}
+}
+
+fn probe_number(n:u64) -> std.json.Value {std.json.Value.from_u64(n)}
+
+fn probe_text(s:str) -> std.json.Value {.Str {value:s.clone()}}
+
+fn lesson_probe(id:str,sample:str) -> LessonProbe {
+    let bytes:[u8]=sample
+    let n=0u64
+    for c in bytes[0..6] {
+        let digit=if c<=57 {c-48} else {c-87}
+        n=n*16+digit.to_u64()
+    }
+    n+=1
+    let v="$n"
+    let b="0${n}"
+    let input=std.json.object()
+    let expected=if id=="files" {
+        input.push("names",probe_list([probe_text("${v}.csv.old"),probe_text("${b}.CSV"),probe_text("${v}.cSv")]))
+        input.push("extension",probe_text("csv"))
+        probe_list([probe_text("${b}.CSV"),probe_text("${v}.cSv")])
+    } else if id=="stale" {
+        input.push("rows",probe_list([
+            probe_list([probe_text("1"),probe_text(b),probe_text("v")]),
+            probe_list([probe_text("2"),probe_text(v),probe_text("v")]),
+            probe_list([probe_text("3"),probe_text(v),probe_text("V")])]))
+        input.push("run",probe_text(v))
+        input.push("version",probe_text("v"))
+        probe_list([probe_text("1"),probe_text("3")])
+    } else if id=="prices" {
+        input.push("rows",probe_list([
+            probe_list([probe_text(b),probe_text("A"),probe_number(n)]),
+            probe_list([probe_text(v),probe_text("A"),probe_number(n)]),
+            probe_list([probe_text("q"),probe_text("B"),probe_number(n)])]))
+        input.push("old",probe_number(n))
+        input.push("new",probe_number(n+1))
+        input.push("protected",probe_list([probe_text(b)]))
+        input.push("region",probe_text("A"))
+        probe_list([probe_number(n),probe_number(n+1),probe_number(n)])
+    } else {
+        input.push("first",probe_number(n))
+        input.push("last",probe_number(n+10))
+        input.push("step",probe_number(3))
+        probe_number(4)
+    }
+    LessonProbe {id:id.clone(),input:input.finish(),expected}
+}

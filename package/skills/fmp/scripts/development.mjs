@@ -3,27 +3,17 @@
 import fs from 'node:fs'
 import {execFile} from 'node:child_process'
 import {git,matchesTree,unchangedRecord,sessionOperation,overlapReview,groupBoundary,checkLiveHead} from './dev-workspace.mjs'
-import {need,id,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
+import {worktree,need,id,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial} from './dev-workspace.mjs'
 import {advise} from './advisor.mjs'
 import {digest,handoffGate,profile} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,inspectBoard,branchPacket,approvedBranch} from './coordination.mjs'
-function workflow(input){
- const result=advise(59,JSON.stringify(input),16384)
- need(!result.error&&result.permission===false,result.error||'Check the development action')
- return result
-}
 const catalogURL=new URL('../references/fmp-guides.json',import.meta.url)
-function guides(args){
+function guides([op,name,file]){
  const {version,documents}=JSON.parse(fs.readFileSync(catalogURL,'utf8'))
- const skills=Object.keys(documents).filter(x=>x.endsWith('/SKILL.md')).map(x=>x.split('/')[0])
- if(args[0]==='catalog')return {source:'FMP',version,edition:'0.8.0-rc.31',compatibilityOnly:true,commit:null,skills,license:'MIT',mode:'read-only reference'}
- const name=args[1],key=name+'/'+(args[2]||'SKILL.md')
- need(skills.includes(name)&&Object.hasOwn(documents,key),'Unknown reference or skill')
- return {source:'FMP',version,edition:'0.8.0-rc.31',license:'MIT',key,text:documents[key],related:Object.keys(documents).filter(x=>x.startsWith(name+'/')&&x!==key)}
+ return worktree(117,{op,name,file,version,documents},65536).guide
 }
 const text=x=>typeof x==='string'?x:''
-function line(x){need(typeof x==='string'&&x.trim()&&x.length<=500&&!/[\x00-\x1f]/.test(x),'Use a short single line of sanitized context');return x.trim()}
 function preparePlan(action,input){
  const result=advise(action,JSON.stringify(input),action===29?262144:4194304)
  need(!result.error,result.error||'Review the project plan')
@@ -43,55 +33,46 @@ function plan(tasks){
  return jobs
 }
 const boardItems=s=>s.tasks.map(t=>({id:t.id,state:t.state,depends:t.depends,resources:t.resources,worker:t.worker,failedFirst:!!t.red}))
-function summary(s,root,op){
+function report(s,root,op='status'){
  let stale=false
  if(s?.team&&s.final){
   try{branchPacket(root,s)}catch{stale=true}
  }else if(op!=='active'&&s?.final&&['closed','finish'].includes(s.phase)){
   stale=stamp(snapshot(root))!==s.final.snapshot
  }
- return workflow({status:{phase:s?.phase??'idle',revision:s?.revision??0,team:!!s?.team,
+ const status={phase:s?.phase??'idle',revision:s?.revision??0,team:!!s?.team,
   reviewed:s?.team?.review?.pass===true,verifiedRun:!!s?.final,stale,
-  tasks:op!=='active'&&s?.phase==='build'?boardItems(s):undefined,
-  history:op==='diagnose'?(s?.history||[]).map(({action,exit,outcome,ms})=>({action,exit,outcome,ms})):undefined}})
-}
-function report(s,root,op='status'){
- if(!s&&op!=='diagnose')return {phase:'idle',revision:0,ready:[],tasks:[]}
- const {phase,next,required,verified,ready,diagnosis}=summary(s,root,op)
- if(!s)return {phase,revision:0,ready:[],tasks:[],...diagnosis}
- const full=op==='history'
- return {phase,revision:s.revision,updated:s.updated,next,...(s.team?{team:{branch:s.team.branch,review:s.team.review?.pass===true,required}}:{}),design:s.design,ready,
- tasks:s.tasks.map(t=>full?t:{id:t.id,state:t.state}),...(s.final?{verified}:{}),
- ...(full?{history:s.history,baseline:s.baseline,final:s.final,decision:s.decision,approver:s.approver}:{}),...diagnosis}
+  tasks:s&&op!=='active'?boardItems(s):undefined,history:op==='diagnose'?s?.history||[]:undefined}
+ const {active,report,diagnosis}=worktree(117,{op,status,updated:s?.updated,branch:s?.team?.branch,design:s?.design},262144)
+ if(op==='active')return active
+ if(s&&op==='history')Object.assign(report,{tasks:s.tasks,history:s.history,baseline:s.baseline,final:s.final,decision:s.decision,approver:s.approver})
+ return Object.assign(report,diagnosis)
 }
 export function activeDevelopment(root){
  const s=load(journal(root))
  if(!s)return ''
  if(s.team)assertBranch(root,s)
- return summary(s,root,'active').active
+ return report(s,root,'active')
 }
-function consistent(s,rows,except=null){
- const owned=new Set(s.tasks.flatMap(t=>[...t.files,...t.tests]))
- for(const f of new Set([...Object.keys(s.original),...Object.keys(rows)])){
-  need(owned.has(f)||s.original[f]===rows[f],'Unplanned change. Reconcile the worktree.')
- }
- for(const t of s.tasks){
-  if(t.id===except)continue
-  if(t.state==='done')need(t.green.files===subset(rows,[...t.files,...t.tests]),'A reviewed file changed. Reopen the task.')
-  if(['open','claimed'].includes(t.state))need(subset(rows,t.files)===subset(s.original,t.files),'Implementation changed before its failing test')
- }
+function consistent(s,rows,except){
+ const changed=Object.keys({...s.original,...rows}).filter(f=>s.original[f]!==rows[f])
+ const tasks=s.tasks.map(({id,state,files,tests,green})=>({id,state,files,tests,proof:green?.files,
+  current:state==='done'&&id!==except?subset(rows,[...files,...tests]):undefined}))
+ // A plan has at most 32 owners with 32 files and 32 tests each.
+ worktree(118,{tasks,except,changed:changed.length<=2048?changed:null})
 }
-function packet(s,t){
- return {revision:s.revision,goal:s.design.goal,requirements:s.design.accept,approach:s.design.alternatives[s.design.choice],
- task:t,mode:'One worker per task. Coordinate edits only within the listed files. Review requirements separately from implementation quality.',
- prerequisites:t.depends.map(id=>({id,proof:s.tasks.find(x=>x.id===id).green.files}))}
+function packet(s,task){
+ const proofs=Object.fromEntries(s.tasks.map(t=>[t.id,t.green?.files]))
+ return worktree(117,{op:'packet',revision:s.revision,design:s.design,task,proofs},262144).packet
 }
 function task(s,key){const t=s.tasks.find(x=>x.id===key);need(t&&s.phase==='build'&&inspectBoard(s).ready.includes(key),'Task is not ready');return t}
 // Preserve the actual journal object and job references. The concurrency
 // guard binds the original bytes to that object for the whole transaction.
-function update(s,action,key,facts={},rows){
+function update(s,action,key,facts={},rows,event){
  const board={tasks:boardItems(s),team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true}
- const change=workflow({result:{board,action,key:text(key),revision:s.revision,...facts}})
+ const result={board,action,key:text(key),revision:s.revision,...facts}
+ const {change,fields}=event?worktree(119,result,32768):{change:worktree(59,{result})}
+ if(event)Object.assign(event,fields)
  const apply=(target,fields)=>{
   for(const [name,value] of Object.entries(fields)){
    if(value===null)delete target[name]
@@ -135,7 +116,7 @@ function prepare(s,root,args,x,rows,consistentGroup=false){
     current:t.mustChange||phase==='refactor'?subset(rows,[...t.files,...t.tests]):undefined})
   }
  }
- need(workflow({run}).next==='test','Check the development action')
+ need(worktree(59,{run}).next==='test','Check the development action')
  if(phase==='confirm'&&!consistentGroup)consistent(s,rows)
  const head=s.team&&['baseline','verify'].includes(phase)?cleanHead(root,s.team.branch):null
  if(s.team&&phase==='baseline')need(head===s.team.base,'Baseline commit changed')
@@ -224,7 +205,6 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
     checkLiveHead(root,head)
     need(stamp(snapshot(root))===tree&&unchangedRecord(file,rev,s),'Workspace changed during individual test')
     proof=applyCheck(s,prepared,{command:stamp(argv),snapshot:tree,exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log)
-    Object.assign(event,{action:phase,task:args[2],exit:proof.exit,ms:proof.elapsedMs,proof})
     return record()
    }))
   }
@@ -240,51 +220,33 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
     need(cleanHead(root,s.team.branch)===head&&stamp(snapshot(root))===stamp(before),'Workspace changed during check')
     probe(()=>{checkLiveHead(root,head);need(currentBranch(root)===s.team.branch,'Branch changed during check')})
     proof=applyCheck(s,prepared,{command:stamp(argv),snapshot:stamp(before),exit,output:digest(log),elapsedMs,launcher,at:new Date().toISOString()},log)
-    Object.assign(event,{action:phase,exit:proof.exit,ms:proof.elapsedMs,proof})
     return record()
    })))
   }
   proof=runCheck(s,root,args,x)
-  Object.assign(event,{action:args[1],task:args[2]==='--'?undefined:args[2],exit:proof.exit,ms:proof.elapsedMs,proof})
  }else if(op==='dispatch'){
   assigned=assign(s,x.assignments)
   event.assignments=assigned.map(t=>({id:t.id,by:t.worker}))
  }else if(op==='branch-review'){
   need(s.team&&s.phase==='finish'&&typeof x.pass==='boolean'&&!s.team.review,'Require a pending branch review')
   const pkg=branchPacket(root,s),key=x.pass?undefined:x.id
-  const by=text(x.by),note=text(x.note)
-  update(s,op,key,{current:x.token===pkg.token,token:pkg.token,passed:x.pass,by,note,files:s.tasks.find(t=>t.id===key)?.green?.files})
-  Object.assign(event,{by,note:note.trim(),outcome:x.pass?'pass':'changes',token:pkg.token})
-  if(!x.pass)event.task=key
- }else if(op==='claim'){
-  update(s,op,x.id,{by:text(x.by)})
-  event.task=x.id;event.by=x.by
+  update(s,op,key,{input:x,current:x.token===pkg.token,token:pkg.token,files:s.tasks.find(t=>t.id===key)?.green?.files},null,event)
  }else if(op==='review'){
   const t=task(s,x.id)
   const rows=reviewSnapshot(s,t,root,session?.lastGroup)
   const files=subset(rows,[...t.files,...t.tests])
-  update(s,op,t.id,{stage:text(x.stage),passed:x.pass,by:text(x.by),note:text(x.note),files,
-   current:t.green?.files===files,matched:!s.team||x.token===ticket(s,t)})
-  Object.assign(event,{stage:x.stage,task:t.id,outcome:x.pass?'pass':'changes',...t[x.stage]})
- }else if(op==='respond'){
-  update(s,op,x.id,{response:text(x.action),files:s.tasks.find(t=>t.id===x.id)?.green?.files})
-  event.reason=line(x.reason);event.outcome=x.action;event.task=x.id
- }else if(op==='debug'){
-  update(s,op,x.id)
-  Object.assign(event,{task:x.id,reproduction:line(x.reproduction),cause:line(x.cause),experiment:line(x.experiment)})
- }else if(op==='reopen'){
-  update(s,op,x.id)
-  event.reason=line(x.reason);event.task=x.id
+  update(s,op,t.id,{input:x,files,current:t.green?.files===files,matched:!s.team||x.token===ticket(s,t)},null,event)
+ }else if(['claim','respond','debug','reopen','park'].includes(op)){
+  const files=op==='respond'?s.tasks.find(t=>t.id===x.id)?.green?.files:undefined
+  update(s,op,x.id,{input:x,files},null,event)
  }else if(op==='finish'){
   const after=checkpoint(s,op,{current:s.phase==='finish'&&stamp(preliminary(root,s))===s.final?.snapshot,disposition:x.decision})
   approvedBranch(root,s)
   s.decision=x.decision;event.decision=x.decision;s.phase=after
- }else if(op==='park'){
-  s.phase=checkpoint(s,op)
-  event.reason=line(x.reason);s.decision='parked';delete s.final
  }else throw Error('Unknown development action')
  return record()
  function record(){
+ if(proof)Object.assign(event,{action:args[1],task:args[2]==='--'?undefined:args[2],exit:proof.exit,ms:proof.elapsedMs,proof})
  s.history.push(event)
  commit(file,rev,s)
  if(parallelReport&&s.team&&s.final){

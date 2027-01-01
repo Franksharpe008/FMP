@@ -1,0 +1,11 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn session_request(action:i32,text:str) -> str {
+    try {
+        if action==110 {return lesson_plan(std.json.decode<LessonRequest>(text)?)}
+        if action==111 {return session_step(std.json.decode<SessionOperation>(text)?)}
+        if action==112 {return team_intake(std.json.decode<TeamIntake>(text)?)}
+        "invalid-session"
+    } catch {std.json.Bad {..} => if action==110 {reject_board("Invalid lesson record")} else {"invalid-session"}}
+}

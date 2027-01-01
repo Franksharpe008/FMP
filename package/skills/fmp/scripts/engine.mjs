@@ -1,5 +1,7 @@
 // FMP · First Motion Protocol · Frank Sharpe · MIT
 import core from './core.cjs'
+import {choose,label,profile,validate} from './intent.mjs'
+import {memoryPolicy as check} from './memory-port.mjs'
 import {createHash} from 'node:crypto'
 export const digest = data => createHash('sha256').update(data).digest('hex')
 const need = (ok, msg) => { if (!ok) throw Error(msg) }
@@ -28,92 +30,47 @@ function key(v,depth=0) {
   need(v===null || ['boolean','string'].includes(typeof v) || Number.isFinite(v),'Expected a JSON result')
   return JSON.stringify(v)
 }
-const slug = x => typeof x==='string' && /^[a-z0-9][a-z0-9_.:-]{0,63}$/i.test(x)
-export function profile(x='default'){
-  need(slug(x),'Use a short model profile without spaces')
-  return x
-}
-const tokens = s => [...new Set(s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)??[])]
-// Treat a simple plural and singular as one piece of evidence.
-function concept(x) {
-  if (/^[a-z]{3,}s$/.test(x) && !/(ss|is|us)$/.test(x))return x.slice(0,-1)
-  return x
-}
-const concepts=xs=>[...new Set(xs.map(concept))]
-export function validate(c) {
-  need(c && slug(c.id),'Invalid lesson ID')
-  profile(c.profile)
-  need(typeof c.lesson==='string' && c.lesson.trim().length>=8 && c.lesson.length<=280 &&
-    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(c.lesson),'Use one short plain-text lesson')
-  need(Array.isArray(c.tags) && c.tags.length>=2 && c.tags.length<=8 &&
-    new Set(c.tags).size===c.tags.length && concepts(c.tags).length>=2 && c.tags.every(t=>typeof t==='string' && t.length<=40 &&
-    tokens(t).length===1 && tokens(t)[0]===t),'Use 2–8 distinct lower-case keywords')
-}
-const verdicts = new Map([[-4,'invalid samples'],[-3,'unresolved error'],[-2,'regression'],[-1,'need three cases'],
-  [0,'no proven gain'],[1,'accuracy improved'],[2,'speed improved']])
+export {profile,validate}
 export function assess(trial) {
   validate(trial)
-  const cases = trial.cases
-  need(Array.isArray(cases) && cases.length>=1 && cases.length<=256,'Expected 1–256 cases')
+  const {cases}=trial
+  need(Array.isArray(cases)&&cases.length>=1&&cases.length<=256,'Expected 1–256 cases')
   const repeats=cases[0]?.runs?.length
-  need(Number.isInteger(repeats) && repeats>=1 && repeats<=32,'Expected 1–32 pairs per case')
-  const seen=new Set(), names=new Set(), encode=numbers(), rows=[]
-  const micros = v => {
-    if (v==null) return 0
-    need(Number.isFinite(v) && v>0,'Invalid time')
-    return v>100000 ? 0 : Math.round(v*1000)
+  need(Number.isInteger(repeats)&&repeats>=1&&repeats<=32,'Expected 1–32 pairs per case')
+  const encode=numbers(),rows=[],reserved=[]
+  const micros=v=>{
+    if(v==null)return 0
+    need(Number.isFinite(v)&&v>0,'Invalid time')
+    return v>100000?0:Math.round(v*1000)
   }
-  for (const c of cases) {
-    need(slug(c.id) && !names.has(c.id),'Case IDs must be distinct')
-    names.add(c.id)
-    const input = key(c.input)
-    need(!seen.has(input),'Repeated input cannot count as a new case')
-    seen.add(input)
-    need(Array.isArray(c.runs) && c.runs.length===repeats,'Unpaired runs')
-    for (const r of c.runs) rows.push(encode(key(c.expected)),encode(key(r.before)),encode(key(r.after)),
-      micros(r.beforeMs),micros(r.afterMs))
+  function pack(c,out){
+    const point={id:label(c.id),input:0}
+    // Report a case identity failure before any later malformed sample.
+    try{
+      point.input=encode(key(c.input))
+      if(!Array.isArray(c.runs)||c.runs.length!==repeats){
+        need(out===reserved,'Unpaired runs')
+        return point
+      }
+      const target=encode(key(c.expected))
+      for(const r of c.runs)out.push(target,encode(key(r.before)),encode(key(r.after)),micros(r.beforeMs),micros(r.afterMs))
+    }catch(e){if(!e?.message)throw e;point.error=e.message}
+    return point
   }
-  return block(rows,(p,n)=>block([0,0,0,0,0],(q,m)=>{
+  const base=Array.from(cases,c=>pack(c,rows))
+  const fresh='fresh' in trial?pack(trial.fresh,reserved):undefined
+  const result=block(rows,(p,n)=>block([0,0,0,0,0],(q,m)=>{
     const decision=core.verdict(p,n,cases.length,repeats,q,m)
-    const [before,after,fixed,regressed,faster] = view(q,m)
-    const evidence = {cases:cases.length,repeats,pairs:cases.length*repeats,before,after,fixed,regressed,faster}
-    let accepted=decision>0, reason=verdicts.get(decision)
-    // A reserved case can veto a promotion. It cannot improve the original grade.
-    if ('fresh' in trial) {
-      const c=trial.fresh
-      need(slug(c.id) && !names.has(c.id) && !seen.has(key(c.input)),'The fresh case must be distinct')
-      need(Array.isArray(c.runs) && c.runs.length===repeats,'Missing fresh pairs')
-      const target=key(c.expected)
-      const correct=c.runs.every(r=>{key(r.before);return key(r.after)===target})
-      const times=c.runs.map(r=>[micros(r.beforeMs),micros(r.afterMs)])
-      const fast=times.every(([b,a])=>b>0 && a>0 && a<=2*b) &&
-        times.filter(([b,a])=>20*a<=17*b).length*5>=times.length*4
-      evidence.freshPassed=correct && (decision!==2 || fast)
-      if(accepted && !evidence.freshPassed){accepted=false;reason='fresh check failed'}
-    }
-    return {id:trial.id,profile:profile(trial.profile),tags:trial.tags,lesson:trial.lesson,
-      decision:reason,eligible:accepted,evidence,approval:digest(key(trial)).slice(0,16)}
+    return check(107,{cases:base,repeats,decision,counts:Array.from(view(q,m)),fresh,reserved})
   }))
+  return {id:trial.id,profile:trial.profile??'default',tags:trial.tags,lesson:trial.lesson,
+    ...result,approval:digest(key(trial)).slice(0,16)}
 }
 export function select(prompt,cards=[],model='default') {
-  profile(model)
-  const encode=numbers(), words=concepts(tokens(prompt.slice(0,32768))).map(encode)
-  return block(words,(p,n)=>{
-    let best=null, score=0
-    for (const c of cards) {
-      if (c.profile!==model || !c.eligible) continue
-      validate(c)
-      const weight=block(concepts(c.tags).map(encode),(q,m)=>core.rank(p,n,q,m,1))
-      if (weight>score) { best=c;score=weight }
-    }
-    return best
-  })
+  return choose('select',prompt,cards,model)[0]??null
 }
 export function brief(card) {
-  const first='FMP · First Motion Protocol. Identify the acceptance check before acting. Use the simplest reliable path. For revisions, recheck unchanged work before reuse and rebuild affected steps. For measured optimization, try another safe strategy below target. Pause above 10× and ask before further tuning.'
-  const last='Verify the result, keep passing cases intact, and report a repeatable miss for review.'
-  return card ? [first,'Relevant historical check, only if consistent with the current request:',
-    JSON.stringify(card.lesson),last].join(' ') : first+' '+last
+  return check(106,{mode:'brief',withLesson:!!card}).join(card?(JSON.stringify(card.lesson)??''):'')
 }
 
 export function creativeReview(openAxes, matchingAxes, repeated, fits) {
