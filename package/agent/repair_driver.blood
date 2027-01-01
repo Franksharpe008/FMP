@@ -1,0 +1,101 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Paths remain in the approved Python inventory. Invalid host types are
+// represented by slot zero, which is never a valid diagnostic suggestion.
+namespace agent
+
+@derive(std.Json)
+struct DriverChoice {count:u64,ids:Vec<u64>}
+fn driver_choice(q:DriverChoice) -> str {
+    let invalid="Invalid selection"
+    if q.ids.len()<1 || q.ids.len()>3 {return reject_board(invalid)}
+    let chosen=Vec.new<u64>()
+    for id in q.ids {
+        if id==0 || id>q.count || chosen.contains(id-1) {return reject_board(invalid)}
+        chosen.push(id-1)
+    }
+    std.json.encode(chosen)
+}
+
+// Withheld behavior checks must predict the independent observations.
+// A plain review goes directly to the same ordered evidence checks.
+@derive(std.Json)
+struct DriverAudit {
+    by:str="tree-audit",note:str="Current commit and bytes checked against independently reviewed patch",
+}
+@derive(std.Json)
+struct DriverVerdict {
+    @std.Json(omit_empty:true) review:Option<std.json.Value> = .None,
+    checks:Vec<ReviewVote>,permission:bool=false,@std.Json(omit_empty:true) audit:Option<DriverAudit> = .None,
+}
+
+fn driver_verdict(text:str) -> str {
+    try {
+        let q=std.json.Value.parse(text)?
+        let raw=if q.get_view("facts") is Option.Some {repair_votes(text)}
+            else {conductor_verdict(proof_field(q,"reply"))}
+        let verdict=try {std.json.decode<DriverVerdict>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        // The host must still obtain both current tickets, verify the exact
+        // tree, re-read the assignment and test the receiver's stale refusal.
+        if verdict.checks.len()==2 && verdict.checks[0].pass && verdict.checks[1].pass &&
+            verdict.checks[0].note!="" && verdict.checks[1].note!="" {verdict.audit=.Some(DriverAudit {})}
+        std.json.encode(verdict)
+    } catch {std.json.Bad {..}=>reject_board("Incomplete review")}
+}
+
+// The withheld contract never goes to the reviewer. Ordinary challenges
+// and challenges with illustrative examples admit the same predictions.
+fn driver_observations(text:str) -> str {
+    try {
+        let q=std.json.Value.parse(text)?
+        if q.get_view("names") is Option.Some {return check_examples(text)}
+        let checked=witness_request(185,text)
+        let questions=try {std.json.decode<Vec<WitnessQuestion>>(checked)?} catch {std.json.Bad {..}=>{return checked}}
+        std.json.encode(CheckedExamples {questions,examples:[]})
+    } catch {std.json.Bad {..}=>reject_board("Observed behavior disagrees with the requested contract")}
+}
+
+// The host runs the exact same control in both cases. A missed target
+// takes precedence even when the independently repeated control also fails.
+@derive(Copy,std.Json)
+struct TrialExits {target:bool,control:bool}
+@derive(std.Json)
+struct TrialGate {field:str,reason:str}
+fn trial_gate(q:TrialExits) -> str {
+    let result=if !q.target {TrialGate {field:"controlsAfterMiss",reason:"Defect remained"}}
+        else {TrialGate {field:"controlsBeforeReview",reason:if q.control {""} else {"Regression before review"}}}
+    std.json.encode(result)
+}
+
+fn repair_driver(action:i32,text:str) -> str {
+    if action==543 {return driver_observations(text)}
+    if action==542 {return driver_verdict(text)}
+    try {
+        if action==544 {return trial_gate(std.json.decode<TrialExits>(text)?)}
+        if action==540 {return driver_choice(std.json.decode<DriverChoice>(text)?)}
+        "invalid-repair-driver"
+    } catch {std.json.Bad {..}=>reject_board(if action==540 {"Invalid selection"} else {"Invalid evidence"})}
+}
+
+test "repair driver rejects duplicates, out-of-scope IDs and independent vetoes" {
+    assert driver_choice(DriverChoice {count:3,ids:[3,1]})=="[2,0]"
+    assert driver_choice(DriverChoice {count:3,ids:[1,1]}).contains("Invalid selection")
+    assert driver_choice(DriverChoice {count:3,ids:[4]}).contains("Invalid selection")
+    let verdict=driver_verdict("{\"reply\":{\"matches\":true,\"protected\":false,\"reason\":\"fixed\",\"risk\":\"unsafe\"}}")
+    let result=std.json.decode<DriverVerdict>(verdict)?
+    assert result.checks[0].pass && !result.checks[1].pass && result.audit is Option.None
+    assert driver_verdict("{\"facts\":[],\"reply\":{}}").contains("Expect 3-8 observations")
+}
+
+test "repair driver never sends hidden expectations with a public question" {
+    let packet="{\"facts\":[{\"kind\":\"issue\",\"question\":\"Works?\",\"folded\":\"works?\",\"expected\":true,\"printable\":true,\"length\":6},{\"kind\":\"control\",\"question\":\"Stable?\",\"folded\":\"stable?\",\"expected\":true,\"printable\":true,\"length\":7},{\"kind\":\"issue\",\"question\":\"Crashes?\",\"folded\":\"crashes?\",\"expected\":false,\"printable\":true,\"length\":8}],\"observed\":[true,true,false]}"
+    let response=driver_observations(packet)
+    assert response.contains("Works?") && !response.contains("expected") && !response.contains("observed")
+    assert driver_observations(packet.replace("true,true,false","true,true,true")).contains("disagrees")
+}
+
+test "repair driver gives missed targets priority over control regressions" {
+    assert trial_gate(TrialExits {target:false,control:false}).contains("Defect remained")
+    assert trial_gate(TrialExits {target:false,control:true}).contains("controlsAfterMiss")
+    assert trial_gate(TrialExits {target:true,control:false}).contains("Regression before review")
+    assert std.json.decode<TrialGate>(trial_gate(TrialExits {target:true,control:true}))?.reason==""
+}

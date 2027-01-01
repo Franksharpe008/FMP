@@ -1,0 +1,88 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Build static launch policy only after checking provider and role. No model,
+// manifest argv, credentials, home path or untrusted prompt enters the flags.
+namespace agent
+
+@derive(Copy,std.Json)
+struct Repair46Local {temperature:u64=0,num_ctx:u64=12288,num_predict:u64=900}
+@derive(std.Json)
+struct Repair46Transport {
+    @std.Json(flatten:true) plan:RolePlan,
+    @std.Json(omit_empty:true) options:Option<Repair46Local> = .None,
+    @std.Json(omit_empty:true) flags:Option<Vec<str>> = .None,
+    @std.Json(omit_empty:true) items:Option<Vec<str>> = .None,
+}
+
+fn repair46_transport(q:RoleInput) -> str {
+    let raw=role_plan(q)
+    // Includes the special over-budget precedence for denied example reviews.
+    let plan=try {std.json.decode<RolePlan>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let launch=Repair46Transport {plan:plan.clone()}
+    if q.provider=="local" {
+        launch.options=.Some(Repair46Local {})
+    } else if q.provider=="codex-once" && (q.role=="diagnose" || q.role=="edit") {
+        let flags:Vec<str>=["exec","--ephemeral","--ignore-user-config","--skip-git-repo-check","--sandbox","read-only"]
+        for feature in ["apps","plugins","shell_tool","unified_exec","shell_snapshot"] {
+            flags.push("--disable")
+            flags.push(feature.clone())
+        }
+        flags.push("-c")
+        flags.push("web_search=\"disabled\"")
+        flags.push("-c")
+        flags.push("model_reasoning_effort=\"${plan.policy.effort}\"")
+        launch.flags=.Some(flags)
+        launch.items=.Some(["reasoning","agent_message","plan"])
+    } else {return reject_board("No permitted provider")}
+    std.json.encode(launch)
+}
+
+@derive(std.Json)
+struct Repair46Open {
+    @std.Json(flatten:true) search:SearchOpening,
+    env:Map<str,str>,git:Vec<str>,
+}
+
+fn repair46_start(q:SearchInput) -> str {
+    let raw=prepare_search(q)
+    if q.start is Option.None {return raw}
+    let search=try {std.json.decode<SearchOpening>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let env:Map<str,str> = Map.new()
+    env.insert("FMP_PERSON","conductor")
+    env.insert("FMP_PROFILE","repair")
+    env.insert("FMP_PROJECT","isolated")
+    env.insert("GIT_CONFIG_GLOBAL","/dev/null")
+    env.insert("GIT_CONFIG_NOSYSTEM","1")
+    env.insert("GIT_TERMINAL_PROMPT","0")
+    let git=Vec.new<str>()
+    for setting in ["user.name=FMP","user.email=local@invalid","core.hooksPath=/dev/null"] {
+        git.push("-c")
+        git.push(setting.clone())
+    }
+    std.json.encode(Repair46Open {search,env,git})
+}
+
+fn repair46_request(action:i32,text:str) -> str {
+    try {
+        if action==610 {return repair46_transport(std.json.decode<RoleInput>(text)?)}
+        if action==611 {return repair46_start(std.json.decode<SearchInput>(text)?)}
+        if action==612 {return repair46_structure(std.json.decode<Repair46Structure>(text)?)}
+        if action==613 {return repair46_lengths(std.json.decode<Repair46Reading>(text)?)}
+        if action==614 {return repair46_shape(std.json.decode<str>(text)?)}
+        "invalid-repair-step"
+    } catch {std.json.Bad {..}=>reject_board(match action {
+        611=>"Unknown local decision stage",612 | 614=>"Invalid structural request",_=>"Invalid repair observations"
+    })}
+}
+
+test "only one-shot diagnostics or edits can obtain an isolated remote launch" {
+    let unsupported=repair46_transport(RoleInput {role:"review",provider:"codex-once"})
+    assert !unsupported.contains("flags")
+    for role in ["diagnose","edit"] {
+        let q=RoleInput {role:role.clone(),provider:"codex-once"}
+        let spec=std.json.decode<Repair46Transport>(repair46_transport(q))?
+        let flags=spec.flags ?? []
+        assert flags.contains("read-only") && flags.contains("web_search=\"disabled\"")
+        assert flags.contains("unified_exec") && !flags.contains("write")
+        assert (spec.items ?? []).len()==3
+    }
+}

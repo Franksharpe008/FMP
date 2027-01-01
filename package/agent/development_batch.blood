@@ -1,0 +1,139 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host keeps all commands, output, source bytes and the private journal.
+// Its complete delta count includes paths omitted from the planned subset.
+namespace agent
+
+@derive(std.Json)
+struct PlannedTaskFiles {
+    files:Vec<str>,tests:Vec<str>,
+    red:Option<RunMark> = .None,green:Option<RunMark> = .None,confirm:str="",mustChange:str="",
+}
+@derive(std.Json)
+struct CheckPreparation {
+    board:BoardRequest,action:str,tasks:Vec<PlannedTaskFiles>,commands:Vec<WorkspaceCommand>,
+    grouped:bool,observed:Vec<CheckedFile>,changed:Option<u64> = .None,
+    tree:str="",approved:str="",baseline:str="",
+}
+
+fn check_preparation(q:CheckPreparation) -> str {
+    let invalid="invalid-checks"
+    let paths=Map.new<str,u64>()
+    let changes=Vec.new<str>()
+    for i in 0..q.observed.len() {
+        let entry=q.observed[i]
+        if paths.contains(entry.name) {return invalid}
+        paths.insert(entry.name.clone(),i)
+        if entry.prior.as_str()!=entry.now {changes.push(entry.name.clone())}
+    }
+    let tasks=Vec.new<WorkspaceTask>()
+    let used=Set.new<str>()
+    for task in q.tasks {
+        let red=task.red ?? RunMark {}
+        let green=task.green ?? RunMark {}
+        let mark=RunMark {command:red.command.clone(),tests:red.tests.clone(),files:green.files.clone(),
+            snapshot:green.snapshot.clone(),confirm:task.confirm.clone(),feedback:task.mustChange.clone()}
+        let row=WorkspaceTask {mark,files:[],tests:[]}
+        for path in task.files {
+            let i=paths.get(path) ?? return invalid
+            used.insert(path.clone())
+            row.files.push(q.observed[i].clone())
+        }
+        for path in task.tests {
+            let i=paths.get(path) ?? return invalid
+            used.insert(path.clone())
+            row.tests.push(q.observed[i].clone())
+        }
+        tasks.push(row)
+    }
+    if used.len()!=q.observed.len() {return invalid}
+    // An unplanned change invalidates any launch requiring a consistent tree.
+    // Let the ordinary launch rules decide when that check occurs, preserving
+    // precedence between missing commands, invalid phases and stale evidence.
+    let changed:Option<Vec<str>> = .None
+    if changes.len()<=2048 && q.changed==.Some(changes.len()) {changed=.Some(changes)}
+    workspace_launches(WorkspaceChecks {action:q.action.clone(),board:q.board.clone(),tasks,
+        commands:q.commands.clone(),grouped:q.grouped,changed,tree:q.tree.clone(),
+        approved:q.approved.clone(),baseline:q.baseline.clone()})
+}
+
+@derive(std.Json)
+struct BoardSummary {board:BoardRequest,tokens:Vec<str>,revision:u64,branch:str}
+@derive(std.Json)
+struct ActiveTask {
+    id:str,
+    @std.Json(omit_empty:true) worker:Option<str> = .None,
+    state:str,token:str,next:str,
+}
+@derive(std.Json)
+struct CurrentBoard {
+    revision:u64,phase:str,branch:str,available:Vec<str>,active:Vec<ActiveTask>,
+    blocked:Vec<str>,done:Vec<str>,branchReview:str,permission:bool=false,
+}
+fn current_board(q:BoardSummary) -> str {
+    if !q.board.team {return reject_board("Start a team design before requesting the board")}
+    if q.board.tasks.len()!=q.tokens.len() {return "invalid-board"}
+    let raw=inspect_board(q.board)
+    let board=try {std.json.decode<BoardDecision>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let active=Vec.new<ActiveTask>()
+    for entry in board.active {
+        let task=q.board.tasks[entry.index]
+        let item=ActiveTask {id:task.id.clone(),state:task.state.clone(),
+            token:q.tokens[entry.index].clone(),next:entry.next.clone()}
+        if task.worker.len>0 {item.worker=.Some(task.worker.clone())}
+        active.push(item)
+    }
+    std.json.encode(CurrentBoard {revision:q.revision,phase:q.board.phase.clone(),branch:q.branch.clone(),
+        available:board.available.clone(),active,blocked:board.blocked.clone(),done:board.done.clone(),
+        branchReview:board.branchReview.clone()})
+}
+
+// All dispatched packets use the same prerequisite ledger and revision.
+// This projection contains no unassigned task details, only their proof IDs.
+@derive(std.Json)
+struct AssignmentBatch {
+    revision:u64,design:ProposedDesign,tasks:Vec<std.json.Value>,proofs:Map<str,str>,
+}
+@derive(std.Json)
+struct AssignmentResponses {packets:Vec<AssignmentPacket>,permission:bool=false}
+fn assignment_batch(q:AssignmentBatch) -> str {
+    if q.tasks.len()==0 || q.tasks.len()>32 {return "invalid-assignment"}
+    let packets=Vec.new<AssignmentPacket>()
+    for row in q.tasks {
+        let raw=assignment_answer(AssignmentRequest {revision:q.revision,design:q.design.clone(),
+            task:row.clone(),proofs:q.proofs.clone()})
+        if raw.len>262144 {return "invalid-assignment"}
+        let reply=try {std.json.decode<AssignmentAnswer>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        packets.push(reply.packet)
+    }
+    std.json.encode(AssignmentResponses {packets})
+}
+
+fn development_batch(action:i32,text:str) -> str {
+    try {
+        if action==450 {return check_preparation(std.json.decode<CheckPreparation>(text)?)}
+        if action==451 {return current_board(std.json.decode<BoardSummary>(text)?)}
+        assignment_batch(std.json.decode<AssignmentBatch>(text)?)
+    } catch {std.json.Bad {..}=>"invalid-development-batch"}
+}
+
+test "a partial observation never hides changes elsewhere or overrides command checks" {
+    let board=BoardRequest {phase:"build",team:false,assignments:.None,tasks:[BoardItem {id:"one",state:"open"}]}
+    let command=WorkspaceCommand {key:"one",task:"run",suite:"",signal:probe_text("missing")}
+    let q=CheckPreparation {board,action:"red",tasks:[PlannedTaskFiles {files:["src"],tests:["check"]}],
+        observed:[CheckedFile {name:"src"},CheckedFile {name:"check",now:.Some("added")}],
+        commands:[command],changed:.Some(1),grouped:false}
+    let reply=std.json.decode<WorkspaceLaunches>(check_preparation(q))?
+    assert reply.items.len()==1 && !reply.permission
+    q.changed=.Some(2)
+    assert check_preparation(q).contains("Unplanned change")
+    q.commands[0].task=""
+    assert check_preparation(q).contains("explicit test command")
+}
+
+test "board tokens stay attached to their own assignments after filtering" {
+    let board=BoardRequest {phase:"build",team:true,assignments:.None,tasks:[
+        BoardItem {id:"first",state:"done"},BoardItem {id:"second",state:"claimed",worker:"agent"}]}
+    let q=BoardSummary {board,tokens:["old","current"],revision:4,branch:"branch"}
+    let result=std.json.decode<CurrentBoard>(current_board(q))?
+    assert result.active.len()==1 && result.active[0].token=="current" && !result.permission
+}

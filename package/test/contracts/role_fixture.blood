@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// The command and the live protocol checks stay with the isolated worker.
+// Only its test data, including the intentional errors, is prepared here.
+@derive(std.Json)
+struct WorkerDiagnosis {
+    files:Vec<i32>,cause:str,symbols:Vec<str>,trigger:str,expected:str,contrast:str,approach:str,alternative:str,
+}
+
+@derive(std.Json)
+struct WorkerChange {file:str,before:str,after:str,owner:str}
+
+@derive(std.Json)
+struct WorkerProposal {
+    decision:str="propose",missing_context:str="",expected:str,preserve:str="one",edits:Vec<WorkerChange>,
+}
+
+@derive(std.Json)
+struct WorkerReview {matches:bool=true,protected:bool=true,reason:str,risk:str}
+
+@derive(std.Json)
+struct WorkerResponses {diagnose:WorkerDiagnosis,edit:WorkerProposal,review:WorkerReview}
+
+fn worker_responses(suite:i32,mode:str) -> WorkerResponses {
+    if suite==49 {
+        let quote=WorkerDiagnosis {
+            files:[if mode=="outside" {2} else {1}],cause:"Adds one when quantity should be doubled",
+            symbols:[if mode=="invented" {"gone"} else {"quote"}],trigger:"quote of 5",expected:"10",
+            contrast:"quote of one remains two",approach:"Change calculation",alternative:"Normalize after calculation",
+        }
+        let fix=WorkerChange {file:"price.py",before:"n + 1",after:if mode=="miss" {"n * 3"} else {"n * 2"},owner:"quote"}
+        let opinion=WorkerReview {matches:mode!="reject",protected:mode!="risk",reason:"Examined change",risk:"Checked alternate"}
+        return WorkerResponses {diagnose:quote,edit:WorkerProposal {expected:"double",edits:[fix]},review:opinion}
+    }
+    if suite==50 {
+        let cost=WorkerDiagnosis {
+            files:[1,2,3],cause:"total.py:cost uses addition",symbols:["view"],trigger:"cost(5)",expected:"ten",
+            contrast:"one maps to two",approach:"double",alternative:"add twice",
+        }
+        let fix=WorkerChange {file:"total.py",before:"n + 1",after:"n * 2",owner:"cost"}
+        let opinion=WorkerReview {protected:mode!="reject",reason:"correction",risk:"boundary"}
+        return WorkerResponses {diagnose:cost,edit:WorkerProposal {expected:"ten",edits:[fix]},review:opinion}
+    }
+    let asset=WorkerDiagnosis {
+        files:[1],symbols:["Item"],trigger:"viewer 4",contrast:"viewer 1",cause:"wrong offset",expected:"8",
+        approach:"multiply by two",alternative:"avoid offset",
+    }
+    let fix=WorkerChange {file:"viewer.py",owner:"_render_Asset",before:"x+1",after:"x*2"}
+    let change=WorkerProposal {expected:"8",preserve:"1 maps to 2",edits:[fix]}
+    if mode=="hold" {change.decision="hold";change.edits=[];change.missing_context="Need the parent caller"}
+    let opinion=WorkerReview {protected:mode!="veto",reason:"examined output",risk:"checked boundary"}
+    WorkerResponses {diagnose:asset,edit:change,review:opinion}
+}

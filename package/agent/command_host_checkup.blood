@@ -1,0 +1,71 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Synthetic checks for the installed CLI. Each filename exercise runs in
+// a separate process, with the third using a different project identity.
+namespace agent
+
+@derive(std.Json)
+struct FilenameExercise {names:Vec<str>,project:str="delivery"}
+@derive(std.Json)
+struct ExerciseRow {
+    id:str,run:str="2",value:str,
+    @std.Json(omit_empty:true) keep:Option<bool> = .None,
+}
+@derive(std.Json)
+struct InstallationCases {
+    files:Vec<FilenameExercise>,runs:Vec<Vec<str>>,
+    expected:Vec<ExerciseRow>,broken:Vec<ExerciseRow>,corrected:Vec<ExerciseRow>,
+}
+
+fn installation_cases() -> InstallationCases {
+    let a=ExerciseRow {id:"A",value:"3"}
+    let b=ExerciseRow {id:"B",value:"6"}
+    let first=a.clone()
+    let second=b.clone()
+    first.keep=.Some(false)
+    second.keep=.Some(true)
+    InstallationCases {
+        files:[FilenameExercise {names:["North.CSV","South.csv","South.csv.tmp"]},
+            FilenameExercise {names:["West.CsV","East.csv.bak","South.CSV"]},
+            FilenameExercise {names:["Other.csv"],project:"other-project"}],
+        runs:[["007","run2","007","run1"],["007","run2","007","run2"]],
+        expected:[first,second],broken:[a.clone(),a.clone()],corrected:[a,b],
+    }
+}
+
+@derive(std.Json)
+struct FileExerciseResult {attempts:Vec<str>,matches:Vec<str>,first:str}
+@derive(std.Json)
+struct CheckedInstallation {
+    files:Vec<FileExerciseResult>,flags:Vec<bool>,findings:Vec<Vec<str>>,state:str,
+}
+@derive(std.Json)
+struct ObservedExercise {methods:Vec<str>,correctFiles:Vec<str>}
+@derive(std.Json)
+struct IndependentProject {first:str}
+@derive(std.Json)
+struct InstallationReport {
+    passed:bool=true,scope:str="Local synthetic checks in a temporary store",
+    firstTask:ObservedExercise,newProcess:ObservedExercise,separateProject:IndependentProject,
+    restart:str="stale run detected",batch:str="missing and duplicate detected, corrected batch clean",
+    hostActivation:str="untested",modelCalls:u64=0,
+}
+
+fn observed_exercise(row:FileExerciseResult) -> ObservedExercise {
+    ObservedExercise {methods:row.attempts.clone(),correctFiles:row.matches.clone()}
+}
+
+fn check_installation(text:str) -> str {
+    if text=="null" {return std.json.encode(installation_cases())}
+    let failure=reject_board("Installation check failed. Review the package and runtime.")
+    let q=try {std.json.decode<CheckedInstallation>(text)?} catch {std.json.Bad {..}=>{return failure}}
+    if q.files.len()!=3 || q.flags!=[true,false] || q.findings!=[["duplicate","A"],["missing","B"]] ||
+        q.state!="clean" {return failure}
+    let first=q.files[0]
+    let follow=q.files[1]
+    let other=q.files[2]
+    if first.attempts!=["literal","folded"] || first.matches!=["North.CSV","South.csv"] ||
+        follow.attempts!=["folded"] || follow.matches!=["West.CsV","South.CSV"] ||
+        other.first!="literal" || other.matches!=["Other.csv"] {return failure}
+    std.json.encode(InstallationReport {firstTask:observed_exercise(first),newProcess:observed_exercise(follow),
+        separateProject:IndependentProject {first:other.first.clone()}})
+}

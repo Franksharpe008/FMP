@@ -4,13 +4,9 @@ import {stableJSON} from '../../skills/fmp/scripts/engine.mjs'
 import {reconcileWithAgent,reconcile} from '../../skills/fmp/scripts/reconcile.mjs'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {mkdtempSync,rmSync} from 'node:fs'
-import {join} from 'node:path'
-import {tmpdir} from 'node:os'
-import {createHash} from 'node:crypto'
+import {hash,models,packet,answerList} from '../local.mjs'
+import {session} from '../session.mjs'
 import assert from 'node:assert/strict'
-const base='http://127.0.0.1:11434/api'
-const hash=obj=>createHash('sha256').update(JSON.stringify(obj)).digest('hex')
 const same=(answer,labels)=>Array.isArray(answer)&&grade(labels,answer.map(pair=>pair.join('|'))).correct
 async function evaluate(model,{kind,n,seed},mode){
   const {batch,issues}=casesFor(kind,n,seed)
@@ -19,14 +15,10 @@ async function evaluate(model,{kind,n,seed},mode){
     calls++
     try{
       const request=message(model,'transfer',stableJSON(input))
-      const resp=await fetch(base+'/chat',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
-        headers:{'content-type':'application/json'},body:JSON.stringify(request)})
-      const json=await resp.json()
-      if(!resp.ok||!json.done||json.model!==model)throw Error('Local request incomplete')
+      const json=await packet(request,20000)
       try{
-        if(json.done_reason==='length')throw Error()
-        const list=JSON.parse(json.message.content).findings
-        if(!Array.isArray(list)||list.some(x=>typeof x!=='string'||x.split('|').length!==2))throw Error()
+        const list=answerList(json)
+        if(list.some(x=>typeof x!=='string'||x.split('|').length!==2))throw Error()
         raw=list.map(x=>x.split('|'))
       }catch{malformed=true;raw=null}
       return raw
@@ -51,11 +43,10 @@ if(process.argv[2]==='child'){
   console.log(JSON.stringify(await evaluate(plan.models[which],tasks[idx],mode)))
 }else{
   if(process.argv[2]!=='--local-models')throw Error('Run with --local-models to test the two installed local models')
-  const installed=(await (await fetch(base+'/tags',{redirect:'error',signal:AbortSignal.timeout(3000)})).json()).models
+  const installed=await models(3000)
   for(const model of plan.models)assert.ok(installed.some(m=>m.name===model))
   for(const rep of [0,1]){
-    const home=mkdtempSync(join(tmpdir(),'fmp-compare-'))
-    try{
+    await session('fmp-compare-',home=>{
       for(const [which,model] of plan.models.entries()){
         const modelDigest=installed.find(m=>m.name===model).digest
         for(const [idx,{kind,n,order}] of trialRows('transfer',which,rep).entries()){
@@ -72,6 +63,6 @@ if(process.argv[2]==='child'){
           console.log(JSON.stringify(row))
         }
       }
-    }finally{rmSync(home,{recursive:true,force:true})}
+    })
   }
 }

@@ -18,7 +18,7 @@ fn csv_fixture(side:str,rows:str) needs {Api} fails {std.json.Bad,std.Malformed}
 
 fn onboard_cases(id:i32) -> bool needs {Api} fails {std.json.Bad,std.Malformed} {
     if id==3 {
-        let result=accepted("checkup",.Null)?
+        let result=checked_output(invoke("checkup",.Null)?)?
         for key in ["verified","staleRejected","failingTestObserved"] {expect(result,key,"true")?}
         return invoke("files",.Null)?==std.json.Value.parse("[]")?
     }

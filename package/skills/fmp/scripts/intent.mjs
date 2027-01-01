@@ -19,14 +19,17 @@ export function facts(c,recall=false){
 export function validate(card){
   check(106,{mode:'validate',cards:[facts(card)]})
 }
+export function query(prompt){
+  const task=fold(prompt.slice(0,32768))
+  return {task:task.toWellFormed(),terms:task.match(/[\p{L}\p{N}]+/gu)??[]}
+}
 export function choose(mode,prompt,cards,model,limit=1){
   profile(model)
   const active=[]
   for(const c of cards)if(c.profile===model&&(mode==='focus'?c.eligible===true:c.eligible))active.push(c)
   if(mode==='recall'&&!active.length)return []
-  const recall=mode==='recall',task=fold(prompt.slice(0,32768))
-  const picked=check(106,{mode,model,limit,task:recall?task.toWellFormed():undefined,
-    terms:task.match(/[\p{L}\p{N}]+/gu)??[],cards:active.map(c=>facts(c,recall))})
+  const recall=mode==='recall',{task,terms}=query(prompt)
+  const picked=check(106,{mode,model,limit,terms,task:recall?task:undefined,cards:active.map(c=>facts(c,recall))})
   return picked.map(i=>active[i])
 }
 export function recall(prompt,cards,model='default'){

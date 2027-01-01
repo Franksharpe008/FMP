@@ -1,9 +1,7 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Rank approved source text, never execute it. A map cannot authorize an edit.
-import {need,rel,id,stamp} from './dev-workspace.mjs'
-import {isDeepStrictEqual} from 'node:util'
+import {worktree,verifiedSources,stamp,keys} from './dev-workspace.mjs'
 import {advise} from './advisor.mjs'
-const order=(a,b)=>a.file<b.file?-1:a.file>b.file?1:0
 // Preserve JS case folding and whitespace for non-ASCII characters. Original
 // case still matters for declaration and import prefixes in the Blood scan.
 const lexical=s=>s.replace(/[^\x09-\x0d\x20-\x7e]+/g,v=>v.toLowerCase().replace(/\s/gu,'\r').replace(/[^a-z\r]/g,'?'))
@@ -19,24 +17,16 @@ function shortlist(issue,sources){
 }
 import {prioritize} from './retro-evidence.mjs'
 export function focus(req,verify=false,mode='original'){
- need(req&&Object.keys(req).sort().join(' ')===(verify?'issue prior sources task':'issue sources task'),'Only issue, task and approved sources are accepted')
- const {task,issue,sources}=req
- id(task)
- need(typeof issue==='string'&&issue.trim()&&issue.length<=65536&&!issue.includes('\0'),'Supply a bounded issue description')
- need(Array.isArray(sources)&&sources.length>0&&sources.length<=512,'Supply an explicit source set')
- const paths=new Set()
- let bytes=0
- for(const src of sources){
-  need(src&&Object.keys(src).sort().join(' ')==='file source','Invalid source')
-  const file=rel(src.file)
-  need(/^[a-zA-Z0-9_][\w./-]*\.py$/.test(file)&&!/(^|\/)(tests?|test_[^/]*|[^/]*_test\.py)(\/|$)/i.test(file)&&!paths.has(file),'Use unique Python source paths outside test directories')
-  paths.add(file)
-  need(typeof src.source==='string'&&!src.source.includes('\0')&&(bytes+=Buffer.byteLength(src.source))<=2000000,'Invalid or excessive source bytes')
- }
- const files=sources.map(({file,source})=>({file,source})).sort(order)
+ const {task,issue,sources}=req??{}
+ const name=x=>typeof x==='string'&&x.length<240?x:''
+ const size=typeof issue==='string'&&!issue.includes('\0')&&issue.trim()?issue.length:0
+ const rows=Array.isArray(sources)&&sources.length<=512?sources.map(src=>
+  keys(src)==='file source'?{file:name(src.file),bytes:typeof src.source==='string'&&!src.source.includes('\0')?Buffer.byteLength(src.source):null}:null):[]
+ const fields=keys(req)
+ const {order}=worktree(553,{task:name(task),size,verify:!!verify,rows,
+  keys:/^issue (prior )?sources task$/.test(fields)?fields:''})
+ const files=order.map(i=>({file:sources[i].file,source:sources[i].source}))
  const candidates=mode==='snapshot'&&!verify?[]:mode==='priority'?prioritize(issue,files):shortlist(issue,files)
  const result={format:'fmp/focus/1',task,snapshot:stamp([task,issue,files]),candidates,permission:false}
- if(!verify)return result
- need(isDeepStrictEqual(result,req.prior),'Changed source, issue, assignment or proposed map. Recompute.')
- return {task,matched:true,permission:false}
+ return verify?verifiedSources(result,req.prior):result
 }

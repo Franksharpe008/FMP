@@ -1,0 +1,52 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// An equal binding power ends an operand. This makes subtraction and
+// division left-associative and keeps arithmetic in the reader's Decimal context.
+fn formula_binding() -> Map<str,u64> {
+    let binding:Map<str,u64> = Map.new()
+    let groups=["+ -","* /"]
+    for i in 0..groups.len() {
+        for op in groups[i].split(" ") {binding.insert(op.clone(),i+1)}
+    }
+    binding
+}
+
+@derive(std.Json)
+struct TableGuide {
+    readers:Map<str,str>,
+    cells:Map<str,Vec<str>>,
+    columns:Vec<str>,
+}
+
+fn table_guide() -> TableGuide {
+    let readers:Map<str,str> = Map.new()
+    for family in ["lines txt","csv csv","tsv tsv","json json","records jsonl ndjson","sheet xlsx"] {
+        let words=family.split(" ")
+        for i in 1..words.len() {readers.insert(".${words[i]}",words[0].clone())}
+    }
+    // Empty lists reject every format. Unlisted cell types still go through
+    // the reader's identifier checks. No spreadsheet expression is executed.
+    let cells:Map<str,Vec<str>> = Map.new()
+    cells.insert("e",[])
+    cells.insert("f",[])
+    cells.insert("n",["General","0"])
+    TableGuide {readers,cells,columns:["key","revision","status"]}
+}
+
+test "decimal operations bind in left associative groups" {
+    let binding=formula_binding()
+    assert binding.get("+")?==binding.get("-")?
+    assert binding.get("*")?==binding.get("/")?
+    assert (binding.get("/") ?? 0)>(binding.get("+") ?? 0)
+    assert (binding.get("^") ?? 0)==0
+}
+test "spreadsheet expressions and formatted numbers cannot supply identifiers" {
+    let plan=table_guide()
+    assert (plan.readers.get(".ndjson") ?? "")=="records"
+    assert (plan.readers.get(".xlsm") ?? "")==""
+    let formulas=plan.cells.get("f") ?? ["x"]
+    assert formulas.len()==0
+    let number=plan.cells.get("n") ?? []
+    assert number.contains("General") && !number.contains("0000")
+}

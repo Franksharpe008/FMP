@@ -1,0 +1,76 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A group can revoke several dependents before a later check writes its
+// own result. Keep the exact order of sets, deletions and reinsertions.
+// Only the controller holds the journal object and its original bytes.
+namespace agent
+
+@derive(std.Json)
+struct Runner46Journal {
+    edits:Vec<Vec<std.json.Value>> = [],
+    capture:bool=false,
+    fields:std.json.Value= .Null,
+    events:Vec<std.json.Value> = [],
+    checks:Vec<RecordedCheck> = [],
+    failed:bool=false,
+    reuse:bool=false,
+    permission:bool=false,
+}
+
+fn runner46_fields(mut plan:Runner46Journal,index:u64,fields:std.json.Value) {
+    match fields {
+        .Object {keys,values} => {
+            for i in 0..keys.len() {
+                plan.edits.push([std.json.Value.from_u64(index),probe_text(keys[i]),values[i].clone()])
+            }
+        },
+        _=>{},
+    }
+}
+
+fn runner46_write(mut plan:Runner46Journal,change:WorkUpdate) {
+    // A successful baseline is always an individual check. Its snapshot
+    // is attached by reference, ahead of the first write to the journal.
+    if change.capture {plan.capture=true}
+    runner46_fields(mut plan,0,change.project)
+    runner46_fields(mut plan,1,change.branch)
+    for task in change.tasks {runner46_fields(mut plan,task.index+2,task.fields)}
+}
+
+fn runner46_journal(batch:bool,text:str) -> str {
+    let plan=Runner46Journal {}
+    if batch {
+        let raw=development_request(176,text)
+        if raw.len>262144 {return "invalid-check-size"}
+        let result=try {std.json.decode<TrialDecision>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        if result.changes.len()==0 {return raw}
+        for change in result.changes {runner46_write(mut plan,change)}
+        plan.events=result.events
+        plan.checks=result.checks
+        plan.failed=result.failed
+        plan.reuse=result.reuse
+    } else {
+        let raw=development_flow(366,text)
+        if raw.len>32768 {return "invalid-edit-size"}
+        let result=try {std.json.decode<RecordedAction>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        runner46_write(mut plan,result.change)
+        plan.fields=result.fields
+    }
+    std.json.encode(plan)
+}
+
+fn runner46_request(action:i32,text:str) -> str {
+    if action==690 || action==691 {return runner46_journal(action==691,text)}
+    "invalid-runner"
+}
+
+test "runner46 preserves revoked fields and the order of overlapping task edits" {
+    let clear=std.json.Value.parse("{\"quality\":null,\"green\":null}")?
+    let redo=std.json.Value.parse("{\"green\":{\"files\":\"new\"}}")?
+    let plan=Runner46Journal {}
+    let update=WorkUpdate {project:std.json.Value.parse("{\"final\":null}")?,
+        branch:std.json.Value.parse("{\"review\":null}")?,tasks:[
+            TaskUpdate {index:2,fields:clear},TaskUpdate {index:2,fields:redo}],capture:false}
+    runner46_write(mut plan,update)
+    assert !plan.capture && !plan.permission
+    assert std.json.encode(plan.edits)=="[[0,\"final\",null],[1,\"review\",null],[4,\"quality\",null],[4,\"green\",null],[4,\"green\",{\"files\":\"new\"}]]"
+}

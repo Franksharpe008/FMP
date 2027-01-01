@@ -1,0 +1,137 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Use one validated history snapshot per opening. Return indices into the
+// original host records, never reconstructed evidence or file locations.
+namespace agent
+
+@derive(std.Json)
+struct StartupRequest {
+    tag:str="",
+    hook:bool,
+    prompt:bool,
+    attach:str="",
+    model:str,
+    size:u64=0,
+    nonblank:bool=false,
+}
+
+@derive(std.Json)
+struct StartupRead {pre:bool,memory:str,discover:bool,context:bool}
+
+fn startup_read(q:StartupRequest) -> str {
+    let raw=front_entry(EntryFacts {kind:"read",tag:q.tag.clone(),hook:q.hook,prompt:q.prompt,attach:q.attach.clone()})
+    let read=try {std.json.decode<EntryRead>(raw)?} catch {std.json.Bad {..} => {return raw}}
+    if !lesson_id(q.model) {return reject_board("Use a short model profile without spaces")}
+    std.json.encode(StartupRead {pre:read.pre,memory:read.memory,
+        discover:!read.pre && q.nonblank && q.size<=8192,context:!read.pre && q.size<=32768})
+}
+
+@derive(std.Json)
+struct StartupHistory {items:Vec<StoredLesson>,model:str,terms:Vec<str>}
+
+fn startup_history(q:StartupHistory) -> str {
+    let raw=toolkit_history(HistoryAccess {action:"list",items:q.items.clone()})
+    let active=try {std.json.decode<HistorySelection>(raw)?} catch {std.json.Bad {..} => {return raw}}
+    let lookup=LessonQuery {mode:"select",model:q.model.clone(),terms:q.terms.clone()}
+    for i in active.indices {lookup.cards.push(q.items[i].facts.clone())}
+    let result=lesson_choices(lookup)
+    let chosen=try {std.json.decode<Vec<u64>>(result)?} catch {std.json.Bad {..} => {return result}}
+    let selected=HistorySelection {indices:[]}
+    for i in chosen {selected.indices.push(active.indices[i])}
+    std.json.encode(selected)
+}
+
+// A missing, stale or malformed pinned note must not displace a good note.
+// Grade the complete index first. A local match always has priority.
+@derive(std.Json)
+struct VaultCheck {
+    count:u64,
+    cards:Vec<LessonFacts>,
+    model:str="",
+    task:str="",
+    terms:Vec<str> = [],
+}
+
+@derive(std.Json)
+struct VaultSelection {indices:Vec<u64>,status:str}
+
+fn startup_vault(q:VaultCheck) -> str {
+    if q.count>24 || q.cards.len()>q.count {return "invalid-library"}
+    let indices=Vec.new<u64>()
+    let lookup=LessonQuery {mode:"recall",model:q.model.clone(),terms:q.terms.clone(),task:q.task.clone()}
+    for i in 0..q.cards.len() {
+        let card=q.cards[i]
+        if lesson_choices(LessonQuery {mode:"validate",cards:[card.clone()]})!="[]" {continue}
+        indices.push(i)
+        if q.model!="" {lookup.cards.push(card.clone())}
+    }
+    let status=if indices.len()==q.count {"verified"} else {"review needed"}
+    if q.model=="" {return std.json.encode(VaultSelection {indices,status})}
+    let raw=lesson_choices(lookup)
+    let chosen=try {std.json.decode<Vec<u64>>(raw)?} catch {std.json.Bad {..} => {return raw}}
+    let selected=VaultSelection {indices:[],status}
+    for i in chosen {selected.indices.push(indices[i])}
+    std.json.encode(selected)
+}
+
+fn startup_request(action:i32,text:str) -> str {
+    if action==382 || action==383 {return prompt_opening(action,text)}
+    try {
+        if action==379 {return startup_read(std.json.decode<StartupRequest>(text)?)}
+        if action==380 {return startup_history(std.json.decode<StartupHistory>(text)?)}
+        if action==381 {return startup_vault(std.json.decode<VaultCheck>(text)?)}
+        "invalid-opening"
+    } catch {std.json.Bad {..} => "invalid-opening"}
+}
+
+// Both prompt-only hosts receive the same automatic cue. They only differ
+// in their output contract. Abstention means no hook output or injection.
+@derive(std.Json)
+struct PromptMessage {systemMessage:str}
+@derive(std.Json)
+struct PromptStep {systemMessage:PromptMessage}
+@derive(std.Json)
+struct PromptSteps {injectSteps:Vec<PromptStep>}
+
+fn prompt_opening(action:i32,text:str) -> str {
+    let cue=automatic(text)
+    if cue.len==0 {return "{}"}
+    if action==382 {
+        return std.json.encode(HookReply {hookSpecificOutput:HookContext {hookEventName:"UserPromptSubmit",additionalContext:cue}})
+    }
+    std.json.encode(PromptSteps {injectSteps:[PromptStep {systemMessage:PromptMessage {systemMessage:cue}}]})
+}
+
+test "an invalid hook is rejected before inspecting the requested profile" {
+    let q=StartupRequest {hook:true,tag:"other",model:"bad profile",prompt:true}
+    assert startup_read(q).contains("Expected a prompt or tool event")
+    q.tag="UserPromptSubmit"
+    assert startup_read(q).contains("short model")
+    q.model="test"
+    q.nonblank=true
+    q.size=8193
+    q.attach="pending"
+    let read=std.json.decode<StartupRead>(startup_read(q))?
+    assert !read.discover && read.context && read.memory=="pending"
+}
+
+test "newest matching version wins and retirement blocks older guidance" {
+    let facts=LessonFacts {id:"export",profile:"editor",size:15,trimmed:15,tags:["caption","video"]}
+    let card=StoredLesson {facts,scoped:true,eligible:true,retired:false}
+    let q=StartupHistory {items:[card.clone(),card.clone(),card],model:"editor",terms:["caption","video"]}
+    q.items[0].facts.profile="writer"
+    let chosen=std.json.decode<HistorySelection>(startup_history(q))?
+    assert chosen.indices.len()==1 && chosen.indices[0]==1
+    q.items[1].retired=true
+    assert std.json.decode<HistorySelection>(startup_history(q))?.indices.len()==0
+    q.items[2].eligible=false
+    assert startup_history(q).contains("Unapproved record")
+}
+
+test "an invalid pinned note does not suppress another independently verified note" {
+    let facts=LessonFacts {id:"export",size:15,trimmed:15,tags:["caption","video"]}
+    let q=VaultCheck {count:3,cards:[facts.clone(),facts]}
+    q.cards[0].id=" "
+    let selected=std.json.decode<VaultSelection>(startup_vault(q))?
+    assert selected.indices.len()==1 && selected.indices[0]==1 && selected.status=="review needed"
+    assert prompt_opening(382,"skip FMP")=="{}" && prompt_opening(383,"skip FMP")=="{}"
+}

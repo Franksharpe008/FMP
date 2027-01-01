@@ -1,0 +1,51 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// The prompts and their order come from the existing integer exercises. The
+// last exercise has no measurements until the host actually selects a card.
+@derive(std.Json)
+struct GuidedLesson {ask:str,inputs:Vec<Vec<std.json.Value>>,challenge:str}
+
+@derive(std.Json)
+struct GuidedOrder {prompts:Vec<Vec<str>>,cases:Vec<IntegerExercise>,reserved:IntegerExercise}
+
+fn example46_order(lesson:GuidedLesson) -> str fails {std.json.Bad} {
+    let questions=integer_exercises(IntegerExamples {ask:lesson.ask.clone(),inputs:lesson.inputs.clone()})
+    let cases=std.json.decode<Vec<IntegerExercise>>(questions)?
+    let reserved=cases.pop() ?? return "invalid-lessons"
+    let prompts=Vec.new<Vec<str>>()
+    for item in cases {
+        for guided in [item.assistedFirst,!item.assistedFirst] {
+            prompts.push([item.prompt.clone(),if guided {lesson.challenge.clone()} else {""}])
+        }
+    }
+    std.json.encode(GuidedOrder {prompts,cases,reserved})
+}
+
+@derive(std.Json)
+struct GuidedReply {answer:std.json.Value,ms:std.json.Value}
+@derive(std.Json)
+struct GuidedObservations {cases:Vec<IntegerExercise>,answers:Vec<GuidedReply>}
+@derive(std.Json)
+struct GuidedPair {before:std.json.Value,after:std.json.Value,beforeMs:std.json.Value,afterMs:std.json.Value}
+@derive(std.Json)
+struct GuidedCase {id:str,input:std.json.Value,expected:std.json.Value,runs:Vec<GuidedPair>}
+
+fn example46_pairs(q:GuidedObservations) -> str {
+    if q.cases.len()!=3 || q.answers.len()!=6 {return "invalid-pairs"}
+    let cases=Vec.new<GuidedCase>()
+    for i in 0..q.cases.len() {
+        let item=q.cases[i]
+        let first=i*2
+        let base=q.answers[if item.assistedFirst {first+1} else {first}]
+        let guided=q.answers[if item.assistedFirst {first} else {first+1}]
+        let run=GuidedPair {before:base.answer.clone(),after:guided.answer.clone(),beforeMs:base.ms.clone(),afterMs:guided.ms.clone()}
+        cases.push(GuidedCase {id:"case-${i}",input:item.input.clone(),expected:item.expected.clone(),runs:[run]})
+    }
+    std.json.encode(cases)
+}
+
+test "example46 only complete independent pairs enter the trial" {
+    let q=GuidedObservations {cases:[],answers:[]}
+    assert example46_pairs(q)=="invalid-pairs"
+}

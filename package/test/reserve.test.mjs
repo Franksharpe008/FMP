@@ -1,14 +1,12 @@
-import {contracts} from './contracts.mjs'
-import {mkdtempSync,writeFileSync,rmSync,readFileSync,existsSync} from 'node:fs'
+import {isolated} from './contracts.mjs'
+import {writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
-import {tmpdir} from 'node:os'
 import {setTimeout as wait} from 'node:timers/promises'
 import {reserveOne} from '../skills/fmp/scripts/dev-reserve.mjs'
-function prepare(t){
- const root=mkdtempSync(join(tmpdir(),'fmp-ready-'))
+function prepare({cwd:root},i,t){
  const opts=process.env.NODE_OPTIONS,paths=process.env.NODE_PATH
  delete process.env.NODE_OPTIONS;delete process.env.NODE_PATH
- t.after(()=>{if(opts!==undefined)process.env.NODE_OPTIONS=opts;if(paths!==undefined)process.env.NODE_PATH=paths;rmSync(root,{recursive:true,force:true})})
+ t.after(()=>{if(opts!==undefined)process.env.NODE_OPTIONS=opts;if(paths!==undefined)process.env.NODE_PATH=paths})
  const cmd=[process.execPath,'test.cjs']
  const source=join(root,'test.cjs'),mark=join(root,'ran')
  writeFileSync(source,"require('node:fs').writeFileSync('ran','old')")
@@ -36,4 +34,4 @@ function prepare(t){
   inspect:write("require('node:assert/strict').equal(global.x,undefined);console.log(process.pid)")
  }
 }
-contracts(40,prepare)
+isolated(40,prepare)

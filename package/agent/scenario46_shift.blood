@@ -1,0 +1,38 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Keep the exact serialized answers as record values. The host will run the
+// independent exchange and receipt verification for each comparison.
+@derive(std.Json)
+struct ShiftComparison {id:str,revision:str,requestDigest:str,answer:std.json.Value,proposal:std.json.Value,first:str}
+@derive(std.Json)
+struct ShiftRecord {id:str,run:str,value:str,@std.Json(omit_empty:true) keep:Option<bool> = .None}
+@derive(std.Json)
+struct ShiftBatch {expected:Vec<ShiftRecord>,returned:Vec<ShiftRecord> = []}
+@derive(std.Json)
+struct ShiftProof {goal:str="Verify the plan for this exact shift",batch:ShiftBatch}
+@derive(std.Json)
+struct ShiftExchange {protocol:str="fmp/1",id:str,revision:str,task:ShiftProof}
+
+fn replay_shift(q:ShiftComparison) -> str {
+    let saved=ShiftRecord {id:q.id.clone(),run:q.requestDigest.clone(),value:std.json.encode(q.answer),keep:.Some(true)}
+    let requests=Vec.new<ShiftExchange>()
+    for value in [q.proposal.clone(),q.answer.clone()] {
+        let batch=ShiftBatch {expected:[saved.clone()]}
+        if value!=std.json.Value.Null {
+            batch.returned.push(ShiftRecord {id:q.id.clone(),run:q.requestDigest.clone(),value:std.json.encode(value)})
+        }
+        requests.push(ShiftExchange {id:q.id.clone(),revision:q.revision.clone(),task:ShiftProof {batch}})
+        if q.first=="accept_check" {break}
+    }
+    std.json.encode(requests)
+}
+
+test "scenario46 missing proposals stay absent until a protected correction is checked" {
+    let q=ShiftComparison {id:"job",revision:"v1",requestDigest:"run",answer:std.json.Value.parse("[1]")?,proposal:.Null,first:"resolve"}
+    let requests=std.json.decode<Vec<ShiftExchange>>(replay_shift(q))?
+    assert requests.len()==2 && requests[0].task.batch.returned.len()==0
+    assert requests[1].task.batch.expected[0].keep==Option.Some(true)
+    let row=requests[1].task.batch.returned[0]
+    assert row.value=="[1]" && row.keep is Option.None
+}

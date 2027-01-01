@@ -1,0 +1,112 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// The same logical case can exercise an API, another profile, or an actual
+// child process. Select its private state here, before the first operation.
+// Only the test host knows the location of the workspace and executables.
+@derive(std.Json)
+struct CaseFixture {
+    prefix:str="",home:str="",canonical:bool=false,bare:bool=false,
+    install:bool=false,timeout:i32=0,settings:std.json.Value,group:str="",
+}
+
+fn case_fixture(suite:i32,id:i32) -> CaseFixture {
+    let options=std.json.object()
+    if suite==16 || suite==17 || suite==18 || suite==19 || suite==20 || suite==58 || suite==59 {
+        let stream=suite==18 || suite==59
+        let fast=stream || suite==19 || suite==58
+        let baseline=suite==20
+        let group=if stream {"stream"} else if fast {"fast"} else if baseline {"baseline"} else if suite==17 {"prestart"} else {"normal"}
+        options.push("FMP_DEV_PROGRESS",proof_string("1"))
+        if suite!=16 {options.push("FMP_PRESTART_NODE",proof_string("1"))}
+        if fast {options.push("FMP_FAST_GROUPS",proof_string("1"))}
+        if fast || baseline {options.push("FMP_OVERLAP_CHECKS",proof_string("1"))}
+        if stream {options.push("FMP_STREAM_CHECKS",proof_string("1"))}
+        return CaseFixture {group,settings:options.finish(),bare:true}
+    }
+    if suite==60 {
+        options.push("FMP_OVERLAP_CHECKS",proof_string("1"))
+        return CaseFixture {install:true,settings:options.finish()}
+    }
+    if suite==22 && id==4 {
+        return CaseFixture {prefix:"sessions-",home:"memory",install:true,settings:options.finish()}
+    }
+    if suite==22 || suite==73 {
+        options.push("FMP_PERSON",proof_string("alex"))
+        options.push("FMP_PROJECT",proof_string("movie"))
+        options.push("FMP_HOST",proof_string("editor"))
+        options.push("FMP_MODEL",proof_string("lens"))
+        options.push("FMP_ATTACH_HANDOFF",proof_string("0"))
+        return CaseFixture {prefix:"sessions-",home:"memory",settings:options.finish()}
+    }
+    if (suite==21 && id>=7 && id<=9) || (suite==53 && id!=0) {
+        options.push("FMP_PERSON",proof_string("local"))
+        options.push("FMP_PROJECT",proof_string(""))
+        options.push("FMP_PROFILE",proof_string("default"))
+        options.push("FMP_ATTACH_HANDOFF",proof_string("0"))
+        return CaseFixture {prefix:"fmp lab's ",home:"cache",canonical:true,settings:options.finish()}
+    }
+    if suite==23 || suite==72 {
+        options.push("FMP_PERSON",proof_string("synthetic"))
+        options.push("FMP_PROJECT",proof_string("lab"))
+        options.push("FMP_PROFILE",proof_string("first"))
+        return CaseFixture {prefix:"method-",home:".",timeout:6000,settings:options.finish()}
+    }
+    if suite==69 || (suite==24 && id>=6) {
+        options.push("FMP_PERSON",proof_string("batch"))
+        return CaseFixture {prefix:"fmp test ",home:".",install:true,settings:options.finish()}
+    }
+    if suite==68 || (suite==32 && id>=5 && id<=7) {
+        options.push("FMP_PERSON",proof_string("test"))
+        options.push("FMP_PROJECT",proof_string("test"))
+        return CaseFixture {prefix:"FMP local check ",home:"memory",timeout:12000,settings:options.finish()}
+    }
+    if suite==57 && id!=3 {
+        options.push("FMP_PERSON",proof_string("one"))
+        options.push("FMP_PROJECT",proof_string("p"))
+        options.push("FMP_PROFILE",proof_string("x"))
+        options.push("FMP_ENVIRONMENT",proof_string("one"))
+        return CaseFixture {prefix:"fmp-retrieval-",home:".",timeout:10000,settings:options.finish()}
+    }
+    if suite==15 {
+        options.push("FMP_PERSON",proof_string("tester"))
+        options.push("FMP_PROFILE",proof_string("writer"))
+        options.push("FMP_PROJECT",proof_string("test"))
+        return CaseFixture {timeout:10000,settings:options.finish()}
+    }
+    let plan=CaseFixture {settings:options.finish()}
+    if suite==7 && id!=1 {
+        plan.prefix="fmp-watch-"
+        plan.home="private"
+        plan.install=true
+    }
+    if suite==8 && id==5 {plan.prefix="fmp-blood-"}
+    if suite==9 && id==5 {plan.prefix="fmp-creative-";plan.home="memory"}
+    if suite==31 && id!=0 {plan.prefix="fmp-entry-";plan.bare=true;plan.home="local"}
+    if suite==36 {
+        plan.prefix="fmp-coach-"
+        plan.home="private"
+        plan.canonical=true
+        plan.install=true
+    }
+    if suite==40 {plan.prefix="fmp-ready-"}
+    if suite==49 || suite==50 || (suite==63 && id>=2) {
+        plan.canonical=true
+        plan.prefix=if suite==49 {"fmp-roles-"} else if suite==50 {"fmp-frame-"} else {"fmp-scope-"}
+    }
+    if suite==54 {plan.prefix=if id==3 {"fmp-zero-"} else {"fmp-business-"}}
+    if suite==70 {plan.prefix="fmp-examples-"}
+    plan
+}
+
+// Read-only, outside the replay transcript. An async case must always
+// reuse its original workspace when a fresh instance resumes the test.
+@export("fixture_plan")
+pub fn fixture_plan(suite:i32,id:i32,mut out:[u8]) -> i32 {
+    if id<0 || id>=case_count(suite) {return -1}
+    let data=std.json.encode(case_fixture(suite,id))
+    let bytes:[u8]=data
+    if bytes.len()>out.len() {return -3}
+    for i in 0..bytes.len() {out[i]=bytes[i]}
+    bytes.len().to_i32()
+}

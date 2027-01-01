@@ -1,0 +1,129 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only the optional native repository reader uses this package. Each query
+// owns a fresh native handle. No input can request an external process.
+namespace reader
+
+extern service Local {
+    fn open(ctx:std.ffi.MutPtr<u8>) -> i32 = "fmp_io_open"
+    fn head(ctx:std.ffi.MutPtr<u8>) -> i32 = "fmp_io_head"
+    fn ancestor(ctx:std.ffi.MutPtr<u8>) -> i32 = "fmp_io_ancestor"
+}
+
+@derive(Copy,std.Eq)
+enum Read { Decline, Root, Paths, Oid, Branch, Ancestor, Lineage, Flat, Split }
+
+fn operation(name:str,argc:u64) -> Read {
+    if argc<2 {return .Decline}
+    match name {
+        "root"=>.Root,
+        "paths"=>.Paths,
+        "oid"=>.Oid,
+        "branch"=>.Branch,
+        "ancestor" if argc==3=>.Ancestor,
+        "lineage" if argc==3=>.Lineage,
+        "flat" if argc==3=>.Flat,
+        "split" if argc==3=>.Split,
+        _=>.Decline,
+    }
+}
+
+fn select(op:Read,ctx:std.ffi.MutPtr<u8>) -> i32 needs {Local} {
+    if op==.Decline {return 0}
+    // Snapshot-only reads use their own descriptor-relative checks.
+    if op==.Flat {return 6}
+    if op==.Split {return 7}
+    if Local.open(ctx)!=1 {return 0}
+    if op==.Root {return 1}
+    if op==.Paths {return 2}
+    if Local.head(ctx)!=1 {return 0}
+    if op==.Oid {return 3}
+    if op==.Branch {return 4}
+    if Local.ancestor(ctx)!=1 {return 0}
+    if op==.Lineage {4} else {5}
+}
+
+@export("fmp_read")
+pub fn plan(ctx:std.ffi.MutPtr<u8>,root:[u8],name:[u8],argc:u64) -> i32 {
+    if root.len()==0 || root[0]!=47 {return 0}
+    let mode=try {std.text.from_utf8_slice(name)?} catch {std.Malformed {..}=>{return 0}}
+    provide {Local} {select(operation(mode,argc),ctx)}
+}
+
+// Keep the total inclusive of the separator. Failure returns zero so a
+// declined path can never yield a usable partial inventory.
+@export("fmp_inventory")
+pub fn inventory(name:[u8],count:u64,used:u64,ambiguous:i32) -> u64 {
+    if ambiguous!=0 || count>=20000 || name.len()==0 || name.len()>4096 {return 0}
+    if name[name.len()-1]==47 || used>8388608-name.len()-1 {return 0}
+    try {
+        let _valid=std.text.from_utf8_slice(name)?
+        used+name.len()+1
+    } catch {std.Malformed {..}=>0}
+}
+
+@export("fmp_flat_name")
+pub fn flat_name(name:[u8]) -> i32 {
+    if name.len()==0 || name.len()>511 {return 0}
+    if name[0]==46 && (name.len()==1 || (name.len()==2 && name[1]==46)) {return 0}
+    for c in name {if c==0 || c==47 {return 0}}
+    1
+}
+
+@export("fmp_lanes")
+pub fn lanes(files:u64,split:i32) -> i32 {
+    if files>20000 {return 0}
+    if split==1 && files>=24 && files<=512 {4} else {1}
+}
+
+// The OS computes the digest. Bind executable bits using the same decimal
+// spelling as the portable snapshot to avoid signature drift after chmod.
+@export("fmp_digest")
+pub fn digest(raw:[u8],mode:u32,mut output:[u8]) -> i32 {
+    if raw.len()!=32 || output.len()<68 {return 0}
+    let digits:[u8]="0123456789abcdef"
+    for i in 0..32 {
+        output[2*i]=digits[(raw[i]>>4).to_u64()]
+        output[2*i+1]=digits[(raw[i]&15).to_u64()]
+    }
+    output[64]=58
+    let bits=mode&73
+    let pos=65u64
+    if bits>=10 {output[pos]=(48+bits/10).to_u8();pos+=1}
+    output[pos]=(48+bits%10).to_u8()
+    output[pos+1]=0
+    1
+}
+
+test "only complete branch requests can ask for a lineage" {
+    assert operation("lineage",2)==.Decline
+    assert operation("lineage",3)==.Lineage
+    assert operation("ancestor",4)==.Decline
+    assert operation("flat",2)==.Decline
+    assert operation("oid",2)==.Oid
+    assert operation("unknown",3)==.Decline
+}
+
+test "inventory limits include the last terminator and reject ambiguous paths" {
+    assert inventory("a",19999,8388606,0)==8388608
+    assert inventory("a",19999,8388607,0)==0
+    assert inventory("a",20000,0,0)==0 && inventory("b",0,0,1)==0
+    assert inventory("nested/",1,10,0)==0 && inventory("nested/file",0,0,0)==12
+    let bad:[u8;1]=[255]
+    assert inventory(bad,0,0,0)==0
+}
+
+test "only bounded flat file lists may be split" {
+    assert flat_name("..")==0 && flat_name(".")==0 && flat_name("../f")==0
+    assert flat_name("ok")==1 && flat_name(".safe")==1
+    assert lanes(20001,1)==0 && lanes(23,1)==1 && lanes(24,1)==4
+    assert lanes(512,1)==4 && lanes(513,1)==1 && lanes(64,0)==1
+}
+
+test "file evidence preserves short and two-digit executable masks" {
+    let raw:[u8;32]=[255;32]
+    let output:[u8;68]=[0;68]
+    assert digest(raw,511,mut output)==1
+    assert output[0]==102 && output[63]==102 && output[64]==58
+    assert output[65]==55 && output[66]==51 && output[67]==0
+    assert digest(raw,420,mut output)==1 && output[65]==48 && output[66]==0
+}

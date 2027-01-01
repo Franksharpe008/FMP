@@ -1,0 +1,117 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Preserve the original spelling for stack frames, the host's Unicode case
+// folding for mentions, and UTF-16 code-unit order for non-ASCII path ties.
+namespace agent
+
+@derive(std.Json)
+struct IntakePath {file:str,folded:str,key:str="",hasAttribute:bool,hasShape:bool}
+@derive(std.Json)
+struct IntakeIssue {
+    original:str,folded:str,lower:str,head:str,tail:str,trace:bool,
+    paths:Vec<IntakePath>,stack:Vec<str>,attribute:str="",leading:str="",
+}
+
+// Drop three UTF-16 units from the leaf. The normal approved input
+// ends in .py. The standalone priority reader also accepts other names.
+fn intake_stem(leaf:str) -> str {
+    if leaf.ends_with(".py") {return leaf[0..leaf.len-3].clone()}
+    let size=leaf.utf16_count()
+    let result=""
+    if size<=3 {return result}
+    let remaining=size-3
+    for c:u32 in leaf.chars() {
+        if remaining==0 {break}
+        if c>65535 {
+            if remaining==1 {result.push_char('�');break}
+            remaining-=1
+        }
+        result.push_char(std.text.Char(c))
+        remaining-=1
+    }
+    result
+}
+
+// Keys supplied for a non-ASCII inventory are in big-endian UTF-16 order.
+// Keep the text of an absent parent identical to String(undefined).
+fn intake_path(row:IntakePath,listed:str,stack:Vec<str>) -> IssuePath {
+    let parts=row.folded.split("/")
+    let leaf=parts[parts.len()-1]
+    let stem=intake_stem(leaf)
+    let parent=if parts.len()>=2 {parts[parts.len()-2].clone()} else {"undefined"}
+    let frame=stack.len()
+    let suffix="/${row.file}"
+    while frame>0 {
+        let path=stack[frame-1]
+        if path==row.file || path.ends_with(suffix) {break}
+        frame-=1
+    }
+    IssuePath {pathKey:if row.key=="" {row.file.clone()} else {row.key.clone()},stem,parent,
+        mentioned:listed.contains(row.folded),frame,hasAttribute:row.hasAttribute,hasShape:row.hasShape}
+}
+
+fn intake_issue(q:IntakeIssue) -> str {
+    let stack=Vec.new<str>()
+    for file in q.stack {stack.push(file.replace("\\","/"))}
+    let listed=q.lower.replace("\\","/")
+    let lower=""
+    for c:u32 in q.lower.chars() {
+        if c>127 && edge_space(c) {lower.push_byte(13)}
+        else {lower.push_char(std.text.Char(c))}
+    }
+    let paths=Vec.new<IssuePath>()
+    for row in q.paths {paths.push(intake_path(row,listed,stack))}
+    retrospect_issue(RetrospectIssue {original:q.original.clone(),folded:q.folded.clone(),
+        lower,head:q.head.clone(),tail:q.tail.clone(),trace:stack.len()>0 || q.trace,
+        paths,attribute:q.attribute.clone(),leading:q.leading.clone()})
+}
+
+@derive(std.Json)
+struct IntakeTrace {
+    available:Vec<str>,size:u64,selected:Option<Vec<str>>,traceOnly:bool,
+    title:str,frames:Vec<Vec<str>>,lengths:Vec<u64>,
+}
+
+fn intake_title(title:str) -> Vec<str> {
+    let words=Vec.new<str>()
+    let data:[u8]=title
+    let i=0u64
+    while i<data.len() {
+        if !edit_word(data[i]) || issue_digit(data[i]) {i+=1;continue}
+        let end=edit_end(data,i)
+        if end-i>=3 {words.push(title[i..end].clone())}
+        i=end
+    }
+    words
+}
+
+fn intake_line(raw:str) -> u64 {
+    let bytes:[u8]=raw
+    let number=0u64
+    for c in bytes {
+        if !issue_digit(c) {return 0}
+        number=number*10+(c-48).to_u64()
+        if number>=9007199254740991 {return 9007199254740991}
+    }
+    number
+}
+
+fn intake_trace(text:str) -> str {
+    let pos=text.find_sub_in(0,text.len,"\n") ?? return "invalid-source-trace"
+    let q=try {std.json.decode<IntakeTrace>(text[0..pos])?} catch {std.json.Bad {..}=>{return "invalid-source-trace"}}
+    let frames=Vec.new<TraceFrame>()
+    for row in q.frames {
+        if row.len()!=3 {return "invalid-source-trace"}
+        frames.push(TraceFrame {path:row[0].replace("\\","/"),line:intake_line(row[1]),symbol:row[2].clone()})
+    }
+    source_trace(SourceTrace {available:q.available,size:q.size,selected:q.selected,traceOnly:q.traceOnly,
+        title:intake_title(q.title),frames,lengths:q.lengths},text[pos+1..text.len])
+}
+
+test "a titled frame needs an exact path component and the final matching frame wins" {
+    let path=IntakePath {file:"src/B.py",folded:"src/b.py",hasAttribute:false,hasShape:false}
+    let item=intake_path(path,"see src/b.py",["src/B.py","tmp/src/B.py","src/b.py","xsrc/B.py"])
+    assert item.frame==2 && item.parent=="src" && item.stem=="b" && item.mentioned
+    assert intake_title("12alpha βeta __ y2z foo.b") == ["alpha","eta","y2z","foo"]
+    assert intake_line("000000000000002")==2
+    assert intake_line("99999999999999999999")==9007199254740991
+}

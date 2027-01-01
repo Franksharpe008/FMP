@@ -2,5 +2,5 @@ Package {
     name: "agent"
     version: "0.8.0"
     entry: "agent.advise"
-    ffi: Ffi { symbols: ["advise"] }
+    ffi: Ffi { symbols: ["advise", "explain_failure"] }
 }

@@ -1,0 +1,101 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// The executable and worktree are chosen on the host. Supply only fixed
+// Git switches and environment changes, never the caller's environment.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct GitLaunch {scope:str,device:str}
+@derive(std.Json)
+struct GitDefaults {GIT_OPTIONAL_LOCKS:str="0",GIT_TERMINAL_PROMPT:str="0"}
+@derive(std.Json)
+struct GitLimits {encoding:str="utf8",timeout:u64=20000,maxBuffer:u64=8388608}
+@derive(std.Json)
+struct GitContract {
+    set:GitDefaults,drop:Vec<str>,flags:Vec<str>,options:GitLimits,
+    failure:str,permission:bool=false,
+}
+fn git_contract(q:GitLaunch) -> str {
+    if !is_one_of(["/dev/null","\\\\.\\nul"],q.device) {return "invalid-git-device"}
+    let failure=match q.scope {
+        "git"=>"Git operation failed. Use a trusted repository with a commit and a unique worktree name.",
+        "review"=>"Git could not verify the current project",
+        "group"=>"Group boundary could not be verified",
+        _=>{return "invalid-git-scope"},
+    }
+    std.json.encode(GitContract {set:GitDefaults {},options:GitLimits {},failure,
+        drop:["GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE","GIT_COMMON_DIR"],
+        flags:["-c","core.fsmonitor=false","-c","core.hooksPath=${q.device}","-C"]})
+}
+
+// This result only requests a filesystem inspection. The host must still
+// check realpath equality and system ownership before using the tool.
+@derive(std.Json)
+struct GitCandidate {success:bool,tool:str}
+@derive(Copy,std.Json)
+struct GitInspection {inspect:bool,permission:bool=false}
+fn git_candidate(q:GitCandidate) -> GitInspection {
+    let vendor=q.tool.starts_with("/Library/Developer/") || q.tool.starts_with("/Applications/Xcode.app/")
+    let bytes:[u8]=q.tool
+    let end=q.tool.len
+    while end>0 && bytes[end-1]==47 {end-=1}
+    GitInspection {inspect:q.success && vendor && q.tool[0..end].ends_with("/git")}
+}
+
+@derive(Copy,std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialChecks {explicit:Option<bool> = .None}
+@derive(std.Json)
+struct TestLimits {encoding:str="utf8",shell:bool=false,maxBuffer:u64=4194304,timeout:u64=90000,killSignal:str="SIGKILL"}
+@derive(std.Json)
+struct TestContract {options:TestLimits,permission:bool=false}
+fn trial_checks(q:TrialChecks) -> str {
+    if q.explicit is Option.Some(false) {return reject_board("Provide an explicit test command after --")}
+    std.json.encode(TestContract {options:TestLimits {}})
+}
+
+// A synchronous trial takes a second full snapshot before recording a
+// proof. Group and reserved callers have their own live boundary checks.
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct TrialReceipt {request:WorkspaceReceipt,observed:Option<str> = .None}
+fn trial_receipt(q:TrialReceipt) -> str {
+    if q.observed is Option.Some(tree) {
+        if tree!=q.request.tree {return reject_board("Test changed workspace files. Review changes before rerunning.")}
+    }
+    workspace_receipt(q.request)
+}
+
+fn worktree_process(action:i32,text:str) -> str {
+    try {
+        if action==490 {return git_contract(std.json.decode<GitLaunch>(text)?)}
+        if action==491 {return std.json.encode(git_candidate(std.json.decode<GitCandidate>(text)?))}
+        if action==492 {return trial_checks(std.json.decode<TrialChecks>(text)?)}
+        if action==493 {return trial_receipt(std.json.decode<TrialReceipt>(text)?)}
+        if action==494 {return focus_order(std.json.decode<Vec<Option<FocusSource>>>(text)?)}
+        if action==495 {return walkthrough_steps()?}
+        if action==496 {return worktree_recovery(std.json.decode<CampaignCycle>(text)?)?}
+        if action==497 {return worktree_change(std.json.decode<CampaignMutation>(text)?)?}
+        if action==498 {return verify_sources(std.json.decode<SourceCheck>(text)?)}
+        "invalid-worktree-process"
+    } catch {std.json.Bad {..}=>"invalid-worktree-process"}
+}
+
+test "only a system Git discovery result can reach the host ownership check" {
+    let item=GitCandidate {success:true,tool:"/Library/Developer/CommandLineTools/usr/bin/git"}
+    assert git_candidate(item).inspect && !git_candidate(item).permission
+    item.success=false
+    assert !git_candidate(item).inspect
+    item.success=true
+    for value in ["","git","/Library/Developer-tools/bin/git","/Applications/Xcode.app/bin/git-old"] {
+        item.tool=value.clone()
+        assert !git_candidate(item).inspect
+    }
+}
+
+test "the changed workspace veto precedes a trial receipt" {
+    let q=TrialReceipt {request:WorkspaceReceipt {command:"cmd",tree:"a",exit:1,output:"log",elapsedMs:0,at:"now"},observed:.Some("b")}
+    assert trial_receipt(q).contains("Test changed workspace")
+    q.observed=.Some("a")
+    assert trial_receipt(q)==workspace_receipt(q.request)
+}

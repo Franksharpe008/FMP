@@ -12,6 +12,7 @@ struct WorkUnit {
     r#requires:Vec<str> = [],
     state:str = "open",
     minutes:Option<u64>,
+    @std.Json(omit_empty:true) replaceBytes:Option<u64> = .None,
 }
 
 @derive(std.Json)
@@ -41,6 +42,8 @@ struct Wave {
     elapsedMinutes:f64,
     savedMinutes:f64,
     permission:bool,
+    @std.Json(omit_empty:true) assignments:Vec<JobOrder> = [],
+    @std.Json(omit_empty:true) integration:Option<str> = .None,
 }
 
 fn idle_wave(mode:str, reason:str) -> Wave {
@@ -63,6 +66,9 @@ fn graph(group:WorkGroup) -> Option<Dependencies> {
     let jobs=Vec.new<QueueItem>()
     for job in group.jobs {
         if !resources_ok(job.reads) || !resources_ok(job.writes) {return .None}
+        if job.replaceBytes is Option.Some(bytes) {
+            if bytes==0 || bytes>9007199254740991 || job.writes.len()==0 {return .None}
+        }
         if job.reads.len()==0 && job.writes.len()==0 {return .None}
         if (job.minutes ?? 1)==0 || (job.minutes ?? 1)>1440 {return .None}
         jobs.push(QueueItem {id:job.id.clone(),state:job.state.clone(),
@@ -289,13 +295,15 @@ fn plan_group(group:WorkGroup) -> Option<Wave> {
     }
 }
 
-fn swarm_request(text:str) -> str {
+fn swarm_request(text:str) -> str {swarm_view(text,false)}
+
+fn swarm_view(text:str,orders:bool) -> str {
     if text.len>262144 {return "invalid-swarm"}
     try {
         let group=std.json.decode<WorkGroup>(text)?
         match plan_group(group) {
             .None => "invalid-swarm",
-            .Some(wave) => std.json.encode(wave),
+            .Some(wave) => if orders {plan_orders(group,wave)} else {std.json.encode(wave)},
         }
     } catch {std.json.Bad { .. } => "invalid-swarm"}
 }

@@ -1,0 +1,64 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A competing writer may block a checkpoint or retire a stale routing hint.
+// Decisions depend only on a locked comparison or the reason locking failed.
+// All revisions, checksums, personal data and file operations stay on the host.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct HistoryWrite {kind:str,state:str}
+@derive(std.Json)
+struct RecordUpdate {replace:bool=false,checksum:bool=false,sync:bool=false,skip:str=""}
+
+fn history_write(q:HistoryWrite) -> str {
+    let invalid="Unknown private record update"
+    let kind=q.kind
+    if !is_one_of(["checkpoint","learned","live","route"],kind) {return reject_board(invalid)}
+    let result=RecordUpdate {}
+    match q.state {
+        "busy" | "failed"=>{
+            if kind=="checkpoint" {return reject_board("Record busy. Resume and reconcile before retrying.")}
+            if kind=="learned" {return reject_board("Method busy. Reload the current revision.")}
+            // A route is an optional hint, so losing a race is a valid outcome.
+            // The host must propagate every other filesystem error.
+            if kind=="route" && q.state=="busy" {result.skip="busy"}
+        },
+        "stale"=>{
+            if kind=="checkpoint" {return reject_board("Stale checkpoint. Resume and reconcile before saving.")}
+            if kind=="learned" {return reject_board("Newer method retained")}
+            if kind=="live" {return reject_board("Stale lesson write")}
+            result.skip="newer result kept"
+        },
+        "current"=>{
+            result.replace=true
+            result.checksum=kind=="learned" || kind=="live"
+            result.sync=kind=="checkpoint"
+        },
+        _=>return reject_board(invalid),
+    }
+    std.json.encode(result)
+}
+
+fn history_request(action:i32,text:str) -> str {
+    try {
+        if action==406 {return history_write(std.json.decode<HistoryWrite>(text)?)}
+        if action==407 {return audit_snapshot(std.json.decode<AuditSnapshot>(text)?)}
+        reject_board("Unknown history operation")
+    } catch {std.json.Bad {..}=>reject_board("Invalid history observations")}
+}
+
+test "a stale route is advisory but a stale lesson is never replaced" {
+    let q=HistoryWrite {kind:"route",state:"stale"}
+    let hint=std.json.decode<RecordUpdate>(history_write(q))?
+    assert !hint.replace && hint.skip=="newer result kept"
+    q.kind="live"
+    assert history_write(q).contains("Stale lesson write")
+    q.state="current"
+    let lesson=std.json.decode<RecordUpdate>(history_write(q))?
+    assert lesson.replace && lesson.checksum && !lesson.sync
+    q.kind="checkpoint"
+    let checkpoint=std.json.decode<RecordUpdate>(history_write(q))?
+    assert checkpoint.replace && !checkpoint.checksum && checkpoint.sync
+    q.kind="unknown"
+    assert history_write(q).contains("Unknown private record")
+}

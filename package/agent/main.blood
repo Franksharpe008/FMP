@@ -1,6 +1,43 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=590 && action<=609 {return workspace46_queue(action,text)}
+    if action>=630 && action<=635 {return example46(action,text)}
+    if action>=610 && action<=614 {return repair46_request(action,text)}
+    if action==586 {return bridge_line_failure(text)}
+    if action==584 {return bridge_packet(text)}
+    if action==585 {return tool_message(text)}
+    if action>=690 && action<=709 {return runner46_request(action,text)}
+    if action>=710 && action<=714 {return scenario46(action,text)}
+    if action>=670 && action<=675 {return intake46(action,text)}
+    if action>=650 && action<=653 {return connect46(action,text)}
+    if action==583 {return worker_selection(text)}
+    if action>=560 && action<=562 {return companion_plan(action)}
+    if action>=570 && action<=579 {return workspace46_host(action,text)}
+    if action==581 || action==582 {return launcher_policy(action,text)}
+    if action==580 {return excerpt_intake(text)}
+    if action>=550 && action<=553 {return project_runner(action,text)}
+    if action>=540 && action<=549 {return repair_driver(action,text)}
+    if action>=530 && action<=535 {return demo_trials(action,text)}
+    if action>=510 && action<=519 {return repair_host(action,text)}
+    if action>=500 && action<=509 {return command_host(action,text)}
+    if action>=490 && action<=498 {return worktree_process(action,text)}
+    if action>=460 && action<=464 {return example_trials(action,text)}
+    if action>=470 && action<=476 {return discovery_host(action,text)}
+    if action>=450 && action<=452 {return development_batch(action,text)}
+    if action==484 || action==485 {return exchange_contract(action,text)}
+    if action==483 {return staged_revision(text)}
+    if action>=480 && action<=482 {return receipt_request(action,text)}
+    if action==440 || action==441 {return workspace_inventory(action,text)}
+    if action>=421 && action<=425 {return repair_batches(action,text)}
+    if action==435 {return paced_team(text)}
+    if action==437 {return observe_assignments(text)}
+    if action==436 {return swarm_view(text,true)}
+    if action==406 || action==407 {return history_request(action,text)}
+    if action==387 {return cycle_intake(text)}
+    if action>=371 && action<=373 {return repair_navigation(action,text)}
+    if action>=379 && action<=383 {return startup_request(action,text)}
+    if action==364 || action==365 {return correction_policy(action,text)}
     if action==362 || action==363 {return roll_request(action,text)}
     if action>=366 && action<=370 {return development_flow(action,text)}
     if action==360 {return repair_start(text)}

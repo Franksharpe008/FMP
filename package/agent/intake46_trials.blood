@@ -1,0 +1,42 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host checks exact JS timing values without serializing the evidence.
+// A zero count also represents a missing reserved input.
+namespace agent
+
+@derive(std.Json)
+struct IntakeTrial {
+    id:str="adapt",lesson:str="Recheck the measured candidate against new examples.",
+    tags:Vec<str> = ["source","runtime"],
+}
+@derive(std.Json)
+struct IntakeRequirements {repeat:u64,trial:IntakeTrial,failure:str}
+
+fn intake_trials(count:u64) -> str {
+    if count<3 {return reject_board("Need three measured inputs and a separate reserved input.")}
+    std.json.encode(IntakeRequirements {trial:IntakeTrial {},repeat:3,
+        failure:"Measure both methods at least three times per input."})
+}
+
+// An optional mapping is either being proposed or was explicitly supplied.
+// No filenames or records cross the argument check.
+@derive(std.Json)
+struct IntakeMapping {count:u64,flag:str}
+@derive(std.Json)
+struct IntakeMode {approved:bool,template:bool,sides:Vec<str>}
+
+fn intake_mapping(q:IntakeMapping) -> str {
+    let approved=q.count==4 && q.flag=="--map"
+    let template=q.count==4 && q.flag=="--template"
+    if q.count!=2 && !approved && !template {
+        return reject_board("Use two CSVs with optional --template or --map file")
+    }
+    std.json.encode(IntakeMode {approved,template,sides:["expected","returned"]})
+}
+
+test "the measured trial requires a full sample and explicit map approval is separate" {
+    assert intake_trials(2).contains("reserved input")
+    assert std.json.decode<IntakeRequirements>(intake_trials(3))?.repeat==3
+    assert intake_mapping(IntakeMapping {count:3,flag:"--map"}).contains("optional")
+    let mode=std.json.decode<IntakeMode>(intake_mapping(IntakeMapping {count:4,flag:"--template"}))?
+    assert mode.template && !mode.approved
+}

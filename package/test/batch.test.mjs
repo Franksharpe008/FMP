@@ -1,55 +1,35 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
-import {spawnSync} from 'node:child_process'
-import {mkdtempSync,rmSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {isolated,runCLI} from './contracts.mjs'
+import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {parseCSV,reconcile,reconcileWithAgent} from '../skills/fmp/scripts/reconcile.mjs'
 import browser from '../skills/fmp/scripts/batch.cjs'
 import {plan,casesFor} from '../examples/field/cases.mjs'
 const sample=casesFor('sound',2)
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
 const fixture=file=>fileURLToPath(new URL('../examples/field/'+file+'.csv',import.meta.url))
-const run=(args,input='')=>spawnSync(process.execPath,[cli,'reconcile',...args],{input,encoding:'utf8'})
-function privateHome(t){
-  const home=mkdtempSync(join(tmpdir(),'fmp test '))
-  const last=process.env.FMP_HOME,person=process.env.FMP_PERSON
-  process.env.FMP_HOME=home
-  process.env.FMP_PERSON='batch'
-  t.after(()=>{
-    if(last===undefined)delete process.env.FMP_HOME
-    else process.env.FMP_HOME=last
-    if(person===undefined)delete process.env.FMP_PERSON
-    else process.env.FMP_PERSON=person
-    rmSync(home,{recursive:true,force:true})
-  })
-  return home
-}
-contracts(69,t=>{
- const home=privateHome(t)
- const result=({status,stdout})=>({status,stdout})
+const run=(args,input)=>runCLI(['reconcile',...args],input)
+isolated(69,({home})=>{
  return {
   csv:bytes=>{
    const file=join(home,'bad.csv')
    writeFileSync(file,Buffer.from(bytes))
-   return result(run([fixture('expected'),file]))
+   return run([fixture('expected'),file])
   },
-  stdin:x=>result(run([],Array.isArray(x)?Buffer.from(x):x)),
+  stdin:x=>run([],Array.isArray(x)?Buffer.from(x):x),
   sample:()=>sample.batch,
-  check:()=>result(spawnSync(process.execPath,[cli,'checkup'],{encoding:'utf8'})),
+  check:()=>runCLI(['checkup']),
   files:()=>readdirSync(home)
  }
 })
 
-contracts(24,(t,id)=>{
- const home=id>=6?privateHome(t):null
+isolated(24,({home})=>{
  return {
   sample:()=>sample,plan:()=>plan,cases:a=>casesFor(...a),reconcile,
   browser:x=>browser.reconcile(x),conflict:x=>browser.reconcile(x,()=>[false]),
   parse:a=>parseCSV(...a),huge:n=>parseCSV('a'.repeat(n),'returned'),
   surrogate:x=>{x.expected[0].value='\ud800';return reconcile(x)},
-  cli:files=>{const {status,stdout}=run(files.map(fixture));return {status,stdout}},
+  cli:files=>run(files.map(fixture)),
   agent:([batch,opts,output,cancel])=>reconcileWithAgent(batch,{...opts,ask:async()=>output,...cancel&&{signal:AbortSignal.abort()}}),
   person:name=>process.env.FMP_PERSON=name,
   saved:()=>readdirSync(home,{recursive:true}).filter(x=>x.endsWith('.json')).map(n=>readFileSync(join(home,n),'utf8'))

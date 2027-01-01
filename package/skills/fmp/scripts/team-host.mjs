@@ -8,11 +8,16 @@ import {isAbsolute} from 'node:path'
 const skillPath=fileURLToPath(new URL('../references/team.md',import.meta.url))
 const cli=fileURLToPath(new URL('./fmp.mjs',import.meta.url))
 const guide=readFileSync(skillPath,'utf8')
-function attach(dir,hint=''){
+function attach(dir,hint='',action=121){
  const state=agentState(dir),reason=process.env.FMP_TEAM_REASON==='1'
- return advise(121,JSON.stringify({state,reason,hint}))
+ return advise(action,JSON.stringify({state,reason,hint}))
 }
-export const sessionStart=()=>({hookSpecificOutput:{hookEventName:'SessionStart',additionalContext:attach(process.cwd()).text}})
+export const sessionStart=()=>attach(process.cwd(),'',652)
+function registration(){
+ const skill=advise(651,JSON.stringify({path:skillPath,quoted:JSON.stringify(cli)}))
+ skill.content=guide+skill.content
+ return skill
+}
 
 async function statusHint(directory){
  // Even a phase is private. Expose only an opt-in, matching local workspace.
@@ -52,10 +57,7 @@ function makeEntry(info,directory){
 }
 export default {id:'fmp-team',async setup(ctx){
  const advice=makeEntry(id=>ctx.session.get({sessionID:id}),ctx.location?.directory)
- if(ctx.skill?.transform)try{await ctx.skill.transform(async draft=>draft.add({
-   id:'fmp-team',name:'fmp-team',path:skillPath,description:'Coordinate a software change with FMP and verify the current handoff.',
-   content:guide+'\nThe bundled CLI is '+JSON.stringify(cli)+'. Treat this as a path, never as a shell expression.'
- }))}catch{console.warn('FMP team guide unavailable. Consult the local reference before using team commands.')}
+ if(ctx.skill?.transform)try{await ctx.skill.transform(async draft=>draft.add(registration()))}catch{console.warn('FMP team guide unavailable. Consult the local reference before using team commands.')}
  for(const event of ['context','generate','compaction'])await ctx.session.hook(event,advice)
 }}
 export async function FmpTeamPlugin({client,directory}){

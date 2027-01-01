@@ -37,6 +37,15 @@ fn protocol_trials(c:std.json.Value,n:u64,fast:bool) -> std.json.Value fails {st
     patch(c,"cases",vector(next))?
 }
 
+fn adopt_cases(name:str,cases:std.json.Value,options:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let file=proof_string(name)
+    let _written=invoke("write",vector([file.clone(),cases.clone()]))?
+    let args=vector([proof_string("review"),file.clone()])
+    let review=invoke("run",vector([args,proof_string(""),options.clone()]))?
+    let adopt=vector([proof_string("adopt"),file.clone(),field(review,"approval")?])
+    let _saved=invoke("run",vector([adopt,proof_string(""),options.clone()]))?
+}
+
 fn protocol_lab(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
     if id==7 {
         let raw="shipment orders sensitive-fixture-764"
@@ -48,7 +57,7 @@ fn protocol_lab(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
         let item=at_index(rows,0)?
         let input=qa_append(field(item,"input")?,.Str {value:"marker-225"})?
         let changed_rows=qa_replace(rows,0,patch(item,"input",input)?)?
-        let _saved=invoke("save",patch(c,"cases",changed_rows)?)?
+        adopt_cases("cases.json",patch(c,"cases",changed_rows)?,std.json.object().finish())?
         let event=review_member("hook_event_name",.Str {value:"UserPromptSubmit"})
         let payload=patch(patch(event,"cwd",invoke("sub",.Null)?)?,"prompt",.Str {value:raw.clone()})?
         let hook=invoke("run",vector([std.json.Value.parse("[\"hook\"]")?,.Str {value:std.json.encode(payload)}]))?
@@ -63,11 +72,8 @@ fn protocol_lab(id:i32) needs {Api} fails {std.Malformed,std.json.Bad} {
         expect(invoke("run",start)?,"match","\"business\"")?
     } else if id==8 {
         let c=qa_prompt("fixture","business")?
-        let _write=invoke("write",vector([.Str {value:"review.json"},c]))?
         let opts=std.json.Value.parse("{\"alias\":\"shared-shift\",\"person\":\"lead\"}")?
-        let review=invoke("run",vector([std.json.Value.parse("[\"review\",\"review.json\"]")?,.Str {value:""},opts.clone()]))?
-        let adopt=qa_append(std.json.Value.parse("[\"adopt\",\"review.json\"]")?,field(review,"approval")?)?
-        let _saved=invoke("run",vector([adopt,.Str {value:""},opts.clone()]))?
+        adopt_cases("review.json",c,opts)?
         let start=vector([std.json.Value.parse("[\"start\"]")?,.Str {value:"shipment orders"},changed(opts,"other","true")?])
         expect(invoke("run",start)?,"match","\"business\"")?
         for (key,v) in [("person","\"guest\""),("alias","\"shift-b\""),("alias","\"\""),("profile","\"another\"")] {

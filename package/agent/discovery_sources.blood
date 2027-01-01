@@ -1,0 +1,106 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Update metadata only. Adapter identity, exact proof bytes and write
+// permissions stay local. No selected version is installed by these rules.
+namespace agent
+
+@derive(std.Json)
+struct RecordedSource {
+    kind:str="",name:str="",previous:Option<str>,plan:std.json.Value= .Null,
+    proof:std.json.Value= .Null,lastSelection:std.json.Value= .Null,
+}
+@derive(std.Json)
+struct SourceRegister {tasks:Vec<RecordedSource>}
+
+fn roster_length(plan:std.json.Value) -> Option<u64> {
+    let list=plan.get_view("roster") ?? return .None
+    match list {.List {items}=>.Some(items.len()),_=>.None}
+}
+
+@derive(std.Json)
+struct SourceSelection {from:str,to:str,at:u64}
+@derive(std.Json)
+struct SourceRevision {
+    @std.Json(flatten:true) change:WatchChangePlan,
+    index:u64,
+    patch:std.json.Value,
+    @std.Json(omit_empty:true) plan:Option<WatchPlan> = .None,
+    @std.Json(omit_empty:true) selection:Option<SourceSelection> = .None,
+}
+
+fn revise_source(q:WatchChange,records:SourceRegister) -> str {
+    let index=for i in 0..q.tasks.len() {if q.tasks[i].id==q.key {break i}} else {q.tasks.len()}
+    let request=q.clone()
+    if index<records.tasks.len() {
+        let row=records.tasks[index]
+        request.previous=(row.previous ?? "").clone()
+        request.count=roster_length(row.plan) ?? 0
+        request.repeats=proof_field(row.plan,"repeats").as_u64() ?? 0
+    }
+    let raw=watch_change(request)
+    let change=try {std.json.decode<WatchChangePlan>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let patch=std.json.object()
+    let plan:Option<WatchPlan> = .None
+    let selection:Option<SourceSelection> = .None
+    if index<q.tasks.len() {
+        let w=q.tasks[index]
+        if q.op=="plan" {plan=.Some(WatchPlan {baseline:w.baseline.clone(),version:w.seen.clone()})}
+        if q.op=="rollback" {patch.push("baseline",probe_text(request.previous))}
+        if q.op=="select" {
+            patch.push("previous",probe_text(w.baseline))
+            patch.push("baseline",probe_text(w.seen))
+            selection=.Some(SourceSelection {from:w.baseline.clone(),to:w.seen.clone(),at:q.now})
+        }
+    }
+    std.json.encode(SourceRevision {change,index,patch:patch.finish(),plan,selection})
+}
+
+@derive(std.Json)
+struct VersionCheck {
+    now:u64,seen:str="",etag:bool=false,cached:bool=false,metadata:Option<MetadataFacts>,
+}
+@derive(std.Json)
+struct VersionUpdate {patch:std.json.Value,clear:Vec<str>}
+
+fn update_release(q:VersionCheck) -> VersionUpdate {
+    let patch=std.json.object()
+    patch.push("attempt",probe_number(q.now))
+    let changed=false
+    let ok=q.cached && q.seen!="" && q.etag
+    if !q.cached && q.metadata is Option.Some(facts) {
+        let raw=release_metadata(facts)
+        let release=try {std.json.Value.parse(raw)?} catch {std.json.Bad {..}=>.Null}
+        let seen=proof_string(release,"seen")
+        if seen!="" {
+            ok=true
+            changed=seen!=q.seen
+            patch.push("seen",probe_text(seen))
+            patch.push("etag",proof_field(release,"etag"))
+        }
+    }
+    if ok {patch.push("checked",probe_number(q.now))}
+    patch.push("failed",.Bool {value:!ok})
+    VersionUpdate {patch:patch.finish(),clear:if !ok {["proof"]} else if changed {["plan","proof"]} else {[]}}
+}
+
+@derive(std.Json)
+struct SourceView {
+    id:str,name:str,kind:str,baseline:str,seen:Option<str>,status:str,
+    checkedAt:u64,hours:u64,next:str,planned:Option<u64>,comparison:std.json.Value,
+    previous:Option<str>,selection:std.json.Value,
+}
+
+fn public_register(q:WatchQuery,records:SourceRegister) -> str {
+    if q.tasks.len()>12 {return reject_board("Duplicate watch or 12 source limit")}
+    let rows=Vec.new<SourceView>()
+    for i in 0..q.tasks.len() {
+        let w=q.tasks[i]
+        let record=records.tasks[i]
+        let status=watch_status(w,q.now)
+        let seen:Option<str> = if w.seen=="" {.None} else {.Some(w.seen.clone())}
+        rows.push(SourceView {id:w.id.clone(),name:record.name.clone(),kind:record.kind.clone(),
+            baseline:w.baseline.clone(),seen,status:status.clone(),checkedAt:w.checked,hours:w.hours,next:watch_next(status,w),
+            planned:roster_length(record.plan),comparison:proof_field(record.proof,"summary"),
+            previous:record.previous.clone(),selection:record.lastSelection.clone()})
+    }
+    std.json.encode(rows)
+}

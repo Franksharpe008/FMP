@@ -1,0 +1,254 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Python supplies Unicode word tokens in encounter order. A named API in
+// the title or requested result can identify an otherwise overlooked owner.
+namespace agent
+
+@derive(std.Json)
+struct RepairQuery {
+    title:Vec<str>,body:Vec<str>,
+    opening:Vec<str>,tokens:Vec<str>,
+}
+@derive(std.Json)
+struct SearchTerms {title:Vec<str>,words:Vec<str>,forms:Vec<str>}
+
+fn kept_tokens(words:Vec<str>,stop:Set<str>,limit:u64) -> Vec<str> {
+    let result=Vec.new<str>()
+    let seen=Set.new<str>()
+    for word in words {
+        if stop.contains(word) || seen.contains(word) {continue}
+        seen.insert(word.clone())
+        result.push(word.clone())
+        if result.len()==limit {break}
+    }
+    result
+}
+
+fn query_space(word:str) -> bool {
+    for c:u32 in word.chars() {
+        return (c>=9 && c<=13) || (c>=28 && c<=32) || c==133 || (c!=0xFEFF && edge_space(c))
+    }
+    false
+}
+
+fn api_name(word:str,short:bool) -> bool {
+    if word.len==0 {return false}
+    let bytes:[u8]=word
+    let c=bytes[0]
+    if c!=95 && (c<97 || c>122) {return false}
+    let count=0u64
+    for _x:u32 in word.chars() {count+=1}
+    if short {count>=3 && count<=63} else {count>=2}
+}
+
+fn named_api(words:Vec<str>,start:u64) -> Option<str> {
+    let i=start
+    while i<words.len() && (words[i]=="\x60" || words[i]=="'" || words[i]=="\"") {i+=1}
+    if i>=words.len() || !api_name(words[i],true) {return .None}
+    let name=words[i]
+    i+=1
+    if i<words.len() && query_space(words[i]) {i+=1}
+    if i<words.len() && words[i]=="(" {return .Some(name.clone())}
+    .None
+}
+
+fn declaration_forms(title:Vec<str>,tokens:Vec<str>) -> Vec<str> {
+    let outputs=Vec.new<str>()
+    if named_api(title,0) is Option.Some(name) {outputs.push(name.clone())}
+    else if title.len()>=5 && title[0]=="rewrite" && query_space(title[1]) &&
+            api_name(title[2],false) && query_space(title[3]) && (title[4]=="as" || title[4]=="to") {
+        outputs.push(title[2].clone())
+    }
+    for i in 0..tokens.len() {
+        let j=i+1
+        match tokens[i] {
+            "yield" | "return" | "returns" | "produce" | "expect" | "expected"=>{},
+            "should" if j+1<tokens.len() && tokens[j]==" " && tokens[j+1]=="give"=>{j+=2},
+            _=>continue,
+        }
+        if j>=tokens.len() || !query_space(tokens[j]) {continue}
+        let name=named_api(tokens,j+1) ?? continue
+        if !outputs.contains(name) {outputs.push(name.clone())}
+    }
+    outputs.sort()
+    let forms=Vec.new<str>()
+    for name in outputs {
+        forms.push("class ${name}(")
+        forms.push("def ${name}(")
+        if forms.len()==10 {break}
+    }
+    forms
+}
+
+fn repair_stop_words() -> Set<str> {
+    let ignore="the is for will out get set from input code changes that with this given where all not only bug type none false python true behavior result exception and error print example new expected github current class def return file what when has have line import should using but self see can seems use does was repr one are function used change would just now want"
+    let stop=Set.new<str>()
+    for word in ignore.split(" ") {stop.insert(word.clone())}
+    stop
+}
+
+fn source_terms(q:RepairQuery) -> SearchTerms {
+    let stop=repair_stop_words()
+    let title=kept_tokens(q.title,stop,q.title.len())
+    let words=kept_tokens(q.body,stop,80)
+    let seen=Set.new<str>()
+    for word in words {seen.insert(word.clone())}
+    for word in title {if !seen.contains(word) {words.push(word.clone())}}
+    SearchTerms {title,words,forms:declaration_forms(q.opening,q.tokens)}
+}
+
+@derive(std.Json)
+struct RequestedEdit {file:str,owner:str}
+@derive(std.Json)
+struct EditorIntent {
+    @std.Json(flatten:true) observation:EditObservation,
+    files:Vec<str>,requests:Vec<RequestedEdit>,owners:Map<str,Vec<str>>,
+}
+@derive(std.Json)
+struct EditOwners {stop:str="",owners:Vec<str> = [],permission:bool=false}
+
+// Resolve all short owner names against the original snapshot, before
+// any edit is applied. Qualified anchors are still rechecked on every step.
+fn edit_owners(q:EditorIntent) -> str {
+    if q.observation.hold || q.observation.count<1 || q.observation.count>20 {
+        return conductor_edit(q.observation)
+    }
+    if q.observation.count!=q.requests.len() {return reject_board("Missing or excessive edits")}
+    let owners=Vec.new<str>()
+    for change in q.requests {
+        if !q.files.contains(change.file) {return reject_board("Out of scope")}
+        let owner=change.owner
+        if owner=="" || owner.contains(".") {owners.push(owner.clone());continue}
+        let error="Ambiguous or missing owner"
+        let names=q.owners.get_view(change.file) ?? return reject_board(error)
+        let match_name=""
+        for label in names {
+            if label==owner || label.ends_with(".${owner}") {
+                if match_name!="" {return reject_board(error)}
+                match_name=label.clone()
+            }
+        }
+        if match_name=="" {return reject_board(error)}
+        owners.push(match_name)
+    }
+    std.json.encode(EditOwners {owners})
+}
+
+fn repair_navigation(action:i32,text:str) -> str {
+    try {
+        if action==371 {return std.json.encode(source_terms(std.json.decode<RepairQuery>(text)?))}
+        if action==373 {return repair_windows(std.json.decode<WindowEvidence>(text)?)}
+        edit_owners(std.json.decode<EditorIntent>(text)?)
+    } catch {std.json.Bad {..}=>reject_board("Invalid repair intent")}
+}
+
+// One sparse row per matched line. Column zero is the source line index,
+// column one is the definition flag. The rest refer to exact identifiers
+// followed by folded query words, then any additional words in the title.
+// No file content or unrelated tokens pass through the scoring interface.
+@derive(std.Json)
+struct DefinitionRange {line:u64,start:u64,end:u64,isClass:bool,name:str,folded:str,labels:Vec<str>}
+@derive(std.Json)
+struct WindowEvidence {
+    lengths:Vec<u64>,hits:Vec<Vec<u64>>,names:Vec<str>,words:Vec<str>,title:Vec<str>,
+    query:str,budget:u64,units:Option<Vec<DefinitionRange>> = .None,
+}
+
+fn repair_windows(q:WindowEvidence) -> str {
+    let error="Invalid context span"
+    let size=q.lengths.len()
+    let names=q.names.len()
+    let end=names+q.words.len()
+    let seen=Set.new<str>()
+    let skip=repair_stop_words()
+    let heading=Set.new<str>()
+    for word in q.title {if !skip.contains(word) {heading.insert(word.clone())}}
+    let titles=Vec.filled<bool>(names,false)
+    for word in q.words {titles.push(heading.contains(word));seen.insert(word.clone())}
+    for word in q.title {if !seen.contains(word) {titles.push(!skip.contains(word))}}
+    let previous=0u64
+    let lines=Vec.new<ContextUnit>()
+    for hit in q.hits {
+        if hit.len()<3 || hit[0]>=size || hit[0]<previous || hit[1]>1 {return reject_board(error)}
+        previous=hit[0]+1
+        let unit=ContextUnit {start:hit[0],end:previous,definition:hit[1]==1}
+        for i in 2..hit.len() {
+            let id=hit[i]
+            if id>=titles.len() {return reject_board(error)}
+            if id<names {unit.identifiers+=1}
+            else {
+                if titles[id] {unit.heading+=1}
+                if id<end && !skip.contains(q.words[id-names]) {unit.body+=1}
+            }
+        }
+        if q.units is Option.None {lines.push(unit)}
+    }
+    let definitions=q.units ?? return context_ranges(ContextWindow {
+        lengths:q.lengths.clone(),units:lines,budget:q.budget,numbered:true})
+    let parsed=Vec.new<ParsedOwner>()
+    for row in definitions {
+        if row.start>=row.end || row.end>size {return reject_board(error)}
+        let low=0u64
+        let high=q.hits.len()
+        while low<high {
+            let mid=(low+high)/2
+            if q.hits[mid][0]<row.start {low=mid+1} else {high=mid}
+        }
+        let stop=row.start+if row.isClass {16u64} else {700u64}
+        let unit=ParsedOwner {name:row.name.clone(),folded:row.folded.clone(),line:row.line,start:row.start,
+            end:row.end,isClass:row.isClass,heading:0,query:0,identifiers:0,body:0}
+        let counted=Set.new<u64>()
+        while low<q.hits.len() {
+            let hit=q.hits[low]
+            if hit[0]>=stop || hit[0]>=row.end {break}
+            for i in 2..hit.len() {
+                let id=hit[i]
+                if counted.contains(id) {continue}
+                counted.insert(id)
+                if id<names {unit.identifiers+=1} else if id<end && !skip.contains(q.words[id-names]) {unit.body+=1}
+            }
+            low+=1
+        }
+        let labels=row.labels.clone()
+        if !labels.contains(row.folded) {labels.push(row.folded.clone())}
+        for label in labels {
+            if heading.contains(label) {unit.heading+=1}
+            if seen.contains(label) && !skip.contains(label) {unit.query+=1}
+        }
+        parsed.push(unit)
+    }
+    focused_units(OwnerContext {lengths:q.lengths.clone(),units:parsed,budget:q.budget,
+        names:q.names.clone(),words:kept_tokens(q.words,skip,q.words.len()),query:q.query.clone()})
+}
+
+test "repair query keeps repeated hints once and preserves API names" {
+    let q=RepairQuery {title:["the","bug","walk"],body:["walk","walk","class","child"],
+        opening:["rewrite"," ","walk"," ","as"],
+        tokens:["should"," ","give"," ","'","alias"," ","("]}
+    let plan=source_terms(q)
+    assert plan.words==["walk","child"] && plan.title==["walk"]
+    assert plan.forms==["class alias(","def alias(","class walk(","def walk("]
+}
+
+test "editor decisions fail closed before owner resolution" {
+    let q=EditorIntent {observation:EditObservation {hold:false,empty:true,count:0,missing:true},
+        files:["tool.py"],requests:[],owners:Map.new<str,Vec<str>>()}
+    assert edit_owners(q).contains("Missing or excessive edits")
+    q.observation.count=1
+    q.requests=[RequestedEdit {file:"tool.py",owner:"fix"}]
+    q.owners.insert("tool.py",["Outer.fix","Inner.fix"])
+    assert edit_owners(q).contains("Ambiguous or missing owner")
+    q.requests[0].owner="Outer.fix"
+    assert edit_owners(q).contains("Outer.fix")
+    q.files=[]
+    assert edit_owners(q).contains("Out of scope")
+}
+
+test "window evidence rejects unrelated and duplicate line indexes" {
+    let q=WindowEvidence {lengths:Vec.filled<u64>(100,1),hits:[[70,0,0]],names:["fix"],
+        words:[],title:[],query:"fix",budget:421}
+    assert repair_windows(q)=="[[0,100]]"
+    q.hits.push([70,1,0])
+    assert repair_windows(q).contains("Invalid context span")
+    q.hits=[[80,1,1]]
+    assert repair_windows(q).contains("Invalid context span")
+}

@@ -1,13 +1,7 @@
-import {contracts,runCLI} from './contracts.mjs'
+import {isolated,runCLI} from './contracts.mjs'
 import fs from 'node:fs'
-import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {spawnSync} from 'node:child_process'
-import {fileURLToPath} from 'node:url'
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
-contracts(54,(t,i)=>{
- const cwd=fs.mkdtempSync(join(tmpdir(),i===3?'fmp-zero-':'fmp-business-'))
- t.after(()=>fs.rmSync(cwd,{force:true,recursive:true}))
+isolated(54,({cwd})=>{
  const put=(file,text)=>{fs.writeFileSync(join(cwd,file),text);return null}
  return {
   a:text=>put('a.csv',text),b:text=>put('b.csv',text),
@@ -15,10 +9,7 @@ contracts(54,(t,i)=>{
    if(input)put('map.json',JSON.stringify(input))
    return runCLI(['onboard','a.csv','b.csv',...args],'',{cwd})
   },
-  checkup:()=>{
-   const {status,stdout}=spawnSync(process.execPath,[cli,'dev','checkup'],{cwd,encoding:'utf8',timeout:30000})
-   return {status,body:JSON.parse(stdout)}
-  },
+  checkup:()=>runCLI(['dev','checkup'],'',{cwd,timeout:30000}),
   files:()=>fs.readdirSync(cwd)
  }
 })

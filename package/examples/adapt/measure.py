@@ -1,5 +1,5 @@
 """Frank Sharpe · FMP · MIT. Optional local benchmark. Runs only the bundled programs below."""
-import argparse, json, os, pathlib, shutil, statistics, subprocess, tempfile, time
+import argparse, json, subprocess, tempfile, time
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 cli=root/'skills/fmp/scripts/fmp.mjs'
@@ -67,21 +67,18 @@ def bench(lang,folder):
    commands.append([exe])
   else:commands.append([{'python':'python3','ruby':'ruby','javascript':'node'}[lang],file])
  cases=[];full=[];hot=[]
- for j,n in enumerate([1000,2200,3500,2701]):
-  keys=['id%05d'%k for k in range(n)]+['001','S','S']
-  query=['k%d'%j,'s','1','001','S','s']+['id%05d'%((v*137+31*j)%n) if v%6 else 'extra%05d'%v for v in range(n)]
-  expected=[k for k in query if k.startswith('extra') or k in ['s','1','k%d'%j]]
-  text=' '.join(keys)+'\n'+' '.join(query)+'\n'
-  case=dict(id='input'+str(j),input=dict(size=n,seed=j),expected=expected,runs=[])
-  for rep in range(3):
+ trials=json.loads(subprocess.check_output(['node',cli.with_name('worker-policy.mjs'),'demo-lookup'],input=b'null'))
+ for trial in trials:
+  case=trial['example']
+  for order in trial['orders']:
    row={};wall=[0,0]
-   for side in [(j+rep)%2,1-(j+rep)%2]:
+   for side in order:
     start=time.perf_counter_ns()
-    lines=subprocess.check_output(commands[side],text=True,input=text,timeout=30).splitlines()
+    lines=subprocess.check_output(commands[side],text=True,input=trial['text'],timeout=30).splitlines()
     wall[side]=(time.perf_counter_ns()-start)/1e6
     key=['before','after'][side]
     row[key+'Ms']=float(lines[0]);row[key]=lines[1].split()
-    assert row[key]==expected
+    assert row[key]==case['expected']
    full.append(wall);case['runs'].append(row)
    hot.append([row['beforeMs'],row['afterMs']])
   cases.append(case)

@@ -1,5 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {advise} from './advisor.mjs'
+import {memoryPolicy,dict} from './memory-port.mjs'
 import {inspire,originality} from './creative.mjs'
 import {resolveWork} from './resolve.mjs'
 import {reconcile} from './reconcile.mjs'
@@ -7,34 +7,24 @@ import {improve} from './improve.mjs'
 import {gains,gainsForTrial} from './gains.mjs'
 import {saveCheckpoint} from './continuity.mjs'
 import {adapt} from './adapt.mjs'
-const need=(b,m)=>{if(!b)throw Error(m)}
-const taskKeys=['brief','concepts','work','batch','trials','adaptation','gains']
-const keys=['goal',...taskKeys,'previous']
+const checks={__proto__:null,brief:inspire,concepts:originality,batch:reconcile,work:resolveWork,adaptation:adapt,trials:improve,gains}
+const size=x=>typeof x==='string'&&x.trim()?x.length:0
 export function cycle(request,cwd,commit=false){
- need(request&&typeof request==='object'&&!Array.isArray(request)&&Object.keys(request).every(k=>keys.includes(k)),'Unknown cycle field')
- const {goal,brief,concepts,work,batch,trials,adaptation}=request
- need(typeof goal==='string'&&goal.trim()&&goal.length<=360,'Supply a short goal.')
- need(taskKeys.some(k=>Object.hasOwn(request,k)),'Supply at least one task.')
- const has=k=>Object.hasOwn(request,k)
- if(has('brief'))need(typeof brief==='string'&&brief.trim()&&brief.length<=4096,'Invalid creative brief')
- const result={}
- if(has('brief'))result.inspiration=inspire(brief)
- if(has('concepts'))result.originality=originality(concepts)
- if(has('batch'))result.batch=reconcile(batch)
- if(has('work'))result.checked=resolveWork(work)
- if(has('adaptation'))result.adaptation=adapt(adaptation)
- if(has('trials')){
-  result.iterations=improve(trials)
-  if(result.iterations.rounds.at(-1).keep)result.trialCoverage=gainsForTrial(trials.at(-1))
+ const keys=dict(request)?
+  Object.getOwnPropertyNames(request).filter(k=>checks[k]||Object.prototype.propertyIsEnumerable.call(request,k)):['']
+ const goal=request?.goal,result={}
+ const steps=memoryPolicy(387,{keys,goal:size(goal),brief:size(request?.brief)})
+ for(const {source,result:key} of steps){
+  const value=request[source]
+  result[key]=checks[source](value)
+  if(source==='trials'&&result.iterations.rounds.at(-1).keep)result.trialCoverage=gainsForTrial(value.at(-1))
  }
- if(has('gains'))result.gains=gains(request.gains)
  const {inspiration,originality:comparison,adaptation:a,iterations:t}=result
  const measured=x=>x&&{ok:x.allObservedGained,next:x.next}
- const report=advise(100,JSON.stringify({inspiration:inspiration?.scope,originality:comparison?.rows.map(r=>r.status),
+ const report=memoryPolicy(100,{inspiration:inspiration?.scope,originality:comparison?.rows.map(r=>r.status),
   batch:result.batch?.state,repaired:result.checked?.repaired,adaptation:a&&{ok:a.eligible,next:a.next},
   trials:t&&{keep:t.rounds.at(-1).keep,next:t.next,tenfold:t.timeRatio>=10},
-  coverage:measured(result.trialCoverage),gains:measured(result.gains)}))
- need(!report.error,report.error)
+  coverage:measured(result.trialCoverage),gains:measured(result.gains)})
  const {state,gaps,followUp,next,last,constraints,limit}=report
  const saved=commit?saveCheckpoint(cwd,'work',{previous:request.previous,data:{goal,state:'paused',last,next,constraints}}):null
  return {state,result,gaps,followUp,next,saved,limit}
@@ -43,18 +33,15 @@ export function cycle(request,cwd,commit=false){
 // Share read-only checks without sending task text to the batch planner.
 export function batchOrder(jobs,cache,options={}){
  const facts={live:!!cache,...options}
- facts.ids=Array.isArray(jobs)&&jobs.length<=128?Array.from(jobs,(j,i)=>{
+ facts.ids=[]
+ facts.rows=Array.isArray(jobs)&&jobs.length<=128?Array.from(jobs,j=>{
   const {id,request}=j??{}
-  if(!j||typeof j!=='object'||Object.keys(j).length!==2||!Object.hasOwn(j,'id')||!Object.hasOwn(j,'request'))(facts.malformed??=[]).push(i)
-  if(Object.hasOwn(request??{},'previous'))(facts.previous??=[]).push(i)
-  if(!request||typeof request!=='object')(facts.nonobject??=[]).push(i)
-  if(facts.patch&&!cache.has(id))facts.missing=true
-  return typeof id==='string'&&id.length<=96?id.toWellFormed():''
+  return {id:typeof id==='string'&&id.length<=96?id.toWellFormed():'',
+   shape:!!j&&typeof j==='object'&&Object.keys(j).length===2&&Object.hasOwn(j,'id')&&Object.hasOwn(j,'request'),
+   previous:Object.hasOwn(request??{},'previous'),object:!!request&&typeof request==='object',missing:!!facts.patch&&!cache.has(id)}
  }):[]
  if(facts.patch&&facts.status===0)facts.inventory=[...cache.keys()]
- const plan=advise(123,JSON.stringify(facts))
- need(!plan.error,plan.error)
- return plan
+ return memoryPolicy(593,facts)
 }
 export function cycleBatch(jobs,cwd){
  batchOrder(jobs)

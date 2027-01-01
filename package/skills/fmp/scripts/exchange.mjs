@@ -1,35 +1,24 @@
-// Frank Sharpe · First Move Protocol · MIT
+// Frank Sharpe · First Motion Protocol · MIT
 // One read-only task. The receiving host supplies its own current request.
 // The digest binds data to a revision. It is neither permission nor authentication.
 import {isDeepStrictEqual} from 'node:util'
-import {memoryPolicy} from './memory-port.mjs'
+import {memoryPolicy,need,exact,dict} from './memory-port.mjs'
 import {cycle} from './cycle.mjs'
 import {handoffGate,digest,stableJSON} from './engine.mjs'
-const need=(test,reason)=>{if(!test)throw Error(reason)}
-const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k))
-const tag=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(x)
+const gate=(r,current)=>handoffGate(current,r.state==='checked',Boolean(r.result?.inspiration||r.result?.originality))
+const tag=x=>typeof x==='string'&&x.length<=96&&x.isWellFormed()?x:''
 const cap=2097152
-// Project validated batch records into the same sorted JSON order as stableJSON.
-// Other shapes still take the generic path. Validation never relies on the digest.
-function batchKey(request){
- const {id,protocol,revision,task:{batch,goal}}=request
- const {expected,returned}=batch
- return JSON.stringify({id,protocol,revision,task:{batch:{
-   expected:expected.map(({id,keep,run,value})=>({id,keep,run,value})),
-   returned:returned.map(({id,run,value})=>({id,run,value}))
- },goal}})
-}
 export function exchange(request){
  need(exact(request,['protocol','id','revision','task']),'Supply protocol, id, revision and task')
  const {protocol,id,revision,task}=request
- need(protocol==='fmp/1'&&tag(id)&&tag(revision),'Unknown protocol or invalid identifiers')
- need(task&&typeof task==='object'&&!Array.isArray(task)&&!Object.hasOwn(task,'previous'),'Read-only task required')
+ memoryPolicy(484,{protocol:tag(protocol),id:tag(id),revision:tag(revision),
+  readOnly:dict(task)&&!Object.hasOwn(task,'previous')})
  const batchOnly=exact(task,['goal','batch'])
  const key=batchOnly?null:stableJSON(request)
  if(!batchOnly)need(Buffer.byteLength(key)<=cap&&isDeepStrictEqual(JSON.parse(key),request),'Expected up to 2 MiB of finite JSON data')
  const report=JSON.parse(JSON.stringify(cycle(task,process.cwd())))
- const canonical=batchOnly?batchKey(request):key
- const action=handoffGate(true,report.state==='checked',Boolean(report.result?.inspiration||report.result?.originality))
+ const canonical=key??stableJSON(request)
+ const action=gate(report,true)
  need(action!=='reject','Incomplete evidence')
  const receipt={protocol,id,revision,requestDigest:digest(canonical),action,report}
  need(Buffer.byteLength(canonical)+Buffer.byteLength(JSON.stringify(receipt))+24<=cap,'Split work into smaller requests to enable verification')
@@ -38,7 +27,7 @@ export function exchange(request){
 export function verify(input){
  need(exact(input,['request','receipt']),'Supply the current request and received receipt')
  const expected=exchange(input.request)
- need(handoffGate(isDeepStrictEqual(expected,input.receipt),expected.report.state==='checked',Boolean(expected.report.result?.inspiration||expected.report.result?.originality))===expected.action,'Receipt differs from the current task. Recheck the source.')
+ need(gate(expected.report,isDeepStrictEqual(expected,input.receipt))===expected.action,'Receipt differs from the current task. Recheck the source.')
  const {protocol,id,revision,action}=expected
  return {protocol,id,revision,action,matched:true}
 }
@@ -49,8 +38,9 @@ export function route(input){
  need(exact(input,['request','receipt','destinations']),'Supply the current request, receipt and host destinations')
  const {request,receipt,destinations}=input
  const names=['accept_check','human_review','resolve','reject']
- need(exact(destinations,names)&&names.every(n=>tag(destinations[n]))&&new Set(names.map(n=>destinations[n].toLowerCase())).size===4,'Provide four distinct local labels')
+ // Snapshot each label once. Never let a serializer replace the checked map.
+ const labels=memoryPolicy(485,exact(destinations,names)?Object.fromEntries(names.map(k=>[k,tag(destinations[k])])):{})
  let current=null
  try{current=verify({request,receipt})}catch{}
- return memoryPolicy(75,{destinations,current})
+ return memoryPolicy(75,{destinations:labels,current})
 }

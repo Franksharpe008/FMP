@@ -1,0 +1,6 @@
+Package {
+    name: "reader"
+    version: "0.8.0"
+    entry: "reader.plan"
+    ffi: Ffi {symbols:["fmp_read","fmp_inventory","fmp_digest","fmp_flat_name","fmp_lanes","fmp_io_*"]}
+}

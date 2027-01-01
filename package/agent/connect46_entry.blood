@@ -1,0 +1,62 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Merge only generated structures. Existing keys keep their position in
+// the decision. New match evidence precedes a newly introduced assignment.
+fn connector_fields(base:str,extra:str) -> std.json.Value fails {std.json.Bad} {
+    let out=std.json.object()
+    for source in [base.clone(),extra.clone()] {
+        match std.json.Value.parse(source)? {
+            .Object {keys,values}=>{for i in 0..keys.len() {out.push(keys.get(i),values.get(i))}},
+            _=>return .Null,
+        }
+    }
+    out.finish()
+}
+
+@derive(std.Json)
+struct PartnerResult {
+    decision:Suggestion,matches:Vec<CapabilityMatch>,hold:Option<Assignment>,supplied:bool,
+}
+
+@derive(std.Json)
+struct PartnerEvidence {
+    matches:Vec<CapabilityMatch>,@std.Json(omit_empty:true) coordination:Option<Assignment> = .None,
+}
+
+fn publish_partners(q:PartnerResult) -> str fails {std.json.Bad} {
+    let decision=q.decision.clone()
+    let evidence=PartnerEvidence {matches:q.matches.clone()}
+    let assigned=(q.hold ?? (q.decision.coordination ?? solo_guidance(false))).clone()
+    if !decision.advisory || decision.authorized || assigned.permission {return "invalid-connector"}
+    for job in assigned.assignments {if job.permission {return "invalid-connector"}}
+    if decision.coordination is Option.Some(_) || (q.supplied && decision.teamCheck is Option.Some(_)) {
+        decision.coordination=.Some(assigned)
+        if q.supplied {decision=apply_team_result(decision)}
+    } else {evidence.coordination=.Some(assigned)}
+    std.json.encode(connector_fields(std.json.encode(decision),std.json.encode(evidence))?)
+}
+
+fn connect46(action:i32,text:str) -> str {
+    try {
+        if action==650 {return publish_partners(std.json.decode<PartnerResult>(text)?)?}
+        if action==651 {return team_registration(std.json.decode<TeamGuide>(text)?)}
+        if action==652 {
+            let cue=team_context(std.json.decode<TeamContext>(text)?)
+            return std.json.encode(HookReply {hookSpecificOutput:HookContext {hookEventName:"SessionStart",additionalContext:cue.text}})
+        }
+        if action==653 {return companion_bundle(std.json.decode<TeamExport>(text)?)?}
+        "invalid-connector"
+    } catch {std.json.Bad {..}=>"invalid-connector"}
+}
+
+test "connect46 a worker refusal replaces an urgent coordination suggestion" {
+    let decision=route_task("Convert all the modules ASAP")
+    let stop=no_split("solo","Do not delegate.")
+    let request=PartnerResult {decision,matches:[],hold:.Some(stop),supplied:true}
+    let result=publish_partners(request)?
+    assert result.contains("\"guidance\":\"Do not delegate.\"")
+    assert result.contains("\"permission\":false")
+    request.decision.authorized=true
+    assert publish_partners(request)?=="invalid-connector"
+}

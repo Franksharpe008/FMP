@@ -1,40 +1,47 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // The caller supplies a trusted current state. No data field is executable.
 import {strictRecord} from './strict-record.mjs'
-import {advise} from './advisor.mjs'
+import {advise,need} from './advisor.mjs'
+import {dict} from './memory-port.mjs'
 import {stableJSON,digest} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import {readFileSync,realpathSync,lstatSync} from 'node:fs'
 import {isAbsolute} from 'node:path'
-const need=(v,msg)=>{if(!v)throw Error(msg)}
-const record=x=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype
-const shape=(x,keys)=>need(record(x)&&Object.keys(x).sort().join(' ')===keys&&Object.keys(x).length===keys.split(' ').length&&keys.split(' ').every(k=>Object.hasOwn(x,k)),'Invalid readiness fields')
+const record=x=>dict(x)&&Object.getPrototypeOf(x)===Object.prototype
+const fields=valid=>need(valid,'Invalid readiness fields')
+// The host rejects exotic objects before JSON serialization can mask them.
+// Blood owns the schema, snapshot digest, receipt check and routing decision.
 function snapshot(x){
- shape(x,'batch items now protocol revision')
- need(Array.isArray(x.items)&&x.items.length>=1&&x.items.length<=512,'Invalid review batch')
- // The wire distinguishes a missing property from an explicit null proof.
- // Do not let serialization normalize an absent field into a verdict.
+ fields(record(x))
+ if(!Array.isArray(x.items)||!x.items.length||x.items.length>512)return
  for(const row of x.items){
-   shape(row,'human id needs proof tests work')
-   shape(row.work,'artifact run version')
-   if(row.proof!==null){
-     shape(row.proof,'artifact author by checks expires run version')
-     need(record(row.proof.checks),'Invalid completion evidence')
-   }
+  fields(record(row)&&record(row.work)&&Object.hasOwn(row,'proof'))
+  if(row.proof!==null){
+   fields(record(row.proof)&&Object.hasOwn(row.proof,'checks'))
+   need(record(row.proof.checks),'Invalid completion evidence')
+  }
  }
- return stableJSON(x)
 }
-export function assessBatch(x){
- const wire=snapshot(x)
- const results=advise(7,wire,131072)
- return {protocol:'fmp/readiness-result/1',batch:x.batch,revision:x.revision,input:digest(wire),results,permission:false}
+function run(action,x){
+ if(action===480)snapshot(x)
+ else{
+  fields(record(x))
+  snapshot(x.current)
+  if(action===482){
+   fields(record(x.destinations)&&Object.hasOwn(x,'proposal'))
+   need(x.proposal===null||record(x.proposal),'Unusable routing proposal')
+  }
+ }
+ const wire=stableJSON(x)
+ if(action!==480)need(isDeepStrictEqual(x.receipt,JSON.parse(wire).receipt),'Outdated or mismatched readiness receipt')
+ const result=advise(action,wire,262144)
+ need(!result.error,result.error)
+ return result
 }
-export function receiveBatch(x){
- shape(x,'current receipt')
- const expected=assessBatch(x.current)
- need(isDeepStrictEqual(x.receipt,expected),'Outdated or mismatched readiness receipt')
- return expected
-}
+export const assessBatch=x=>run(480,x)
+export const receiveBatch=x=>run(481,x)
+export const routeBatch=x=>run(482,x)
+
 export function agentState(dir,env=process.env){
  // Opt-in snapshot only. Compact classifications are the only fields visible to the model.
  if(!env.FMP_TEAM_INPUT)return ''
@@ -45,18 +52,8 @@ export function agentState(dir,env=process.env){
   need(stat.isFile()&&stat.size<=1048576&&stat.size>0,'Invalid snapshot')
   const raw=readFileSync(path)
   need(digest(raw)===env.FMP_TEAM_DIGEST,'Snapshot changed')
-  return advise(76,snapshot(strictRecord(new TextDecoder('utf-8',{fatal:true}).decode(raw))))
+  const x=strictRecord(new TextDecoder('utf-8',{fatal:true}).decode(raw))
+  snapshot(x)
+  return advise(76,stableJSON(x))
  }catch{return 'FMP checked state unavailable. Hold for a fresh local check.'}
-}
-
-// Never trust a route supplied by the proposing model. Use only a receiver's policy.
-// Return a decision record without sending work or changing the underlying state.
-export function routeBatch(x){
- shape(x,'current destinations proposal receipt')
- const {current,receipt,proposal,destinations}=x
- const result=receiveBatch({current,receipt})
- shape(destinations,'ready recheck review')
- need(proposal===null||record(proposal),'Unusable routing proposal')
- const routes=advise(8,stableJSON({current,destinations,proposal}),262144)
- return {protocol:'fmp/routes/1',input:result.input,batch:result.batch,revision:result.revision,policy:digest(stableJSON(destinations)),routes,permission:false}
 }

@@ -1,18 +1,15 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
-import {groupSession} from './group-session.mjs'
+import {isolated} from './contracts.mjs'
+import {groupSession,readers} from './group-session.mjs'
 import {join} from 'node:path'
-import {worktree} from './worktree-fixture.mjs'
+import {worktree,samples} from './worktree-fixture.mjs'
 import fs from 'node:fs'
-contracts(20,groupSession('baseline'))
-import {snapshot,sessionOperation,load,commit} from '../skills/fmp/scripts/dev-workspace.mjs'
+isolated(20,groupSession)
+import {sessionOperation,load,commit} from '../skills/fmp/scripts/dev-workspace.mjs'
 import {assertBranch} from '../skills/fmp/scripts/coordination.mjs'
 
-contracts(60,(t,i)=>{
- const {cwd:root,git,write,save}=worktree(t,[false,'dev-tests','first'][i])
- const old=process.env.FMP_OVERLAP_CHECKS
- process.env.FMP_OVERLAP_CHECKS='1'
- t.after(()=>{if(old===undefined)delete process.env.FMP_OVERLAP_CHECKS;else process.env.FMP_OVERLAP_CHECKS=old})
+isolated(60,({suite},i,t)=>{
+ const {cwd:root,git,save}=worktree(t,[false,'dev-tests','first'][i])
  const file=join(root,'state')
  let prior
  if(i===0)return {
@@ -30,18 +27,12 @@ contracts(60,(t,i)=>{
    switch:()=>git('switch','-qc','other')
   }
  }
- const f=join(root,'rule.cjs')
- fs.writeFileSync(f,Buffer.from([0,1,255]))
- write('empty','')
- write('naïve','value')
+ const change=samples(root,suite)
+ change('initial')
  save('base')
  return {
-  fast:()=>sessionOperation(()=>snapshot(root),true),
-  plain:()=>snapshot(root),
-  bytes:()=>{fs.writeFileSync(f,Buffer.from([0,1,254]));return true},
-  mode:()=>{fs.chmodSync(f,0o755);return true},
-  large:()=>{fs.writeFileSync(f,Buffer.alloc(70000));return true},
-  nested:()=>{fs.mkdirSync(join(root,'more'));fs.writeFileSync(join(root,'more','file'),'nested');return true},
-  link:()=>{fs.symlinkSync('rule.cjs',join(root,'alias'));return true}
+  ...readers(root),
+  bytes:()=>change('bytes'),mode:()=>change('mode'),large:()=>change('large'),
+  nested:()=>change('nested'),link:()=>change('link')
  }
 })

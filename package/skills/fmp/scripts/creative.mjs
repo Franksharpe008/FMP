@@ -1,9 +1,8 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {advise,shopCall} from './advisor.mjs'
-const need=(ok,msg)=>{if(!ok)throw Error(msg)}
+import {advise,shopCall,need} from './advisor.mjs'
 const axes=['idea','structure','mechanism']
 // The host provides Unicode compatibility normalization for all client input.
-export {skipEntry} from './creative-intent.mjs'
+export function skipEntry(text){return advise(0,text)}
 export function inspire(brief,variation=0,entry=false){
   need(typeof brief==='string' && brief.trim().length>0 && brief.length<=32768,'Give a short creative brief via stdin')
   need(Number.isInteger(variation)&&variation>=0&&variation<10000,'Variation must be an integer from 0 to 9999')
@@ -32,7 +31,7 @@ function point(x,prev){
   }
   if(excerpt!==undefined)need(valid(excerpt,4096),'Use a short, nonempty excerpt')
   terms.excerpt=excerpt===undefined?[]:words(excerpt)
-  return {idea,structure,mechanism,excerpt,terms,pairs:new WeakMap()}
+  return {idea,structure,mechanism,excerpt,terms}
 }
 
 // Preserve the host's Unicode normalization and only memoize exact pairs of
@@ -49,28 +48,22 @@ function prepare(input,previous){
   const names=all.map(x=>x.id)
   need(names.every(n=>typeof n==='string'&&n.length<=60),'Use distinct short IDs')
   const points=all.map(x=>point(x,previous.get(x.id)))
-  const current=points.slice(references.length)
   const fit=directions.map(({fitsBrief:x})=>{
     need(x===undefined||typeof x==='boolean','fitsBrief must be true, false or omitted')
     return x===undefined?-1:Number(x)
   })
-  const packet={names,points:points.map(x=>x.terms),fit,constraints,locked,
-    previous:current.map(a=>points.map(b=>a.pairs.get(b)??-1))}
-  return {points,current,packet}
+  return {names,fit,constraints,locked,points}
 }
 export function comparator(){
-  let previous=new Map(),metrics={}
+  let previous=new Map(),metrics={},cache={}
   function check(input){
-    const {points,current,packet}=prepare(input,previous)
-    const {result,work,pairs}=shopCall(11,JSON.stringify(packet))
-    for(const [i,a] of current.entries())for(const [j,b] of points.entries()){
-      if(a===b)continue
-      a.pairs.set(b,pairs[i][j])
-      b.pairs.set(a,pairs[i][j])
-    }
-    previous=new Map(points.map((point,i)=>[packet.names[i],point]))
-    metrics=work
-    return result
+    const {points,...slate}=prepare(input,previous)
+    const links=points.map(p=>p.slot??0)
+    const next=shopCall(15,JSON.stringify({...slate,points:points.map(p=>p.terms),links,cache}))
+    previous=new Map(points.map((p,i)=>[slate.names[i],{...p,slot:i+1}]))
+    metrics=next.work
+    cache=next.cache
+    return next.result
   }
   check.stats=()=>({...metrics})
   return check

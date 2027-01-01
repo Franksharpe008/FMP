@@ -17,8 +17,16 @@ fn parallel_exits(r:std.json.Value,wanted:str) fails {std.Malformed,std.json.Bad
     qa_equal(qa_columns(reports,"exit")?,wanted)?
 }
 
+// The host only releases the gate on a later resume. A timeout must
+// fail this assertion before any intervention can count as a race.
+fn concurrent_start(request:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let progress=parallel_message("pause",["group","red"],request)?
+    if !progress.is_array() {fail std.Malformed {at:745}}
+    progress
+}
+
 fn parallel_interruption(id:i32,request:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
-    let progress=invoke("parallel",request)?
+    let progress=concurrent_start(request)?
     expect(at_index(progress,0)?,"observed","0")?
     if id==2 {
         let stopped=qa_call("park","{\"revision\":5,\"reason\":\"New instructions arrived\"}")?
@@ -98,7 +106,7 @@ fn parallel_pending(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,s
     let task=parallel_open("paused")?
     expect(task,"revision","5")?
     let start=patch(std.json.Value.parse("{\"revision\":5}")?,"jobs",field(task,"jobs")?)?
-    let _progress=invoke("parallel",start)?
+    let _progress=concurrent_start(start)?
     let stop=suite==19 && id==3
     if suite==18 {
         match id {
@@ -144,8 +152,11 @@ fn parallel_baseline(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.B
     if id==4 {qa_command("branch","false")?}
     let state=invoke("journal",.Null)?
     expect(state,"revision",if id==0 || id==2 {"4"} else {"3"})?
-    expect(state,"baseline",if id==0 {"true"} else {"false"})?
-    if id==0 {expect(state,"launcher","\"single-use\"")?}
+    if id==0 {
+        expect(field(state,"baseline")?,"launcher","\"single-use\"")?
+    } else if state.get_view("baseline") is Option.Some(value) {
+        if !value.is_null() && value.as_bool()!=.Some(false) && value.as_i64()!=.Some(0) && value.as_str()!=.Some("") {return false}
+    }
     if id==3 {expect(state,"approver","\"different-owner\"")?}
     true
 }

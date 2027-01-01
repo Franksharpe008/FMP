@@ -43,11 +43,31 @@ Use `fmp team swarm` with a JSON object on standard input. The native command is
       {"id":"check","reads":["notes"],"writes":["citations"],"minutes":6}
     ]}
 
+For a faster delivery request, FMP checks whether the work can split. A short follow-up such as “go faster” refers to the active task. Without its scope, the only recommendation is to assess it. A request to improve runtime speed alone does not ask for extra workers.
+
+Run the same input through `fmp team swarm --jobs` for an assignment per selected job. Each identifies an owner slot, inputs, outputs, prerequisites and a check. The coordinator owns one of the selected jobs, reviews the other results and reruns the original checks together. Reserve separate approval for work that needs independent review. These slots are proposed roles. The host must confirm permission, availability and actual file ownership before dispatch. A child worker cannot create another team.
+
 The jobs share only a read. The estimated saving is 4.5 minutes. Change the second output to intro and try again. There is one writer at a time and no predicted gain.
 
 Supply the complete set of reads and writes using lowercase resource IDs. Map aliases to one ID first. Mark each unfinished prerequisite in requires, a list of job IDs. Job state defaults to open and also accepts running, hold and done. Slots include running jobs. Jobs need positive whole-minute estimates. Handoff is the one-time cost of combining this group, in minutes. Missing costs, unknown worker capacity, ties and work assigned to a worker stay solo. Evidence marked review or recheck stops the plan.
 
 The planner checks up to 64 jobs, considers at most 16 ready jobs at once and selects up to eight owners. It compares the sum of the selected job times with the longest job plus handoff. These are estimates for one wave. Recalculate when a job, resource or estimate changes. The result cannot tell you that the host actually sent an assignment.
+
+## Supervising work without interrupting it
+
+Each owner saves changes and focused checks while working. An ordinary failure stays with its owner for correction and a rerun. Continue only within the assigned scope and only after the failed check passes. If a job needs help, pause the affected work and let the coordinator resolve the exception. Other owners can continue. The coordinator completes their own assignment before routine review.
+
+For a Blood conversion, set the job’s optional `replaceBytes` to the original source byte count being replaced. Record that count and the remaining old bytes from the same file scope under `sizes`. FMP asks for a measurement if it is missing and returns unchanged work to its owner even when the checks pass. Keep the prior version in history for comparisons. Remove the superseded implementation once the replacement passes.
+
+Use `fmp team swarm --status` to read a trusted local snapshot on standard input. It does not poll workers, run commands, grant permission, or contact a service. Use a fresh snapshot each time.
+
+- `group` contains the unchanged input to `team swarm --jobs`. Keep that plan fixed while the owners work.
+- `current` is a [readiness snapshot](readiness.md). Set its batch to the shared batch value from the assignments. Include each assigned job once with its original ID, explicit proof or null, and the required checks from the approved plan. Each job in this wave is independent, so its needs list is empty. Keep deferred jobs for a later wave.
+- Optional `help` entries have an id and a reason. Use access, scope, dependency, shared-output, safety, quality or help. An unresolved exception takes priority even if a previous check passed.
+- If a local retry cannot clear a failure, add an `unresolved` entry with the job `id`, the exact current `work` record and the failed `check` name. The proof must record that check as false and remain current. The coordinator assists that owner while independent owners continue. Clear the entry on a new run. Use ordinary help for access problems or missing evidence.
+- Optional `sizes` entries give each job's id, baseline and remaining source bytes. Use the same file list and counting rules throughout. A lower byte count alone cannot pass a check.
+
+The output separates readiness from the next action. The coordinator's default decision is to finish their own work. A request for help changes it to assist. After all jobs pass, verify the combined result, including any required independent review. Mark a new plan with a new batch. The batch value detects plan changes. Trust still depends on the host supplying current work and accurate evidence.
 
 ## Before dividing two jobs
 

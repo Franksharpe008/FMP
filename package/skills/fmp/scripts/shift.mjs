@@ -20,14 +20,9 @@ export function schedule(task,limit=200000){
 }
 export function shift(input){
   const result=call(7,input)
-  const {answer,id,revision,requestDigest,first}=result
-  const row=value=>({id,run:requestDigest,value:JSON.stringify(value)})
-  function compare(value){
-    const request={protocol:'fmp/1',id,revision,task:{goal:'Verify the plan for this exact shift',batch:{
-      expected:[{...row(answer),keep:true}],returned:value===null?[]:[row(value)]}}}
-    return verify({request,receipt:exchange(request)}).action
-  }
-  if(first!==compare(input.proposal)||first!=='accept_check'&&compare(answer)!=='accept_check')
+  const [current,repair]=advise(714,JSON.stringify({...result,proposal:input.proposal}))
+  const compare=request=>verify({request,receipt:exchange(request)}).action
+  if(result.first!==compare(current)||result.first!=='accept_check'&&compare(repair)!=='accept_check')
     throw Error('Conflicting shift evidence')
   return result
 }

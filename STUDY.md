@@ -8,6 +8,10 @@ We read [Superpowers 7.1.0](https://github.com/obra/superpowers/tree/522986dabe6
 
 [FMP brainstorming](package/agent/brainstorm.blood) compares approaches and their costs, proposes a first test and respects fixed constraints. [Task entry](package/agent/router.blood) keeps a separate route for review and repair. Independent jobs, handoff costs and verification live in the [team](package/agent/team.blood) and [evidence](package/agent/assessment.blood) checks. See the [measured comparisons](BENCHMARKS.md) for the differences between helper timing, quality and live use.
 
+## Keeping a team moving
+
+Frank Sharpe brought a practice from supervising production teams to FMP. Each owner replaces a behavior, checks it against the original, and removes the old path. The coordinator takes a job too. The [supervisor](package/agent/observe_assignments.blood) reads saved results and flags exceptions. On one local pass, command routing and streams, examples, repair, and development sessions retired 2,848 bytes of old source altogether. All 254 focused tests passed. Four assumed 30-minute jobs and a three-minute handoff gave a 33-minute plan against 120 minutes in sequence. We did not measure elapsed savings. The team ran out of assigned work before reaching the project goal.
+
 ## Twenty repositories we studied
 
 On January 1, 2027 we took the first 600 all-time [Skills directory](https://skills.sh/) records, grouped by their 86 distinct repositories, and kept the most installed skill per repository. These are the first 20 by that measure. The [directory methodology](https://skills.sh/docs/faq) covers participating installations. GitHub clones, total downloads, independent users and quality require separate evidence.

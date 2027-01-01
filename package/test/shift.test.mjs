@@ -1,9 +1,7 @@
-import {contracts} from './contracts.mjs'
-import {readFileSync} from 'node:fs'
+import {contracts,example} from './contracts.mjs'
 import {shift, verifyShift, schedule} from '../skills/fmp/scripts/shift.mjs'
 import {handoffGate, checkShift} from '../skills/fmp/scripts/engine.mjs'
-const read=n=>JSON.parse(readFileSync(new URL('../examples/shift/'+n+'.json',import.meta.url)))
-const plans=read('cases'),ref=read('reference')
+const plans=example('shift/cases'),ref=example('shift/reference')
 contracts(2,{
  shift,verifyShift,plan:key=>plans[key],reference:()=>ref,
  gate:a=>handoffGate(...a),check:({task,answer})=>checkShift(task,answer),

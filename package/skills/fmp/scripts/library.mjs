@@ -2,10 +2,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import {digest,validate} from './engine.mjs'
+import {digest} from './engine.mjs'
+import {facts} from './intent.mjs'
 import {advise} from './advisor.mjs'
 const config=()=>path.join(process.env.FMP_HOME||path.join(os.homedir(),'.fmp'),'library.json')
-export function loadLibrary() {
+export function loadLibrary(){return pinned()}
+export function pinned(lookup) {
   if((process.env.FMP_PERSON||'local')!=='local')return {cards:[],status:'off'}
   const p=config()
   if(!fs.existsSync(p))return {cards:[],status:'off'}
@@ -22,11 +24,12 @@ export function loadLibrary() {
         const raw=fs.readFileSync(x.file,'utf8')
         if(digest(raw)!==x.digest)continue
         const c=JSON.parse(raw.split('<!-- FMP record -->')[1].split('<!-- end record -->')[0].trim())
-        validate(c)
         if(c.eligible===true && c.profile && c.approval && c.evidence)cards.push(c)
       }catch{}
     }
-    return {cards,status:cards.length===index.length?'verified':'review needed'}
+    if(!cards.length)return {cards,status:index.length?'review needed':'verified'}
+    const {indices,status}=advise(381,JSON.stringify({count:index.length,...lookup,cards:cards.map(c=>facts(c,!!lookup))}))
+    return {cards:indices.map(i=>cards[i]),status}
   }catch{return {cards:[],status:'unavailable'}}
 }
 export function toolText(event) {

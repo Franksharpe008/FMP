@@ -1,6 +1,6 @@
 # From source to a working copy
 
-The installer and local examples use the included WebAssembly files. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [Blood build driver](package/forge/main.blood) and the [optional native repository helper](package/engine/native/repository.c).
+The installer and local examples use the included WebAssembly files. Building it yourself is optional. The compiler is a separate tool. This project includes the [Blood source](package/engine/main.blood), [exports](package/engine/package.blood), [Blood build driver](package/forge/main.blood) and the optional [Blood repository reader](package/engine/native/reader/reader.blood) with its [platform bindings](package/engine/native/repository.c).
 
 ## Run the software tests
 
@@ -55,7 +55,7 @@ Start at the repository root. With the same compiler and linker settings, these 
 
 The [manifest builder](package/forge/manifest.blood) rejects links, special files and forbidden extensions. It writes the replacement only after it reads the entire file list. A failed compile leaves earlier modules available. A failure while copying individual completed files can require a rebuild.
 
-The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with compatible Node headers, a C compiler, pkg-config and libgit2. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
+The native helper is optional. Build it with `sh package/engine/native/build.sh` in a separate checkout with Blood 0.0.30, compatible Node headers, a C compiler, pkg-config and libgit2 1.8 or newer. Set `BLOOD` to the compiler path if it is outside your PATH. The build links the Blood reader into the local module. The default Git backend works without this build. Keep machine-specific binaries out of the portable release. The standard installation uses Git.
 
 ## Build the standalone check-runs command
 

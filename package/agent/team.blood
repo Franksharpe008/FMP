@@ -19,6 +19,7 @@ struct Assignment {
     why: str,
     jobs: Vec<str>,
     permission: bool,
+    @std.Json(omit_empty:true) assignments:Vec<JobOrder> = [],
 }
 
 fn no_split(mode: str, reason: str) -> Assignment {

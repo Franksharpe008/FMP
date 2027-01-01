@@ -5,11 +5,12 @@ import {Script} from 'node:vm'
 import {createWorkflow,choosePath} from '../skills/fmp/scripts/workflow.mjs'
 import {digest} from '../skills/fmp/scripts/engine.mjs'
 import {draw} from './forge/scene/render.mjs'
-const batches=[16,23,31,32]
-const median=xs=>xs.slice().sort((a,b)=>a-b)[Math.floor(xs.length/2)]
+import {advise} from '../skills/fmp/scripts/advisor.mjs'
+const schedule=advise(460,'null')
+const {batches}=schedule
 const fixtures={
   'invoice totals':{
-    prepare:revision=>Array.from({length:25000},(_,i)=>[i,100+(i+revision)%800,1+i%5].join(',')).join('\n'),
+    prepare:revision=>advise(630,String(revision),524288),
     build:csv=>{
       let cents=0,rows=0
       for(const line of csv.split('\n')){
@@ -77,52 +78,40 @@ const report={node:process.version,batches,comparisons:[],routes:[]}
 for(const [name,f] of Object.entries(fixtures)){
   f.data=[f.prepare(0),f.prepare(1)]
   f.ids=f.data.map(v=>digest(JSON.stringify(v)))
-  for(const count of batches)for(const changed of (count===32?[false,true]:[count===23])){
-    const row={name,count,changed,full:[],fmp:[],manual:[],baseBuilds:[]}
+  for(const {count,changed} of schedule.series){
+    const rounds=[]
     let lastOutput
-    for(let i=-1;i<5;i++){
+    for(const order of schedule.orders){
       const results={}
-      const order=['full','fmp','manual']
-      for(const k of order.slice(i%3).concat(order.slice(0,i%3)))results[k]=await measure(name,f,changed,k,count)
-      assert.deepStrictEqual(results.fmp.out,results.full.out)
-      assert.deepStrictEqual(results.manual.out,results.full.out)
-      lastOutput=results.full.out
-      if(i>=0){
-        for(const k of order)row[k].push(results[k].ms)
-        row.baseBuilds.push(results.fmp.builds)
-      }
+      for(const k of order)results[k]=await measure(name,f,changed,k,count)
+      const {full,fmp,manual}=results
+      assert.deepStrictEqual(fmp.out,full.out)
+      assert.deepStrictEqual(manual.out,full.out)
+      lastOutput=full.out
+      rounds.push({full:full.ms,fmp:fmp.ms,manual:manual.ms,builds:fmp.builds})
     }
-    row.vsFull=median(row.full)/median(row.fmp)
-    row.vsManual=median(row.manual)/median(row.fmp)
-    row.result=digest(JSON.stringify(lastOutput))
-    report.comparisons.push(row)
+    const result=digest(JSON.stringify(lastOutput))
+    report.comparisons.push(advise(531,JSON.stringify({name,count,changed,rounds,result})))
   }
-  for(const incumbent of ['full','manual']){
-    const samples=report.comparisons.filter(r=>r.name===name&&(r.count!==32||r.changed))
-    const cases=samples.map(r=>({
-      id:'n'+r.count,input:[name,r.count,r.changed],expected:r.result,
-      runs:r.fmp.map((ms,i)=>({before:r.result,after:r.result,beforeMs:r[incumbent][i],afterMs:ms}))
-    }))
-    const scope={project:name,version:'1-vs-'+incumbent,environment:process.version,profile:'cpu',id:'report-edits'}
-    const record={project:name,version:scope.version,environment:scope.environment,
-      trial:{id:scope.id,profile:scope.profile,tags:['batch','report'],lesson:'Reuse verified work on repeated edits.',cases:cases.slice(0,3),fresh:cases[3]}}
+  for(const incumbent of schedule.incumbents){
+    const {scope,record}=advise(461,JSON.stringify({name,incumbent,environment:process.version,comparisons:report.comparisons}),32768)
     const start=performance.now()
     const decision=choosePath(scope,record)
     const decisionMs=performance.now()-start
     const selected=decision.path==='candidate'?'fmp':incumbent
     // An extra 37-edit sequence, unseen by the selector. All comparisons retain losses.
     const live={incumbent:[],selected:[]}
-    for(let i=0;i<5;i++){
+    for(const order of schedule.live){
       const result={}
-      for(const k of i%2?['selected','incumbent']:['incumbent','selected']){
-        const v=await measure(name,f,true,k==='selected'?selected:incumbent,37)
+      for(const k of order){
+        const v=await measure(name,f,true,k==='selected'?selected:incumbent,schedule.extra)
         live[k].push(v.ms)
         result[k]=v.out
       }
       assert.deepStrictEqual(result.selected,result.incumbent)
     }
     report.routes.push({name,incumbent,decision,decisionMs,selected,live,
-      vsCurrent:median(live.incumbent)/(median(live.selected)+decisionMs)})
+      vsCurrent:advise(532,JSON.stringify({live,decisionMs}))})
     if(process.argv[2]&&name==='invoice totals'&&incumbent==='full'){
       const {writeFileSync}=await import('node:fs')
       for(const [key,value] of Object.entries({scope,record}))writeFileSync(process.argv[2]+'/'+key+'.json',JSON.stringify(value,null,2)+'\n')

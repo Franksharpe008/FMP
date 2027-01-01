@@ -1,0 +1,84 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Generate the source before the timed workflow starts. Parsing and checking
+// the invoice still belong to the measured step in every route.
+fn example46_invoice(revision:u64) -> str {
+    let csv=""
+    for i in 0..25000 {
+        if i>0 {csv.push("\n")}
+        let price=100+(i+revision)%800
+        let quantity=1+i%5
+        csv.push("${i},${price},${quantity}")
+    }
+    csv
+}
+
+@derive(std.Json)
+struct StressSchedule {round:u64,seed:u64,sizes:Vec<u64> = []}
+
+fn example46_schedule(round:u64) -> StressSchedule {
+    let schedule=StressSchedule {round,seed:91735317+round*8459}
+    for i in 0..100 {schedule.sizes.push(1+(i*43+round*7)%101)}
+    schedule.sizes.push(4800)
+    schedule
+}
+
+fn example46_series(text:str) -> str {
+    let problem=std.json.encode("Use 1–200 rounds with a 0–60 second interval")
+    try {
+        let request=std.json.decode<Vec<u64>>(text)?
+        if request.len()!=2 || request[0]<1 || request[0]>200 || request[1]>60 {return problem}
+        let series=Vec.new<StressSchedule>()
+        for round in 0..request[0] {series.push(example46_schedule(round))}
+        std.json.encode(series)
+    } catch {std.json.Bad {..}=>problem}
+}
+
+@derive(std.Json)
+struct StressInput {id:str,run:str,value:str,keep:bool=false}
+
+@derive(std.Json)
+struct StressRecords {expected:Vec<StressInput>,returned:Vec<StressInput>}
+
+@derive(std.Json)
+struct StressFiles {expected:str,returned:str}
+
+fn example46_csv(rows:Vec<StressInput>,includeKeep:bool) -> str {
+    let data=if includeKeep {"id,run,value,keep"} else {"id,run,value"}
+    for row in rows {
+        data.push("\r\n\"")
+        data.push(row.id.replace("\"","\"\""))
+        data.push("\",\"")
+        data.push(row.run.replace("\"","\"\""))
+        data.push("\",\"")
+        data.push(row.value.replace("\"","\"\""))
+        data.push("\"")
+        if includeKeep {data.push(if row.keep {",\"true\""} else {",\"false\""})}
+    }
+    data
+}
+
+fn example46_files(q:StressRecords) -> StressFiles {
+    StressFiles {expected:example46_csv(q.expected,true),returned:example46_csv(q.returned,false)}
+}
+
+fn example46(action:i32,text:str) -> str {
+    try {
+        if action==630 {return std.json.encode(example46_invoice(std.json.decode<u64>(text)?))}
+        if action==631 {return example46_series(text)}
+        if action==632 {return std.json.encode(example46_files(std.json.decode<StressRecords>(text)?))}
+        if action==633 {return example46_orbit(text)}
+        if action==634 {return example46_order(std.json.decode<GuidedLesson>(text)?)?}
+        if action==635 {return example46_pairs(std.json.decode<GuidedObservations>(text)?)}
+        "invalid-example"
+    } catch {std.json.Bad {..}=>"invalid-example"}
+}
+
+test "example46 quotes unusual fields and preserves the last large draw" {
+    let row=StressInput {id:"01",run:"a,\"b",value:"💡\n"}
+    assert example46_csv([row.clone()],false)=="id,run,value\r\n\"01\",\"a,\"\"b\",\"💡\n\""
+    assert example46_csv([row],true).ends_with("\"false\"")
+    let plan=example46_schedule(3)
+    assert plan.seed==91760694 && plan.sizes.len()==101 && plan.sizes[0]==22 && plan.sizes[100]==4800
+}

@@ -1,0 +1,65 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The controller is the sole owner of pool methods and commands. Deciding
+// which side of the evidence scope may wait for an alignment is pure.
+namespace agent
+
+@derive(std.Json)
+struct RuntimeTurn {
+    compare:bool,group:bool,before:bool,inside:bool,
+    split:u64,suite:bool,reserve:bool,baseline:bool,retry:bool,
+    progress:Vec<RunnerProgress>,passed:SessionFollowup,idle:SessionFollowup,
+    failed:SessionFollowup,permission:bool=false,
+}
+
+fn runtime_turn(q:RunnerTurn) -> str {
+    let raw=runner_turn(q)
+    let schedule=try {std.json.decode<RunnerSchedule>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let step=schedule.step
+    std.json.encode(RuntimeTurn {compare:step.route=="compare",group:step.route=="group",
+        before:step.prepare && q.options.stream,inside:step.prepare && !q.options.stream,
+        split:step.split,suite:step.suite,reserve:step.reserve,baseline:step.baseline,retry:step.retry,
+        progress:schedule.progress,passed:schedule.passed,idle:schedule.idle,failed:schedule.failed})
+}
+
+// Check the stored scope first. The host compares the original journal
+// token and keeps the full record for the eventual lock and byte check.
+@derive(std.Json)
+struct CampaignAccess {
+    binding:str,scope:std.json.Value= .Null,present:bool,bound:bool,
+    status:bool,begin:bool,shape:bool,current:bool,closed:bool,
+}
+
+fn campaign_access(q:CampaignAccess) -> str {
+    if q.present {
+        if !q.bound {return reject_board("Wrong campaign")}
+        let raw=trial_keys(q.scope)
+        let keys=try {std.json.decode<TrialKeys>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        if campaign_tag(keys.controls)!=q.binding {return reject_board("Wrong campaign")}
+    }
+    if q.status {
+        if !q.shape {return reject_board("Unexpected improvement input")}
+        if !q.present {return reject_board("No active campaign")}
+    } else if !q.current {return reject_board("Outdated evidence. Refresh status.")}
+    else if !q.begin && (!q.present || q.closed) {return reject_board("No open campaign")}
+    checkpoint_ok("campaign")
+}
+
+test "workspace host keeps reservation waits outside a streaming evidence scope" {
+    let q=RunnerTurn {name:"run",count:5,phase:"green",
+        options:SessionModes {grouped:true,pool:true,early:true,fast:true,stream:true}}
+    let early=std.json.decode<RuntimeTurn>(runtime_turn(q))?
+    assert early.compare && early.before && !early.inside && early.reserve && !early.permission
+    q.options.stream=false
+    let late=std.json.decode<RuntimeTurn>(runtime_turn(q))?
+    assert !late.before && late.inside
+}
+
+test "workspace host keeps stale evidence ahead of closed campaign diagnostics" {
+    let q=CampaignAccess {binding:"",present:false,bound:false,status:false,begin:false,
+        shape:false,current:false,closed:false}
+    assert campaign_access(q).contains("Outdated")
+    q.current=true
+    assert campaign_access(q).contains("No open")
+    q.status=true
+    assert campaign_access(q).contains("Unexpected")
+}

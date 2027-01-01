@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from zipfile import ZipFile
 
+# Blood companion-input sets source readers and safe spreadsheet cell formats.
+TABLE = {"readers":{".txt":"lines",".csv":"csv",".tsv":"tsv",".json":"json",".jsonl":"records",".ndjson":"records",".xlsx":"sheet"},"cells":{"e":[],"f":[],"n":["General","0"]},"columns":["key","revision","status"]}
 LIMIT = 100_000
 MAX_SIZE = 32 * 1024 * 1024
 
@@ -111,7 +113,7 @@ def json_rows(text, suffix):
             s, object_pairs_hook=unique_fields, parse_constant=reject_constant
         )
 
-    if suffix == ".json":
+    if TABLE["readers"].get(suffix) == "json":
         items = decode(text)
         if not isinstance(items, list):
             raise Invalid("JSON must contain an array of records")
@@ -142,6 +144,25 @@ def tabular(rows, columns):
             yield f"row {i}", {columns[0]: row[single]}
         else:
             yield f"row {i}", dict(zip(header, row))
+
+
+def sheet_rows(tab):
+    width = None
+    for row in tab.iter_rows():
+        if len(row) > 2048:
+            raise Invalid("worksheet too wide")
+        values = []
+        for cell in row:
+            allowed = TABLE["cells"].get(cell.data_type)
+            safe = allowed is None or (allowed and cell.number_format in allowed)
+            values.append(cell.value if safe else False)
+        if all(v is None for v in values):
+            yield []
+            continue
+        # Trailing empty cells may be absent from the worksheet XML.
+        if width is None:
+            width = len(values)
+        yield values + [None] * (width - len(values))
 
 
 def excel_rows(data, sheet, columns):
@@ -175,30 +196,7 @@ def excel_rows(data, sheet, columns):
             tab = book[sheet] if sheet is not None else book.worksheets[0]
             tab.reset_dimensions()
 
-            def values():
-                width = None
-                for row in tab.iter_rows():
-                    if len(row) > 2048:
-                        raise Invalid("worksheet too wide")
-                    values = []
-                    for cell in row:
-                        if (
-                            cell.data_type in ("f", "e")
-                            or cell.data_type == "n"
-                            and cell.number_format not in ("General", "0")
-                        ):
-                            values.append(False)
-                        else:
-                            values.append(cell.value)
-                    if not values or all(v is None for v in values):
-                        yield []
-                        continue
-                    # Trailing empty cells may be absent from the worksheet XML.
-                    if width is None:
-                        width = len(values)
-                    yield values + [None] * (width - len(values))
-
-            yield from tabular(values(), columns)
+            yield from tabular(sheet_rows(tab), columns)
         finally:
             book.close()
     except Invalid:
@@ -220,7 +218,7 @@ def load(path, key=None, rev=None, status=None, sheet=None, digest=False):
     if before.st_size > MAX_SIZE:
         raise Invalid("table exceeds 32 MiB")
     ext = path.suffix.lower()
-    if sheet and ext != ".xlsx":
+    if sheet and TABLE["readers"].get(ext) != "sheet":
         raise Invalid("worksheet options require XLSX")
     data = path.read_bytes()
     if stamp(path.stat()) != stamp(before):
@@ -229,59 +227,48 @@ def load(path, key=None, rev=None, status=None, sheet=None, digest=False):
 
 
 def records(data, ext, key, rev, status, sheet):
-    if ext not in (".csv", ".tsv", ".txt", ".json", ".jsonl", ".ndjson", ".xlsx"):
+    reader = TABLE["readers"].get(ext)
+    if not reader:
         raise Invalid("use a folder, TXT, CSV, TSV, JSON, JSONL or XLSX")
-    if ext == ".txt":
+    if reader == "lines":
         if key or rev or status:
             raise Invalid("text lists take one ID per line without column options")
-        for i, line in enumerate(
-            data.decode("utf-8-sig")
-            .replace("\r\n", "\n")
-            .replace("\r", "\n")
-            .split("\n"),
-            1,
-        ):
-            if line != "":
+        lines = data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+        for i, line in enumerate(lines.split("\n"), 1):
+            if line:
                 try:
                     yield Entry(f"line {i}", field(line))
                 except Invalid as err:
                     yield Entry(f"line {i}", problem=str(err))
         return
-    key = field(key or "id")
-    columns = [field(k) for k in (key, rev, status) if k is not None]
+    selectors = [(field(name), attr) for name, attr in
+                 zip((key or "id", rev, status), TABLE["columns"], strict=True)
+                 if name is not None]
+    columns = [name for name, _ in selectors]
     if len(columns) != len(set(columns)):
         raise Invalid("choose distinct ID, revision and status columns")
-    if ext == ".xlsx":
+    if reader == "sheet":
         rows = excel_rows(data, sheet, columns)
     else:
         text = data.decode("utf-8-sig")
-        if ext in (".csv", ".tsv"):
-            reader = csv.reader(
-                io.StringIO(text, newline=""),
-                delimiter="," if ext == ".csv" else "\t",
-                strict=True,
-            )
-            rows = tabular(reader, columns)
+        if reader in ("csv", "tsv"):
+            stream = csv.reader(io.StringIO(text, newline=""),
+                                delimiter="," if reader == "csv" else "\t", strict=True)
+            rows = tabular(stream, columns)
         else:
             rows = json_rows(text, ext)
-    selectors = [
-        (name, attr)
-        for name, attr in ((key, "key"), (rev, "revision"), (status, "status"))
-        if name
-    ]
     for where, row in rows:
-        e = Entry(where)
-        try:
-            if not isinstance(row, dict):
-                raise Invalid("expected a record object")
+        entry = Entry(where)
+        if not isinstance(row, dict):
+            entry.problem = "expected a record object"
+        else:
             for name, attr in selectors:
                 try:
-                    setattr(e, attr, field(row.get(name)))
+                    setattr(entry, attr, field(row.get(name)))
                 except Invalid as err:
-                    raise Invalid(f"{attr} unavailable ({err})") from None
-        except Invalid as err:
-            e.problem = str(err)
-        yield e
+                    entry.problem = f"{attr} unavailable ({err})"
+                    break
+        yield entry
 
 
 def bounded(items):

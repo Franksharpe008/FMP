@@ -4,6 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {domains,fixture} from './cases.mjs'
+import {memoryPolicy as check} from './memory-port.mjs'
 const root=mkdtempSync(join(tmpdir(),'fmp-run-'))
 const cli=fileURLToPath(new URL('./fmp.mjs',import.meta.url))
 const run=(args,input='')=>{
@@ -13,7 +14,8 @@ const run=(args,input='')=>{
   return JSON.parse(r.stdout)
 }
 try {
-  console.log('FMP · First Motion Protocol  /  Frank Sharpe\nSynthetic replays in a disposable project. No model calls.\n')
+  const {header,regression,unrelated}=check(710,fixture('business'))
+  console.log(header)
   mkdirSync(join(root,'.git'))
   for (const [name,d] of Object.entries(domains)) {
     const trial=fixture(name), file=join(root,name+'.json')
@@ -25,19 +27,13 @@ try {
     run(['adopt',file,proposal.approval])
     const next=run(['start'],prompt)
     const hook=run(['hook'],JSON.stringify({hook_event_name:'UserPromptSubmit',prompt,cwd:root}))
-    if(before.match||next.match!==name||!hook.hookSpecificOutput.additionalContext.includes(d.lesson))
-      throw Error('Unexpected selection')
-    const result=d.after(fresh)
-    if(result!==expected||d.before(fresh)===result)throw Error('Fresh check failed')
-    console.log(name.toUpperCase()+'   '+proposal.evidence.before+'/3 → '+proposal.evidence.after+'/3   |   Fresh input '+JSON.stringify(fresh))
-    console.log('First move   '+d.lesson+'\nOriginal '+d.before(fresh)+'   Corrected '+result+'   Expected '+expected+'\n')
+    const lines=check(711,{name,title:name.toUpperCase(),prior:!!before.match,selected:next.match??null,
+      context:hook.hookSpecificOutput.additionalContext,lesson:d.lesson,evidence:proposal.evidence,
+      fresh,expected,corrected:d.after(fresh),original:d.before(fresh)})
+    for(const line of lines)console.log(line)
   }
-  const bad=fixture('business')
-  bad.cases[1].runs[0].after=0
-  writeFileSync(join(root,'bad.json'),JSON.stringify(bad))
-  const reject=run(['review','bad.json'])
-  if (reject.eligible || reject.decision!=='regression')throw Error('Regression missed')
-  console.log('A change that fixes one case and breaks another was rejected.')
-  if(run(['start'],'Draft a thank-you note').match)throw Error('Unrelated check selected')
-  console.log('No lesson was selected for an unrelated request.')
+  writeFileSync(join(root,'bad.json'),JSON.stringify(regression))
+  const {eligible,decision}=run(['review','bad.json'])
+  console.log(check(712,{eligible:!!eligible,decision:decision??null}))
+  console.log(check(713,!!run(['start'],unrelated).match))
 }finally { rmSync(root,{recursive:true,force:true}) }

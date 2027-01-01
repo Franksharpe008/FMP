@@ -27,7 +27,7 @@ fn guided_route(input:GuidanceInput) -> Suggestion {
         let plan=inspire(input.text,0)
         enrich_plan(input.text,mut plan)
         plan.cue=.Some(automatic(input.normalized))
-        d.coordination=.Some(solo_guidance(plan.specialties.len()>1))
+        if d.teamCheck is Option.None {d.coordination=.Some(solo_guidance(plan.specialties.len()>1))}
         d.inspiration=.Some(plan)
     }
     d
@@ -40,6 +40,12 @@ fn topic_names(options:Vec<Procedure>) -> str {
 }
 
 fn hint_text(d:Suggestion) -> str {
+    let base=route_hint(d)
+    if d.inspiration is Option.None && d.teamCheck is Option.Some(p) {return paced_summary(d,p,base)}
+    base
+}
+
+fn route_hint(d:Suggestion) -> str {
     match d.inspiration {
         .Some(plan) => {return (plan.cue ?? "").clone()},
         .None => {},
@@ -70,6 +76,7 @@ fn route_label(d:Suggestion,skip:bool) -> str {
 
 fn brief_route(d:Suggestion,skip:bool) -> str {
     let label=route_label(d,skip)
+    if !skip && d.teamCheck is Option.Some(p) {return "FMP local · ${label} · team ${p.mode}. Guidance only. Host delivery unknown."}
     "FMP local · ${label}. Guidance only. Host delivery unknown."
 }
 

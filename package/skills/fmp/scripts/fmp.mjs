@@ -1,24 +1,27 @@
 #!/usr/bin/env node
 // First Motion Protocol · Frank Sharpe · MIT
 import fs from 'node:fs'
-import {advise} from './advisor.mjs'
-import {facts,recall} from './intent.mjs'
+import {isatty} from 'node:tty'
+import {advise,need} from './advisor.mjs'
+import core from './core.cjs'
+import {readInput,stdin,strictRecord} from './strict-record.mjs'
+import {memoryPolicy as front} from './memory-port.mjs'
+import {facts,query} from './intent.mjs'
 import {randomUUID} from 'node:crypto'
-import {loadLibrary,toolText} from './library.mjs'
+import {pinned,toolText} from './library.mjs'
 import {inspect} from './nav.mjs'
 import path from 'node:path'
 import os from 'node:os'
 import {fileURLToPath} from 'node:url'
-import {assess,digest,profile,select} from './engine.mjs'
+import {assess,digest,profile} from './engine.mjs'
+const installed=new URL(import.meta.url).search==='?installed'
+if(installed&&process.argv[2]==='dev'&&process.argv.length<=5){
+  const mode=front(581,process.argv.slice(2))
+  if(mode)process.argv[4]=mode
+}
 const [command,arg,arg2]=process.argv.slice(2)
 const print=x=>process.stdout.write(JSON.stringify(x,null,2)+'\n')
-const need=(ok,msg)=>{if(!ok)throw Error(msg)}
 const here=fileURLToPath(import.meta.url)
-function front(action,data,capacity=16384){
-  const reply=advise(action,JSON.stringify(data),capacity)
-  if(reply?.error)throw Error(reply.error)
-  return reply
-}
 const readJSON=file=>JSON.parse(readInput(file,2097152,false))
 function projectRoot(dir) {
   let d=fs.realpathSync(dir)
@@ -43,7 +46,7 @@ function history(home,action='list',options={}){
   need(Array.isArray(rows)&&rows.length<=512,'Invalid history')
   const items=rows.map(c=>({facts:facts(c),eligible:c?.eligible===true,scoped:c?.profile!==undefined,
     retired:!!c?.retired,approval:typeof c?.approval==='string'?c.approval:''}))
-  const {indices,retired}=front(146,{action,items,...options})
+  const {indices,retired}=front(action==='open'?380:146,{action,items,...options})
   return {rows,selected:indices.map(i=>rows[i]),retired}
 }
 function update(action,card){
@@ -77,23 +80,14 @@ function setup({user,folder,filename,desired,activation,undo},remove){
   fs.writeFileSync(file,JSON.stringify(desired,null,2)+'\n',{flag:'wx',mode:0o600})
   print({file,activation,undo})
 }
-async function stdin(strict=false,cap=2097152){
-  const chunks=[]
-  let n=0
-  for await (const b of process.stdin) {
-    n+=b.length;need(n<=cap,'Input exceeds 2 MiB')
-    chunks.push(b)
-  }
-  return strict?new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)):Buffer.concat(chunks).toString('utf8')
-}
 async function start(hook,value){
   const ev=hook?value:{prompt:value}
-  const {pre,memory:source}=front(93,{kind:'read',tag:ev.hook_event_name,hook,prompt:typeof ev.prompt==='string',attach:process.env.FMP_ATTACH_HANDOFF})
-  const model=profile(process.env.FMP_PROFILE||'default')
-  const cards=history(location(ev.cwd||process.cwd())).selected
-  const library=loadLibrary()
-  const text=pre?toolText(ev):ev.prompt
-  const card=select(text,cards,model)??recall(text,library.cards,model)
+  const model=process.env.FMP_PROFILE||'default',prompt=typeof ev.prompt==='string'
+  const {pre,memory:source,discover,context}=front(379,{model,tag:ev.hook_event_name,hook,prompt,attach:process.env.FMP_ATTACH_HANDOFF,
+    size:prompt?ev.prompt.length:0,nonblank:prompt&&!!ev.prompt.trim()})
+  const text=pre?toolText(ev):ev.prompt,{task,terms}=query(text)
+  const local=history(location(ev.cwd||process.cwd()),'open',{model,terms}).selected[0]
+  const library=pinned(local?undefined:{model,task,terms}),card=local??library.cards[0]
   if(pre)return front(149,{hook,facts:{kind:'tool',name:String(ev.tool_name),lesson:card?JSON.stringify(card.lesson):''}})
   const root=projectRoot(ev.cwd||process.cwd()),map=inspect(root)
   let memory='',pending=''
@@ -118,13 +112,13 @@ async function start(hook,value){
   }
   let recommendation,unavailable=false
   // Optional discovery cannot prevent recall of a previously checked lesson.
-  if(text.trim()&&text.length<=8192){
+  if(discover){
     try{recommendation=(await import('./task-entry.mjs')).recommend(text)}
     catch{unavailable=true}
   }
   const result=front(149,{hook,model,library:library.status,selected:card?.id,map,development,fresh,
     facts:{kind:'context',lesson:JSON.stringify(card?.lesson),decision:recommendation,unavailable,
-      text:text.length<=32768?text.normalize('NFKC').toWellFormed():'',memory,pending}},524288)
+      text:context?text.normalize('NFKC').toWellFormed():'',memory,pending}},524288)
   if(!hook)result.evidence=card?.evidence??null
   return result
 }
@@ -139,44 +133,30 @@ async function input(read,wire){
     return Object.fromEntries(columns.map((name,i)=>[name,parseCSV(readInput(flags[i],limit,fatal),name)]))
   }
   try{
-    const decode=parser==='strict'?(await import('./strict-record.mjs')).strictRecord:
+    const decode=parser==='strict'?strictRecord:
       parser==='json'?JSON.parse:text=>parser?text.normalize(parser):text
     return decode(source==='file'?readInput(arg,limit,fatal):wire??await stdin(fatal,limit))
   }catch(e){if(failure)throw Error(failure);throw e}
 }
-function readInput(file,cap,fatal){
-  const stat=fs.statSync(file)
-  if(!fatal){
-    need(stat.size<=cap,'File exceeds 2 MiB')
-    return fs.readFileSync(file,'utf8')
-  }
-  need(stat.isFile()&&stat.size<=cap,'Supply a regular file within the size limit')
-  const bytes=fs.readFileSync(file)
-  need(bytes.length<=cap,'File changed during read')
-  return new TextDecoder('utf-8',{fatal:true}).decode(bytes)
-}
-
 const root=()=>projectRoot(process.cwd())
 const flags=process.argv.slice(3)
-// Host capability list. Only approved local module/export pairs are callable.
-// A command argument cannot become an import path or property lookup.
-const providers={
-  bridge:['bridge'],'dev-session':['session'],companions:['companion'],current:['current'],shop:['shop','reviseShop','reviewShop','verifyShop','verifyRevision','verifyReview'],
-  shift:['shift','verifyShift'],onboard:['onboard'],readiness:['assessBatch','receiveBatch','routeBatch'],
-  'worker-pool':['gather'],team:['team'],'dev-improve':['improve'],'dev-cycle':['adapt','advance'],
-  'dev-evolve':['compareTrial','evolve'],'dev-repair':['check','prepare'],'dev-focus':['focus'],
-  'dev-examples':['examples'],'dev-checkup':['walkthrough'],development:['development'],
-  exchange:['exchange','verify','route'],lessons:['first','retire'],gains:['gains'],cycle:['cycle','cycleBatch'],
-  adapt:['adapt'],research:['status','launch'],discovery:['discover','useMethod','auditMethod'],ready:['checkQueue'],
-  checkup:['checkup'],resolve:['resolveWork'],reconcile:['reconcile'],continuity:['resume','recent','pending','saveCheckpoint'],
-  refine:['headroom'],audit:['audit'],workflow:['choosePath','plan'],principles:['principles'],improve:['improve'],
-  creative:['inspire','originality'],sequence:['sequence'],engine:['assess'],library:['loadLibrary']
+// The execution engine checks a complete signature before import or file I/O.
+// Only plain identifiers may cross the boundary, so delimiters are unambiguous.
+function allowed(service,method,fields){
+  if(!Array.isArray(fields)||![service,method,...fields].every(k=>typeof k==='string'&&/^[a-z][A-Za-z-]*$/.test(k)))return false
+  const name=Buffer.from(service+'.'+method+'('+fields.join(',')+')')
+  const p=core.blood_alloc(name.length,16)>>>0
+  if(!p)return false
+  try{
+    new Uint8Array(core.memory.buffer,p,name.length).set(name)
+    return core.command_target(p,name.length)===1
+  }finally{core.blood_free(p,name.length)}
 }
 async function execute(route,x){
   const {plan:p,call}=route
   if(call){
     const {service,method,fields,option}=call
-    need(Object.hasOwn(providers,service)&&providers[service].includes(method),'No local executor for this command')
+    need(allowed(service,method,fields),'No local executor for this command')
     const host=await import('./'+service+'.mjs')
     const sources={input:()=>x,root,flags:()=>flags,mode:()=>p.mode,option:()=>option,argument:()=>arg,second:()=>arg2,note:()=>p.note,
       revision:()=>readJSON(arg2),files:()=>flags.map(readJSON),variation:()=>arg===undefined?0:Number(arg)}
@@ -186,16 +166,7 @@ async function execute(route,x){
   switch(p.op){
     case 'open':return start(p.mode==='hook',x)
     case 'advice':return advise(p.action,x,p.capacity)
-    case 'guide':{
-      const partners=p.mode==='partners',raw=partners?x?.task:x
-      const size=typeof raw==='string'?raw.length:0
-      const task=size&&size<=8192?raw.trim().replace(/\s+/g,' '):''
-      const normalized=partners?'':task.normalize('NFKC').trim().replace(/\s+/gu,' ')
-      const reply=front(147,{mode:p.mode,size,task,normalized,folded:normalized.toLowerCase(),
-        keys:partners&&task?Object.keys(x).slice(0,4):undefined},131072)
-      if(!partners)return reply
-      return (await import('./task-entry.mjs')).withSkills(x.task,x.skills,x.team)
-    }
+    case 'guide':return (await import('./task-entry.mjs')).guide(p.mode,x)
     case 'cycle':{
       const {cycle}=await import('./cycle.mjs'),cwd=root()
       const value=cycle(x,cwd,false)
@@ -216,11 +187,7 @@ async function execute(route,x){
       for(const batch of route.attempts)trials.push(await files(batch,project,true))
       return {family:p.mode,trials}
     }
-    case 'check-runs':{
-      const stale=(await import('./engine.mjs')).restartFlags(x)
-      need(stale.every((v,i)=>v===!(x[i][0]===x[i][2]&&x[i][1]===x[i][3])),'Restart verification failed')
-      return {stale}
-    }
+    case 'check-runs':return (await import('./bridge.mjs')).checkedRuns(x,'Restart verification failed')
     case 'restart':{
       x.attempt=route.attempt
       ;(await import('./studio.mjs')).studio(x)
@@ -249,7 +216,21 @@ async function execute(route,x){
     case 'retire':case 'revert':return update(p.op)
     case 'conduct':{
       const {spawnSync}=await import('node:child_process')
-      const child=spawnSync('python3',['-I','-B',path.join(path.dirname(here),'conduct.py'),process.execPath,here,p.mode],{stdio:'inherit'})
+      const io={stdio:'inherit'}
+      if(installed&&p.mode==='--prepare'){
+        try{
+          const raw=fs.readFileSync(0,'utf8'),v=strictRecord(raw)
+          const object=!!v&&typeof v==='object'&&!Array.isArray(v)
+          const fields=front(582,{object,sealed:object&&('contract' in v||'snapshot' in v),
+            configured:object&&Object.hasOwn(v,'retroPlus'),empty:object&&!Object.keys(v).length})
+          io.stdio=['pipe','inherit','inherit']
+          io.input=raw.replace('{','{'+fields)
+        }catch{
+          console.error('FMP requires one unsealed JSON job with unique fields. See fmp help dev conduct.')
+          return 2
+        }
+      }
+      const child=spawnSync('python3',['-I','-B',path.join(path.dirname(here),'conduct.py'),process.execPath,here,p.mode],io)
       if(child.error)throw child.error
       return child.status??1
     }
@@ -287,7 +268,7 @@ function emit(policy,value){
 
 async function run(){
   const ids=command==='practice'?Array.from({length:4},()=>randomUUID()):command==='restart'?[randomUUID()]:[]
-  const route=front(145,{args:process.argv.slice(2),tty:!!process.stdin.isTTY,ids,
+  const route=front(145,{args:process.argv.slice(2),tty:isatty(0),ids,
     node:process.execPath,script:here,windows:process.platform==='win32'},262144)
   if(route.line!==undefined){
     console.log(route.line)
@@ -307,8 +288,7 @@ async function run(){
 run().catch(async e=>{
   if(command==='hook'){print({});return}
   process.exitCode=1
-  let next='Use fmp help for command syntax.'
-  try{next=(await import('./entry.mjs')).nextStep(command,arg)}catch{}
-  const message=command==='status'&&!arg?'Missing research job ID.':e.message
-  console.error('FMP:',message,'\nNext:',next)
+  let hint
+  try{hint=front(502,{command,argument:arg})}catch{}
+  console.error('FMP:',hint?.message||e.message,'\nNext:',hint?.next||'Use fmp help for command syntax.')
 })

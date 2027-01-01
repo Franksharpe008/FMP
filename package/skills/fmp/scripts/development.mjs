@@ -1,9 +1,9 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Trusted hosts supply decisions, reviewers and explicit tests. Stored text never runs as an action.
 import fs from 'node:fs'
-import {execFile} from 'node:child_process'
+import {startCheck} from './dev-reserve.mjs'
 import {git,matchesTree,unchangedRecord,sessionOperation,overlapReview,groupBoundary,checkLiveHead} from './dev-workspace.mjs'
-import {worktree,need,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial,testOptions,observation,receipt,fastGroups,groupControls} from './dev-workspace.mjs'
+import {worktree,need,workspace,isolate,journal,load,commit,snapshot,stamp,subset,trial,keys,receipt,fastGroups,readerFlags} from './dev-workspace.mjs'
 import {handoffGate,profile} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
 import {createTeam,assertBranch,cleanHead,currentBranch,ticket,assign,board,boardFacts,branchPacket,approvedBranch} from './coordination.mjs'
@@ -13,18 +13,17 @@ function guides([op,name,file]){
  return worktree(117,{op,name,file,version,documents},65536).guide
 }
 const text=x=>typeof x==='string'?x:''
+function staleBranch(root,s){
+ try{branchPacket(root,s);return false}catch{return true}
+}
 function report(s,root,op='status'){
- let stale=false
- if(s?.team&&s.final){
-  try{branchPacket(root,s)}catch{stale=true}
- }else if(op!=='active'&&s?.final&&['closed','finish'].includes(s.phase)){
-  stale=stamp(snapshot(root))!==s.final.snapshot
- }
- const status={phase:s?.phase??'idle',revision:s?.revision??0,team:!!s?.team,
-  reviewed:s?.team?.review?.pass===true,verifiedRun:!!s?.final,stale,
-  tasks:s&&op!=='active'?boardFacts(s).tasks:undefined,history:op==='diagnose'?s?.history||[]:undefined}
+ const activeOnly=op==='active'
+ const stale=!!s?.final&&(s.team?staleBranch(root,s):
+  !activeOnly&&['closed','finish'].includes(s.phase)&&stamp(snapshot(root))!==s.final.snapshot)
+ const status={...boardFacts(!s||activeOnly?{team:s?.team,tasks:[]}:s),phase:s?.phase??'idle',revision:s?.revision??0,
+  verifiedRun:!!s?.final,stale,history:op==='diagnose'?s?.history||[]:undefined}
  const {active,report,diagnosis}=worktree(117,{op,status,updated:s?.updated,branch:s?.team?.branch,design:s?.design},262144)
- if(op==='active')return active
+ if(activeOnly)return active
  if(s&&op==='history')Object.assign(report,{tasks:s.tasks,history:s.history,baseline:s.baseline,final:s.final,decision:s.decision,approver:s.approver})
  return Object.assign(report,diagnosis)
 }
@@ -34,42 +33,36 @@ export function activeDevelopment(root){
  if(s.team)assertBranch(root,s)
  return report(s,root,'active')
 }
-function packet(s,task){
+function packets(s,tasks){
  const proofs=Object.fromEntries(s.tasks.map(t=>[t.id,t.green?.files]))
- return worktree(117,{op:'packet',revision:s.revision,design:s.design,task,proofs},262144).packet
+ return worktree(452,{revision:s.revision,design:s.design,tasks,proofs},tasks.length*262144).packets
 }
 const task=(s,key)=>s.tasks[worktree(211,{board:boardFacts(s),key:text(key)}).index]
 // Preserve the actual journal object and job references. The concurrency
 // guard binds the original bytes to that object for the whole transaction.
-function applyChange(s,change,rows){
- const apply=(target,fields)=>{
-  for(const [name,value] of Object.entries(fields)){
-   if(value===null)delete target[name]
-   else target[name]=value
-  }
+function applyChange(s,{edits,capture},rows){
+ if(capture)s.original=rows
+ const targets=[s,s.team,...s.tasks]
+ for(const [i,name,value] of edits){
+  if(value===null)delete targets[i][name]
+  else targets[i][name]=value
  }
- if(change.capture)s.original=rows
- apply(s,change.project)
- if(s.team)apply(s.team,change.branch)
- for(const {index,fields} of change.tasks)apply(s.tasks[index],fields)
 }
-function prepare(s,root,phase,rows,jobs,grouped=false){
- const paths=names=>names.map(name=>({name,prior:s.original?.[name],now:rows[name]}))
- const tasks=s.tasks.map(t=>({files:paths(t.files),tests:paths(t.tests),mark:{
-  command:t.red?.command,tests:t.red?.tests,files:t.green?.files,snapshot:t.green?.snapshot,confirm:t.confirm,feedback:t.mustChange}}))
- const changed=s.original&&Object.keys({...s.original,...rows}).filter(f=>s.original[f]!==rows[f])
- const commands=jobs.map(({args,x})=>{
-  const command=i=>args[i]==='--'&&args[i+1]?stamp(args.slice(i+1)):''
-  return {key:text(args[2]),suite:command(2),task:command(3),signal:phase==='red'&&x.signal!==undefined?x.signal:''}
- })
- const {items}=worktree(310,{action:text(phase),board:boardFacts(s),tasks,commands,grouped,
-  changed:changed?.length<=2048?changed:null,tree:commands[0].suite?stamp(rows):undefined,
-  approved:s.approvedSnapshot,baseline:s.baseline?.command},32768)
- return jobs.map(({args,x},i)=>{
+function prepare(s,root,phase,rows,jobs,args,pool){
+ const marks=s.tasks.flatMap(t=>[...t.files,...t.tests].map(name=>[s.original?.[name],rows[name]]))
+ const changed=s.original&&Object.keys({...s.original,...rows}).filter(f=>s.original[f]!==rows[f]).length
+ const command=i=>args?.[i]==='--'&&args[i+1]?stamp(args.slice(i+1)):''
+ const commands=jobs.map(x=>({key:text(args?args[2]:x.id),suite:command(2),task:args?command(3):x.argv[0]?stamp(x.argv):'',
+  signal:phase==='red'&&x.signal!==undefined?x.signal:''}))
+ const {items,pipeline,suite}=worktree(551,{action:text(phase),board:boardFacts(s),tasks:s.tasks,commands,marks,changed,
+  tree:commands[0].suite?stamp(rows):undefined,approved:s.approvedSnapshot,baseline:s.baseline?.command,
+  pool:!!pool,...readerFlags()},32768)
+ const tasks=jobs.map((x,i)=>{
   const {offset,head:check,base,...evidence}=items[i],head=check?cleanHead(root,s.team.branch):null
   if(base)need(head===s.team.base,'Baseline commit changed')
-  return {phase,evidence,rows,head,argv:args.slice(offset),x}
+  return {phase,evidence,rows,head,argv:args?args.slice(offset):[...x.argv],x}
  })
+ return {tasks,pipeline,suite}
 }
 function runCheck(s,root,prepared){
  const {head,rows,argv}=prepared
@@ -82,8 +75,8 @@ function recordChecks(s,tasks,results,{model,at},expected){
  const {phase,rows}=tasks[0]
  const items=tasks.map(({evidence,head,x},i)=>({...evidence,head:head??'',proof:results[i].proof,
   matched:phase==='red'&&results[i].log.includes(x.signal)}))
- const report=worktree(176,{board:boardFacts(s),phase,revision:s.revision,model,at,items,expected},262144)
- for(const change of report.changes)applyChange(s,change,rows)
+ const report=worktree(691,{board:boardFacts(s),phase,revision:s.revision,model,at,items,expected},524288)
+ applyChange(s,report,rows)
  s.history.push(...report.events)
  return report
 }
@@ -105,7 +98,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  if(s?.team&&!(op==='design'&&s.phase==='closed')&&op!=='park')assertBranch(root,s)
  if(op==='board'){
   const r=board(s)
-  if(s.final)try{branchPacket(root,s)}catch{r.phase='stale';r.branchReview='stale'}
+  if(s.final&&staleBranch(root,s))r.phase=r.branchReview='stale'
   return r
  }
  if(op==='branch-packet')return branchPacket(root,s)
@@ -121,7 +114,7 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
   const decision=s.team?handoffGate(current,Boolean(packet.branchEvidence),false):undefined
   return worktree(163,{current,decision,team:!!s.team,revision:s.revision,tree:packet.tree}).review
  }
- if(op==='packet')return packet(s,task(s,args[1]))
+ if(op==='packet')return packets(s,[task(s,args[1])])[0]
  need(x&&typeof x==='object'&&Number.isSafeInteger(x.revision)&&x.revision===(s?.revision??0),'Stale revision. Check dev status.')
  const rev=x.revision,model=profile(process.env.FMP_PROFILE||'default')
  const event={action:op,model,at:new Date().toISOString()}
@@ -136,23 +129,26 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
    files=subset(reviewSnapshot(s,t,root,session?.lastGroup),[...t.files,...t.tests])
    if(s.team)token=ticket(s,t)
   }
-  const facts=kind==='edit'?{board:boardFacts(s),token,files,key:text(x.id),submitted:text(x.token),marks:s.tasks.map(t=>text(t.green?.files))}:
+  const edit=kind==='edit'
+  const facts=edit?{board:boardFacts(s),token,files,key:text(x.id),submitted:text(x.token),marks:s.tasks.map(t=>text(t.green?.files))}:
    {phase:s?.phase,goal:s?.design?.goal,decision:s?.decision,verified:s?.final?.snapshot,
     observed:op==='finish'&&s.phase==='finish'?stamp(preliminary(root,s)):undefined}
-  const {change,fields,fresh,team,fold,approval,close}=worktree(366,{action:op,revision:rev,input:field?{[field]:x[field]}:x,...facts},kind==='edit'?32768:4194560)
-  if(fresh){
-   s={...change.project,history:s?.history??[]}
-   if(team)s.team=createTeam(root)
+  const plan=worktree(edit?690:366,{action:op,revision:rev,input:field?{[field]:x[field]}:x,...facts},edit?65536:4194560)
+  const {project}=plan.change??{}
+  if(edit)applyChange(s,plan)
+  else if(plan.fresh){
+   s={...project,history:s?.history??[]}
+   if(plan.team)s.team=createTeam(root)
   }else{
    // Check the host Unicode fold as well as the native one.
-   if(fold)worktree(214,change.project.tasks.flatMap(t=>[...t.files,...t.tests].map(f=>f.toLowerCase())))
-   if(approval){change.project.approvedSnapshot=stamp(snapshot(root));event.plan=stamp([s.design,s.tasks])}
-   if(close)approvedBranch(root,s)
-   applyChange(s,change)
+   if(plan.fold)worktree(214,project.tasks.flatMap(t=>[...t.files,...t.tests].map(f=>f.toLowerCase())))
+   if(plan.approval){project.approvedSnapshot=stamp(snapshot(root));event.plan=stamp([s.design,s.tasks])}
+   if(plan.close)approvedBranch(root,s)
+   Object.assign(s,project)
   }
-  Object.assign(event,fields)
+  Object.assign(event,plan.fields)
  }else if(op==='run'){
-  prepared=prepare(s,root,args[1],snapshot(root),[{args,x}])[0]
+  prepared=prepare(s,root,args[1],snapshot(root),[x],args).tasks[0]
   const {head,rows,argv}=prepared
   if(slot&&s.team&&(head||fastGroups())){
    const tree=stamp(rows),initial=head||git(root,'rev-parse','HEAD')
@@ -182,41 +178,31 @@ export function development(args,x={},cwd=process.cwd(),parallelReport=false,slo
  }else throw Error('Unknown development action')
  return record()
  function record(observation){
- const proof=observation?.proof
- if(proof)recordChecks(s,[prepared],[observation],event)
- else s.history.push(event)
- commit(file,rev,s)
- if(parallelReport&&s.team&&s.final){
-  // Recompute the entire packet even for the status shown after a write.
-  // An observation failure here cannot reverse a committed revision.
-  const full=()=>sessionOperation(()=>{
-   const response=report(s,root)
-   if(proof)response.check=proof
-   return response
-  })
-  return overlapReview('branch-packet',full,true).catch(full)
- }
- const result=report(s,root)
- if(assigned)result.packets=assigned.map(t=>packet(s,t))
- if(proof)result.check=proof
- return result
+  const proof=observation?.proof
+  if(proof)recordChecks(s,[prepared],[observation],event)
+  else s.history.push(event)
+  commit(file,rev,s)
+  const response=()=>{
+   const result=report(s,root)
+   if(proof)result.check=proof
+   return result
+  }
+  if(parallelReport&&s.team&&s.final){
+   // Recheck the entire packet. A failed observation cannot reverse a commit.
+   const full=()=>sessionOperation(response)
+   return overlapReview('branch-packet',full,true).catch(full)
+  }
+  const result=response()
+  if(assigned)result.packets=packets(s,assigned)
+  return result
  }
 }
 
 // A group represents one coherent observation of an independent set of tasks.
 // The host, never the proposal, sets the executable allowlist and parallelism.
-function runChild(root,argv){
- return new Promise((resolve,reject)=>{
-  const start=performance.now()
-  const child=execFile(argv[0],argv.slice(1),testOptions(root),(error,stdout,stderr)=>{
-   try{resolve(observation(start,{error,stdout,stderr,status:error?.code},true))}catch(e){reject(e)}
-  })
-  child.stdin?.end()
- })
-}
 const probe=fn=>sessionOperation(fn,true)
 export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
- const jobs=x.jobs,keys=v=>Object.keys(v||{}).sort().join(' ')
+ const jobs=x.jobs
  const observed=Array.isArray(jobs)&&jobs.length<=32?jobs.map(j=>({keys:keys(j),id:text(j?.id),
   allowed:policy.readOnly.some(a=>isDeepStrictEqual(a,j?.argv))})):[]
  const {expected}=worktree(160,{phase:text(phase),keys:keys(x),jobs:observed})
@@ -227,8 +213,7 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
  const tree=stamp(rows)
  // All jobs have the same immutable starting snapshot. This includes checks
  // of every completed task, all unclaimed sources and every unplanned file.
- const {consistent:consistentGroup,pipeline,suite}=groupControls(phase,pool)
- const tasks=prepare(s,root,phase,rows,jobs.map(x=>({args:['run',phase,x.id,'--',...x.argv],x})),consistentGroup)
+ const {tasks,pipeline,suite}=prepare(s,root,phase,rows,jobs,null,pool)
  const verify=()=>{
   need(unchangedRecord(file,x.revision,s),'Newer assignment or stop request')
   probe(()=>need(matchesTree(root,rows,tree),'Changed working files'))
@@ -243,7 +228,7 @@ export async function checkGroup(phase,x,policy,notify=()=>{},pool=null){
    try{
     verify()
     const slot=pool?.take(argv)
-    const result=await (slot?slot.run(root,argv):runChild(root,argv))
+    const result=await (slot?slot.run(root,argv):startCheck(root,argv).observe())
     verify()
     results[i]=receipt(argv,tree,result,true)
     notify(++observations)

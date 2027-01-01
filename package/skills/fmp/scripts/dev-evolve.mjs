@@ -1,21 +1,15 @@
 // First Motion Protocol · Frank Sharpe · MIT
-// Host binding and revision tags stay byte-compatible with saved journals.
-import {need,worktree,stamp} from './dev-workspace.mjs'
-import {advise} from './advisor.mjs'
+// Bind the validated scope in journal order. The comparison stamp uses original host bytes.
+import {worktree,stamp} from './dev-workspace.mjs'
 import crypto from 'node:crypto'
-const oneShot=typeof crypto.hash==='function'?v=>crypto.hash('sha256',JSON.stringify(v),'hex'):stamp
-export function evaluateTrial(action,values){
- const verdict=advise(action,JSON.stringify(values),action===32?262144:16384)
- need(!verdict.error&&verdict.permission===false,verdict.error||'Check the trial inputs')
- return verdict
+export function evaluateTrial(action,values,capacity=action===32?262144:16384){
+ return worktree(action,values,capacity,'Check the trial inputs')
 }
 export function bindTrial(request,lean=false){
- const sign=lean===true?oneShot:stamp
- const {controls}=worktree(115,{scope:request.scope??null})
- return {...request,scope:sign(controls)}
+ return {...request,scope:worktree(552,{scope:request.scope??null}).scope}
 }
 export function revisionOf(history,lean=false){
- const sign=lean===true?oneShot:stamp
+ const sign=lean===true&&typeof crypto.hash==='function'?v=>crypto.hash('sha256',JSON.stringify(v),'hex'):stamp
  let revision=history.scope
  for(const row of history.events)revision=sign([revision,row.case,row.state,row.policy])
  return revision

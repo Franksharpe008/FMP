@@ -1,0 +1,40 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A watched version needs a complete experiment. Its saved summary must
+// come from the same paired measurements as the displayed report.
+namespace firstmove
+
+@derive(std.Json)
+struct VersionTotals {
+    total:u64,wins:u64,all:bool,reasons:Map<str,u64>,
+    beforeMs:f64,afterMs:f64,elapsedRatio:Option<f64>,
+}
+
+@derive(std.Json)
+struct MeasuredVersion {report:GainReport,summary:VersionTotals}
+
+fn version_result(data:Comparison) -> Option<MeasuredVersion> {
+    let count=data.observations.len()
+    if count==0 || count>96 {return .None}
+    let report=measure_gains(data)?
+    if count!=report.total {return .None}
+    let before=0.0
+    let after=0.0
+    for sample in data.observations {
+        before+=sample.beforeMs.as_f64()?
+        after+=sample.afterMs.as_f64()?
+    }
+    if !std.f64.is_finite(before) || !std.f64.is_finite(after) {return .None}
+    let ratio:Option<f64> = .None
+    if after!=0.0 && std.f64.is_finite(before/after) {ratio=.Some(before/after)}
+    let summary=VersionTotals {total:report.total,wins:report.wins,all:report.allObservedGained,
+        reasons:report.reasons.clone(),beforeMs:before,afterMs:after,elapsedRatio:ratio}
+    .Some(MeasuredVersion {report,summary})
+}
+
+fn version_experiment(input:str) -> str {
+    try {
+        let data=std.json.decode<Comparison>(input)?
+        let result=version_result(data) ?? return ""
+        std.json.encode(result)
+    } catch {std.json.Bad {..}=>""}
+}

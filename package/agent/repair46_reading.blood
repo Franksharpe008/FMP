@@ -1,0 +1,38 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only line lengths and indentation from the five highest ranked methods
+// enter this pass. Never return bytes from a later method just to fill space.
+namespace agent
+
+@derive(std.Json)
+struct Repair46Reading {budget:u64,methods:Vec<Vec<Vec<u64>>>}
+
+fn repair46_lengths(q:Repair46Reading) -> str {
+    if q.methods.len()>5 {return reject_board("Invalid dispatch observations")}
+    let result=Vec.new<u64>()
+    let budget=q.budget
+    for lines in q.methods {
+        if budget<300 {break}
+        let cap=std.num.min(1700u64,budget)
+        let used=0u64
+        let indent=0u64
+        for row in lines {
+            if row.len()!=2 || row[1]>row[0] || row[0]==0 {return reject_board("Invalid dispatch observations")}
+            let size=std.num.min(row[0],cap-used)
+            if used==0 {indent=row[1]}
+            else if row[1]<size && row[1]<=indent {break}
+            used+=size
+            if used==cap {break}
+        }
+        result.push(used)
+        budget-=used
+    }
+    std.json.encode(result)
+}
+
+test "dispatch reading keeps blank lines and cuts at a sibling or at the shared budget" {
+    let q=Repair46Reading {budget:620,methods:[[[20,4],[166,8],[9,9],[12,4]],[[700,0]],[[20,0]]]}
+    assert repair46_lengths(q)=="[195,425]"
+    q.budget=301
+    q.methods=[[[299,2],[12,2]]]
+    assert repair46_lengths(q)=="[301]"
+}

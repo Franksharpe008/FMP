@@ -62,31 +62,20 @@ fn proposals(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
 fn companions(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     if id==0 {
         let args=std.json.Value.parse("[\"returned\",\"--expected-key\",\"id\",\"--actual-key\",\"id\",\"--expected-revision\",\"run\",\"--actual-revision\",\"run\",\"--json\"]")?
-        let result=invoke("roll",args)?
-        expect(result,"status","1")?
-        match_response(proof_path(result,["body","counts"])?,std.json.Value.parse("{\"duplicate\":1,\"missing\":1,\"changed\":1}")?)?
-        expect(accepted("roll",qa_replace(args,0,proof_string("corrected"))?)?,"verdict","\"covered\"")?
+        let result=suite_output("roll",args,1)?
+        match_response(field(result,"counts")?,std.json.Value.parse("{\"duplicate\":1,\"missing\":1,\"changed\":1}")?)?
+        expect(suite_output("roll",qa_replace(args,0,proof_string("corrected"))?,0)?,"verdict","\"covered\"")?
         return true
     }
     for step in 0..3 {
         if step==1 {qa_command("edit","[0,\"400.00\",\"364.00\"]")?}
         if step==2 {qa_command("edit","[1,\"Pine,Setup,50\",\"Pine,Setup,45.50\"]")?}
-        let result=invoke("scratch",.Null)?
-        let counts=proof_path(result,["body","counts"])?
-        if step==1 {
-            expect(result,"status","0")?
-            expect(counts,"pass","7")?
-        } else {
-            expect(result,"status","1")?
-            expect(counts,"fail","1")?
-        }
+        let corrected=step==1
+        let result=suite_output("scratch",.Null,if corrected {0} else {1})?
+        let counts=field(result,"counts")?
+        if corrected {expect(counts,"pass","7")?} else {expect(counts,"fail","1")?}
     }
     true
-}
-
-fn checked_output(result:std.json.Value) -> std.json.Value fails {std.Malformed,std.json.Bad} {
-    expect(result,"status","0")?
-    std.json.Value.parse(qa_text(field(result,"stdout")?)?)?
 }
 
 fn batch_cli(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
@@ -177,7 +166,7 @@ fn background_discovery(id:i32) -> bool needs {Api} fails {std.Malformed,std.jso
     }
     expect(result,"state","\"finished\"")?
     expect(field(result,"result")?,"stored","true")?
-    let sample=changed(invoke("sample",.Null)?,"checks","[\"keep-count\"]")?
+    let sample=changed(method_sample(spec)?,"checks","[\"keep-count\"]")?
     expect(method_call("challenge",sample,false)?,"passed","false")?
     let _unavailable=method_error(status,empty,true)?
     let done=std.json.Value.parse("{\"previous\":null,\"data\":{\"state\":\"satisfied\",\"goal\":\"organize\",\"last\":\"done\",\"next\":\"none\"}}")?

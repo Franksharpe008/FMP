@@ -1,0 +1,81 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// Each identifier is the index of a spelling in the candidate listing.
+// A sentinel outside that listing marks an unexpected canonical name.
+// Count every occurrence, including duplicates and names in different orders.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct InventoryKeys {left:Vec<u64>,right:Vec<u64>}
+@derive(Copy,std.Json)
+struct InventoryMatch {same:bool,permission:bool=false}
+
+fn matching_paths(q:InventoryKeys) -> bool {
+    if q.left.len()!=q.right.len() {return false}
+    let counts=Vec.filled<u64>(q.left.len(),0)
+    for key in q.left {
+        if key>=counts.len() {return false}
+        counts[key]+=1
+    }
+    for key in q.right {
+        if key>=counts.len() || counts[key]==0 {return false}
+        counts[key]-=1
+    }
+    true
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct InventoryRequest {names:Vec<str>,options:Option<ReaderOptions>,quick:bool}
+@derive(std.Json)
+struct InventoryRead {mode:str="",permission:bool=false}
+
+// A complete snapshot always validates every project path. Reusing a live
+// listing has narrower conditions, and still requires a fresh directory
+// comparison on the host before reading any bytes.
+fn inventory_read(q:InventoryRequest) -> str {
+    let result=InventoryRead {}
+    let eligible=false
+    if q.options is Option.Some(options) {
+        let route=reader_route(options)
+        eligible=if q.quick {route.quick && q.names.len()<=512} else {route.bulk}
+        if eligible {result.mode=route.mode.clone()}
+    }
+    if q.quick && !eligible {return std.json.encode(result)}
+    let raw=check_work_paths(WorkPaths {paths:q.names.clone()})
+    let paths=try {std.json.decode<PathScope>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    if !(if q.quick {paths.quick} else {paths.flat}) {result.mode=""}
+    std.json.encode(result)
+}
+
+fn workspace_inventory(action:i32,text:str) -> str {
+    try {
+        if action==440 {return std.json.encode(InventoryMatch {same:matching_paths(std.json.decode<InventoryKeys>(text)?)})}
+        inventory_read(std.json.decode<InventoryRequest>(text)?)
+    } catch {std.json.Bad {..}=>"invalid-inventory"}
+}
+
+test "inventory comparison detects substituted names even when the lengths agree" {
+    let q=InventoryKeys {left:[2,1,2],right:[2,2,1]}
+    assert matching_paths(q)
+    q.right=[1,1,2]
+    assert !matching_paths(q)
+    q.right=[1,2,3]
+    assert !matching_paths(q)
+}
+
+test "the snapshot reader always validates paths and reserves the fast comparison for simple names" {
+    let opts=ReaderOptions {paths:true,mac:true,fast:true,overlap:true,stream:true}
+    let q=InventoryRequest {names:["test.py","École"],options:.Some(opts),quick:false}
+    assert std.json.decode<InventoryRead>(inventory_read(q))?.mode=="split"
+    q.quick=true
+    assert std.json.decode<InventoryRead>(inventory_read(q))?.mode==""
+    q.names=["test.py"]
+    assert std.json.decode<InventoryRead>(inventory_read(q))?.mode=="split"
+    q.names=["src/file.py"]
+    q.quick=false
+    assert std.json.decode<InventoryRead>(inventory_read(q))?.mode==""
+    q.options=.None
+    q.names=["a/../other"]
+    assert inventory_read(q).contains("Expected a safe relative path")
+}

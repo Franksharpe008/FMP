@@ -28,9 +28,6 @@ export function boardFacts(s){
   worker:t.worker??'',failedFirst:!!t.red}))
  return {tasks,team:!!s.team,phase:s.phase,reviewed:s.team?.review?.pass===true}
 }
-export function inspectBoard(s,options={}){
- return worktree(28,{...boardFacts(s),...options},65536)
-}
 export function assign(s,assignments,event={}){
  need(Array.isArray(assignments),'Give a nonempty assignment list')
  const answer=worktree(213,{...boardFacts(s),assignments},65536)
@@ -39,12 +36,7 @@ export function assign(s,assignments,event={}){
 }
 export function board(s){
  need(s?.team,'Start a team design before requesting the board')
- const {available,active,blocked,done,branchReview}=inspectBoard(s)
- const owners=active.map(({index,next})=>{
-  const t=s.tasks[index]
-  return {id:t.id,worker:t.worker,state:t.state,token:ticket(s,t),next}
- })
- return {revision:s.revision,phase:s.phase,branch:s.team.branch,available,active:owners,blocked,done,branchReview,permission:false}
+ return worktree(451,{board:boardFacts(s),revision:s.revision,branch:s.team.branch,tokens:s.tasks.map(t=>ticket(s,t))},65536)
 }
 function reviewPacket(root,s,checkEvidence){
  need(s.team&&s.final&&['finish','closed'].includes(s.phase),'Complete the integrated tests before branch review')

@@ -1,0 +1,184 @@
+// Frank Sharpe · First Motion Protocol · MIT
+// Run groups identify a folded repository plus the exact workflow and ref.
+// A prefix identifies a commit only when its full spelling is unambiguous.
+namespace agent
+
+@derive(std.Json)
+struct AlertRef {group:u64,commit:str}
+@derive(std.Json)
+struct HistoryRun {@std.Json(flatten:true) key:AlertRef,status:str,order:Option<i64>}
+@derive(std.Json)
+struct MailHints {
+    alert:Option<AlertRef> = .None,delivery:bool=false,correction:bool=false,
+    interview:bool=false,invitation:bool=false,marketplace:bool=false,
+    skill:bool=false,applying:bool=false,role:bool=false,
+}
+@derive(Copy,std.Json)
+struct RepoHints {id:u64,tests:bool,docs:bool}
+@derive(Copy,std.Json)
+struct CopyHints {id:u64,tests:bool,partial:Option<bool>}
+@derive(std.Json)
+struct AuditSnapshot {notices:Vec<MailHints>,runs:Vec<HistoryRun>,repos:Vec<RepoHints>,copies:Vec<CopyHints>}
+@derive(std.Json)
+struct MailFinding {index:u64,category:str}
+@derive(std.Json)
+struct RepoFinding {index:u64,checkouts:u64=0,partial:u64=0,tests:str,coverage:str}
+@derive(std.Json)
+struct AuditSummary {
+    mail:Vec<MailFinding>,counts:std.json.Value,inventory:Vec<RepoFinding>,coverage:std.json.Value,
+    limit:str="Input snapshot only. Confirm identity, context and the newest run before action. File hints do not prove test coverage.",
+}
+
+@derive(Copy)
+struct LastRun {at:i64,unique:bool,index:u64}
+struct HistoryCommit {key:str,failure:bool}
+struct RunCatalog {latest:Map<u64,LastRun>,commits:Vec<HistoryCommit>}
+
+fn valid_alert(q:AlertRef) -> bool {
+    if q.group==0 || q.commit.len<7 || q.commit.len>64 {return false}
+    let bytes:[u8]=q.commit
+    for c in bytes {
+        let b=std.text.ascii_lower(c)
+        if (b<48 || b>57) && (b<97 || b>102) {return false}
+    }
+    true
+}
+
+fn catalog_runs(runs:Vec<HistoryRun>) -> Option<RunCatalog> {
+    let latest=Map.new<u64,LastRun>()
+    let keys=Map.new<str,u64>()
+    let commits=Vec.new<HistoryCommit>()
+    for i in 0..runs.len() {
+        let run=runs[i]
+        if !valid_alert(run.key) || run.status=="" {return .None}
+        let at=run.order?
+        if at< -9007199254740991 || at>9007199254740991 {return .None}
+        let group=run.key.group
+        let next=LastRun {at,unique:true,index:i}
+        if latest.get_view(group) is Option.Some(last) {
+            if at<last.at {next=last} else if at==last.at {next.unique=false}
+        }
+        latest.insert(group,next)
+        let raw="${group}/${run.key.commit}"
+        let failed=run.status=="failure"
+        let slot=keys.get(raw) ?? commits.len()
+        if slot<commits.len() {
+            if failed {commits[slot].failure=true}
+        } else {
+            keys.insert(raw.clone(),commits.len())
+            commits.push(HistoryCommit {key:std.text.ascii_lower_str(raw),failure:failed})
+        }
+    }
+    commits.sort_by {a,b => a.key.cmp(b.key)}
+    .Some(RunCatalog {latest,commits})
+}
+
+fn audit_notice(m:MailHints,all:RunCatalog,runs:Vec<HistoryRun>) -> str {
+    if m.alert is Option.Some(alert) {
+        let unknown="unverified alert"
+        if !valid_alert(alert) {return unknown}
+        let last=all.latest.get(alert.group) ?? return unknown
+        let prefix="${alert.group}/${std.text.ascii_lower_str(alert.commit)}"
+        let left=0u64
+        let right=all.commits.len()
+        while left<right {
+            let middle=(left+right)/2
+            if all.commits[middle].key<prefix {left=middle+1} else {right=middle}
+        }
+        if left>=all.commits.len() || !all.commits[left].key.starts_with(prefix) || !all.commits[left].failure ||
+           (left+1<all.commits.len() && all.commits[left+1].key.starts_with(prefix)) {return unknown}
+        if !last.unique {return "ambiguous run history"}
+        // A unique latest success strictly follows every verified failure.
+        return match runs[last.index].status {
+            "success"=>"later success on same ref",
+            "failure"=>"latest failure on same ref",
+            _=>"no final result",
+        }
+    }
+    if m.delivery {return "delivery failure"}
+    if m.correction {return "check earlier statement"}
+    if m.interview && m.invitation {return "review scheduling"}
+    if m.marketplace && m.skill {return "marketplace outreach"}
+    if m.applying && m.role {return "application response"}
+    "other"
+}
+
+fn history_counts(labels:Vec<str>) -> std.json.Value {
+    let keys=Vec.new<str>()
+    let counts=Map.new<str,u64>()
+    for name in labels {
+        let n=counts.get(name) ?? 0u64
+        if n==0 {keys.push(name.clone())}
+        counts.insert(name.clone(),n+1)
+    }
+    let totals=std.json.object()
+    for key in keys {totals.push(key,probe_number(counts.get(key) ?? 0u64))}
+    totals.finish()
+}
+
+fn audit_snapshot(q:AuditSnapshot) -> str {
+    if q.notices.len()>5000 || q.runs.len()>5000 || q.repos.len()>5000 || q.copies.len()>5000 {
+        return reject_board("Invalid row count")
+    }
+    let all=catalog_runs(q.runs) ?? return reject_board("Missing run identity")
+    let positions=Map.new<u64,u64>()
+    let inventory=Vec.new<RepoFinding>()
+    let signal="test signal found"
+    for i in 0..q.repos.len() {
+        let repo=q.repos[i]
+        if repo.id==0 || positions.contains(repo.id) {return reject_board("Expected distinct repositories")}
+        positions.insert(repo.id,i)
+        inventory.push(RepoFinding {index:i,tests:if repo.tests {signal.clone()} else {"unconfirmed"},
+            coverage:if repo.docs {"remote document signals"} else {"metadata only"}})
+    }
+    let unknown="Unknown checkout or coverage"
+    for copy in q.copies {
+        let i=positions.get(copy.id) ?? return reject_board(unknown)
+        let partial=copy.partial ?? return reject_board(unknown)
+        inventory[i].checkouts+=1
+        if partial {inventory[i].partial+=1}
+        if copy.tests {inventory[i].tests=signal.clone()}
+        inventory[i].coverage="local file hints"
+    }
+    let mail=Vec.new<MailFinding>()
+    let labels=Vec.new<str>()
+    for i in 0..q.notices.len() {
+        let category=audit_notice(q.notices[i],all,q.runs)
+        labels.push(category.clone())
+        mail.push(MailFinding {index:i,category})
+    }
+    let coverage=Vec.new<str>()
+    for row in inventory {coverage.push(row.coverage.clone())}
+    std.json.encode(AuditSummary {mail,counts:history_counts(labels),inventory,coverage:history_counts(coverage)})
+}
+
+test "run history separates tags from branches and rejects a case-ambiguous prefix" {
+    let ref=AlertRef {group:1,commit:"abcdef0"}
+    let alert=MailHints {alert:.Some(ref.clone())}
+    let failed=HistoryRun {key:ref.clone(),status:"failure",order:.Some(-4)}
+    let passed=HistoryRun {key:AlertRef {group:1,commit:"1234567"},status:"success",order:.Some(2)}
+    let tag=failed.clone()
+    tag.key.group=2
+    tag.order=.Some(9)
+    let rows:Vec<HistoryRun> = [failed.clone(),passed.clone(),tag]
+    let index=catalog_runs(rows) ?? {assert false;return}
+    assert audit_notice(alert,index,rows)=="later success on same ref"
+    rows.push(passed)
+    let tied=catalog_runs(rows) ?? {assert false;return}
+    assert audit_notice(alert,tied,rows)=="ambiguous run history"
+    failed.key.commit="ABCDEF0"
+    rows.push(failed)
+    let mixed=catalog_runs(rows) ?? {assert false;return}
+    assert audit_notice(alert,mixed,rows)=="unverified alert"
+}
+
+test "a partial checkout suggests coverage only for its own repository" {
+    let q=AuditSnapshot {notices:[],runs:[],
+        repos:[RepoHints {id:4,tests:false,docs:true},RepoHints {id:3,tests:false,docs:false}],
+        copies:[CopyHints {id:3,tests:true,partial:.Some(true)}]}
+    let report=std.json.decode<AuditSummary>(audit_snapshot(q))?
+    assert report.inventory[0].coverage=="remote document signals"
+    assert report.inventory[1].checkouts==1 && report.inventory[1].partial==1
+    q.copies[0].partial=.None
+    assert audit_snapshot(q).contains("Unknown checkout")
+}

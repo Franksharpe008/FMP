@@ -1,0 +1,43 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Token spelling and documents stay in the host. Stable term ordinals and
+// a frequency table suffice for both exact and quantized posting lists.
+namespace agent
+
+@derive(std.Json)
+struct TermRows {rows:Vec<Vec<u64>>,weights:Vec<f64>}
+@derive(std.Json)
+struct PreparedTerms {norms:Vec<f64>,columns:Vec<TermPostings>}
+
+fn prepare_terms(q:TermRows) -> str {
+    let n=q.rows.len()
+    let columns=Vec.new<TermPostings>()
+    let norms=Vec.new<f64>()
+    if q.weights.len()!=n+1 || q.weights[0]<=0.0 {return "invalid-index"}
+    for i in 0..n {
+        for key in q.rows[i] {
+            if key>columns.len() {return "invalid-index"}
+            if key==columns.len() {columns.push(TermPostings {weight:0.0,ids:[]})}
+            let count=columns[key].ids.len()
+            if count>0 && columns[key].ids[count-1]==i {return "invalid-index"}
+            columns[key].ids.push(i)
+        }
+    }
+    for i in 0..columns.len() {columns[i].weight=q.weights[columns[i].ids.len()]}
+    for row in q.rows {
+        let sum=0.0
+        for key in row {
+            let weight=columns[key].weight
+            sum+=weight*weight
+        }
+        norms.push(if sum==0.0 {1.0} else {std.f64.sqrt(sum)})
+    }
+    let unit=q.weights[0]/255.0
+    for i in 0..columns.len() {
+        for j in 0..columns[i].ids.len() {
+            let id=columns[i].ids[j]
+            let bucket=std.f64.floor(columns[i].weight/norms[id]/unit)
+            columns[i].bytes.push(bucket.to_u64().to_u8())
+        }
+    }
+    std.json.encode(PreparedTerms {norms,columns})
+}

@@ -1,0 +1,85 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// One read for the conductor's opening and the diagnosis vocabulary.
+// Python supplies Unicode word boundaries and retains the approved tree.
+namespace agent
+
+@derive(std.Json)
+struct SearchInput {query:RepairQuery,trace:bool,enhanced:bool=false,start:Option<RepairStart> = .None}
+@derive(std.Json)
+struct SearchOpening {session:RepairSession,terms:SearchTerms}
+
+fn prepare_search(q:SearchInput) -> str {
+    let query=q.query.clone()
+    if q.trace {query.opening=[]}
+    if q.start is Option.Some(start) {
+        let raw=repair_start(std.json.encode(start))
+        let session=try {std.json.decode<RepairSession>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        if session.modes.focus.len()==0 {query.tokens=[];query.opening=[]}
+        return std.json.encode(SearchOpening {session,terms:source_terms(query)})
+    }
+    if !q.enhanced {query.tokens=[];query.opening=[]}
+    std.json.encode(source_terms(query))
+}
+
+// Preserve the operator's selection when it already contains the owner.
+// Otherwise require both independent word-boundary matches before evicting
+// even one file. The claim itself never leaves the Python process.
+@derive(std.Json)
+struct OwnerClaim {requested:Vec<str>,file:str,agrees:bool}
+@derive(std.Json)
+struct OwnerReservation {requested:Vec<str>,selected:Vec<str>,displaced:Vec<str>}
+
+fn reserve_owner(q:OwnerClaim) -> str {
+    let selected=Vec.new<str>()
+    if q.requested.contains(q.file) {selected=q.requested.clone()}
+    else {
+        if !q.agrees {return reject_board("Trace disagrees with selected source. Recheck diagnosis.")}
+        selected.push(q.file.clone())
+        for i in 0..std.num.min(2u64,q.requested.len()) {selected.push(q.requested[i].clone())}
+    }
+    let displaced=Vec.new<str>()
+    for file in q.requested {if !selected.contains(file) {displaced.push(file.clone())}}
+    std.json.encode(OwnerReservation {requested:q.requested.clone(),selected,displaced})
+}
+
+fn repair_host(action:i32,text:str) -> str {
+    if action==514 {return screen_change(text)}
+    try {
+        if action==515 {return screen_proposal(std.json.decode<ScreenInput>(text)?)}
+        if action==510 {return prepare_search(std.json.decode<SearchInput>(text)?)}
+        if action==511 {return reserve_owner(std.json.decode<OwnerClaim>(text)?)}
+        "invalid-repair-host"
+    } catch {std.json.Bad {..}=>reject_board(if action==510 {"Unknown local decision stage"} else {"Invalid repair sources"})}
+}
+
+test "repair host limits declaration search to opted-in diagnoses" {
+    let start=RepairStart {issue:probe_text("price()"),owner:probe_text("team"),goal:probe_text("Keep price behavior"),
+        options:RepairOptions {stages:[],challenge:false,remote:false,examples:false,observations:false,signal:probe_text("wrong")}}
+    let query=RepairQuery {title:["price"],body:["price"],opening:["price","(",")"],tokens:["return"," ","Cost","("]}
+    let q=SearchInput {query,start:.Some(start.clone()),trace:false}
+    assert std.json.decode<SearchOpening>(prepare_search(q))?.terms.forms.len()==0
+    start.options.stages=["diagnosis"]
+    q.start=.Some(start.clone())
+    assert std.json.decode<SearchOpening>(prepare_search(q))?.terms.forms.len()==2
+    q.trace=true
+    assert std.json.decode<SearchOpening>(prepare_search(q))?.terms.forms.len()==0
+    start.options.stages=["diagnosis","diagnosis"]
+    q.start=.Some(start)
+    assert prepare_search(q).contains("Unknown local decision stage")
+    q.start=.None
+    q.trace=false
+    q.enhanced=true
+    assert std.json.decode<SearchTerms>(prepare_search(q))?.forms.len()==2
+}
+
+test "repair host reserves only a trace confirmed by the diagnosis" {
+    let q=OwnerClaim {requested:["a.py","b.py","c.py"],file:"d.py",agrees:false}
+    assert reserve_owner(q).contains("Trace disagrees")
+    q.agrees=true
+    let change=std.json.decode<OwnerReservation>(reserve_owner(q))?
+    assert change.selected==["d.py","a.py","b.py"] && change.displaced==["c.py"]
+    q.file="c.py"
+    q.agrees=false
+    let kept=std.json.decode<OwnerReservation>(reserve_owner(q))?
+    assert kept.selected==q.requested && kept.displaced.len()==0
+}

@@ -1,0 +1,38 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host uses a single restricted launch configuration for every read
+// in a batch. Callers cannot supply argv or select a different environment.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct LocalReadSet {device:str,read:ReadContext}
+@derive(std.Json)
+struct ReadBatch {queries:Vec<Vec<str>>,vetoCheck:bool,launch:GitContract,permission:bool=false}
+
+fn local_reads(q:LocalReadSet) -> str fails {std.json.Bad} {
+    let plan=review_reads(q.read)
+    let scope=if q.read.boundary {"group"} else {"review"}
+    let launch=std.json.decode<GitContract>(git_contract(GitLaunch {scope,device:q.device.clone()}))?
+    std.json.encode(ReadBatch {queries:plan.queries,vetoCheck:plan.vetoCheck,launch})
+}
+
+fn workspace46_host(action:i32,text:str) -> str {
+    try {
+        if action==570 {return local_reads(std.json.decode<LocalReadSet>(text)?)?}
+        if action==571 {return runtime_turn(std.json.decode<RunnerTurn>(text)?)}
+        if action==572 {return campaign_access(std.json.decode<CampaignAccess>(text)?)}
+        if action==573 {return plan_revisions(std.json.decode<PlanRevisions>(text)?)}
+        if action==574 {return checked_sources(std.json.decode<ScreenInput>(text)?)}
+        "invalid-workspace-request"
+    } catch {std.json.Bad {..}=>"invalid-workspace-request"}
+}
+
+test "workspace host binds each sample to the proper Git verification policy" {
+    let q=LocalReadSet {device:"/dev/null",read:ReadContext {action:"",boundary:true}}
+    let batch=std.json.decode<ReadBatch>(local_reads(q)?)?
+    assert !batch.permission && batch.queries.len()==2 && batch.launch.failure.contains("Group boundary")
+    assert batch.launch.drop.contains("GIT_DIR") && batch.launch.set.GIT_TERMINAL_PROMPT=="0"
+    q.read=ReadContext {action:"verify-handoff",team:true,head:"untrusted",base:"--foo",finalRun:true,fast:true,stream:true}
+    let review=std.json.decode<ReadBatch>(local_reads(q)?)?
+    assert review.vetoCheck && review.queries.len()==3 && review.launch.failure.contains("current project")
+}

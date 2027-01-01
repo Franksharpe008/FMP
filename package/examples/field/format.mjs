@@ -1,30 +1,30 @@
 // Secondary diagnostic. A fresh set of synthetic cases and a response with
 // named fields instead of delimiter parsing. No answer key in either prompt.
+import {advise} from '../../skills/fmp/scripts/advisor.mjs'
 import {casesFor,plan,trialRows,message,codes} from './cases.mjs'
-import {createHash} from 'node:crypto'
+import {hash,models,packet,answerList} from '../local.mjs'
 if(process.argv[2]!=='--local-models')throw Error('Opt in using --local-models')
-const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
-const base='http://127.0.0.1:11434/api'
-const installed=(await (await fetch(base+'/tags',{redirect:'error',signal:AbortSignal.timeout(3000)})).json()).models
-const normalized=s=>s.map(x=>x.join('|')).sort()
+const installed=await models(3000)
 async function score(model,{batch,issues},mode){
  const ids=[...new Set([...batch.expected,...batch.returned].map(x=>x.id))].sort()
  const start=performance.now()
- const resp=await fetch(base+'/chat',{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
-   headers:{'content-type':'application/json'},body:JSON.stringify(message(model,mode,JSON.stringify(batch),ids))})
- const p=await resp.json()
- if(!resp.ok||p.model!==model||!p.done)throw Error('Incomplete local comparison')
+ const p=await packet(message(model,mode,JSON.stringify(batch),ids),25000)
  const ms=performance.now()-start
- const finish=(status,answer)=>({ms,status,answer,correct:status==='correct'})
- if(p.done_reason==='length')return finish('truncated')
+ if(p.done_reason==='length')return {ms,status:'truncated',correct:false}
  try{
-  const rows=JSON.parse(p.message.content).findings
-  if(!Array.isArray(rows))return finish('shape')
-  const pairs=rows.map(x=>mode==='string'?x.split('|'):[x.code,x.id])
-  if(pairs.some(x=>x.length!==2||!codes.includes(x[0])||!ids.includes(x[1])))return finish('shape')
-  const got=normalized(pairs)
-  return finish(hash(got)===hash(normalized(issues))?'correct':'incorrect',got)
- }catch{return finish('shape')}
+  const findings=answerList(p)
+  // Keep each crossing bounded. More rows than the entire answer key
+  // cannot match, but preserve every valid duplicate in the report.
+  const answer=[]
+  for(let i=0;;i+=8192){
+   const rows=findings.slice(i,i+8192)
+   const part=mode==='string'?rows:rows.map(({code,id})=>({code,id}))
+   const result=advise(535,JSON.stringify({mode,codes,ids,issues,findings:part}),1048576)
+   if(!i&&rows.length===findings.length)return {ms,...result}
+   answer.push(...result.answer)
+   if(answer.length===findings.length)return {ms,status:'incorrect',answer:answer.sort(),correct:false}
+  }
+ }catch{return {ms,status:'shape',correct:false}}
 }
 for(const [i,model] of plan.models.entries()){
  const modelDigest=installed.find(m=>m.name===model).digest

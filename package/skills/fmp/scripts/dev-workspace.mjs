@@ -5,14 +5,20 @@ import os from 'node:os'
 import {randomUUID} from 'node:crypto'
 import {spawnSync,execFile} from 'node:child_process'
 import {createRequire} from 'node:module'
+import {isDeepStrictEqual} from 'node:util'
 import {digest} from './engine.mjs'
-import {advise} from './advisor.mjs'
+import {advise,need} from './advisor.mjs'
 
-export function need(ok,msg){if(!ok)throw Error(msg)}
-export function worktree(action,input,capacity=16384){
+export {need}
+export const keys=x=>Object.keys(x||{}).sort().join(' ')
+export const exact=(x,names)=>x&&typeof x==='object'&&!Array.isArray(x)&&keys(x)===names
+export function worktree(action,input,capacity=16384,failure='Check the repository observations'){
  const decision=advise(action,JSON.stringify(input),capacity)
- need(!decision.error&&decision.permission===false,decision.error||'Check the repository observations')
+ need(!decision.error&&decision.permission===false,decision.error||failure)
  return decision
+}
+export function verifiedSources(packet,prior){
+ return worktree(498,{task:packet.task,format:packet.format,count:packet.items?.length,matched:isDeepStrictEqual(packet,prior)})
 }
 function key(x,path){
  worktree(370,{path,value:typeof x==='string'&&x.length<240?x:''})
@@ -44,23 +50,24 @@ export function sessionOperation(run,paths=false){
 let observed=null, disabled=false
 export function compareInventory(paths,canonical){
  if(paths.length!==canonical.length)return false
- // A pair of full Git listings can exceed one bridge input. Keep exact
- // multiplicities across batches by applying the same ordering to both.
- if(paths.length>256){
-  const left=[...paths].sort(),right=[...canonical].sort()
-  for(let i=0;i<left.length;i+=256)if(!compareInventory(left.slice(i,i+256),right.slice(i,i+256)))return false
-  return true
- }
- return worktree(79,{paths,canonical}).same
+ // Intern exact spellings once. A pair of full listings can exceed
+ // the bridge limit, even when each one is within the Git read budget.
+ const ids=new Map()
+ paths.forEach((name,i)=>ids.set(name,i))
+ const key=name=>typeof name==='string'?(ids.get(name)??paths.length):null
+ return worktree(440,{left:paths.map(key),right:canonical.map(key)}).same
 }
 function decline(){
  disabled=true
  observed=null
  throw Error('Repository readers disagree. The fast path is suspended. Recheck with Git.')
 }
+function options(args){
+ return reader&&!disabled?{args,paths:nativePaths,mac:process.platform==='darwin',...readerFlags()}:null
+}
 function route(args){
- if(!reader||disabled)return {}
- return worktree(134,{args,paths:nativePaths,mac:process.platform==='darwin',...readerFlags()})
+ const request=options(args)
+ return request?worktree(134,request):{}
 }
 export function git(root,...args){
  const {read}=route(args)
@@ -97,17 +104,15 @@ function executable(){
   if(first!=='/usr/bin/git')return gitCommand
   const r=spawnSync('/usr/bin/xcrun',['--find','git'],{encoding:'utf8',timeout:5000})
   const tool=r.stdout?.trim()
-  if(r.status===0 && path.isAbsolute(tool) && path.basename(tool)==='git' &&
-    (tool.startsWith('/Library/Developer/')||tool.startsWith('/Applications/Xcode.app/')) &&
-    fs.realpathSync(tool)===tool && fs.statSync(tool).uid===0)gitCommand=tool
+  if(worktree(491,{success:r.status===0,tool}).inspect&&fs.realpathSync(tool)===tool && fs.statSync(tool).uid===0)gitCommand=tool
  }catch{}
  return gitCommand
 }
 let samples=null
-function gitOptions(root,args){
- const env={...process.env,GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0'}
- for(const k of ['GIT_DIR','GIT_WORK_TREE','GIT_INDEX_FILE','GIT_COMMON_DIR'])delete env[k]
- return [['-c','core.fsmonitor=false','-c','core.hooksPath='+os.devNull,'-C',root,...args],{env,encoding:'utf8',timeout:20000,maxBuffer:8388608}]
+function gitOptions(root,{set,drop,flags,options,failure}){
+ const env={...process.env,...set}
+ for(const key of drop)delete env[key]
+ return [[...flags,root],{env,...options},failure]
 }
 function official(root,...args){
  const key=samples&&JSON.stringify([root,...args])
@@ -116,8 +121,9 @@ function official(root,...args){
   samples.delete(key)
   return value
  }
- const r=spawnSync(executable(),...gitOptions(root,args))
- need(!r.error&&r.status===0,'Git operation failed. Use a trusted repository with a commit and a unique worktree name.')
+ const program=executable(),[cmd,opts,failure]=gitOptions(root,worktree(490,{scope:'git',device:os.devNull}))
+ const r=spawnSync(program,[...cmd,...args],opts)
+ need(!r.error&&r.status===0,failure)
  return r.stdout.replace(/\n$/,'')
 }
 export function workspace(cwd){
@@ -168,17 +174,17 @@ export function journal(root,write=false){
  }
  if(!privateDir(home,write,true)||!privateDir(dir,write,true))return null
  const namespace=[fs.realpathSync(root),process.env.FMP_PERSON||'local',process.env.FMP_PROJECT||'']
- return path.join(dir,digest(JSON.stringify(namespace))+'.json')
+ return path.join(dir,stamp(namespace)+'.json')
 }
 // Keep the exact bytes read for one local transaction. A concurrent writer
 // cannot be hidden by changing a record without advancing its revision.
 const originalBytes=new WeakMap()
 const rev=n=>Number.isSafeInteger(n)?n:null
-export function load(file){
+export function load(file,pin=false){
  const raw=readBytes(file)
  if(raw===null)return null
  const s=JSON.parse(raw.toString('utf8'))
- if(overlapEnabled())originalBytes.set(s,raw)
+ if(pin===true||overlapEnabled())originalBytes.set(s,raw)
  worktree(251,{op:'load',schema:s.schema===1,revision:rev(s.revision),tasks:Array.isArray(s.tasks)})
  return s
 }
@@ -210,41 +216,29 @@ export function checkLiveHead(root,expected){
  const current=route().head?reader(root,'oid'):null
  need((current??official(root,'rev-parse','HEAD'))===expected,'Changed head')
 }
-function readFlat(root,names,mode){
+function readFlat(root,names,quick=false){
+ const flags=options()
+ if(quick&&(!flags||names.length>512))return null
+ const {mode}=worktree(441,{names,options:flags,quick})
+ if(!mode)return null
+ if(quick&&!compareInventory(names,fs.readdirSync(root).filter(k=>k!=='.git')))return null
  need(fs.realpathSync.native(root)===root,'Unexpected worktree path')
  const values=reader(root,mode,names)
  return values?.length===names.length?values:null
 }
-// When a canonical group snapshot covers every root file, we can check its
-// complete contents directly. New names, ignored extras, paths, and unsupported
-// entries always go back to the full inventory. No previous digest is reused.
+// A missing or ineligible result always goes back to the full inventory.
 export function matchesTree(root,rows,tree){
- const {quick,mode}=route()
- if(quick){
-  const names=Object.keys(rows)
-  if(names.length<=512&&worktree(79,{paths:names}).quick){
-   const listed=fs.readdirSync(root).filter(k=>k!=='.git')
-   if(compareInventory(names,listed)){
-    const values=readFlat(root,names,mode)
-    if(values)return names.every((name,i)=>rows[name]===values[i])
-   }
-  }
- }
- return stamp(snapshot(root))===tree
+ const names=Object.keys(rows),values=readFlat(root,names,true)
+ return values?names.every((name,i)=>rows[name]===values[i]):stamp(snapshot(root))===tree
 }
 export function snapshot(root){
- const entries=git(root,'ls-files','-z','--cached','--others','--exclude-standard').split('\0').filter(Boolean)
- const {flat}=worktree(79,{paths:entries})
- const rows=Object.create(null), directories=new Set()
- entries.sort()
- const {bulk,mode}=route()
- if(bulk&&flat){
-  const values=readFlat(root,entries,mode)
-  if(values){
-   for(let i=0;i<entries.length;i++)rows[entries[i]]=values[i]
-   return rows
-  }
+ const entries=git(root,'ls-files','-z','--cached','--others','--exclude-standard').split('\0').filter(Boolean).sort()
+ const rows=Object.create(null),values=readFlat(root,entries)
+ if(values){
+  for(let i=0;i<entries.length;i++)rows[entries[i]]=values[i]
+  return rows
  }
+ const directories=new Set()
  let bytes=0
  for(const file of entries){
   const p=path.join(root,file)
@@ -266,32 +260,34 @@ export function snapshot(root){
 }
 export const stamp=rows=>digest(JSON.stringify(rows))
 export const subset=(rows,files)=>stamp(files.map(file=>[file,rows[file]??null]))
-export const testOptions=cwd=>({cwd,encoding:'utf8',shell:false,maxBuffer:4194304,timeout:90000,killSignal:'SIGKILL'})
+export const validCommand=(v,session=true)=>Array.isArray(v)&&v.length>0&&(!session||v.length<=128)&&
+ v.every(s=>typeof s==='string'&&s.length<=2048&&(!session||!s.includes('\0')))
+export const testOptions=cwd=>({cwd,...worktree(492,{}).options})
 export function observation(start,{stdout,stderr,error,signal,status},child=false,reserved=false){
  const elapsedMs=Math.round(performance.now()-start)
  const {exit}=worktree(reserved?369:252,{child,failed:!!error,interrupted:!!(signal||error?.signal||error?.killed),code:Number.isInteger(status)?status:null})
  return {exit,log:stdout+'\n'+stderr,elapsedMs}
 }
-export function receipt(argv,tree,{exit,log,elapsedMs,launcher},group=false){
- const {proof}=worktree(255,{command:stamp(argv),tree,exit,output:digest(log),elapsedMs,launcher,group,at:new Date().toISOString()})
+export function receipt(argv,tree,{exit,log,elapsedMs,launcher},group=false,observed){
+ const {proof}=worktree(493,{observed,request:{command:stamp(argv),tree,exit,output:digest(log),elapsedMs,launcher,group,at:new Date().toISOString()}})
  return {log,proof}
 }
 export function trial(root,argv){
- need(Array.isArray(argv)&&argv.length>0&&argv.every(s=>typeof s==='string'&&s.length<=2048),'Provide an explicit test command after --')
+ const {options}=worktree(492,{explicit:validCommand(argv,false)})
  const before=snapshot(root),start=performance.now()
- const result=observation(start,spawnSync(argv[0],argv.slice(1),{...testOptions(root),stdio:['ignore','pipe','pipe']}))
+ const result=observation(start,spawnSync(argv[0],argv.slice(1),{cwd:root,...options,stdio:['ignore','pipe','pipe']}))
  const tree=stamp(before)
- need(stamp(snapshot(root))===tree,'Test changed workspace files. Review changes before rerunning.')
- return {before,...receipt(argv,tree,result)}
+ return {before,...receipt(argv,tree,result,false,stamp(snapshot(root)))}
 }
 // Blood plans read-only observations for a single controller turn. Use
 // each result once with the exact root and arguments. Never keep a sample
 // across another request or await, even if an observation fails.
-async function observe(root,queries,run,error){
+const readPlan=read=>worktree(570,{read,device:os.devNull})
+async function observe(root,{queries,launch},run){
  const program=sessionOperation(executable),responses=new Map()
+ const [cmd,opts,error]=gitOptions(root,launch)
  await Promise.all(queries.map(args=>new Promise((resolve,reject)=>{
-  const [cmd,opts]=gitOptions(root,args)
-  const child=execFile(program,cmd,opts,(err,data)=>{
+  const child=execFile(program,[...cmd,...args],opts,(err,data)=>{
    if(err)return reject(Error(error))
    responses.set(JSON.stringify([root,...args]),data.replace(/\n$/,''))
    resolve()
@@ -306,20 +302,20 @@ export async function overlapReview(action,run,reportOnly=false){
  if(!useReader()||typeof action!=='string'||!worktree(77,{action,team:true}).queries.length)return run()
  const root=fs.realpathSync(process.cwd())
  const state=load(journal(root)),team=state?.team
- const {queries,vetoCheck}=worktree(77,{action,team:!!team,base:team?.base,head:team?.testedHead,finalRun:!!state?.final,
+ const plan=readPlan({action,team:!!team,base:team?.base,head:team?.testedHead,finalRun:!!state?.final,
   ...readerFlags(),report:reportOnly})
- if(!queries.length)return run()
+ if(!plan.queries.length)return run()
  // A negative observation can stop a delivery. Positive evidence must
  // still pass the independent Git review and live byte-for-byte check.
- if(vetoCheck)sessionOperation(()=>{
+ if(plan.vetoCheck)sessionOperation(()=>{
   checkLiveHead(root,team.testedHead)
   const branch=lineage(root,team.base)
   if(branch!==null)need(branch===team.branch,'Active branch changed')
   need(stamp(snapshot(root))===state.final.snapshot,'Stale delivery files')
  },true)
- return observe(root,queries,run,'Git could not verify the current project')
+ return observe(root,plan,run)
 }
 export async function groupBoundary(root,run){
  if(process.env.FMP_PRESTART_NODE!=='1'||!useReader())return run()
- return observe(root,worktree(77,{action:'',boundary:true}).queries,run,'Group boundary could not be verified')
+ return observe(root,readPlan({action:'',boundary:true}),run)
 }

@@ -1,7 +1,6 @@
 // Frank Sharpe · MIT. Counterfactuals are supplied as data, never executed.
-import {advise} from './advisor.mjs'
+import {memoryPolicy,need} from './memory-port.mjs'
 import {assess,digest,profile,stableJSON} from './engine.mjs'
-const need=(ok,msg)=>{if(!ok)throw Error(msg)}
 const signature=t=>digest(stableJSON([profile(t.profile),t.id,t.tags,t.project??null,t.environment??null,t.evaluator??null,
   [...t.cases,t.fresh].map(x=>[x.id,x.input,x.expected,x.runs.length])]))
 const stamp=(all,side)=>digest(stableJSON(all.map(c=>c.runs.map(r=>[r[side],r[side+'Ms']??null]))))
@@ -23,8 +22,7 @@ export function improve(trials){
     try{rows.push(evidence(trial))}catch(error){pending=error;break}
   }
   // A broken later file must not mask a stale earlier baseline.
-  const report=rows.length?advise(102,JSON.stringify(rows),524288):null
-  need(!report?.error,report?.error)
+  const report=rows.length?memoryPolicy(102,rows,524288):null
   if(pending)throw pending
   // Infinity is distinct from a missing measurement in direct JS calls.
   for(const row of [report,...report.rounds])for(const key of ['baselineMs','retainedMs','candidateMs']){

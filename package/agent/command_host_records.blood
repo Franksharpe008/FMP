@@ -1,0 +1,32 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Once the host has accepted the JSON grammar, each colon outside a string
+// is exactly one object member. A repeated decoded key drops at least one
+// of those members from the resulting tree, even in a discarded subtree.
+// Carry only quote and escape state between slices, never field contents.
+namespace agent
+
+@derive(Copy,std.Json)
+struct MemberCount {next:i32,fields:u64}
+
+fn command_members(action:i32,text:str) -> MemberCount {
+    let quoted=action!=500
+    let escaped=action==509
+    let fields=0u64
+    let wire:[u8]=text
+    for c in wire {
+        if escaped {escaped=false}
+        else if c==92 {escaped=true}
+        else if c==34 {quoted=!quoted}
+        else if !quoted && c==58 {fields+=1}
+    }
+    MemberCount {next:if escaped {509} else if quoted {508} else {500},fields}
+}
+
+test "command host keeps escaped quotes and colon runs across record slices" {
+    let opening=command_members(500,"{\"task\":\"x\\")
+    assert opening.fields==1 && opening.next==509
+    let continuation=command_members(opening.next,"\"a::b")
+    assert continuation.fields==0 && continuation.next==508
+    let end=command_members(continuation.next,"\",\"\\u0074ask\":{\"x\":1}}")
+    assert end.fields==2 && end.next==500
+}

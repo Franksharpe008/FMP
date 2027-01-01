@@ -1,0 +1,160 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Intern exact serialized answers, with the reserved examples first.
+// The evaluator and private record writer remain separate authorities.
+namespace agent
+
+@derive(std.Json)
+struct ObservedMethods {training:Vec<Vec<str>>,reserved:Vec<Vec<str>>}
+
+fn intern_methods(q:ObservedMethods) -> str {
+    let ids=Map.new<str,u64>()
+    let rows=DiscoveryRows {reserved:[],training:[]}
+    for group in [true,false] {
+        let items=if group {q.reserved} else {q.training}
+        for row in items {
+            let values=Vec.new<u64>()
+            for key in row {
+                let id=ids.get(key) ?? ids.len()
+                if id==ids.len() {ids.insert(key.clone(),id)}
+                values.push(id)
+            }
+            if group {rows.reserved.push(values)} else {rows.training.push(values)}
+        }
+    }
+    assemble_method(rows)
+}
+
+@derive(std.Json)
+struct ObservedCandidate {
+    vote:MethodVote,held:Vec<bool>,probes:Vec<MethodProbe>,seen:Vec<str>,previous:Option<SavedMethod>,active:bool,
+    program:Vec<str>,baseline:Vec<str>,history:Vec<str>,source:Option<MethodOrigin>,checks:Vec<str>,labelsByInput:Map<str,str>,
+}
+
+fn judge_candidate(q:ObservedCandidate) -> str {
+    let comparison=MethodTrial {vote:q.vote.clone(),held:q.held.clone(),probes:q.probes.clone(),
+        seen:q.seen.clone(),previous:q.previous.clone(),active:q.active,
+        program:q.program.len(),baseline:q.baseline.len(),history:q.history.len()}
+    method_finish(MethodFinish {comparison,program:q.program.clone(),history:q.history.clone(),
+        source:q.source.clone(),checks:q.checks.clone(),labelsByInput:q.labelsByInput.clone()})
+}
+
+@derive(std.Json)
+struct ResearchJob {
+    op:str,now:u64=0,present:bool=false,state:std.json.Value= .Null,
+    age:Option<f64>,created:Option<u64>,ok:bool=false,
+}
+@derive(std.Json)
+struct ResearchRecord {
+    state:str,
+    @std.Json(omit_empty:true) created:Option<u64> = .None,
+    @std.Json(omit_empty:true) finished:Option<u64> = .None,
+    @std.Json(omit_empty:true) reason:str="",
+}
+@derive(std.Json)
+struct ResearchLaunch {
+    queued:ResearchRecord,
+    keys:Vec<str> = ["HOME","USERPROFILE","FMP_PERSON","FMP_HOME","FMP_PROFILE","FMP_PROJECT"],
+}
+
+fn research_job(q:ResearchJob) -> str {
+    let queued=q.state.as_str()==.Some("queued")
+    if q.op=="status" {
+        if !q.present {return reject_board("Unknown local job")}
+        if queued && (q.age ?? 0.0)>20000.0 {return std.json.encode(ResearchRecord {state:"interrupted"})}
+        return "null"
+    }
+    if q.op=="launch" {
+        return std.json.encode(ResearchLaunch {queued:ResearchRecord {state:"queued",created:.Some(q.now)}})
+    }
+    if q.op=="begin" {return if queued {"true"} else {reject_board("No pending job")}}
+    if q.op=="finish" {
+        let summary=ResearchRecord {state:if q.ok {"finished"} else {"rejected"},created:q.created,finished:.Some(q.now)}
+        if !q.ok {summary.reason="Check inputs, stale context and constraints using the foreground command."}
+        return std.json.encode(summary)
+    }
+    reject_board("Invalid job")
+}
+
+fn discovery_host(action:i32,text:str) -> str {
+    try {
+        if action==470 {return revise_source(std.json.decode<WatchChange>(text)?,std.json.decode<SourceRegister>(text)?)}
+        if action==471 {return std.json.encode(update_release(std.json.decode<VersionCheck>(text)?))}
+        if action==472 {return public_register(std.json.decode<WatchQuery>(text)?,std.json.decode<SourceRegister>(text)?)}
+        if action==473 {return intern_methods(std.json.decode<ObservedMethods>(text)?)}
+        if action==474 {return judge_candidate(std.json.decode<ObservedCandidate>(text)?)}
+        if action==475 {return research_job(std.json.decode<ResearchJob>(text)?)}
+        if action==476 {return continue_discovery(std.json.decode<DiscoveryRounds>(text)?)}
+        "invalid-discovery"
+    } catch {std.json.Bad {..}=>"invalid-discovery"}
+}
+
+// A continuation only describes another attempt to the supplied callback.
+// An invalid control cannot establish a speedup or trigger the approval gate.
+@derive(std.Json)
+struct DiscoveryRounds {trials:Vec<PrepTrial>,limit:u64,reason:str=""}
+@derive(Copy,std.Json)
+struct NextStrategy {round:u64,minimum:u64=10,stretch:u64=20}
+@derive(std.Json)
+struct RoundPlan {
+    retained:Option<u64> = .None,
+    @std.Json(omit_empty:true) next:Option<NextStrategy> = .None,
+    @std.Json(omit_empty:true) report:Option<SearchReport> = .None,
+    @std.Json(omit_empty:true) reason:str="",
+}
+
+fn continue_discovery(q:DiscoveryRounds) -> str {
+    let count=q.trials.len()
+    if q.limit==0 || q.limit>32 || count==0 || count>q.limit+1 {return reject_board("Invalid timing sample")}
+    let plan=RoundPlan {reason:q.reason.clone()}
+    let valid=q.trials[0].valid
+    if valid {plan.retained=.Some(0)}
+    for i in 1..count {
+        let trial=q.trials[i]
+        if trial.valid && trial.kept {
+            plan.retained=.Some(i)
+            if valid && (trial.floor ?? 0.0)>10.0 {plan.reason="awaiting user decision";break}
+        }
+    }
+    if plan.reason=="" && count>q.limit {plan.reason="strategy limit"}
+    if plan.reason=="" {plan.next=.Some(NextStrategy {round:count})}
+    else {
+        let raw=prep_search(PrepSearch {trials:q.trials.clone(),reason:plan.reason.clone()})
+        let report=try {std.json.decode<SearchReport>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        plan.report=.Some(report)
+    }
+    std.json.encode(plan)
+}
+
+test "discovery host requires a cached version and withdraws stale evidence" {
+    let q=VersionCheck {now:45,cached:true,etag:true,metadata:.None}
+    assert update_release(q).clear==["proof"]
+    q.seen="1"
+    assert update_release(q).clear.len()==0
+    q.cached=false
+    q.metadata=.Some(MetadataFacts {kind:"npm",package:"2"})
+    let release=update_release(q)
+    assert release.clear==["plan","proof"] && proof_string(release.patch,"seen")=="2"
+}
+
+test "discovery host keeps the interruption boundary and rejects unqueued starts" {
+    let q=ResearchJob {op:"status",present:true,state:probe_text("queued"),age:.Some(20000.0),created:.None}
+    assert research_job(q)=="null"
+    q.age=.Some(20001.0)
+    assert research_job(q).contains("interrupted")
+    q.op="begin"
+    q.state=probe_text("finished")
+    assert research_job(q).contains("No pending job")
+}
+
+test "discovery host asks only above ten with a passing control" {
+    let control=PrepTrial {valid:true,floor:.Some(1.0)}
+    let row=PrepTrial {valid:true,kept:true,floor:.Some(10.0)}
+    let q=DiscoveryRounds {trials:[control,row],limit:4}
+    assert continue_discovery(q).contains("next")
+    q.trials[1].floor=.Some(10.01)
+    assert continue_discovery(q).contains("awaiting user decision")
+    q.trials[0].valid=false
+    assert continue_discovery(q).contains("next")
+    q.reason="cancelled"
+    assert continue_discovery(q).contains("retime against a valid control")
+}

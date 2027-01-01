@@ -1,0 +1,59 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// An inventory change has a target and either bytes, a repeated text sample,
+// a link or a mode. The host owns the worktree and executable fixture bodies.
+@derive(std.Json)
+struct FileSample {
+    path:str,text:str="",count:i32=1,bytes:Vec<u8>=[],link:str="",rename:str="",
+    directory:bool=false,executable:bool=false,remember:bool=false,restore:bool=false,remove:bool=false,
+}
+
+fn snapshot_samples(suite:i32,key:str) -> Vec<FileSample> {
+    if suite==60 {
+        let path="rule.cjs"
+        return match key {
+            "initial"=>[FileSample {path,bytes:[0,1,255]},FileSample {path:"empty"},FileSample {path:"naïve",text:"value"}],
+            "bytes"=>[FileSample {path,bytes:[0,1,254]}],
+            "mode"=>[FileSample {path,executable:true}],
+            "large"=>[FileSample {path,count:70000}],
+            "nested"=>[FileSample {path:"more",directory:true},FileSample {path:"more/file",text:"nested"}],
+            "link"=>[FileSample {path:"alias",link:path}],
+            _=>[],
+        }
+    }
+    if suite==56 {
+        return match key {
+            "initial"=>[FileSample {path:"code",text:"000"},FileSample {path:".gitignore",text:".cache/\nignored\n"}],
+            "files"=>[FileSample {path:"ignored",text:"text"},FileSample {path:"extra",text:"task"},
+                FileSample {path:"sub",directory:true},FileSample {path:"sub/001.cjs",text:"a"},FileSample {path:"sub/X y",text:"b"}],
+            "mode"=>[FileSample {path:"code",executable:true}],
+            "link"=>[FileSample {path:"link",link:"new"}],
+            "nested"=>[FileSample {path:"nested",directory:true}],
+            _=>[],
+        }
+    }
+    let stream=case_fixture(suite,0).group=="stream"
+    if key=="initial" && stream {
+        let data=Vec.new<FileSample>()
+        for i in 0..68 {data.push(FileSample {path:"keep-${i}",text:"z",count:1024})}
+        return data
+    }
+    if key=="write" {return [FileSample {path:"keep-52",text:"v",count:1024},FileSample {path:"keep-0",executable:true}]}
+    if key=="rename" {return [FileSample {path:"keep-47",rename:"another"}]}
+    if key=="large" {return [FileSample {path:"another",text:"x",count:65537}]}
+    if key=="link" {return [FileSample {path:"link",link:"keep-1"}]}
+    let path=if stream {"keep-64"} else {"price.cjs"}
+    let original=FileSample {path:path.clone(),remember:true}
+    match key {
+        "restore"=>[FileSample {path,remove:true,restore:true}],
+        "permission"=>[original,FileSample {path,executable:true}],
+        "unexpected"=>[original,FileSample {path:"unexpected.cjs"}],
+        "symlink"=>[original,FileSample {path,remove:true,link:if stream {"keep-1"} else {"shipping.cjs"}}],
+        "replacement"=>{
+            let swap=if stream {FileSample {path:"new",text:"p",count:1024}} else {FileSample {path:"new.cjs"}}
+            [original,swap.clone(),FileSample {path:swap.path,rename:path}]
+        },
+        _=>[],
+    }
+}

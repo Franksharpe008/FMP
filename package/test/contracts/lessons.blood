@@ -6,7 +6,8 @@ fn lesson_call(args:Vec<str>,input:std.json.Value,exit:u64,key:str) -> std.json.
     if key!="" {request=patch(request,"scope",review_member(key,proof_string("other")))?}
     let result=invoke("call",request)?
     same(result,"status",std.json.Value.from_u64(exit))?
-    field(result,"body")?
+    if exit==1 {return .Null}
+    std.json.Value.parse(qa_text(field(result,"stdout")?)?)?
 }
 
 fn lesson_count(row:std.json.Value,key:str,n:u64) fails {std.Malformed} {

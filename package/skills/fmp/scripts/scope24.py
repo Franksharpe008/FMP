@@ -2,21 +2,32 @@
 from pathlib import Path
 import ast, json, re, hashlib
 from feedback import policy
+FUNCTIONS=(ast.FunctionDef,ast.AsyncFunctionDef)
+OWNERS=FUNCTIONS+(ast.ClassDef,)
+def members(source,kinds=OWNERS):
+ tree=ast.parse(source) if isinstance(source,str) else source
+ return (node for node in ast.walk(tree) if isinstance(node,kinds))
+def start(node):
+ return min([node.lineno]+[d.lineno for d in node.decorator_list])-1
+def sha(data):return hashlib.sha256(data).hexdigest()
+def pack(v):return json.dumps(v,ensure_ascii=False,separators=(',',':'))
+def digest(v):return sha(pack(v).encode())
 def ticket(files):
  if not files or len(files)>5000:raise ValueError('empty or excessive source set')
  entries=[]
  for name,text in sorted(files.items()):
   if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_./-]*\.py',name)or '..'in Path(name).parts or '//'in name or '/./'in name or not isinstance(text,str):raise ValueError('invalid source')
-  if text.strip():entries.append((name,hashlib.sha256(text.encode()).hexdigest()))
+  if text.strip():entries.append((name,sha(text.encode())))
  if not entries:raise ValueError('no files')
- return dict(snapshot=hashlib.sha256(json.dumps(entries,separators=(',',':')).encode()).hexdigest(),files=[p for p,h in entries],permission=False)
+ return dict(snapshot=digest(entries),files=[p for p,h in entries],permission=False)
 def select(files,prior,ids):
  if prior!=ticket(files)or prior.get('permission')is not False:raise ValueError('Stale file list or changed source')
- if type(ids)is not list or not 1<=len(ids)<=3 or not all(type(i)is int and 1<=i<=len(prior['files'])for i in ids)or len(set(ids))!=len(ids):raise ValueError('Invalid selection')
- return [prior['files'][i-1]for i in ids]
+ paths=prior['files']
+ slots=[i if type(i)is int and i.bit_length()<64 else 0 for i in ids] if type(ids)is list and len(ids)<=3 else []
+ return [paths[i] for i in policy('repair-choice',dict(count=len(paths),ids=slots))]
 def definitions(source):
  def visit(v,path):
-  if isinstance(v,(ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)):
+  if isinstance(v,OWNERS):
    path=path+[v.name]
    yield '.'.join(path),v
   for child in ast.iter_child_nodes(v):yield from visit(child,path)
@@ -28,53 +39,41 @@ def qualify(src,old,new,owner):
   for line in src.splitlines(keepends=True):offsets.append(offsets[-1]+len(line.encode()))
   for name,v in definitions(src):
    if name==owner:
-    first=min([v.lineno]+[d.lineno for d in v.decorator_list])-1
+    first=start(v)
     ranges.append(dict(start=offsets[first],stop=offsets[v.end_lineno]))
  return tuple(policy('anchor',dict(source=src,before=old,after=new,named=bool(owner),owners=ranges)))
-def replacements(proposal,original):
+def replacements(proposal,original,owners=None):
  files=original.copy();edits=[]
- for op in proposal['edits']:
+ for i,op in enumerate(proposal['edits']):
   k=op['file']
   if k not in files:raise ValueError('Unassigned file')
-  a,b=qualify(files[k],op['before'],op['after'],op['owner'])
+  a,b=qualify(files[k],op['before'],op['after'],owners[i] if owners is not None else op['owner'])
   if files[k].count(a)!=1:raise ValueError('Unclear owner')
   files[k]=files[k].replace(a,b,1)
   edits.append(dict(file=k,before=a,after=b))
  return dict(proposal,edits=edits),files
 def prepare(proposal,original):return replacements(proposal,original)[0]
-def resolve(source,owner):
- if not owner or '.' in owner:return owner
- names=[name for name,node in definitions(source) if node.name==owner]
- if len(names)!=1:raise ValueError('Ambiguous or missing owner')
- return names[0]
+def edit_plan(proposal,original):
+ hold=proposal.get('decision')=='hold'
+ edits=proposal.get('edits')
+ count=0 if hold else len(proposal['edits'])
+ requests=[];owners={}
+ if 1<=count<=20:
+  for change in edits:
+   file,owner=change['file'],change['owner']
+   requests.append(dict(file=file,owner=owner))
+   if file in original and owner and '.' not in owner and file not in owners:
+    owners[file]=[name for name,_ in definitions(original[file])]
+ return policy('repair-intent',dict(hold=hold,empty=edits==[],count=count,context=proposal.get('missing_context'),
+  missing='missing_context' not in proposal,files=list(original),requests=requests,owners=owners))
 def normalize(proposal,original):
- edits=[]
- for change in proposal['edits']:
-  if change['file']not in original:raise ValueError('Out of scope')
-  edits.append(dict(change,owner=resolve(original[change['file']],change['owner'])))
- return dict(proposal,edits=edits)
+ plan=edit_plan(proposal,original)
+ return dict(proposal,edits=[dict(op,owner=k) for op,k in zip(proposal['edits'],plan['owners'],strict=True)])
 def apply(proposal,original):return prepare(normalize(proposal,original),original)
-stop=set('the is for will out get set from input code changes that with this given where all not only bug type none false python true behavior result exception and error print example new expected github current class def return file what when has have line import should using but self see can seems use does was repr one are function used change would just now want'.split())
 token=re.compile(r'[A-Za-z_]\w{2,55}')
-def terms(s):return {v.lower()for v in token.findall(s)}-stop
-def digest(v):return hashlib.sha256(json.dumps(v,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
-def choose(lines,units,cap,numbered=False):
- return policy('context',dict(lengths=list(map(len,lines)),units=units,budget=max(0,cap),numbered=numbered))
+def words(s):return [v.lower() for v in token.findall(s)]
+def terms(s):return set(words(s))
 
-def numbered(text,query,symbols,cap):
- lines=text.splitlines()
- ranges=[[0,len(lines)]]
- if len(text)>=cap:
-  key=set(symbols)
-  words=terms(query.splitlines()[0]);other=terms(query[:2500])
-  units=[]
-  for i,line in enumerate(lines):
-   t=terms(line);ids=set(token.findall(line))
-   names=len(ids&key);title=len(t&words);body=len(t&other)
-   if names or title or body:
-    units.append(dict(start=i,end=i+1,identifiers=names,heading=title,body=body,definition=bool(re.match(r'\s*(?:def|class) ',line))))
-  ranges=choose(lines,units,cap,True)
- return '\n'.join(('...\n' if i==a and a else '')+str(i+1)+'|'+lines[i] for a,b in ranges for i in range(a,b))
 def related(corpus,files,symbols,recipe):
  if not symbols:return ''
  out=[];names=set(symbols);radius=recipe['radius']
@@ -85,24 +84,32 @@ def related(corpus,files,symbols,recipe):
    if line.strip().startswith(('#','def ','class '))or not any(k+'(' in line for k in names):continue
    out.append((int('import 'in line),fname,i,'\n'.join(rows[max(i-radius,0):i+radius+1])[:900]));break
  return '\n'.join(f+'\n'+t for _,f,_,t in sorted(out)[:recipe['callers']])
+def spans(lines,query,names,cap,units=None):
+ title=list(terms(query.splitlines()[0]))
+ words=list(terms(query[:4000 if units is not None else 2500]))
+ vocab={v:i+len(names) for i,v in enumerate(dict.fromkeys(words+title))}
+ keys={v:i for i,v in enumerate(names)}
+ hits=[]
+ for i,line in enumerate(lines if units!=[] else []):
+  ids=set(token.findall(line));lower={v.lower() for v in ids}
+  row=[keys[x] for x in ids & keys.keys()]+[vocab[x] for x in lower & vocab.keys()]
+  if row:hits.append([i,int(line.lstrip().startswith(('def ','class '))),*row])
+ return policy('repair-windows',dict(lengths=list(map(len,lines)),hits=hits,names=names,words=words,
+  title=title,query=query,budget=max(0,cap),units=units))
+def numbered(text,query,symbols,cap):
+ lines=text.splitlines()
+ ranges=spans(lines,query,list(set(symbols)),cap) if len(text)>=cap else [[0,len(lines)]]
+ return '\n'.join(('...\n' if i==a and a else '')+str(i+1)+'|'+lines[i] for a,b in ranges for i in range(a,b))
 def focus(source,query,names,cap):
  if len(source)<=cap:return source
  try:tree=ast.parse(source)
  except (SyntaxError,ValueError,RecursionError):return source[:cap]
  lines=source.splitlines(keepends=True)
- identifiers=set(n.split('.')[-1] for n in names)
- title=terms(query.splitlines()[0])
- tokens=terms(query[:4000])
+ identifiers=list({n.split('.')[-1] for n in names})
  units=[]
- for node in ast.walk(tree):
-  if not isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):continue
-  start=min([node.lineno]+[d.lineno for d in node.decorator_list])-1
-  cls=isinstance(node,ast.ClassDef)
-  end=min(node.end_lineno,start+(16 if cls else 700))
-  frag=''.join(lines[start:end])
-  label=terms(node.name.replace('_',' '))|{node.name.lower()}
-  units.append(dict(line=node.lineno,start=start,end=node.end_lineno,isClass=cls,name=node.name,folded=node.name.lower(),
-   heading=len(title&label),query=len(tokens&label),identifiers=len(identifiers&set(token.findall(frag))),body=len(tokens&terms(frag))))
- ranges=policy('focus-spans',dict(lengths=list(map(len,lines)),units=units,budget=max(0,cap),names=list(identifiers),words=list(tokens),query=query))
- if ranges is None:return re.sub(r'(?m)^\d+\|','',numbered(source,query,sorted(identifiers),cap))
+ for v in members(tree):
+  units.append(dict(line=v.lineno,start=start(v),end=v.end_lineno,isClass=isinstance(v,ast.ClassDef),
+   name=v.name,folded=v.name.lower(),labels=list(terms(v.name.replace('_',' ')))))
+ ranges=spans(lines,query,identifiers,cap,units)
+ if ranges is None:return re.sub(r'(?m)^\d+\|','',numbered(source,query,identifiers,cap))
  return '\n[omitted unrelated region]\n'.join(''.join(lines[a:b]) for a,b in ranges)

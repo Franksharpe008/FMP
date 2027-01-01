@@ -1,0 +1,156 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Batch decisions for the isolated worker. The host retains the programs,
+// raw trace sources, Python parser, Unicode properties and workspace guards.
+namespace agent
+
+@derive(std.Json)
+struct RoleInput {role:str,provider:str,view:std.json.Value= .Null}
+
+@derive(std.Json)
+struct RolePlan {
+    @std.Json(flatten:true) policy:WorkerPolicy,
+    @std.Json(omit_empty:true) schema:Option<std.json.Value> = .None,
+    @std.Json(omit_empty:true) payload:Option<std.json.Value> = .None,
+}
+
+fn role_plan(q:RoleInput) -> str {
+    let purpose=WorkerPurpose {role:q.role.clone(),provider:q.provider.clone()}
+    let schema:Option<std.json.Value> = .None
+    let payload:Option<std.json.Value> = .None
+    if q.role=="review" {
+        let raw=review_view(q.view)
+        let reply=try {std.json.Value.parse(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        let packet=proof_string(reply,"packet")
+        if packet=="" {return raw}
+        purpose.predictions=packet!="raw"
+        purpose.examples=packet=="examples"
+        // The Python wire-size guard precedes provider rejection for examples.
+        // A denied provider gets no instructions and cannot dispatch.
+        if purpose.examples && purpose.provider!="local" {return raw}
+        if purpose.predictions {payload=.Some(proof_field(reply,"payload"))}
+        else {schema=.Some(proof_field(reply,"schema"))}
+    }
+    let plan=work_instructions(purpose) ?? return reject_board("No permitted provider")
+    std.json.encode(RolePlan {policy:plan,schema,payload})
+}
+
+@derive(std.Json)
+struct PublicTraceCase {file:str,owner:str,line:u64,menu:Vec<str>,proof:TraceProof}
+
+fn public_trace_case(q:PublicTraceCase) -> str {
+    let positions=Vec.new<u64>()
+    for i in 0..q.menu.len() {if q.menu[i]==q.file {positions.push(i+1)}}
+    let p=q.proof
+    for text in [p.input.clone(),p.output.clone(),p.control.clone(),p.expected.clone()] {
+        if text.trim().len==0 {return reject_board("Invalid trace evidence")}
+    }
+    trace_hypothesis(TraceEvidence {file:q.file.clone(),owner:q.owner.clone(),line:q.line,proof:p.clone(),positions,
+        input:p.input.trim().clone(),output:p.output.trim().clone(),control:p.control.trim().clone()})
+}
+
+fn review_batch(files:Vec<ChangedFunctions>) -> str {
+    let out=Vec.new<Vec<Vec<u64>>>()
+    for f in files {
+        let raw=review_spans(f)
+        let spans=try {std.json.decode<Vec<Vec<u64>>>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        out.push(spans)
+    }
+    std.json.encode(out)
+}
+
+@derive(std.Json)
+struct RelatedMethod {name:str,overlap:u64}
+@derive(std.Json)
+struct RelatedReading {words:Vec<str>,hints:Vec<str>,methods:Vec<RelatedMethod>}
+
+fn related_reading(q:RelatedReading) -> str {
+    let jobs=Vec.new<DispatchExcerpt>()
+    let words=Set.new<str>()
+    let hints=Set.new<str>()
+    for word in q.words {words.insert(word.clone())}
+    for hint in q.hints {hints.insert(hint.clone())}
+    for method in q.methods {
+        let parts=method.name.split("_")
+        if parts.len()==0 {return reject_board("Invalid dispatch observations")}
+        let suffix=parts[parts.len()-1]
+        let chunks=Set.new<str>()
+        let bytes:[u8]=suffix
+        let i=0u64
+        while i<bytes.len() {
+            let start=i
+            i+=1
+            if bytes[start]<65 || bytes[start]>90 {continue}
+            while i<bytes.len() {
+                let c=bytes[i]
+                if !(c>=97 && c<=122) && !(c>=48 && c<=57) {break}
+                i+=1
+            }
+            if i>start+1 {
+                let word=std.text.lower(suffix[start..i])
+                if words.contains(word) {chunks.insert(word)}
+            }
+        }
+        jobs.push(DispatchExcerpt {name:method.name.clone(),overlap:method.overlap,hint:hints.contains(suffix),chunks:chunks.len()})
+    }
+    std.json.encode(dispatch_reading(DispatchReading {words:q.words.clone(),items:jobs}))
+}
+
+@derive(std.Json)
+struct OwnerBatch {symbols:Vec<str>,tokens:Vec<str>,methods:Vec<Vec<str>>}
+fn owner_priority(q:OwnerBatch) -> Vec<Vec<str>> {
+    let result=Vec.new<Vec<str>>()
+    for row in q.methods {
+        let methods=Vec.new<DispatchMethod>()
+        for name in row {
+            if !name.starts_with("_") {continue}
+            let boundary=name.find_sub_in(1,name.len,"_") ?? continue
+            let offset=boundary+1
+            methods.push(DispatchMethod {name:name.clone(),suffix:name[offset..name.len].clone()})
+        }
+        result.push(dispatch_symbols(DispatchSymbols {symbols:q.symbols.clone(),tokens:q.tokens.clone(),methods}))
+    }
+    result
+}
+
+fn repair_batches(action:i32,text:str) -> str {
+    try {
+        if action==421 {return role_plan(std.json.decode<RoleInput>(text)?)}
+        if action==422 {return public_trace_case(std.json.decode<PublicTraceCase>(text)?)}
+        if action==423 {return review_batch(std.json.decode<Vec<ChangedFunctions>>(text)?)}
+        if action==424 {return related_reading(std.json.decode<RelatedReading>(text)?)}
+        if action==425 {return std.json.encode(owner_priority(std.json.decode<OwnerBatch>(text)?))}
+        "invalid-repair-batch"
+    } catch {std.json.Bad {..}=>reject_board(if action==422 {"Invalid trace evidence"} else {"Invalid repair observations"})}
+}
+
+test "worker instructions never disclose private predictions or permit remote review" {
+    let view=std.json.Value.parse("{\"predictions\":[{\"question\":\"Stable?\",\"expected\":true}],\"issue\":\"report\",\"patch\":\"diff\",\"sourceContext\":\"code\",\"observed\":{},\"executedExamples\":[],\"challenge\":\"private\"}")?
+    let q=RoleInput {role:"review",provider:"local",view}
+    let ok=role_plan(q)
+    assert ok.contains("prompt") && ok.contains("Stable?") && !ok.contains("expected") && !ok.contains("private")
+    q.provider="codex-once"
+    assert !role_plan(q).contains("prompt")
+    q.view=.Null
+    assert role_plan(q).contains("No permitted provider")
+}
+
+test "trace menu positions and review spans must be unambiguous across the batch" {
+    let proof=TraceProof {input:"A",output:"B",control:"C",expected:"D"}
+    let q=PublicTraceCase {file:"a.py",line:2,owner:"parse",proof,menu:["a.py","a.py"]}
+    assert public_trace_case(q).contains("ambiguous")
+    let a=ChangedFunctions {owners:[[1,10],[3,4]],edits:[[2,3]]}
+    let b=ChangedFunctions {owners:[[2,11]],edits:[[3,4]]}
+    assert review_batch([a.clone(),b.clone()])=="[[[3,4]],[[2,11]]]"
+    b.edits=[[1,1]]
+    assert review_batch([a,b]).contains("complete edited function")
+}
+
+test "visitor prioritization keeps separate symbol sets for each source" {
+    let q=OwnerBatch {symbols:["Tree"],tokens:["Leaf"],methods:[["_print_Tree"],["_visit_Leaf"]]}
+    let rows=owner_priority(q)
+    assert rows.len()==2 && rows[0].contains("_print_Tree") && !rows[0].contains("_visit_Leaf")
+    assert rows[1].contains("_visit_Leaf") && !rows[1].contains("_print_Tree")
+    let x=RelatedMethod {name:"_print_TreeLeaf",overlap:1}
+    let y=RelatedMethod {name:"_print_Distant",overlap:1}
+    assert related_reading(RelatedReading {words:["printer","leaf"],hints:[],methods:[y,x]})=="[1]"
+}

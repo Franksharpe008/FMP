@@ -1,0 +1,36 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A shared table of exact identities spans both revisions. Signatures
+// can include private inputs, so only ordinal labels cross this boundary.
+namespace agent
+
+@derive(Copy,std.Json)
+struct PlanIdentity {id:u64,key:u64,safe:bool}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct PlanRevisions {previous:Vec<PlanIdentity>,current:Vec<PlanIdentity>}
+
+fn plan_revisions(q:PlanRevisions) -> str {
+    if q.previous.len()>128 || q.current.len()==0 || q.current.len()>128 {return "invalid-plan"}
+    let prior=Map.new<u64,PlanIdentity>()
+    for step in q.previous {prior.insert(step.id,step)}
+    let states=Vec.new<PrepRevision>()
+    for step in q.current {
+        let row=PrepRevision {safe:step.safe,prior:.None,same:false}
+        if prior.get_view(step.id) is Option.Some(old) {
+            row.prior=.Some(old.safe)
+            row.same=old.key==step.key
+        }
+        states.push(row)
+    }
+    std.json.encode(prep_advice(states))
+}
+
+test "workspace host matches steps by identity across reordering and keeps prior effects unsafe" {
+    let a=PlanIdentity {id:1,key:2,safe:true}
+    let b=PlanIdentity {id:2,key:3,safe:false}
+    let current=PlanIdentity {id:2,key:3,safe:true}
+    let rows=std.json.decode<Vec<PrepAdvice>>(plan_revisions(PlanRevisions {
+        previous:[a,b],current:[current,a,PlanIdentity {id:3,key:1,safe:true}]}))?
+    assert rows[0].action=="run" && rows[1].action=="verify before reuse" && rows[2].reason=="new step"
+}

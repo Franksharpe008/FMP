@@ -1,14 +1,18 @@
 // First Motion Protocol · Frank Sharpe · MIT
 namespace checks
 
+fn method_profile(target:bool) -> std.json.Value {
+    review_member("FMP_PROFILE",proof_string(if target {"second"} else {"first"}))
+}
+
 fn method_call(op:str,body:std.json.Value,target:bool) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
-    invoke("run",vector([.Str {value:op.clone()},body.clone(),.Str {value:if target {"second"} else {"first"}}]))?
+    let reply=invoke("run",vector([proof_string(op),body.clone(),method_profile(target)]))?
+    cli_observed(reply,if op=="prepare" {.Text} else {.Document})?
 }
 
 fn method_error(op:str,body:std.json.Value,target:bool) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
-    let args=vector([.Str {value:op.clone()},body.clone(),.Str {value:if target {"second"} else {"first"}},
-        std.json.Value.parse("{}")?,.Bool {value:true}])
-    qa_text(invoke("run",args)?)?
+    let reply=invoke("run",vector([proof_string(op),body.clone(),method_profile(target)]))?
+    qa_text(cli_observed(reply,.Refusal)?)?
 }
 
 fn method_transfer(spec:std.json.Value,marker:str) -> std.json.Value fails {std.Malformed,std.json.Bad} {
@@ -33,7 +37,7 @@ fn method_count(v:std.json.Value,key:str) -> u64 fails {std.Malformed} {
 
 fn discovery_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     let spec=invoke("spec",.Null)?
-    let sample=invoke("sample",.Null)?
+    let sample=method_sample(spec)?
     if id==1 {
         for program in ["[\"constructor\"]","[\"__proto__\"]"] {
             rejected("transform",vector([std.json.Value.parse("[\"x\"]")?,std.json.Value.parse(program)?]))?
@@ -88,8 +92,9 @@ fn discovery_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad
         expect(first,"stored","true")?
         let _miss=method_error("apply",sample,true)?
         for key in ["FMP_PROJECT","FMP_PERSON"] {
-            let over=review_member(key,.Str {value:"second"})
-            let _wrong=invoke("run",vector([.Str {value:"apply"},sample.clone(),.Str {value:"first"},over,.Bool {value:true}]))?
+            let over=patch(method_profile(false),key,proof_string("second"))?
+            let reply=invoke("run",vector([proof_string("apply"),sample.clone(),over]))?
+            let _wrong=cli_observed(reply,.Refusal)?
         }
         let prior=changed(spec,"fromProfile","\"first\"")?
         if !method_error("discover",prior,true)?.contains("independent") {return false}

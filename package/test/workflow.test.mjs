@@ -1,7 +1,6 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
+import {contracts,example} from './contracts.mjs'
 import {setTimeout as delay} from 'node:timers/promises'
-import {readFileSync} from 'node:fs'
 import {canReuse} from '../skills/fmp/scripts/engine.mjs'
 import {createWorkflow,plan,choosePath} from '../skills/fmp/scripts/workflow.mjs'
 const amount=(i,d)=>i.n+Object.values(d).reduce((n,v)=>n+v.n,0)
@@ -25,7 +24,7 @@ contracts(6,()=>{
   input:n=>spec.steps[1].input.n=n,map:()=>spec.steps[2].input=new Map(),
   trap:()=>{spec.steps[0].build=()=>{throw Error('must not run')};return null},
   begin:()=>{pending=run(spec);return null},finish:()=>pending,fresh:()=>createWorkflow()(spec),
-  fixture:k=>JSON.parse(readFileSync(new URL('../examples/routing/'+k+'.json',import.meta.url))),
+  fixture:k=>example('routing/'+k),
   choose:({scope,record})=>choosePath(scope,record)
  }
 },{cli:['plan','examples/plan.json','examples/revision.json'],route:['route','examples/routing/scope.json','examples/routing/record.json']})

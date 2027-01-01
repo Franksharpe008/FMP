@@ -1,12 +1,17 @@
 """A deliberately small Excel subset. No eval, macros, external links or Excel process."""
 
 import re
+from operator import add, sub, mul, truediv
 from decimal import ROUND_HALF_UP, Decimal
 
 CELL = re.compile(r"[A-Z]{1,3}[1-9][0-9]{0,6}")
 TOKEN = re.compile(
     r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}|[0-9]+(?:\.[0-9]+)?|ROUND|SUM|[(),:+*/-]"
 )
+
+# Blood companion-formula supplies the infix binding powers.
+BINDING = {"+":1,"-":1,"*":2,"/":2}
+BINARY = {"+": add, "-": sub, "*": mul, "/": truediv}
 
 
 class Unknown(ValueError):
@@ -56,7 +61,7 @@ class Formula:
             self.take(")")
             return result
         if item == "SUM":
-            from openpyxl.utils import get_column_letter, range_boundaries
+            from openpyxl.utils import rows_from_range, range_boundaries
 
             self.take("(")
             start = self.take()
@@ -65,14 +70,11 @@ class Formula:
             self.take(")")
             if not (CELL.fullmatch(start) and CELL.fullmatch(stop)):
                 raise Unknown("SUM needs a rectangular range")
-            x, y, x2, y2 = range_boundaries(start + ":" + stop)
+            span = start + ":" + stop
+            x, y, x2, y2 = range_boundaries(span)
             if x > x2 or y > y2 or (x2 - x + 1) * (y2 - y + 1) > 1000:
                 raise Unknown("unsupported SUM range")
-            return sum(
-                self.read(get_column_letter(col) + str(row))
-                for row in range(y, y2 + 1)
-                for col in range(x, x2 + 1)
-            )
+            return sum(self.read(key) for row in rows_from_range(span) for key in row)
         if item == "ROUND":
             self.take("(")
             n = self.expr()
@@ -88,20 +90,10 @@ class Formula:
             return numeric(Decimal(item))
         raise Unknown("unsupported Excel operand")
 
-    def term(self):
+    def expr(self, level=0):
         n = self.atom()
-        while self.peek() in ("*", "/"):
-            op = self.take()
-            operand = self.atom()
-            n = n * operand if op == "*" else n / operand
-        return n
-
-    def expr(self):
-        n = self.term()
-        while self.peek() in ("+", "-"):
-            op = self.take()
-            operand = self.term()
-            n = n + operand if op == "+" else n - operand
+        while (power := BINDING.get(self.peek(), 0)) > level:
+            n = BINARY[self.take()](n, self.expr(power))
         return n
 
     def result(self):

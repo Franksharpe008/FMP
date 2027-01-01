@@ -1,31 +1,25 @@
 // Frank Sharpe · MIT. Isolated local comparison. Only invented labels reach Ollama.
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {execFileSync} from 'node:child_process'
+import {readFileSync} from 'node:fs'
+import {session,child} from '../session.mjs'
 import assert from 'node:assert/strict'
-import {sample} from '../field/cases.mjs'
-const dir=mkdtempSync(join(tmpdir(),'fmp-learning-'))
-const cli=fileURLToPath(new URL('../../skills/fmp/scripts/fmp.mjs',import.meta.url))
-const source='qwen3:4b',target='pluely-liquid:2.6b'
+import {packet,answerList} from '../local.mjs'
+import {sample,plan} from '../field/cases.mjs'
+const cli=new URL('../../skills/fmp/scripts/fmp.mjs',import.meta.url)
+const [source,target]=plan.models
 const spec=JSON.parse(readFileSync(new URL('labels.json',import.meta.url)))
-function run(model,command,data,arg){
- return JSON.parse(execFileSync(process.execPath,[cli,command,...(arg?[arg]:[])],{cwd:dir,env:{...process.env,FMP_PERSON:'probe',FMP_HOME:dir,FMP_PROJECT:'catalog',FMP_PROFILE:model},input:JSON.stringify(data),encoding:'utf8',timeout:8000}))
-}
 async function ask(model,input,program){
  const request=sample(7,{kind:'labels',model,input:JSON.stringify(input),program})
  const t=performance.now()
  try{
-  const r=await fetch('http://127.0.0.1:11434/api/chat',{method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),headers:{'content-type':'application/json'},body:JSON.stringify(request)})
-  const o=await r.json()
-  if(!r.ok||o.model!==model||!o.done||o.done_reason==='length')throw Error()
-  const result=JSON.parse(o.message.content)
-  if(!Array.isArray(result.labels))throw Error()
-  return {labels:result.labels,ms:performance.now()-t}
+  const labels=answerList(await packet(request,18000),'labels')
+  return {labels,ms:performance.now()-t}
  }catch{return {error:true,ms:performance.now()-t}}
 }
-try{
+await session('fmp-learning-',async dir=>{
+ function run(model,command,data,arg){
+  const scope={FMP_PERSON:'probe',FMP_PROJECT:'catalog',FMP_PROFILE:model}
+  return JSON.parse(child(dir,cli,[command,...(arg?[arg]:[])],8000,scope,JSON.stringify(data)))
+ }
  const start=run(source,'research',spec)
  let status
  for(let i=0;i<60;i++){
@@ -55,4 +49,4 @@ try{
    console.log(JSON.stringify({model,i,plain:score(plain),guided:score(guided),local:{verified:actual.verified&&match({labels:actual.answer}),ms:performance.now()-t}}))
   }
  }
-}finally{rmSync(dir,{recursive:true,force:true})}
+})

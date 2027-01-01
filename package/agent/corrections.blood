@@ -1,0 +1,110 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Scratch That. The reader keeps documents, identifiers, decimal arithmetic
+// and Unicode normalization local. Only capped observation codes cross the boundary.
+namespace agent
+
+@derive(std.Json)
+struct CorrectionReport {
+    order:Vec<u64>,
+    counts:Vec<u64>,
+    code:u64,
+}
+
+@derive(std.Json)
+struct CorrectionGuide {
+    roles:Vec<Vec<str>>,
+    selectors:Vec<Vec<str>>,
+    checked:Vec<str>,
+    levels:Vec<str>,
+    decisions:Vec<u64>,
+    reasons:Vec<str>,
+    notes:Vec<Vec<u64>>,
+}
+
+// A field can be missing, or observed with four independent flags:
+// matches, previous, protected and conflicting cached formula.
+fn correction_level(obs:u64) -> u64 {
+    if obs==0 {return 2}
+    let bits=obs-1
+    if bits%2==1 && bits<8 {return 0}
+    1
+}
+
+fn correction_notes(obs:u64) -> Vec<str> {
+    let notes=Vec.new<str>()
+    if obs==0 {return notes}
+    let flags=obs-1
+    if (flags/2)%2==1 {notes.push("previous value still present")}
+    if flags%2==0 && (flags/4)%2==1 {notes.push("protected value changed")}
+    if flags>=8 {notes.push("cache conflict: ")}
+    notes
+}
+
+fn correction_guide() -> CorrectionGuide {
+    let rules=Vec.new<u64>()
+    let labels=Vec.new<str>()
+    let notes=Vec.new<Vec<u64>>()
+    for i in 0..17 {
+        rules.push(correction_level(i))
+        let ids=Vec.new<u64>()
+        for message in correction_notes(i) {
+            let id=0u64
+            while id<labels.len() && labels[id]!=message {id+=1}
+            if id==labels.len() {labels.push(message.clone())}
+            ids.push(id)
+        }
+        notes.push(ids)
+    }
+    CorrectionGuide {
+        roles:[
+            ["value","number","expected","changed"],["text","text","expected","changed"],
+            ["keep","number","protected",""],["keep_text","text","protected",""],
+            ["sum","sum","derived",""],["product","product","derived",""],
+        ],
+        // Suffixes, required strings, mandatory and optional selectors, failure.
+        selectors:[
+            [".xlsx","sheet cell","","guard","Excel needs sheet and cell"],
+            [".csv .tsv","column","where","","table needs where and column"],
+            ["","label","","","expected label"],
+        ],
+        checked:["protected","changed"],
+        levels:["pass","fail","unverified"],decisions:rules,reasons:labels,notes,
+    }
+}
+
+fn correction_policy(action:i32,text:str) -> str {
+    if action==364 {return std.json.encode(correction_guide())}
+    let rows=try {std.json.decode<Vec<u64>>(text)?} catch {std.json.Bad {..}=>{return reject_board("Invalid correction observations")}}
+    if rows.len()==0 || rows.len()>500 {return reject_board("need 1 to 500 checks")}
+    let report=CorrectionReport {order:[],counts:[0,0,0],code:0}
+    for obs in rows {
+        if obs>16 {return reject_board("Invalid correction observation")}
+        let level=correction_level(obs)
+        report.order.push(level)
+        report.counts[level]+=1
+        if level>report.code {report.code=level}
+    }
+    std.json.encode(report)
+}
+
+test "missing evidence outranks incorrect and matching fields in either order" {
+    for data in ["[0,1,2]","[2,1,0]"] {
+        let reply=std.json.decode<CorrectionReport>(correction_policy(365,data))?
+        assert reply.code==2 && reply.counts==[1,1,1]
+    }
+    let mixed=std.json.decode<CorrectionReport>(correction_policy(365,"[2,6,10,9]"))?
+    assert mixed.code==1 && mixed.order==[0,0,1,1]
+    assert correction_notes(15)==["previous value still present","protected value changed","cache conflict: "]
+    assert correction_notes(6).len()==0
+}
+
+test "correction policy rejects empty, oversized and unknown observation sets" {
+    for s in ["[]","[17]","[0,-1]","null","[true]"] {
+        assert correction_policy(365,s).contains("error")
+    }
+    let observations=Vec.filled<u64>(500,2)
+    let all=std.json.decode<CorrectionReport>(correction_policy(365,std.json.encode(observations)))?
+    assert all.counts==[500,0,0] && all.code==0
+    observations.push(0)
+    assert correction_policy(365,std.json.encode(observations)).contains("error")
+}

@@ -1,0 +1,85 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Each domain has three teaching examples and one independent fresh input.
+// Build answer keys independently of the host methods being exercised.
+namespace agent
+
+@derive(std.Json)
+struct IntakeDomain {tags:Vec<str>,lesson:str,ask:str,inputs:Vec<std.json.Value>}
+@derive(std.Json)
+struct IntakeDomains {business:IntakeDomain,animation:IntakeDomain,coding:IntakeDomain}
+
+fn intake_strings(rows:Vec<str>,answer:u64) -> std.json.Value {
+    let data=Vec.new<std.json.Value>()
+    for row in rows {data.push(probe_text(row))}
+    probe_list([probe_list(data),probe_number(answer)])
+}
+
+// Build the answer key before rendering status labels. The independently
+// measured implementations must parse those labels, including repeated IDs.
+fn intake_orders(ids:Vec<str>,pending:Vec<u64>) -> std.json.Value {
+    let complete=Set.new<str>()
+    let rows=Vec.new<str>()
+    for i in 0..ids.len() {
+        let id=ids[i]
+        if pending.contains(i) {rows.push("${id} pending")}
+        else {rows.push("${id} done");complete.insert(id.clone())}
+    }
+    intake_strings(rows,complete.len())
+}
+
+fn intake_clip(start:u64,seconds:f64,fps:u64) -> std.json.Value {
+    let inputs=probe_list([probe_number(start),std.json.Value.from_f64(seconds),probe_number(fps)])
+    let last=start.to_f64()+seconds*fps.to_f64()-1.0
+    probe_list([inputs,std.json.Value.from_f64(last)])
+}
+
+fn intake_domains() -> IntakeDomains {
+    let business=IntakeDomain {
+        tags:["orders","shipment","batch"],
+        lesson:"Count completed orders once per exact identifier. Keep leading zeros. Ignore pending rows. Return only the count.",
+        ask:"How many distinct orders in this shipment batch are done? Identifiers are literal. Output just an integer.",
+        inputs:[
+            intake_orders(["01","1","1","2"],[3]),
+            intake_orders(["A","B","C"],[]),
+            intake_orders(["008","8","08","08","D","D"],[4]),
+            intake_orders(["0006","6","6","006","07","007"],[0,4])
+        ],
+    }
+    let animation=IntakeDomain {
+        tags:["animation","frame","clip"],
+        lesson:"The ending frame is excluded. Subtract one from start plus duration times frames per second to get the last visible frame index.",
+        ask:"Return only the final visible frame index of this animation clip. The start index is inclusive and the end time is exclusive. Input is [start index, duration in seconds, frames per second].",
+        inputs:[intake_clip(0,2.0,24),intake_clip(1,1.0,30),intake_clip(12,0.5,24),intake_clip(8,3.0,30)],
+    }
+    let coding=IntakeDomain {
+        tags:["files","extension","import"],
+        lesson:"For a CSV import, check the final extension without regard to case. Ignore names ending with another suffix, such as .csv.tmp.",
+        ask:"For this import, count files whose final extension is CSV, case insensitive. Output just an integer.",
+        inputs:[
+            intake_strings(["a.CSV","b.csv","c.txt"],2),
+            intake_strings(["x.csv","y.csv.tmp"],1),
+            intake_strings(["f.CsV","v.csv","w.CsV"],3),
+            intake_strings(["a.csv.bak","b.Csv","c.CSV","d.csv"],3)
+        ],
+    }
+    IntakeDomains {business,animation,coding}
+}
+
+fn intake46(action:i32,text:str) -> str {
+    try {
+        if action==670 {return std.json.encode(intake_domains())}
+        if action==671 {return intake_issue(std.json.decode<IntakeIssue>(text)?)}
+        if action==672 {return intake_trace(text)}
+        if action==673 {return intake_trials(std.json.decode<u64>(text)?)}
+        if action==674 {return intake_mapping(std.json.decode<IntakeMapping>(text)?)}
+        if action==675 {return intake_walk(std.json.decode<str>(text)?)?}
+        "invalid-intake"
+    } catch {std.json.Bad {..}=>"invalid-intake"}
+}
+
+test "fresh answers are independent of the host trial implementations" {
+    let cases=intake_domains()
+    assert std.json.encode(cases.business.inputs[3]).ends_with(",3]")
+    assert std.json.encode(cases.animation.inputs[2]).contains("0.5")
+    assert cases.coding.inputs.len()==4
+}

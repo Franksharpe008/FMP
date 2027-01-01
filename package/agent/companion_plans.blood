@@ -1,0 +1,60 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Compile the permitted selectors, including optional guards, once. The
+// detached Python reader uses exactly the same forms without a worker.
+namespace agent
+
+@derive(std.Json)
+struct FieldForm {
+    text:Vec<str>,keys:Vec<Vec<str>>,lookup:str,error:str,
+}
+
+@derive(std.Json)
+struct ReaderPlan {
+    roles:Map<str,Vec<str>>,suffix:Map<str,u64>,forms:Vec<FieldForm>,
+    checked:Vec<str>,levels:Vec<str>,decisions:Vec<u64>,reasons:Vec<str>,notes:Vec<Vec<u64>>,
+}
+
+fn reader_plan() -> ReaderPlan {
+    let guide=correction_guide()
+    let roles:Map<str,Vec<str>> = Map.new()
+    for rule in guide.roles {
+        roles.insert(rule[0].clone(),[rule[1].clone(),rule[2].clone(),rule[3].clone()])
+    }
+    let suffix:Map<str,u64> = Map.new()
+    let forms=Vec.new<FieldForm>()
+    for rule in guide.selectors {
+        for ext in rule[0].split(" ") {
+            if ext!="" {suffix.insert(ext.clone(),forms.len())}
+        }
+        let text=Vec.new<str>()
+        for token in rule[1].split(" ") {text.push(token.clone())}
+        let required=text.clone()
+        if rule[2]!="" {required.push(rule[2].clone())}
+        required.sort()
+        let keys:Vec<Vec<str>>=[required.clone()]
+        if rule[3]!="" {
+            required.push(rule[3].clone())
+            required.sort()
+            keys.push(required)
+        }
+        forms.push(FieldForm {text,keys,lookup:"${rule[2]}${rule[3]}",error:rule[4].clone()})
+    }
+    ReaderPlan {roles,suffix,forms,checked:guide.checked,levels:guide.levels,
+        decisions:guide.decisions,reasons:guide.reasons,notes:guide.notes}
+}
+
+fn companion_plan(action:i32) -> str {
+    if action==560 {return std.json.encode(reader_plan())}
+    if action==561 {return std.json.encode(formula_binding())}
+    if action==562 {return std.json.encode(table_guide())}
+    "invalid-companion"
+}
+
+test "a worksheet guard can be omitted but a table needs its row selector" {
+    let plan=reader_plan()
+    let sheet=plan.suffix.get(".xlsx") ?? 99
+    let tab=plan.suffix.get(".tsv") ?? 99
+    assert plan.forms[sheet].keys==[["cell","sheet"],["cell","guard","sheet"]]
+    assert plan.forms[tab].keys==[["column","where"]]
+    assert plan.forms[2].keys==[["label"]]
+}

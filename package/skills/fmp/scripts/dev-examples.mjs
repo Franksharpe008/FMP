@@ -4,8 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {isDeepStrictEqual} from 'node:util'
-import {need,worktree,stamp} from './dev-workspace.mjs'
+import {keys,need,worktree,verifiedSources,stamp} from './dev-workspace.mjs'
 import {digest} from './engine.mjs'
 const parser=fileURLToPath(new URL('./extract-examples.py',import.meta.url))
 const read=(root,file)=>{
@@ -29,8 +28,7 @@ const read=(root,file)=>{
 }
 export function examples(request,verify=false){
  const root=fs.realpathSync.native(process.cwd())
- const keys=verify?'allow prior task':'allow task'
- need(request&&Object.keys(request).sort().join(' ')===keys,'Provide a task and an explicit allowlist of public examples')
+ need(keys(request)===(verify?'allow prior task':'allow task'),'Provide a task and an explicit allowlist of public examples')
  const {allow,task}=request
  const {names}=worktree(115,{task,allow},32768)
  const files=new Map()
@@ -50,7 +48,5 @@ export function examples(request,verify=false){
  const items=allow.map((selector,i)=>({selector,source:files.get(names[i].file).key,example:texts[i]}))
  for(const [file,value]of files)need(digest(read(root,file))===value.key,'Test file changed while preparing examples')
  const packet={format:'fmp/examples/1',task,scope:stamp(root),items,permission:false}
- if(!verify)return packet
- need(isDeepStrictEqual(request.prior,packet),'Stale or changed examples. Check the current task and source files.')
- return {matched:true,task,count:items.length,permission:false}
+ return verify?verifiedSources(packet,request.prior):packet
 }

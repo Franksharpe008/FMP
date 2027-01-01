@@ -1,0 +1,139 @@
+// Frank Sharpe · First Move Protocol · MIT
+// Validate names and the byte budget before ranking. The host retains
+// source bytes and observes the original JavaScript string lengths.
+namespace agent
+
+@derive(std.Json)
+struct FocusSource {file:str,bytes:Option<u64>}
+@derive(std.Json)
+struct FocusOrder {order:Vec<u64>,permission:bool=false}
+
+fn python_implementation(file:str) -> bool {
+    if !file.ends_with(".py") {return false}
+    let bytes:[u8]=file
+    for i in 0..bytes.len() {
+        let c=std.text.ascii_lower(bytes[i])
+        if c>=97 && c<=122 || c>=48 && c<=57 || c==95 {continue}
+        if i==0 || (c!=45 && c!=46 && c!=47) {return false}
+    }
+    for part in std.text.lower(file).split("/") {
+        if part=="test" || part=="tests" || part.starts_with("test_") || part.ends_with("_test.py") {return false}
+    }
+    true
+}
+
+fn focus_order(rows:Vec<Option<FocusSource>>) -> str {
+    if rows.len()==0 || rows.len()>512 {return reject_board("Supply an explicit source set")}
+    let positions=Map.new<str,u64>()
+    let names=Vec.new<str>()
+    let remaining=2000000u64
+    let excessive="Invalid or excessive source bytes"
+    for i in 0..rows.len() {
+        let row=rows[i] ?? return reject_board("Invalid source")
+        if !project_path(row.file) {return reject_board("Expected a safe relative path")}
+        if !python_implementation(row.file) || positions.contains(row.file) {
+            return reject_board("Use unique Python source paths outside test directories")
+        }
+        let size=row.bytes ?? return reject_board(excessive)
+        if size>remaining {return reject_board(excessive)}
+        remaining-=size
+        positions.insert(row.file.clone(),i)
+        names.push(row.file.clone())
+    }
+    // Valid source names are ASCII. This ordering also binds the original
+    // snapshot digest used by the worker and the independent verifier.
+    names.sort()
+    let order=Vec.new<u64>()
+    for name in names {order.push(positions.get(name) ?? return "invalid-source-index")}
+    std.json.encode(FocusOrder {order})
+}
+
+// Only the local walkthrough adapter can write the fixture files, execute
+// the fixed test scripts and observe actual success or a stale receipt.
+@derive(std.Json)
+struct WalkStep {args:Vec<str>,input:std.json.Value= .Null,profile:str="demo-writer"}
+@derive(std.Json)
+struct WalkPlan {steps:Vec<WalkStep>,permission:bool=false}
+fn walkthrough_steps() -> str fails {std.json.Bad} {
+    let plan=std.json.Value.parse(walkthrough_plan())?
+    let tasks=std.json.object()
+    tasks.push("tasks",proof_field(plan,"tasks"))
+    let steps=Vec.new<WalkStep>()
+    steps.push(WalkStep {args:["design"],input:proof_field(plan,"design")})
+    steps.push(WalkStep {args:["plan"],input:tasks.finish()})
+    steps.push(WalkStep {args:["approve"],input:std.json.Value.parse("{\"by\":\"example-owner\"}")?})
+    steps.push(WalkStep {args:["run","baseline"]})
+    steps.push(WalkStep {args:["claim"],input:std.json.Value.parse("{\"id\":\"protect\",\"by\":\"example-writer\"}")?})
+    steps.push(WalkStep {args:["run","red","protect"],input:std.json.Value.parse("{\"signal\":\"locked value changed\"}")?})
+    steps.push(WalkStep {args:["run","green","protect"]})
+    let reviewer="demo-reviewer"
+    for stage in ["spec","quality"] {
+        let input=std.json.object()
+        input.push("id",probe_text("protect"))
+        input.push("stage",probe_text(stage))
+        input.push("by",probe_text("example-reviewer"))
+        input.push("pass",.Bool {value:true})
+        input.push("note",probe_text("Simulated check of the price rule and implementation"))
+        steps.push(WalkStep {args:["review"],profile:reviewer.clone(),input:input.finish()})
+    }
+    steps.push(WalkStep {args:["run","verify"],profile:reviewer.clone()})
+    steps.push(WalkStep {args:["finish"],profile:reviewer.clone(),input:std.json.Value.parse("{\"decision\":\"keep\"}")?})
+    steps.push(WalkStep {args:["handoff"],profile:reviewer})
+    std.json.encode(WalkPlan {steps})
+}
+
+// The challenge fields are only meaningful on an active recovery. Bind
+// the result to the exact first pass and the ordered recovery ledger.
+fn worktree_recovery(q:CampaignCycle) -> str fails {std.json.Bad} {
+    let raw=std.json.Value.parse(campaign_progress(q))?
+    let next=raw.get_view("next") ?? return std.json.encode(raw)
+    let challenge=proof_string(next,"action")=="challenge"
+    let row=std.json.object()
+    match next {
+        .Object {keys,values} => {
+            for i in 0..keys.len() {
+                let key=keys[i].clone()
+                if !challenge && is_one_of(["case","method","guide","format","maxProposals","credit"],key) {continue}
+                row.push(key,values[i].clone())
+                if key=="scope" {row.push("revision",proof_field(raw,"revision"))}
+            }
+        },
+        _=>{return "invalid-recovery"},
+    }
+    std.json.encode(row.finish())
+}
+
+// Equality is checked on the original objects. Only the receipt metadata
+// crosses this boundary, never the prior proposal or the extracted code.
+@derive(std.Json)
+struct SourceCheck {task:str,format:str,count:Option<u64> = .None,matched:bool}
+fn verify_sources(q:SourceCheck) -> str {
+    let result=std.json.object()
+    if q.format=="fmp/focus/1" {
+        if !q.matched {return reject_board("Changed source, issue, assignment or proposed map. Recompute.")}
+        result.push("task",probe_text(q.task))
+        result.push("matched",.Bool {value:true})
+    } else if q.format=="fmp/examples/1" {
+        if !q.matched {return reject_board("Stale or changed examples. Check the current task and source files.")}
+        let count=q.count ?? return "missing-examples"
+        if count==0 || count>16 {return "invalid-examples"}
+        result.push("matched",.Bool {value:true})
+        result.push("task",probe_text(q.task))
+        result.push("count",std.json.Value.from_u64(count))
+    } else {return "invalid-source-check"}
+    result.push("permission",.Bool {value:false})
+    std.json.encode(result.finish())
+}
+
+test "source exclusion and duplicate checks precede the current file byte limit" {
+    let first=FocusSource {file:"src/area.py",bytes:.Some(2000000)}
+    let last=FocusSource {file:"a.py",bytes:.Some(0)}
+    let order=std.json.decode<FocusOrder>(focus_order([.Some(first.clone()),.Some(last.clone())]))?
+    assert order.order==[1,0] && !order.permission
+    last.bytes=.Some(1)
+    assert focus_order([.Some(first.clone()),.Some(last.clone())]).contains("source bytes")
+    for name in ["src/TeSt/a.py","TEST_math/foo.py","src/COST_TEST.py","src/area.py"] {
+        last.file=name.clone()
+        assert focus_order([.Some(first.clone()),.Some(last.clone())]).contains("unique Python")
+    }
+}

@@ -1,10 +1,9 @@
 // First Move Protocol · Frank Sharpe · MIT
 // Plans are data. Only the host supplies executable functions, never a plan file.
-import {advise} from './advisor.mjs'
+import {advise,need as check} from './advisor.mjs'
 import {measuredPath} from './refine.mjs'
 import {assess,canReuse,digest,profile} from './engine.mjs'
 
-function check(ok,message){if(!ok)throw Error(message)}
 function text(v){return typeof v==='string'&&v.trim()&&v.length<=256}
 function freezeJSON(v,depth=0) {
   check(depth<30,'Nested input too deep')
@@ -17,13 +16,16 @@ function freezeJSON(v,depth=0) {
   check(v===null||typeof v==='boolean'||typeof v==='string'||(Number.isFinite(v)&&!Object.is(v,-0)),'Plain JSON required')
   return v
 }
+function identities(){
+  const names=new Map()
+  return x=>{if(!names.has(x))names.set(x,names.size+1);return names.get(x)}
+}
 function graph(spec,live=false){
   const {project,environment,steps}=spec
   check(text(project)&&text(environment),'Give a project and environment revision')
   check(Array.isArray(steps)&&steps.length>0&&steps.length<=128,'Give 1–128 ordered steps')
   const scope=[project,environment,profile(spec.profile)]
-  const started=performance.now(),names=new Map(),keys=[]
-  const label=x=>{if(!names.has(x))names.set(x,names.size+1);return names.get(x)}
+  const started=performance.now(),label=identities(),keys=[]
   const facts=steps.map(s=>{
     const {id,version,depends=[],pure,build,verify}=s??{}
     return {id:text(id)&&text(version)?label(id):0,pure:pure===true,
@@ -45,10 +47,9 @@ function graph(spec,live=false){
   })
 }
 export function plan(current,previous){
-  const old=new Map(previous?graph(previous).map(s=>[s.id,s]):[])
-  const rows=graph(current)
-  const facts=rows.map(({id,key,safe})=>({safe,prior:old.get(id)?.safe,same:old.get(id)?.key===key}))
-  const advice=advise(136,JSON.stringify(facts),32768)
+  const key=identities(),label=s=>({id:key(s.id),key:key(s.key),safe:s.safe})
+  const old=previous?graph(previous).map(label):[],rows=graph(current)
+  const advice=advise(573,JSON.stringify({previous:old,current:rows.map(label)}),32768)
   return rows.map(({id,level},i)=>({id,level,...advice[i]}))
 }
 export function createWorkflow({immutable=false}={}){

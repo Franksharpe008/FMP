@@ -15,7 +15,7 @@ fn terminal_error(message:str) -> TerminalReply {
 }
 
 fn terminal_help() -> str {
-    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp suggest [--short | --methods] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm | ready\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
+    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp suggest [--short | --methods] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm [--jobs | --status] | ready\n  fmp-agent fmp team assess | receive | route [--stream]\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
 }
 
 fn variation_number(arg:str) -> Option<u64> {
@@ -55,14 +55,15 @@ fn local_advice(plan:CommandPlan,args:Vec<str>,text:str) -> TerminalReply {
         if args.len()>2 {return terminal_error("Supply just one variation number")}
         return TerminalReply {output:std.json.encode_pretty(inspire(normal_brief(text),variant))}
     }
+    if plan.op=="team-batch" {return receipt_response(plan.mode,text,false)}
     if plan.op=="ready" {return json_answer(queue_request(text),false)}
     if plan.op=="advice" {return json_answer(dispatch(plan.action,text),plan.exit_on=="reply")}
     terminal_error("Use the installed fmp command for this operation.")
 }
 
 fn json_answer(raw:str,review:bool) -> TerminalReply {
-    if raw=="invalid-dependency" {return terminal_error("Cyclic or unknown dependency")}
-    if raw.len==0 || raw.starts_with("invalid-") {return terminal_error("Check the local task input and size")}
+    if raw=="invalid-dependency" {return terminal_error(command_failure(5,-5))}
+    if raw.len==0 || raw.starts_with("invalid-") {return terminal_error(command_failure(5,-2))}
     try {
         let code=0u8
         if review {
@@ -96,10 +97,11 @@ fn terminal_command(args:Vec<str>) -> TerminalReply
             .None => {return terminal_error("Supply a readable project directory.")},
         }
     }
-    if !is_one_of(["short","prompt","suggest","inspire","advice","ready"],plan.op) {
+    if !is_one_of(["short","prompt","suggest","inspire","advice","ready","team-batch"],plan.op) {
         return terminal_error("Use the installed fmp command for this operation.")
     }
     if tty {return terminal_error("Supply task text or JSON on standard input.")}
+    if plan.op=="team-batch" && plan.stream {return receive_lines(plan.mode)?}
     let bytes=std.sys.Stdio.read_all_bytes(2097153)?
     if bytes.len()>2097152 {return terminal_error("Input exceeds 2 MiB")}
     let text=std.text.from_utf8_slice(bytes.view_of())?

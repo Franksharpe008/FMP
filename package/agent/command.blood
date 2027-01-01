@@ -105,6 +105,8 @@ fn team_plan(line:CommandLine) -> CommandPlan {
         return CommandPlan {op:"advice",input:"normalized",action:25}
     }
     if sub=="swarm" {
+        if n==3 && flag=="--status" && !line.tty {return CommandPlan {op:"advice",input:"text",action:437,capacity:65536}}
+        if n==3 && flag=="--jobs" && !line.tty {return CommandPlan {op:"advice",input:"text",action:436,capacity:393216}}
         if n!=2 || line.tty {
             return cli_problem("Supply JSON describing jobs, slots and handoff minutes on stdin. See references/team.md")
         }
@@ -165,7 +167,7 @@ fn creative_plan(line:CommandLine) -> CommandPlan {
 }
 
 // Keep command, bridge and native reports tied to the compiled build.
-fn build_version() -> str { "0.8.0-rc.52.dev.25" }
+fn build_version() -> str { "0.8.0-rc.52.dev.27" }
 
 fn command_plan(line:CommandLine) -> CommandPlan {
     let args=line.args

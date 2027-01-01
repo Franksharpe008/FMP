@@ -8,6 +8,8 @@ struct WorkerRule { action:i32, capacity:u64 }
 
 fn worker_rule(name:str) -> WorkerRule {
     let action:i32=match name {
+        "repair-transport"=>610, "repair-opening"=>611, "repair-structure"=>612, "repair-lengths"=>613, "repair-shapes"=>614,
+        "companion-plan"=>560, "companion-formula"=>561, "companion-input"=>562,
         "feedback"=>181, "role"=>182, "rank"=>183, "validate"=>184,
         "questions"=>185, "grade"=>186, "patterns"=>187, "diagnosis"=>188,
         "links"=>189, "symbols"=>190, "reading"=>191, "context"=>192,
@@ -21,7 +23,13 @@ fn worker_rule(name:str) -> WorkerRule {
         "graph-links"=>355, "graph-imports"=>356, "graph-bound"=>357,
         "graph-frame"=>358, "graph-loop"=>359,
         "repair-start"=>360, "repair-assessment"=>361,
+        "correction-guide"=>364, "correction-check"=>365,
         "roll-call"=>362, "roll-table"=>363,
+        "repair-query"=>371, "repair-intent"=>372, "repair-windows"=>373,
+        "repair-choice"=>540, "repair-judge"=>542, "repair-observations"=>543, "repair-control"=>544,
+        "demo-lookup"=>530,
+        "repair-search"=>510, "repair-reserve"=>511,
+        "role-plan"=>421, "trace-case"=>422, "review-batch"=>423, "related-reading"=>424, "owner-priority"=>425,
         _=>0,
     }
     let wide=action==190 || action==192 || action==203 || action==205 || action>=240

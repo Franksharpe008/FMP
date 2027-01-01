@@ -26,10 +26,10 @@ fn compile(compiler:str,out:str,target:Target) needs {std.sys.Process,std.sys.St
 }
 
 fn bridge_manifest(source:str) -> str fails {std.Malformed} {
-    if source.split("symbols: [").len()!=2 || source.contains("\"shop_api\"") {
+    if source.split("symbols: [").len()!=2 || source.contains("\"shop_api\"") || source.contains("\"explain_failure\"") {
         fail std.Malformed {at:0}
     }
-    source.replace("symbols: [","symbols: [\"shop_api\", ")
+    source.replace("symbols: [","symbols: [\"shop_api\", \"explain_failure\", ")
 }
 
 // Link the full scheduling codec separately so the web comparison can stay small.
@@ -108,7 +108,7 @@ pub fn main() fails {std.sys.IoError,std.Malformed,std.sys.Nonzero} {
 
 test "the scheduler is the only addition to the original interface" {
     let a="ffi: Ffi { symbols: [\"a\", \"b\"] }"
-    assert bridge_manifest(a)?=="ffi: Ffi { symbols: [\"shop_api\", \"a\", \"b\"] }"
+    assert bridge_manifest(a)?=="ffi: Ffi { symbols: [\"shop_api\", \"explain_failure\", \"a\", \"b\"] }"
 }
 
 test "missing or repeated symbol lists fail before compiling" {

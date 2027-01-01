@@ -1,15 +1,12 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
+import {isolated} from './contracts.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import {current,freshness,sourceURL} from '../skills/fmp/scripts/current.mjs'
-contracts(7,(t,id)=>{
+isolated(7,({cwd:tmp},id)=>{
  if(id===1)return {url:a=>sourceURL(...a)}
- const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'fmp-watch-'))
- const root=path.join(tmp,'repo'),before=process.env.FMP_HOME
- fs.mkdirSync(root);process.env.FMP_HOME=path.join(tmp,'private')
- t.after(()=>{if(before)process.env.FMP_HOME=before;else delete process.env.FMP_HOME;fs.rmSync(tmp,{force:true,recursive:true})})
+ const root=path.join(tmp,'repo')
+ fs.mkdirSync(root)
  const adapter=path.join(root,'test.cjs'),redirects=[]
  let clock=Date.now(),version='v2',timer=0,offline=0,saved
  const fetch=async(url,opts)=>{

@@ -1,0 +1,50 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only small host identifiers cross this boundary. The task stays with the host.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ExchangeHeader {
+    protocol:str,
+    id:str,
+    revision:str,
+    readOnly:bool,
+}
+
+fn verify_header(header:ExchangeHeader) -> str {
+    if header.protocol!="fmp/1" || !run_id(header.id) || !run_id(header.revision) {
+        return reject_board("Unknown protocol or invalid identifiers")
+    }
+    if !header.readOnly {return reject_board("Read-only task required")}
+    "true"
+}
+
+fn verified_destinations(labels:Map<str,str>) -> bool {
+    if labels.len()!=4 {return false}
+    let seen=Set.new<str>()
+    for key in ["accept_check","human_review","resolve","reject"] {
+        let label=labels.get(key) ?? return false
+        if !run_id(label) {return false}
+        let folded=std.text.lower(label)
+        if seen.contains(folded) {return false}
+        seen.insert(folded)
+    }
+    true
+}
+
+fn exchange_contract(action:i32,text:str) -> str {
+    try {
+        if action==484 {return verify_header(std.json.decode<ExchangeHeader>(text)?)}
+        let labels=std.json.decode<Map<str,str>>(text)?
+        if !verified_destinations(labels) {return reject_board("Provide four distinct local labels")}
+        std.json.encode(labels)
+    } catch {std.json.Bad {..} => "invalid-exchange"}
+}
+
+test "route labels are distinct for both matched and rejected results" {
+    let labels=std.json.decode<Map<str,str>>("{\"accept_check\":\"store\",\"reject\":\"refresh\",\"human_review\":\"see\",\"resolve\":\"repair\"}")?
+    assert verified_destinations(labels)
+    labels.insert("reject","STORE")
+    assert !verified_destinations(labels)
+    assert route_exchange(ExchangeLabels {destinations:labels,current:.None}).contains("four distinct")
+}

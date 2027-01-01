@@ -17,7 +17,16 @@ fn routing_prefix(task:str) -> str {
 fn route_task(input:str) -> Suggestion {
     let t=words(routing_prefix(input))
     let skip=if input.len<=8192 {opted_out(t)} else {opted_out(words(input))}
-    recommendation(route(t,skip))
+    let r=route(t,skip)
+    if skip || r.hold || input.len>8192 {return recommendation(r)}
+    let pace=delivery_plan(input,t)
+    if pace is Option.Some(_) && r.names.len()==0 {r.names.push("team")}
+    let d=recommendation(r)
+    if d.options.len()<=1 && pace is Option.Some(check) {
+        d.coordination=.Some(no_split(if check.mode=="assess" {"review"} else {check.mode.clone()},check.guidance))
+        d.teamCheck=.Some(check.clone())
+    }
+    d
 }
 
 fn split_question(t:str) -> bool {
@@ -112,6 +121,12 @@ fn automatic(task:str) -> str {
     let t=words(raw)
     if opted_out(t) {return ""}
     let d=route_task(raw)
+    let base=automatic_route(raw,t,d)
+    if d.teamCheck is Option.Some(p) && !split_format(t) {return paced_summary(d,p,base)}
+    base
+}
+
+fn automatic_route(raw:str,t:str,d:Suggestion) -> str {
     if d.options.len()>1 {
         let names=Vec.new<str>()
         for p in d.options {names.push(p.name.clone())}

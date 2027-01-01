@@ -1,7 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
-import {execFileSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {contracts,checked,runCLI,example} from './contracts.mjs'
 import {setTimeout as delay} from 'node:timers/promises'
 import {audit} from '../skills/fmp/scripts/audit.mjs'
 import {refine,headroom} from '../skills/fmp/scripts/refine.mjs'
@@ -10,8 +8,8 @@ import {inspire} from '../skills/fmp/scripts/creative.mjs'
 import {recall} from '../skills/fmp/scripts/intent.mjs'
 contracts(52,()=>({
  audit,headroom,improve,inspire,
- cli:args=>JSON.parse(execFileSync(process.execPath,['skills/fmp/scripts/fmp.mjs',...args],{cwd:new URL('../',import.meta.url)})),
- round:n=>JSON.parse(readFileSync(new URL('../examples/rounds/'+n+'.json',import.meta.url))),
+ cli:args=>checked(runCLI(args,'',{cwd:new URL('../',import.meta.url)})),
+ round:n=>example('rounds/'+n),
  recall:([text,m,...profile])=>{const hit=recall(text,[m],...profile);return {same:hit===m,empty:hit===null}},
  async refine({trial,...spec}){
   const calls=[],direct=n=>n+1

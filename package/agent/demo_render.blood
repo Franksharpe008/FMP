@@ -1,0 +1,35 @@
+// First Move Protocol · Frank Sharpe · MIT
+namespace agent
+
+@derive(std.Json)
+struct PixelRun {before:str,after:str,beforeMs:f64,afterMs:f64}
+@derive(std.Json)
+struct PixelCase {id:str,input:Vec<u64>,expected:str,runs:Vec<PixelRun>}
+@derive(std.Json)
+struct PixelStudy {id:str,tags:Vec<str>,lesson:str,cases:Vec<PixelCase> = []}
+@derive(std.Json)
+struct PixelPlan {trial:PixelStudy,frames:Vec<Vec<u64>>,order:Vec<bool>}
+@derive(std.Json)
+struct PixelTimes {index:u64,runs:Vec<PixelRun>}
+@derive(std.Json)
+struct PixelResult {row:PixelCase,fresh:bool,before:f64,after:f64}
+
+fn pixel_trial(times:Option<PixelTimes>) -> str {
+    let frames:Vec<Vec<u64>>=[[320,180,0],[640,360,27],[960,540,48],[704,396,81]]
+    let order:Vec<bool>=[true,false,true]
+    if times is Option.Some(q) {
+        if q.index>=frames.len() || q.runs.len()!=order.len() {return "invalid-frame"}
+        let input=frames[q.index].clone()
+        let before=Vec.new<f64>()
+        let after=Vec.new<f64>()
+        for run in q.runs {
+            before.push(run.beforeMs)
+            after.push(run.afterMs)
+        }
+        let row=PixelCase {id:"frame-${input[2]}",input,expected:q.runs[0].before.clone(),runs:q.runs.clone()}
+        return std.json.encode(PixelResult {row,fresh:q.index+1==frames.len(),before:observed_median(before) ?? 0.0,after:observed_median(after) ?? 0.0})
+    }
+    let trial=PixelStudy {id:"forge-bounds",tags:["forge","spheres","raster","render"],
+        lesson:"For opaque CPU sphere rendering, intersect each sphere footprint with the viewport before testing pixels. Recheck edge pixels and a fresh camera angle."}
+    std.json.encode(PixelPlan {trial,frames,order})
+}

@@ -1,0 +1,58 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The independent execution engine checks the planner's whole signature.
+// File access, workspaces and positional flags cannot be substituted for data.
+namespace firstmove
+
+fn command_allowed(signature:str) -> bool {
+    match signature {
+        "shop.shop(input)" | "shop.reviseShop(input)" | "shop.reviewShop(input)" |
+        "shop.verifyShop(input)" | "shop.verifyRevision(input)" | "shop.verifyReview(input)" |
+        "shift.shift(input)" | "shift.verifyShift(input)" |
+        "readiness.assessBatch(input)" | "readiness.receiveBatch(input)" | "readiness.routeBatch(input)" |
+        "exchange.exchange(input)" | "exchange.verify(input)" | "exchange.route(input)" |
+        "engine.assess(input)" | "ready.checkQueue(input)" | "resolve.resolveWork(input)" |
+        "gains.gains(input)" | "adapt.adapt(input)" | "audit.audit(input)" |
+        "reconcile.reconcile(input)" | "refine.headroom(input)" | "creative.originality(input)" => true,
+
+        "dev-cycle.adapt(input,option)" | "dev-cycle.advance(input)" |
+        "dev-evolve.compareTrial(input)" | "dev-evolve.evolve(input)" |
+        "dev-repair.check(input,option)" | "dev-repair.prepare(input,option)" |
+        "dev-focus.focus(input,option,mode)" | "dev-examples.examples(input,option)" |
+        "dev-improve.improve(mode,input)" | "dev-checkup.walkthrough()" |
+        "dev-session.session(second)" | "development.development(flags,input)" => true,
+
+        "current.current(flags,input,root)" | "cycle.cycle(input,root,option)" |
+        "cycle.cycleBatch(input,root)" | "lessons.first(root,input)" | "lessons.retire(root,argument)" |
+        "research.status(root,argument)" | "research.launch(root,input)" |
+        "discovery.discover(root,input)" | "discovery.useMethod(root,input)" |
+        "discovery.auditMethod(root,input)" | "continuity.resume(root)" |
+        "continuity.recent(root)" | "continuity.pending(root)" |
+        "continuity.saveCheckpoint(root,mode,input,option)" => true,
+
+        "workflow.plan(input)" | "workflow.plan(revision,input)" | "workflow.choosePath(input,revision)" |
+        "improve.improve(files)" | "sequence.sequence(flags)" | "creative.inspire(input,variation)" |
+        "team.team(flags)" | "worker-pool.gather(flags,input)" | "onboard.onboard(flags)" |
+        "bridge.bridge(note)" | "companions.companion(mode,flags)" | "checkup.checkup()" |
+        "library.loadLibrary()" | "principles.principles()" => true,
+        _ => false,
+    }
+}
+
+@export("command_target")
+pub fn command_target(raw:[u8]) -> i32 {
+    if raw.len()>96 {return 0}
+    try {
+        if command_allowed(std.text.from_utf8_slice(raw)?) {1} else {0}
+    } catch {std.Malformed {..}=>0}
+}
+
+test "only exact command capabilities and input origins can reach the host" {
+    assert command_target("workflow.plan(revision,input)")==1
+    assert command_target("workflow.plan(input)")==1
+    assert command_target("workflow.plan(input,revision)")==0
+    assert command_target("workflow.plan(files)")==0
+    assert command_target("../workflow.plan(input)")==0
+    assert command_target("shift.shop(input)")==0
+    assert command_target("exchange.constructor(input)")==0
+    assert command_target("dev-session.session(second) ")==0
+}

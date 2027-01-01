@@ -4,21 +4,19 @@
 #include <node_api.h>
 #include <git2.h>
 #include <string.h>
-#include <stdio.h>
+#include "reader.h"
 #include <limits.h>
 
 typedef struct { napi_env env; napi_value names; unsigned count; size_t bytes; } nameset;
 static int entry(const char *name, unsigned flags, void *ctx) {
   nameset *v=ctx;
-  // A staged deletion or rename can expose both the old and the new path.
-  // Let Git supply its canonical inventory instead of guessing which to omit.
-  if(!name || (flags&(GIT_STATUS_CONFLICTED|GIT_STATUS_INDEX_DELETED|GIT_STATUS_INDEX_RENAMED)))return -1;
+  if(!name)return -1;
   size_t len=strlen(name);
-  if(!len || len>4096 || name[len-1]=='/' || v->count>=20000 || (v->bytes+=len+1)>8388608)return -1;
+  int changed=flags&(GIT_STATUS_CONFLICTED|GIT_STATUS_INDEX_DELETED|GIT_STATUS_INDEX_RENAMED);
+  v->bytes=fmp_inventory((const uint8_t*)name,len,v->count,v->bytes,changed);
+  if(!v->bytes)return -1;
   napi_value value;
   if(napi_create_string_utf8(v->env,name,len,&value)!=napi_ok)return -1;
-  char checked[4097];size_t used=0;
-  if(napi_get_value_string_utf8(v->env,value,checked,sizeof(checked),&used)!=napi_ok || used!=len || memcmp(checked,name,len))return -1;
   return napi_set_element(v->env,v->names,v->count++,value)==napi_ok?0:-1;
 }
 static int argument(napi_env env,napi_value value,char *str,size_t capacity){
@@ -65,13 +63,7 @@ static void scan(void *arg,size_t lane){
      before.st_ctimespec.tv_nsec!=after.st_ctimespec.tv_nsec)goto reject;
   close(fd);fd=-1;
   if(!CC_SHA256(data,(CC_LONG)used,hash))goto reject;
-  const char *digits="0123456789abcdef";
-  for(size_t k=0;k<sizeof(hash);k++){
-   hex[k*2]=digits[hash[k]>>4];hex[k*2+1]=digits[hash[k]&15];
-  }
-  snprintf(hex+64,8,":%u",(unsigned)(after.st_mode&0111));
-
-  b->items[i].valid=1;
+  b->items[i].valid=fmp_digest(hash,sizeof(hash),after.st_mode,(uint8_t*)hex,sizeof(b->items[i].hex));
  }
  return;
 reject:
@@ -81,8 +73,10 @@ static napi_value flat(napi_env env,const char *root,napi_value paths,int concur
  uint32_t n;
  struct stat base,current;
  napi_value rows=NULL,v;
- if(napi_get_array_length(env,paths,&n)!=napi_ok||n>20000)return NULL;
- batch b={.items=calloc(n?n:1,sizeof(member)),.n=n,.lanes=concurrent&&n>=24&&n<=512?4:1,.dir=-1};
+ if(napi_get_array_length(env,paths,&n)!=napi_ok)return NULL;
+ int lanes=fmp_lanes(n,concurrent);
+ if(!lanes)return NULL;
+ batch b={.items=calloc(n?n:1,sizeof(member)),.n=n,.lanes=lanes,.dir=-1};
  atomic_init(&b.bytes,0);
  if(!b.items)return NULL;
  b.dir=open(root,O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
@@ -90,7 +84,7 @@ static napi_value flat(napi_env env,const char *root,napi_value paths,int concur
  for(uint32_t i=0;i<n;i++){
   char *name=b.items[i].name;
   if(napi_get_element(env,paths,i,&v)!=napi_ok||!argument(env,v,name,sizeof(b.items[i].name))||
-    !name[0]||strchr(name,'/')||!strcmp(name,".")||!strcmp(name,".."))goto reject;
+    !fmp_flat_name((uint8_t*)name,strlen(name)))goto reject;
  }
  if(b.lanes==1)scan(&b,0);
  else dispatch_apply_f(b.lanes,DISPATCH_APPLY_AUTO,&b,scan);
@@ -107,53 +101,63 @@ reject:
 }
 #endif
 
+typedef struct {
+  napi_env env;
+  napi_value args[3];
+  char root[PATH_MAX];
+  git_repository *repo;
+  git_reference *ref;
+} request;
+
+int32_t fmp_io_open(uint8_t *handle){
+  request *r=(request*)handle;
+  if(git_repository_open_ext(&r->repo,r->root,GIT_REPOSITORY_OPEN_NO_SEARCH,NULL)<0||git_repository_is_bare(r->repo))return 0;
+  const char *wd=git_repository_workdir(r->repo);
+  size_t n=strlen(r->root);
+  return wd&&strlen(wd)==n+1&&!memcmp(wd,r->root,n)&&wd[n]=='/';
+}
+int32_t fmp_io_head(uint8_t *handle){
+  request *r=(request*)handle;
+  return git_repository_head(&r->ref,r->repo)==0&&git_reference_is_branch(r->ref);
+}
+int32_t fmp_io_ancestor(uint8_t *handle){
+  request *r=(request*)handle;
+  char base[41];git_oid old;
+  const git_oid *tip=git_reference_target(r->ref);
+  return tip&&argument(r->env,r->args[2],base,sizeof(base))&&strlen(base)==40&&
+    !git_oid_fromstr(&old,base)&&(git_oid_equal(tip,&old)||git_graph_descendant_of(r->repo,tip,&old)==1);
+}
 static napi_value query(napi_env env,napi_callback_info info){
-  char root[PATH_MAX],op[16],base[65];
-  napi_value args[3],ret=NULL;
-  size_t n=3;git_repository *repo=NULL;git_reference *ref=NULL;
-  if(napi_get_cb_info(env,info,&n,args,NULL,NULL)!=napi_ok || n<2 ||
-     !argument(env,args[0],root,sizeof(root))||root[0]!='/'||
-     !argument(env,args[1],op,sizeof(op)))goto done;
-#ifdef __APPLE__
-  if((!strcmp(op,"flat")||!strcmp(op,"split"))&&n==3){ret=flat(env,root,args[2],!strcmp(op,"split"));goto done;}
-#endif
-  if(git_repository_open_ext(&repo,root,GIT_REPOSITORY_OPEN_NO_SEARCH,NULL)<0 || git_repository_is_bare(repo))goto done;
-  const char *wd=git_repository_workdir(repo);
-  if(!wd || strlen(wd)!=strlen(root)+1 || strncmp(wd,root,strlen(root)) || wd[strlen(root)]!='/')goto done;
-  if(!strcmp(op,"root"))ret=args[0];
-  else if(!strcmp(op,"paths")){
-    git_status_options opt;
-    if(git_status_options_init(&opt,GIT_STATUS_OPTIONS_VERSION))goto done;
-    opt.show=GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
-    opt.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS|GIT_STATUS_OPT_INCLUDE_UNMODIFIED;
-    nameset set={.env=env};
-    if(napi_create_array(env,&set.names)!=napi_ok || git_status_foreach_ext(repo,&opt,entry,&set)!=0)goto done;
-    ret=set.names;
-  }else{
-    if(git_repository_head(&ref,repo)<0 || !git_reference_is_branch(ref))goto done;
-    if(!strcmp(op,"oid")){
-      const git_oid *current=git_reference_target(ref);
-      if(current){
-        char hex[GIT_OID_HEXSZ+1];
-        git_oid_tostr(hex,sizeof(hex),current);
-        if(napi_create_string_utf8(env,hex,NAPI_AUTO_LENGTH,&ret)!=napi_ok)ret=NULL;
-      }
-    }else if(!strcmp(op,"branch")){
-      const char *name;
-      if(git_branch_name(&name,ref)!=0||!name||napi_create_string_utf8(env,name,NAPI_AUTO_LENGTH,&ret)!=napi_ok)ret=NULL;
-    }else if((!strcmp(op,"ancestor")||!strcmp(op,"lineage")) && n==3){
-      git_oid old;const git_oid *current=git_reference_target(ref);
-      if(!current||!argument(env,args[2],base,sizeof(base))||strlen(base)!=40||git_oid_fromstr(&old,base)<0)goto done;
-      int ok=git_oid_equal(current,&old)||git_graph_descendant_of(repo,current,&old)==1;
-      if(ok && !strcmp(op,"lineage")){
-        const char *name;
-        if(git_branch_name(&name,ref)!=0||!name||napi_create_string_utf8(env,name,NAPI_AUTO_LENGTH,&ret)!=napi_ok)ret=NULL;
-      }else if(ok)ret=args[2];
+  request r={.env=env};
+  size_t n=3;
+  char op[16],hex[GIT_OID_HEXSZ+1];
+  const char *text=NULL;
+  napi_value ret=NULL;
+  if(napi_get_cb_info(env,info,&n,r.args,NULL,NULL)!=napi_ok||n<2||
+     !argument(env,r.args[0],r.root,sizeof(r.root))||!argument(env,r.args[1],op,sizeof(op)))goto done;
+  int mode=fmp_read((uint8_t*)&r,(uint8_t*)r.root,strlen(r.root),(uint8_t*)op,strlen(op),n);
+  switch(mode){
+    case 1:ret=r.args[0];break;
+    case 2:{
+      git_status_options opt;
+      if(git_status_options_init(&opt,GIT_STATUS_OPTIONS_VERSION))break;
+      opt.show=GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
+      opt.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED|GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS|GIT_STATUS_OPT_INCLUDE_UNMODIFIED;
+      nameset set={.env=env};
+      if(napi_create_array(env,&set.names)==napi_ok&&!git_status_foreach_ext(r.repo,&opt,entry,&set))ret=set.names;
+      break;
     }
+    case 3:if(git_reference_target(r.ref))text=git_oid_tostr(hex,sizeof(hex),git_reference_target(r.ref));break;
+    case 4:if(git_branch_name(&text,r.ref))text=NULL;break;
+    case 5:ret=r.args[2];break;
+#ifdef __APPLE__
+    case 6:case 7:ret=flat(env,r.root,r.args[2],mode==7);break;
+#endif
   }
+  if(text&&napi_create_string_utf8(env,text,NAPI_AUTO_LENGTH,&ret)!=napi_ok)ret=NULL;
 done:
-  git_reference_free(ref);
-  git_repository_free(repo);
+  git_reference_free(r.ref);
+  git_repository_free(r.repo);
   if(!ret)napi_get_null(env,&ret);
   return ret;
 }

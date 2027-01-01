@@ -59,7 +59,10 @@ fn memory_port_request(action:i32,text:str) -> str {
         if action==73 {return remember_route(std.json.decode<RouteObservation>(text)?)}
         if action==74 {return review_source(std.json.decode<SourceReview>(text)?)}
         if action==75 {return route_exchange(std.json.decode<ExchangeLabels>(text)?)}
-        if action==76 {return checked_state(std.json.decode<Snapshot>(text)?)?}
+        if action==76 {
+            if snapshot_issue(std.json.Value.parse(text)?).len>0 {return "invalid-snapshot"}
+            return checked_state(std.json.decode<Snapshot>(text)?)?
+        }
         "invalid-memory"
     } catch {std.json.Bad {..} => if action==73 {reject_board("Invalid route record")} else {"invalid-memory"}}
 }

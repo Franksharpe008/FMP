@@ -1,0 +1,192 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan the examples outside the measured regions. The host still performs
+// each build and compares every output before recording a measurement.
+namespace agent
+
+@derive(Copy,std.Json)
+struct EditSeries {count:u64,changed:bool}
+
+@derive(std.Json)
+struct EditSchedule {
+    batches:Vec<u64> = [16,23,31,32],series:Vec<EditSeries> = [],
+    orders:Vec<Vec<str>> = [],incumbents:Vec<str> = ["full","manual"],
+    live:Vec<Vec<str>> = [],extra:u64=37,
+}
+
+fn edit_schedule() -> EditSchedule {
+    let plan=EditSchedule {}
+    for count in plan.batches {
+        plan.series.push(EditSeries {count,changed:count==23})
+        if count==32 {plan.series.push(EditSeries {count,changed:true})}
+    }
+    // First rotate backwards for the discarded warm-up, then forwards.
+    let modes=["full","fmp","manual"]
+    for i in 0..6 {
+        let order=Vec.new<str>()
+        for k in 0..3 {order.push(modes[(i+k+2)%3].clone())}
+        plan.orders.push(order)
+        if i>0 {
+            let pair:Vec<str>=if i%2==1 {["incumbent","selected"]} else {["selected","incumbent"]}
+            plan.live.push(pair)
+        }
+    }
+    plan
+}
+
+@derive(std.Json)
+struct ReportObservation {
+    name:str,count:u64,changed:bool,result:str,
+    full:Vec<std.json.Value>,manual:Vec<std.json.Value>,fmp:Vec<std.json.Value>,
+}
+
+@derive(std.Json)
+struct EditHistory {name:str,incumbent:str,environment:str,comparisons:Vec<ReportObservation>}
+
+@derive(std.Json)
+struct EditPair {before:str,after:str,beforeMs:std.json.Value,afterMs:std.json.Value}
+
+@derive(std.Json)
+struct EditCase {id:str,input:Vec<std.json.Value>,expected:str,runs:Vec<EditPair> = []}
+
+@derive(std.Json)
+struct EditScope {project:str,version:str,environment:str,profile:str="cpu",id:str="report-edits"}
+
+@derive(std.Json)
+struct EditTrial {
+    id:str,profile:str,tags:Vec<str> = ["batch","report"],
+    lesson:str="Reuse verified work on repeated edits.",cases:Vec<EditCase>,fresh:EditCase,
+}
+
+@derive(std.Json)
+struct EditRecord {project:str,version:str,environment:str,trial:EditTrial}
+
+@derive(std.Json)
+struct EditSelection {scope:EditScope,record:EditRecord}
+
+fn edit_selection(q:EditHistory) -> str {
+    if q.incumbent!="full" && q.incumbent!="manual" {return "invalid-incumbent"}
+    let cases=Vec.new<EditCase>()
+    for row in q.comparisons {
+        if row.name!=q.name || (row.count==32 && !row.changed) {continue}
+        let count=row.count
+        let input:Vec<std.json.Value> = [.Str {value:q.name.clone()},std.json.Value.from_u64(count),.Bool {value:row.changed}]
+        let item=EditCase {id:"n${count}",input,expected:row.result.clone()}
+        let times=if q.incumbent=="full" {row.full} else {row.manual}
+        if times.len()!=5 || row.fmp.len()!=5 {return "invalid-samples"}
+        for i in 0..times.len() {
+            item.runs.push(EditPair {before:row.result.clone(),after:row.result.clone(),
+                beforeMs:times[i].clone(),afterMs:row.fmp[i].clone()})
+        }
+        cases.push(item)
+    }
+    if cases.len()!=4 {return "invalid-coverage"}
+    let fresh=cases.pop() ?? return "invalid-coverage"
+    let scope=EditScope {project:q.name.clone(),version:"1-vs-${q.incumbent}",environment:q.environment.clone()}
+    let trial=EditTrial {id:scope.id.clone(),profile:scope.profile.clone(),cases,fresh}
+    let record=EditRecord {project:scope.project.clone(),version:scope.version.clone(),environment:scope.environment.clone(),trial}
+    std.json.encode(EditSelection {scope,record})
+}
+
+@derive(std.Json)
+struct IntegerPrompt {model:str,prompt:str,context:str}
+
+@derive(std.Json)
+struct IntegerMessage {role:str,content:str}
+
+@derive(std.Json)
+struct IntegerRequest {
+    model:str,stream:bool=false,think:bool=false,format:std.json.Value,
+    messages:Vec<IntegerMessage> = [],options:std.json.Value,
+}
+
+fn integer_request(q:IntegerPrompt) -> str fails {std.json.Bad} {
+    let format=std.json.Value.parse("{\"type\":\"object\",\"properties\":{\"answer\":{\"type\":\"integer\"}},\"required\":[\"answer\"],\"additionalProperties\":false}")?
+    let options=std.json.Value.parse("{\"temperature\":0,\"num_ctx\":2048,\"num_predict\":40,\"seed\":47}")?
+    let ask=IntegerRequest {model:q.model.clone(),format,options}
+    if q.context!="" {ask.messages.push(IntegerMessage {role:"system",content:q.context.clone()})}
+    ask.messages.push(IntegerMessage {role:"user",content:"${q.prompt}\nReturn JSON with the integer in the answer field. /no_think"})
+    std.json.encode(ask)
+}
+
+@derive(std.Json)
+struct IntegerExamples {ask:str,inputs:Vec<Vec<std.json.Value>>}
+
+@derive(std.Json)
+struct IntegerExercise {prompt:str,input:std.json.Value,expected:std.json.Value,assistedFirst:bool}
+
+fn integer_exercises(q:IntegerExamples) -> str {
+    if q.inputs.len()!=4 {return "invalid-examples"}
+    let stem=q.ask.replace("Output just an integer.","").replace("Return only","Calculate")
+    let rows=Vec.new<IntegerExercise>()
+    for i in 0..q.inputs.len() {
+        let pair=q.inputs[i]
+        if pair.len()!=2 {return "invalid-examples"}
+        let body=std.json.encode(pair[0])
+        rows.push(IntegerExercise {prompt:"${stem}\n${body}",input:pair[0].clone(),
+            expected:pair[1].clone(),assistedFirst:i%2==1})
+    }
+    std.json.encode(rows)
+}
+
+fn example_trials(action:i32,text:str) -> str {
+    try {
+        if action==460 {return std.json.encode(edit_schedule())}
+        if action==461 {return edit_selection(std.json.decode<EditHistory>(text)?)}
+        if action==462 {return integer_request(std.json.decode<IntegerPrompt>(text)?)?}
+        if action==463 {return integer_exercises(std.json.decode<IntegerExamples>(text)?)}
+        if action==464 {return field_report(std.json.decode<FieldSummaries>(text)?)}
+        "invalid-example"
+    } catch {std.json.Bad {..} => "invalid-example"}
+}
+
+test "example trials rotate the warmup and alternate live comparisons" {
+    let plan=edit_schedule()
+    assert plan.series.len()==5 && !plan.series[3].changed && plan.series[4].changed
+    assert plan.orders.len()==6 && plan.orders[0][0]=="manual" && plan.orders[1][0]=="full"
+    assert plan.live.len()==5 && plan.live[1][0]=="selected"
+}
+
+// Reassemble only the independent checker's validated summaries. Raw
+// answers stay with the reader and are never needed to choose a model.
+@derive(std.Json)
+struct FieldSummaries {
+    models:Vec<str>,summaries:Vec<std.json.Value>,instructionEligible:std.json.Value,
+    firstRecovered:u64,followUpNoCall:u64,
+}
+
+fn field_report(q:FieldSummaries) -> str {
+    if q.models.len()!=2 || q.models[0]==q.models[1] {return "invalid-models"}
+    let report=std.json.object()
+    let cursor=0u64
+    for stage in ["calibration","validation","reserved","format","transfer"] {
+        let modes:Vec<str>=match stage {
+            "format" => ["string","object"],
+            "transfer" => ["model","adaptive","local"],
+            _ => ["plain","guided"],
+        }
+        let group=std.json.object()
+        for name in q.models {
+            let profile=std.json.object()
+            for mode in modes {
+                if cursor>=q.summaries.len() {return "invalid-summary"}
+                profile.push(mode,q.summaries[cursor])
+                cursor+=1
+            }
+            group.push(name,profile.finish())
+        }
+        report.push(stage,group.finish())
+        if stage=="reserved" {report.push("instructionEligible",q.instructionEligible)}
+    }
+    if cursor!=q.summaries.len() {return "invalid-summary"}
+    report.push("firstRecovered",std.json.Value.from_u64(q.firstRecovered))
+    report.push("followUpNoCall",std.json.Value.from_u64(q.followUpNoCall))
+    std.json.encode(report.finish())
+}
+
+test "example trials reject extra field summaries" {
+    let result=FieldSummaries {models:["a","b"],summaries:Vec.filled<std.json.Value>(22,.Null),
+        instructionEligible:.Null,firstRecovered:0,followUpNoCall:0}
+    assert field_report(result).contains("adaptive")
+    result.summaries.push(.Null)
+    assert field_report(result)=="invalid-summary"
+}

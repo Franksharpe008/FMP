@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A single observation per planned file, in task order. The host reports
+// the complete count separately so unplanned file names stay private.
+namespace agent
+
+@derive(std.Json)
+struct RunnerChecks {
+    action:str,board:BoardRequest,tasks:Vec<PlannedTaskFiles>,commands:Vec<WorkspaceCommand>,
+    marks:Vec<Vec<std.json.Value>>,changed:Option<u64> = .None,
+    tree:str="",approved:str="",baseline:str="",
+    fast:bool=false,overlap:bool=false,pool:bool=false,
+}
+
+@derive(std.Json)
+struct RunnerLaunch {
+    items:Vec<LaunchEvidence>,pipeline:bool,suite:bool,permission:bool=false,
+}
+
+fn runner_checks(q:RunnerChecks) -> str fails {std.json.Bad} {
+    let grouped=q.commands.len()>1
+    let mode=std.json.decode<GroupDispatch>(workspace_group(GroupController {phase:q.action.clone(),
+        fast:grouped && q.fast,overlap:q.overlap,pool:q.pool}))?
+    let observed=Vec.new<CheckedFile>()
+    let seen=Set.new<str>()
+    let i=0u64
+    for task in q.tasks {
+        for part in 0..2 {
+            let names=if part==0 {task.files} else {task.tests}
+            for name in names {
+                if i>=q.marks.len() || q.marks[i].len()!=2 {return "invalid-observation"}
+                if !seen.contains(name) {
+                    let pair=q.marks[i]
+                    if !pair[1].is_null() && pair[1].as_str() is Option.None {return "invalid-observation"}
+                    observed.push(CheckedFile {name:name.clone(),prior:pair[0].clone(),now:pair[1].as_str()})
+                    seen.insert(name.clone())
+                }
+                i+=1
+            }
+        }
+    }
+    if i!=q.marks.len() {return "invalid-observation"}
+    let raw=check_preparation(CheckPreparation {action:q.action.clone(),board:q.board.clone(),
+        tasks:q.tasks.clone(),commands:q.commands.clone(),grouped:mode.consistent,observed,changed:q.changed,
+        tree:q.tree.clone(),approved:q.approved.clone(),baseline:q.baseline.clone()})
+    let launches=try {std.json.decode<WorkspaceLaunches>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    if launches.items.len()==0 {return raw}
+    std.json.encode(RunnerLaunch {items:launches.items,pipeline:mode.pipeline,suite:mode.suite})
+}
+
+test "project runner rejects an incomplete file projection before planning a check" {
+    let q=RunnerChecks {action:"red",board:BoardRequest {phase:"build",team:false,assignments:.None,tasks:[]},
+        tasks:[PlannedTaskFiles {files:["file"],tests:["test"]}],commands:[],marks:[[.Null,.Null]]}
+    assert runner_checks(q)?=="invalid-observation"
+}

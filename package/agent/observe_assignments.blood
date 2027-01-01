@@ -1,0 +1,215 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Read a host-owned snapshot without contacting workers or changing a queue.
+// The original plan identifies the work. A live receipt identifies its proof.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkMeasure {
+    id:str,
+    baseline:u64,
+    remaining:u64,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct HelpRequest {id:str,reason:str}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct UnresolvedCheck {id:str,work:WorkRecord,check:str}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct WorkObservation {
+    unresolved:Vec<UnresolvedCheck> = [],
+    group:WorkGroup,
+    current:Snapshot,
+    help:Vec<HelpRequest> = [],
+    sizes:Vec<WorkMeasure> = [],
+}
+
+@derive(std.Json)
+struct WorkProgress {
+    id:str,
+    ownerSlot:u64,
+    ownerRole:str,
+    state:str,
+    reason:str,
+    next:str,
+    @std.Json(omit_empty:true) size:Option<WorkMeasure> = .None,
+}
+
+@derive(std.Json)
+struct WorkReport {
+    batch:str,
+    revision:i32,
+    coordinator:str,
+    decision:str,
+    ready:u64,
+    total:u64,
+    jobs:Vec<WorkProgress>,
+    escalations:Vec<HelpRequest>,
+    permission:bool=false,
+}
+
+// Bind scope, ordering, prerequisites, ownership and pass conditions.
+// The digest detects changed assignments. The host must trust the source.
+fn ownership_binding(group:WorkGroup,jobs:Vec<JobOrder>) -> str {
+    fingerprint("${std.json.encode(group)}\n${std.json.encode(jobs)}")
+}
+
+fn report_progress(facts:WorkObservation) -> str fails {std.json.Bad} {
+    let invalid="invalid-observation"
+    let wave=plan_group(facts.group) ?? return invalid
+    let jobs=work_orders(facts.group,wave)
+    let n=jobs.len()
+    if n<2 || facts.current.items.len()!=n || facts.help.len()>n || facts.sizes.len()>n {return invalid}
+    let batch=ownership_binding(facts.group,jobs)
+    if facts.current.batch!=batch {return invalid}
+    let checks=assess(facts.current)
+    if checks.starts_with("invalid-") {return invalid}
+    let results=std.json.decode<Vec<ReviewResult>>(checks)?
+    let measured=Map.new<str,WorkMeasure>()
+    let blocked=Set.new<str>()
+    for size in facts.sizes {
+        if !wave.selected.contains(size.id) || measured.contains(size.id) ||
+            size.baseline>9007199254740991 || size.remaining>9007199254740991 {return invalid}
+        measured.insert(size.id.clone(),size.clone())
+    }
+    for issue in facts.help {
+        if !wave.selected.contains(issue.id) || blocked.contains(issue.id) ||
+            !is_one_of(["access","scope","dependency","shared-output","safety","quality","help"],issue.reason) {return invalid}
+        blocked.insert(issue.id.clone())
+    }
+    // The host records a request for assistance only after a local retry
+    // could not clear a specific failure. Never attach it to a newer run.
+    if facts.unresolved.len()>n-blocked.len() {return invalid}
+    let exceptions=facts.help.clone()
+    for issue in facts.unresolved {
+        if blocked.contains(issue.id) || !wave.selected.contains(issue.id) {return invalid}
+        let index=for i in 0..n {
+            if facts.current.items[i].id==issue.id {break i}
+        } else {return invalid}
+        let item=facts.current.items[index]
+        if issue.work.run!=item.work.run || issue.work.version!=item.work.version ||
+            issue.work.artifact!=item.work.artifact || !item.tests.contains(issue.check) {return invalid}
+        let proof=item.proof ?? return invalid
+        if proof.run!=item.work.run || proof.version!=item.work.version ||
+            proof.artifact!=item.work.artifact || proof.expires<=facts.current.now ||
+            (proof.checks.get(issue.check) ?? true) {return invalid}
+        exceptions.push(HelpRequest {id:issue.id.clone(),reason:"unresolved-check"})
+        blocked.insert(issue.id.clone())
+    }
+    let report=WorkReport {batch,revision:facts.current.revision,coordinator:"",decision:"finish-own",
+        ready:0,total:n,jobs:[],escalations:exceptions}
+    for job in jobs {
+        let index=for i in 0..results.len() {
+            if results[i].id==job.id {break i}
+        } else {n}
+        if index>=n || facts.current.items[index].r#needs.len()!=0 {return invalid}
+        let result=results[index].clone()
+        // A passing test alone can leave the whole prior implementation in place.
+        // Check reduction only for explicitly scoped replacements. Failed work
+        // still uses the original diagnosis, even if many bytes disappeared.
+        if job.replaceBytes is Option.Some(before) {
+            let size:Option<WorkMeasure> = if measured.contains(job.id) {.Some(measured.get(job.id) ?? return invalid)} else {.None}
+            if size is Option.Some(row) && row.baseline!=before {return invalid}
+            if result.state=="ready" {
+                if size is Option.None {
+                    result.state="pending"
+                    result.reason="unmeasured"
+                } else if size is Option.Some(row) && row.remaining>=before {
+                    result.state="pending"
+                    result.reason="no-reduction"
+                }
+            }
+        }
+        let waiting=blocked.contains(job.id)
+        let ready=result.state=="ready" && !waiting
+        let next=if waiting {"hold-for-help"} else if ready {"next-ready-in-scope"}
+            else if result.reason=="unmeasured" {"measure-replacement"}
+            else if result.reason=="no-reduction" {"finish-replacement"}
+            else if result.state=="review" {"hold-for-review"}
+            else if result.reason=="no-proof" {"work-and-check"}
+            else if result.reason=="reviewer" {"independent-check"}
+            else {"fix-and-recheck"}
+        if ready {report.ready+=1}
+        if job.ownerRole=="coordinator" {
+            report.coordinator=job.id.clone()
+            if ready {report.decision="observe-saved-work"}
+            else if next=="fix-and-recheck" {report.decision="fix-own"}
+            else if next=="hold-for-review" || next=="independent-check" {report.decision="await-independent-review"}
+        }
+        report.jobs.push(WorkProgress {id:job.id.clone(),ownerSlot:job.ownerSlot,
+            ownerRole:job.ownerRole.clone(),state:result.state.clone(),reason:result.reason.clone(),
+            next,size:if measured.contains(job.id) {.Some(measured.get(job.id) ?? return invalid)} else {.None}})
+    }
+    // A local defect stays with its owner. Only explicit exceptions interrupt.
+    if blocked.len()>0 {report.decision="assist"}
+    else if report.ready==n {report.decision="verify-combined"}
+    std.json.encode(report)
+}
+
+fn observe_assignments(text:str) -> str {
+    if text.len>2097152 {return "invalid-observation"}
+    try {
+        let raw=std.json.Value.parse(text)?
+        let current=raw.get_view("current") ?? return "invalid-observation"
+        if snapshot_issue(current).len!=0 || normalized_receipt(current) is Option.None {return "invalid-observation"}
+        report_progress(std.json.decode<WorkObservation>(text)?)?
+    } catch {std.json.Bad {..} => "invalid-observation"}
+}
+
+test "a specialist can retry a failed check without interrupting the lead" {
+    let group=WorkGroup {slots:.Some(2),handoff:.Some(1.0),jobs:[
+        WorkUnit {id:"script",reads:["brief"],writes:["dialogue"],minutes:.Some(8)},
+        WorkUnit {id:"camera",reads:["brief"],writes:["shots"],minutes:.Some(9)}]}
+    let jobs=work_orders(group,plan_group(group) ?? idle_wave("invalid",""))
+    let batch=ownership_binding(group,jobs)
+    let work=WorkRecord {artifact:"out",run:"run1",version:"v1"}
+    let row=ReviewItem {id:"script",human:false,tests:["check"],proof:.None,r#needs:[],work}
+    let second=row.clone()
+    second.id="camera"
+    let checks=Map.new<str,bool>()
+    checks.insert("check",false)
+    let proof=Completion {artifact:"out",author:"maker",by:"reviewer",checks,expires:9,run:"run1",version:"v1"}
+    second.proof=.Some(proof.clone())
+    let q=WorkObservation {group,current:Snapshot {batch,items:[second,row],now:8,protocol:"fmp/readiness/1",revision:1}}
+    let local=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert local.decision=="finish-own" && local.jobs[1].next=="fix-and-recheck"
+    q.unresolved.push(UnresolvedCheck {id:"camera",work:q.current.items[0].work.clone(),check:"check"})
+    let escalation=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert escalation.decision=="assist" && escalation.jobs[1].next=="hold-for-help"
+    assert escalation.jobs[0].next=="work-and-check" && !escalation.permission
+    assert escalation.escalations[0].reason=="unresolved-check"
+    q.unresolved[0].work.run="past"
+    assert report_progress(q)?=="invalid-observation"
+    q.unresolved.clear()
+    q.help.push(HelpRequest {id:"camera",reason:"shared-output"})
+    assert std.json.decode<WorkReport>(report_progress(q)?)?.decision=="assist"
+    q.help.clear()
+    proof.checks.insert("check",true)
+    q.current.items[1].proof=.Some(proof.clone())
+    assert std.json.decode<WorkReport>(report_progress(q)?)?.decision=="observe-saved-work"
+    q.current.items[0].proof=.Some(proof)
+    let done=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert done.ready==2 && done.decision=="verify-combined" && !done.permission
+    q.group.jobs[1].replaceBytes=.Some(80)
+    assert report_progress(q)?=="invalid-observation"
+    let replace=work_orders(q.group,plan_group(q.group) ?? idle_wave("invalid",""))
+    q.current.batch=ownership_binding(q.group,replace)
+    assert std.json.decode<WorkReport>(report_progress(q)?)?.jobs[1].next=="measure-replacement"
+    q.sizes.push(WorkMeasure {id:"camera",baseline:80,remaining:80})
+    let unchanged=std.json.decode<WorkReport>(report_progress(q)?)?
+    assert unchanged.ready==1 && unchanged.jobs[1].next=="finish-replacement"
+    q.sizes[0].remaining=20
+    assert std.json.decode<WorkReport>(report_progress(q)?)?.decision=="verify-combined"
+    q.sizes[0].baseline=800
+    assert report_progress(q)?=="invalid-observation"
+    q.sizes[0].baseline=80
+    q.current.now=9
+    assert std.json.decode<WorkReport>(report_progress(q)?)?.decision=="fix-own"
+    q.group.jobs[1].writes=["other"]
+    assert report_progress(q)?=="invalid-observation"
+}

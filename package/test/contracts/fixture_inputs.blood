@@ -1,0 +1,20 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Read-only setup requests use the existing inventory buffer. No host calls.
+@export("fixture_input")
+pub fn fixture_input(suite:i32,n:i32,mut buffer:[u8]) -> i32 {
+    if n<=0 || n.to_u64()>buffer.len() {return -1}
+    try {
+        let key=std.text.from_utf8_slice(buffer[0..n.to_u64()])?
+        let data=match suite {
+            16|17|18|19|20|56|58|59|60=>std.json.encode(snapshot_samples(suite,key)),
+            49|50|63=>std.json.encode(worker_responses(suite,key)),
+            _=>return -1,
+        }
+        let bytes:[u8]=data
+        if bytes.len()>buffer.len() {return -3}
+        for i in 0..bytes.len() {buffer[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.Malformed {..}=>-2}
+}

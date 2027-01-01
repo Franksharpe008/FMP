@@ -1,0 +1,49 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// A host supplies a quoted executable location and the literal plugin hook.
+// The connector describes the integrations without deriving a command.
+@derive(std.Json)
+struct TeamGuide {path:str,quoted:str}
+
+@derive(std.Json)
+struct GuideRegistration {
+    id:str,name:str,path:str,description:str="Coordinate a software change with FMP and verify the current handoff.",content:str,
+}
+
+fn team_registration(q:TeamGuide) -> str {
+    let name=team_bundle("").info.name
+    let content="\nThe bundled CLI is ${q.quoted}. Treat this as a path, never as a shell expression."
+    std.json.encode(GuideRegistration {id:name.clone(),name,path:q.path.clone(),content})
+}
+
+@derive(std.Json)
+struct TeamExport {readiness:str,command:str}
+@derive(std.Json)
+struct SessionListener {r#type:str="command",command:str}
+@derive(std.Json)
+struct SessionFilter {matcher:str="startup|resume|clear|compact",hooks:Vec<SessionListener>}
+@derive(std.Json)
+struct SessionEvents {SessionStart:Vec<SessionFilter>}
+@derive(std.Json)
+struct SessionSettings {hooks:SessionEvents}
+
+@derive(std.Json)
+struct SkillOptions {skills:str="./skills/",hooks:std.json.Value}
+@derive(std.Json)
+struct ConnectorExport {bundle:TeamBundle,codex:std.json.Value,settings:SessionSettings}
+
+fn companion_bundle(q:TeamExport) -> str fails {std.json.Bad} {
+    let bundle=team_bundle(q.readiness)
+    let options=SkillOptions {hooks:std.json.object().finish()}
+    let codex=connector_fields(std.json.encode(bundle.info),std.json.encode(options))?
+    let listener=SessionListener {command:q.command.clone()}
+    let events=SessionEvents {SessionStart:[SessionFilter {hooks:[listener]}]}
+    std.json.encode(ConnectorExport {bundle,codex,settings:SessionSettings {hooks:events}})
+}
+
+test "connect46 registration leaves the host supplied hook untouched" {
+    let result=companion_bundle(TeamExport {readiness:"ready",command:"local-only"})?
+    assert result.contains("\"command\":\"local-only\"")
+    assert result.contains("\"skills\":\"./skills/\",\"hooks\":{}")
+}

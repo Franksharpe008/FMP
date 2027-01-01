@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
+import {advise} from '../../skills/fmp/scripts/advisor.mjs'
 import {reconcile} from '../../skills/fmp/scripts/reconcile.mjs'
 import {casesFor,plan,sample} from './cases.mjs'
 
@@ -24,18 +25,6 @@ for(const phase of Object.keys(files))for(const row of data[phase]){
  const {batch,issues}=casesFor(row.kind,row.n,seed)
  assert.deepEqual(reconcile(batch).findings,issues)
 }
-let cursor=0
-const stage=(...modes)=>Object.fromEntries(plan.models.map(name=>[name,Object.fromEntries(modes.map(key=>{
- const entry=score.summaries[cursor++]
- for(const k of ['totalMs','medianMs'])entry[k]=+entry[k].toFixed(3)
- return [key,entry]
-}))]))
-const report={}
-for(const phase of Object.keys(plan.stages))report[phase]=stage('plain','guided')
-report.instructionEligible=score.instructionEligible
-report.format=stage('string','object')
-report.transfer=stage('model','adaptive','local')
-report.firstRecovered=score.firstRecovered
-report.followUpNoCall=score.followUpNoCall
-assert.equal(cursor,score.summaries.length)
+for(const entry of score.summaries)for(const key of ['totalMs','medianMs'])entry[key]=+entry[key].toFixed(3)
+const report=advise(464,JSON.stringify({models:plan.models,...score}),32768)
 console.log(JSON.stringify(report,null,2))

@@ -18,6 +18,7 @@ struct Suggestion {
     next: str,
     @std.Json(omit_empty: true) inspiration: Option<CreativePlan> = .None,
     @std.Json(omit_empty: true) coordination: Option<Assignment> = .None,
+    @std.Json(omit_empty:true) teamCheck:Option<WorkPace> = .None,
 }
 
 fn procedure_name(usage: str) -> str {

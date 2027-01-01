@@ -1,14 +1,13 @@
 """FMP authorized isolated Python workflow. Runs trusted programs from a local manifest only."""
-import sys,os,subprocess as sp,hashlib,json,tempfile,ast,re,time
+import sys,os,subprocess as sp,json,tempfile,ast,re,time
 from pathlib import Path
 here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
 import scope24 as src
+from scope24 import pack,digest as freeze,sha
 import owner_graph,feedback,appeal
 def need(ok,cause):
     if not ok:raise ValueError(cause)
-def pack(x):return json.dumps(x,ensure_ascii=False,separators=(',',':'))
-def freeze(x):return hashlib.sha256(pack(x).encode()).hexdigest()
 def command(v):
     need(isinstance(v,list) and v and all(type(s)==str and s for s in v) and Path(v[0]).is_absolute() and os.access(v[0],os.X_OK),'Trusted absolute executable required')
     return v
@@ -23,17 +22,16 @@ def inventory(job):
         need(not set(Path(name).parts)&{'test','tests','testing','.git'} and not p.name.startswith('test_') and not p.name.endswith('_test.py'),'Tests cannot be edited')
         result[name]=p.read_bytes().decode('utf-8')
     return result
-def search(issue,corpus,enhanced=False,node=None):
-    title=src.terms(issue.splitlines()[0])
-    words=title|set(list(dict.fromkeys(i.lower() for i in src.token.findall(issue[:5000]) if i.lower() not in src.stop))[:80])
-    outputs=set(re.findall(r'\b(?:yield|returns?|produce|expect(?:ed)?|should give)\s+[\x60\'"]*([a-z_]\w{2,62})\s*\(',issue[:6000].lower())) if enhanced else set()
-    # A named API in the first line or the subject of a rewrite can be
-    # missing from a shortlist dominated by calls in other files.
-    if enhanced:
-        subject=re.match(r'^(?:[\x60\'"]*([a-z_]\w{2,62})\s*\(|rewrite\s+([a-z_]\w+)\s+(?:as|to)\b)', issue.splitlines()[0].lower())
-        if subject and not re.search(r'Traceback \(most recent call last\)|\.py\s+in\s+\w+\(|File\s+["\x27][^\n]+\.py["\x27],\s*line\s+\d+',issue):
-            outputs.add(subject[1] or subject[2])
-    forms=[kind+k+'(' for k in sorted(outputs)[:5] for kind in ('class ','def ')]
+def search_terms(issue,node,enhanced=False,start=None):
+    if start and (not isinstance(issue,str) or not issue):issue=' '
+    title=issue.splitlines()[0]
+    def lex(s):return re.findall(r'\w+|\s+|.',s.lower()) if start or enhanced else []
+    trace=bool(re.search(r'Traceback \(most recent call last\)|\.py\s+in\s+\w+\(|File\s+["\x27][^\n]+\.py["\x27],\s*line\s+\d+',issue))
+    query=dict(title=src.words(title),body=src.words(issue[:5000]),opening=lex(title),tokens=lex(issue[:6000]))
+    return feedback.policy('repair-opening',dict(query=query,trace=trace,enhanced=bool(enhanced),start=start),node)
+def search(issue,corpus,enhanced=False,node=None,plan=None):
+    plan=plan or search_terms(issue,node,enhanced)
+    title,words,forms=set(plan['title']),plan['words'],plan['forms']
     def observe(name):
         text=corpus[name]
         low=text.lower()
@@ -51,9 +49,7 @@ def anchors(nav,files):
     names=[s.split('.')[-1] for s in nav['symbols'] if re.fullmatch(r'[.\w]{2,100}',s)][:10]
     found=[]
     for name,text in files.items():
-        for node in ast.walk(ast.parse(text)):
-            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)) and node.name in names:
-                found.append([name,node.name,node.lineno])
+        found.extend([name,n.name,n.lineno]for n in src.members(text) if n.name in names)
     need(found,'Diagnosis lacks an existing definition')
     return names,found[:20]
 def conduct(job,log,scratch,cli):
@@ -67,21 +63,23 @@ def conduct(job,log,scratch,cli):
     extra=job.get('challenge') or {}
     options=dict(stages=job.get('retroPlus',[]),signal=job['signal'],challenge=bool(extra),remote='codex-once' in job['worker'],
                               examples='examples' in extra,observations='observations' in extra)
-    modes=policy('start',dict(issue=issue,goal=job['goal'],owner=job['by'],options=options))
-    if 'observations' in extra:appeal.validate(extra['observations'])
+    opened=search_terms(issue,cli[0],start=dict(issue=issue,goal=job['goal'],owner=job['by'],options=options))
+    modes=opened['session']
+    facts=appeal.validated(extra['observations']) if 'observations' in extra else []
     name=job['testPath']
     need(re.fullmatch(r'[a-zA-Z][\w-]*\.(txt|json|py)',name) and name not in job['paths'],'Invalid test path')
     goal,owner=modes['goal'],modes['owner']
     need(goal and owner,'Invalid evidence')
     env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','FMP_')) and k not in ('NODE_OPTIONS','PYTHONPATH','PYTHONHOME')}
-    env.update(FMP_HOME=str(scratch/'state'),FMP_PERSON='conductor',FMP_PROFILE='repair',FMP_PROJECT='isolated',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_TERMINAL_PROMPT='0')
+    env['FMP_HOME']=str(scratch/'state')
+    env.update(opened['env'])
     root=scratch/'work';root.mkdir()
     def run(argv,x=None,codes=(0,),wd=root,timeout=110):
         p=sp.run(argv,text=True,input=pack(x) if x is not None else '',cwd=wd,env=env,capture_output=True,timeout=timeout)
         need(p.returncode in codes,'Process failed: '+str(Path(argv[0]).name)+' '+p.stderr[-220:])
         return p.stdout
     def git(*v):
-        out=run(['git','-c','user.name=FMP','-c','user.email=local@invalid','-c','core.hooksPath=/dev/null',*v])
+        out=run(['git',*opened['git'],*v])
         # A trailing space can be a required context line in a unified diff.
         return out if v[0]=='diff' and '--name-only' not in v else out.strip()
     def commit(label):
@@ -99,13 +97,12 @@ def conduct(job,log,scratch,cli):
         need(src.ticket(inventory(job))==menu,'Assignment sources changed')
     def request(role,payload,schema):
         fresh()
-        reviewer=role=='review'
-        need(log['calls'].count(role)<(1 if role=='diagnose' else job['limit']),'Role budget exhausted')
+        need(role not in log['calls'],'Role budget exhausted')
         log['calls'].append(role)
         packet=dict(role=role,payload=payload,schema=schema)
         packet['token']=freeze([job['contract'],len(log['calls']),packet])
         with tempfile.TemporaryDirectory(dir=scratch) as cwd:
-            result=json.loads(run(job['reviewer' if reviewer else 'worker'],packet,wd=cwd,timeout=190))
+            result=json.loads(run(job['reviewer' if role=='review' else 'worker'],packet,wd=cwd,timeout=190))
         need(result.get('token')==packet['token'] and result.get('role')==role,'Unbound worker reply')
         log['usage'].append(dict(role=role,token=packet['token'],usage=result.get('usage',{})))
         fresh()
@@ -118,7 +115,7 @@ def conduct(job,log,scratch,cli):
         import trace_origin
         origin=trace_origin.locate(job['traceOrigin'],corpus)
         log['traceOrigin']=origin
-    mapping=search(issue,corpus,bool(modes['focus']),cli[0])
+    mapping=search(issue,corpus,node=cli[0],plan=opened['terms'])
     tip=api('focus',mapping,*modes['focus'])
     # Use approved paths only. Give the investigator context around exact hits.
     candidates=[dict(file=c['file'],lines=corpus[c['file']].splitlines(),hits=[h['line'] for h in c['hits']]) for c in tip['candidates']]
@@ -145,22 +142,20 @@ def conduct(job,log,scratch,cli):
     need(set(nav)==set(packet['schema']['properties']),'Unexpected diagnostic response')
     files=src.select(corpus,menu,nav['files'])
     if origin:
-        requested=list(files)
-        anchors(nav,{f:corpus[f] for f in requested+[origin["file"]]})
-        files=trace_origin.reserve(origin,files,nav['cause'])
-        log['traceSelection']=dict(requested=requested,selected=list(files),displaced=[p for p in requested if p not in files])
+        anchors(nav,{f:corpus[f] for f in files+[origin["file"]]})
+        log['traceSelection']=trace_origin.reservation(origin,files,nav['cause'])
+        files=list(log['traceSelection']['selected'])
         nav['symbols']=[origin['owner'],*nav['symbols']]
     query=issue+' '+nav['cause']+' '+nav['approach']
     links=owner_graph.inspect(corpus,files,nav['symbols'],query)
-    for filename,symbols in links:
-        if filename not in files:files.append(filename)
-        nav['symbols'].extend(symbols)
-    if job.get('followImports') is True:
-        imports=owner_graph.imported_owners(corpus,files,nav['symbols'])
-        for filename,symbols in imports:
-            files.append(filename)
+    def expand(rows):
+        for filename,symbols in rows:
+            if filename not in files:files.append(filename)
             nav['symbols'].extend(symbols)
-        log['importedOwners']=imports
+        return rows
+    expand(links)
+    if job.get('followImports') is True:
+        log['importedOwners']=expand(owner_graph.imported_owners(corpus,files,nav['symbols']))
     log['dispatchLinks']=links
     original={f:corpus[f] for f in files}
     need(api('focus',dict(mapping,prior=tip),'--verify')['matched'],'Stale map')
@@ -185,7 +180,8 @@ def conduct(job,log,scratch,cli):
     ctx=dict(task='repair',issue=issue,sources=[dict(file=k,source=v)for k,v in original.items()],selected=files)
     prior=api('repair',ctx,*modes['prepare'])
     guide=plan['context']
-    visible={k:src.focus(v,query,owner_graph.prioritize(v,names,query),guide['budget'])for k,v in original.items()}
+    priorities=owner_graph.priorities(original.values(),names,query)
+    visible={k:src.focus(v,query,hints,guide['budget']) for (k,v),hints in zip(original.items(),priorities,strict=True)}
     if origin:
         f=origin['file']
         log['stage']='context'
@@ -194,28 +190,25 @@ def conduct(job,log,scratch,cli):
             visible[f]=''.join(lines[:guide['head']])+guide['separator']+''.join(lines[guide['start']:guide['stop']])
         visible[f]=trace_origin.include(origin,original[f],visible[f],guide['budget'])
     log['context']={k:dict(chars=len(v),digest=freeze(v))for k,v in visible.items()}
-    recipe=job.get('tactic',{})
-    callers=src.related(corpus,files,names,guide)
     support=owner_graph.support(corpus,files,query)
     log['reading']=[dict(file=k,method=method,digest=freeze(v))for k,method,v in support]
-    editor=dict(readOnly=support,issue=issue,diagnosis=evidence,observedFailure=True,locations=locations,files=visible,callers=callers,tactic=recipe.get('guide',''))
+    editor=dict(readOnly=support,issue=issue,diagnosis=evidence,observedFailure=True,locations=locations,files=visible,
+                callers=src.related(corpus,files,names,guide),tactic=job.get('tactic',{}).get('guide',''))
     schema=json.loads((here/'edit24.json').read_text())
     log['stage']='edit'
     result=request('edit',editor,schema)
     log['proposals'].append(result)
     need(git('rev-parse','HEAD')==before and (root/name).read_text()==job['evidence'],'Workspace changed before edit')
-    hold=result.get('decision')=='hold'
-    step=policy('edit',dict(hold=hold,empty=result.get('edits')==[],count=0 if hold else len(result['edits']),
-                            context=result.get('missing_context'),missing='missing_context' not in result))
+    step=src.edit_plan(result,original)
     if step['stop']:
         log['stage']='context'
         raise ValueError(step['stop'])
-    proposal,updated=src.replacements(src.normalize(result,original),original)
+    proposal,updated=src.replacements(result,original,step['owners'])
     verdict=api('repair',dict(context=ctx,prior=prior,proposal=proposal),modes['check'])
     if 'screen' in verdict:
         log['preflight']={k:verdict[k] for k in ('screen','notes','proposal')}
     need(verdict['action']=='test','No verified replacement')
-    changes={k:src.digest(v) for k,v in updated.items() if v!=original[k]}
+    changes={k:freeze(v) for k,v in updated.items() if v!=original[k]}
     need(changes=={x['file']:x['digest']for x in verdict['updated']} and changes,'Digest mismatch')
     need(any(ast.dump(ast.parse(original[k]))!=ast.dump(ast.parse(updated[k])) for k in changes),'No executable change')
     for f,v in updated.items():
@@ -227,16 +220,15 @@ def conduct(job,log,scratch,cli):
     patch=git('diff','--no-ext-diff',before,head,'--',*changes)
     log.update(stage='target',changes=changes,patch=patch,commit=head)
     green=dev('run','green','repair','--',*target)['check']
-    if green['exit']!=0:
-        log['controlsAfterMiss']=sp.run(base,cwd=root,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=90).returncode==0
-        raise ValueError('Defect remained')
-    # Test the current controls independently before soliciting the review.
-    # Final FMP verification still rechecks the exact reviewed tree.
-    log['stage']='regression'
-    log['controlsBeforeReview']=sp.run(base,cwd=root,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=90).returncode==0
-    need(log['controlsBeforeReview'],'Regression before review')
-    need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Changed before review')
-    challenge=None;questions=[];examples=[]
+    passed=green['exit']==0
+    if passed:log['stage']='regression'
+    control=sp.run(base,cwd=root,env=env,stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=90).returncode==0
+    gate=policy('control',dict(target=passed,control=control))
+    log[gate['field']]=control
+    need(passed and control,gate['reason'])
+    def unchanged(cause):need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),cause)
+    unchanged('Changed before review')
+    challenge=None;observed={}
     if 'challenge' in job:
         # Supplied by the trusted operator for a new recovery only.
         log['stage']='challenge'
@@ -244,37 +236,31 @@ def conduct(job,log,scratch,cli):
         cmd=command(extra['command'])
         need(cmd!=base and cmd!=target,'Challenge needs a separate executable check')
         spec=Path(extra['script'])
-        need(spec.is_absolute() and spec.read_bytes() and hashlib.sha256(spec.read_bytes()).hexdigest()==extra['sha256'],'Stale challenge')
+        need(spec.is_absolute() and spec.read_bytes() and sha(spec.read_bytes())==extra['sha256'],'Stale challenge')
         text=run(cmd+[str(spec)])
-        need(hashlib.sha256(spec.read_bytes()).hexdigest()==extra['sha256'],'Challenge changed')
-        need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Challenge changed implementation')
+        need(sha(spec.read_bytes())==extra['sha256'],'Challenge changed')
+        unchanged('Challenge changed implementation')
         challenge=dict(objection=policy('lines',[extra['objection']])[0],executed=spec.read_text()[:2800],exit=0,proof=freeze([job['contract'],head,changes,extra['sha256'],text]))
-        if 'observations' in extra:
-            if 'examples' in extra:
-                questions,examples=appeal.checked_examples(extra['observations'],extra['examples'],text)
-                log['reviewExamples']=examples
-            else:
-                questions=appeal.questions(extra['observations'],text)
+        if facts:
+            observed=appeal.observe(facts,text,extra.get('examples',...))
+            if observed['examples']:log['reviewExamples']=observed['examples']
             log['observedBehavior']=extra['observations']
         log['challenge']=challenge
     log['stage']='review'
     need(len(patch)<=18000,'Require human review for this diff')
-    if examples:
+    if observed.get('examples'):
         context=appeal.source_context(original,updated,changes)
         log['ownerContext']=freeze(context)
     else:
         context=git('diff','--unified=14',before,head,'--',*changes)[:6500]
     packet=policy('reviewer',dict(red=red['exit'],green=green['exit'],notes=log.get('preflight',{}).get('notes') or [],
-                                issue=issue,patch=patch,sourceContext=context,questions=questions,examples=examples,challenge=challenge))
+                                issue=issue,patch=patch,sourceContext=context,challenge=challenge,**observed))
     review=request('review',**packet)
-    if questions:
-        log['predictions']=review
-        graded=policy('assessment',dict(facts=appeal.facts(extra['observations']),reply=review))
-        review,votes=graded['review'],graded['checks']
-    else:votes=policy('votes',review)['checks']
-    log['review']=review
-    need(git('rev-parse','HEAD')==head and not git('status','--porcelain'),'Work changed during review')
-    for vote in votes:
+    if facts:log['predictions']=review
+    judged=policy('judge',dict(reply=review,facts=facts) if facts else dict(reply=review))
+    log['review']=judged.get('review',review)
+    unchanged('Work changed during review')
+    for vote in judged['checks']:
         ticket=dev('board',read=True)['active'][0]['token']
         need(vote['note'],'Invalid evidence')
         dev('review',token=ticket,**vote)
@@ -286,10 +272,10 @@ def conduct(job,log,scratch,cli):
     ok=(packet['head']==head and packet['base']==before and all(k in packet['patch'] for k in changes)
         and git('diff','--no-ext-diff',before,'--',*changes)==patch
         and not git('status','--porcelain') and (root/name).read_text()==job['evidence']
-        and all(src.digest((root/f).read_text())==v for f,v in changes.items()))
+        and all(freeze((root/f).read_text())==v for f,v in changes.items()))
     need(ok,'Revision, tests or patch changed')
     fresh()
-    dev('branch-review',by='tree-audit',token=packet['token'],note='Current commit and bytes checked against independently reviewed patch',**{'pass':ok})
+    dev('branch-review',token=packet['token'],**judged['audit'],**{'pass':ok})
     dev('finish',decision='keep')
     receipt=dev('handoff',read=True)
     def receive():

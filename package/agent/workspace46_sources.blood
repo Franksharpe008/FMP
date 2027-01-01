@@ -1,0 +1,60 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A registry query can use only a URL produced by the existing public
+// metadata rules. Never pass arbitrary request bodies or headers here.
+namespace agent
+
+@derive(std.Json)
+struct RegistryRows {tasks:Vec<std.json.Value>}
+@derive(std.Json)
+struct PublicPolling {index:u64,url:Option<str>}
+@derive(std.Json)
+struct PollOptions {headers:std.json.Value,credentials:str="omit",redirect:str="error"}
+@derive(std.Json)
+struct RefreshList {jobs:Vec<PublicPolling>,options:PollOptions,timeout:u64,maximum:u64=2097152}
+
+fn plan_refresh(q:WatchQuery,records:RegistryRows) -> str {
+    let raw=source_report(q)
+    let schedule=try {std.json.decode<WatchReport>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let headers=std.json.object()
+    headers.push("User-Agent",probe_text("FMP-version-check"))
+    headers.push("Accept",probe_text("application/json"))
+    let plan=RefreshList {jobs:[],options:PollOptions {headers:headers.finish()},timeout:if q.entry {2000} else {8000}}
+    for index in schedule.refresh {
+        let row=records.tasks[index]
+        let found=metadata_url(RegistryName {kind:proof_string(row,"kind"),name:proof_string(row,"name")})
+        let url=try {std.json.decode<Option<str>>(found)?} catch {std.json.Bad {..}=>.None}
+        plan.jobs.push(PublicPolling {index,url})
+    }
+    std.json.encode(plan)
+}
+
+@derive(std.Json)
+struct AdapterConfig {encoding:str="utf8",maxBuffer:u64=524288,killSignal:str="SIGKILL",shell:bool=false}
+
+@derive(std.Json)
+struct OrderedPair {index:u64,repeat:u64,order:Vec<str>}
+
+@derive(std.Json)
+struct LocalComparison {
+    clear:Vec<str>,steps:Vec<OrderedPair>,options:AdapterConfig,
+    budget:u64=90000,timeout:u64=8000,maximum:u64=4194304,
+}
+
+fn comparison_order(q:WatchChange,records:SourceRegister) -> str {
+    let raw=revise_source(q,records)
+    if q.op!="compare" {return raw}
+    let revision=try {std.json.decode<SourceRevision>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let plan=LocalComparison {clear:revision.change.clear,steps:[],options:AdapterConfig {}}
+    for step in revision.change.steps {
+        let order:Vec<str> = if step.reverse {["seen","baseline"]} else {["baseline","seen"]}
+        plan.steps.push(OrderedPair {index:step.index,repeat:step.repeat,order})
+    }
+    std.json.encode(plan)
+}
+
+test "queue host skips invalid metadata destinations while preserving the refresh failure" {
+    let data="{\"tasks\":[{\"id\":\"one\",\"kind\":\"npm\",\"name\":\"a\",\"baseline\":\"1\",\"hours\":24},{\"id\":\"two\",\"kind\":\"npm\",\"name\":\"../b\",\"baseline\":\"1\",\"hours\":24}],\"now\":123}"
+    let rows=std.json.decode<RefreshList>(workspace46_queue(590,data))?
+    assert rows.jobs[0].url==.Some("https://registry.npmjs.org/a/latest") && rows.jobs[1].url is Option.None
+    assert rows.options.redirect=="error" && rows.options.credentials=="omit"
+}

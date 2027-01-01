@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Validate envelope metadata without copying private text, paths, aliases,
+// revisions or timestamps into the engine. The writer rechecks under lock.
+namespace agent
+
+@derive(std.Json)
+struct CommandEnvelope {
+    kind:str,keys:Option<Vec<str>>,options:Vec<str>,target:bool=false,
+    version:bool=false,bound:bool=false,
+}
+
+fn command_envelope(q:CommandEnvelope) -> str {
+    let write=q.kind=="save" || q.kind=="erase"
+    if write && !q.target {return reject_board("Choose work or person")}
+    let keys=q.keys ?? return reject_board("Unexpected record fields")
+    let layout=review_fields(MemoryFields {kind:q.kind.clone(),keys:keys.clone(),options:q.options.clone()})
+    if layout.starts_with("{\"error\"") {return layout}
+    if write && !q.version {return reject_board("Include previous revision or null on first save")}
+    if q.kind=="record" && (!q.bound || !q.version) {return reject_board("Invalid checkpoint. Review the local record.")}
+    layout
+}
+
+@derive(std.Json)
+struct LessonAliases {present:bool,model:str,environment:str}
+
+fn lesson_aliases(q:LessonAliases) -> str {
+    if !q.present {return reject_board("Set explicit person, model and environment aliases")}
+    if !lesson_id(q.model) || !lesson_id(q.environment) {
+        return reject_board("Use a short model profile without spaces")
+    }
+    "true"
+}
+
+@derive(std.Json)
+struct BlockedLesson {samples:Vec<str> = [],blocked:bool=true}
+@derive(std.Json)
+struct LessonWithdrawal {result:Withdrawal,changes:BlockedLesson}
+
+fn retire_rule(id:str) -> str {
+    let raw=withdraw_lesson(id)
+    let result=try {std.json.decode<Withdrawal>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    std.json.encode(LessonWithdrawal {result,changes:BlockedLesson {}})
+}
+
+test "command host envelope checks preserve field and version error ordering" {
+    let q=CommandEnvelope {kind:"erase",keys:.Some(["other"]),options:["","","",""]}
+    assert command_envelope(q).contains("Choose work or person")
+    q.target=true
+    assert command_envelope(q).contains("Unexpected record fields")
+    q.keys=.Some(["previous"])
+    assert command_envelope(q).contains("Include previous revision")
+    q.version=true
+    assert !command_envelope(q).contains("error")
+}

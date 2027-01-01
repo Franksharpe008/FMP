@@ -1,0 +1,214 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace verification
+
+// Indices refer to the original objects in Node. In particular the mixed
+// slice starts at six even for checkouts with a different example count.
+@derive(std.Json)
+struct FactoryRun {name:str,first:u64,end:u64,limit:u64=200000}
+
+@derive(std.Json)
+struct FactoryReplay {fixtures:Vec<Shift>,limits:Vec<u64>,runs:Vec<FactoryRun>}
+
+fn factory_replay(references:u64) -> FactoryReplay {
+    FactoryReplay {fixtures:shift_cases(),limits:[1,32,5000],runs:[
+        FactoryRun {name:"six reference factories",first:0,end:references},
+        FactoryRun {name:"random mix",first:6,end:406},
+    ]}
+}
+
+@derive(Copy,std.Json)
+struct ReceiptVisit {index:u64,file:bool}
+
+@derive(std.Json)
+struct ReceiptReplay {inputs:Vec<str>,visits:Vec<ReceiptVisit>,startup:str}
+
+// Keep each large input once. The very first receipt is also the startup
+// probe. Both commands see exactly the same text for each transport.
+fn receipt_replay() -> ReceiptReplay {
+    let inputs=receipt_inputs()
+    let visits=Vec.new<ReceiptVisit>()
+    for index in 0..inputs.len() {
+        visits.push(ReceiptVisit {index,file:false})
+        visits.push(ReceiptVisit {index,file:true})
+    }
+    let startup=inputs[0].clone()
+    ReceiptReplay {inputs,visits,startup}
+}
+
+fn replay_plan(work:str) -> SamplePlan {
+    if work!="routing" {return timing_plan(work)}
+    let visits=Vec.new<Visit>()
+    for i in 0..26 {
+        visits.push(Visit {side:i%2,retain:i>=4})
+        visits.push(Visit {side:1-i%2,retain:i>=4})
+    }
+    SamplePlan {visits,passes:1}
+}
+
+// Routing has an even number of samples. Keep both central indices so the
+// mean, like the other medians, uses the unrounded host measurements.
+fn replay_centers(q:TimedPairs) -> str fails {std.json.Bad} {
+    let result=Vec.new<Vec<u64>>()
+    if q.work!="routing" {
+        let indices=center(q)
+        if indices.len==0 {return ""}
+        for i in std.json.decode<Vec<u64>>(indices)? {result.push([i])}
+    } else {
+        if q.samples.len()!=2 {return ""}
+        for row in q.samples {
+            if row.len()!=22 {return ""}
+            let order=Vec.new<u64>()
+            for i in 0..row.len() {
+                if row[i]<0.0 {return ""}
+                order.push(i)
+            }
+            order.sort_by {a,b =>
+                if row[a]<row[b] {std.Ordering.Less}
+                else if row[a]>row[b] {std.Ordering.Greater}
+                else {a.cmp(b)}
+            }
+            result.push([order[10],order[11]])
+        }
+    }
+    std.json.encode(result)
+}
+
+test "reference factories and mixed schedules keep distinct ranges" {
+    let plan=factory_replay(7)
+    assert plan.limits==[1,32,5000] && plan.runs[0].end==7
+    assert plan.runs[1].first==6 && plan.runs[1].end==406 && plan.runs[1].limit==200000
+}
+
+test "receipt visits preserve oversized inputs on both transports" {
+    let plan=receipt_replay()
+    assert plan.startup==plan.inputs[0] && plan.visits.len()==46
+    for i in 0..plan.visits.len() {
+        assert plan.visits[i].index==i/2 && plan.visits[i].file==(i%2==1)
+    }
+}
+
+test "routing uses four warmup pairs and both central samples" {
+    let plan=replay_plan("routing")
+    assert plan.visits.len()==52 && plan.visits[7].side==0 && !plan.visits[7].retain
+    assert plan.visits[8].side==0 && plan.visits[8].retain && plan.visits[51].side==0
+    let a=Vec.new<f64>()
+    let b=Vec.new<f64>()
+    for i in 0..22 {a.push(i.to_f64());b.push((21-i).to_f64())}
+    try {
+        let q=TimedPairs {work:"routing",samples:[a,b]}
+        assert replay_centers(q)?=="[[10,11],[11,10]]"
+        q.samples[0].push(22.0)
+        assert replay_centers(q)?==""
+    } catch {std.json.Bad { .. }=>assert false}
+}
+
+// Any optional idea property originally set to undefined must still be an
+// own property. A missing edit value means assign undefined, not delete.
+@derive(std.Json)
+struct Edit {
+    target:str,index:Option<u64>,key:str,
+    @std.Json(omit_empty:true) value:Option<str> = .None,
+}
+
+fn restore(mut edits:Vec<Edit>,item:Idea,target:str,index:Option<u64>) {
+    if item.excerpt.is_none() {edits.push(Edit {target:target.clone(),index,key:"excerpt"})}
+    if item.fitsBrief.is_none() {edits.push(Edit {target:target.clone(),index,key:"fitsBrief"})}
+}
+
+@derive(std.Json)
+struct Step {edits:Vec<Edit>,reverse:str,retain:bool}
+
+@derive(std.Json)
+struct Exercise {request:Design,steps:Vec<Step>}
+
+fn exercises() -> Vec<Exercise> {
+    let trials=Vec.new<Exercise>()
+    for trial in creative_cases() {
+        let request=trial.request.clone()
+        let edits=Vec.new<Edit>()
+        if request.required is .Some(item) {restore(mut edits,item,"required",.None)}
+        if request.references is .Some(refs) {
+            for i in 0..refs.len() {restore(mut edits,refs[i],"references",.Some(i))}
+        }
+        for i in 0..request.directions.len() {restore(mut edits,request.directions[i],"directions",.Some(i))}
+        let steps=Vec.new<Step>()
+        for change in trial.changes {
+            for i in 0..change.excerpts.len() {
+                edits.push(Edit {target:"directions",index:.Some(change.first+i),key:"excerpt",value:.Some(change.excerpts[i].clone())})
+            }
+            steps.push(Step {edits,reverse:change.reverse.clone(),retain:change.retain})
+            edits=Vec.new<Edit>()
+        }
+        trials.push(Exercise {request,steps})
+    }
+    trials
+}
+
+@derive(std.Json)
+struct Series {name:str,label:str}
+
+@derive(std.Json)
+struct DirectoryReplay {cases:AgentCases,series:Vec<Series>}
+
+fn directory_replay(catalog:Vec<CatalogEntry>) -> DirectoryReplay {
+    DirectoryReplay {cases:agent_cases(catalog),series:[
+        Series {name:"queries",label:"directory queries"},
+        Series {name:"briefs",label:"briefs old vs new and native"},
+        Series {name:"queues",label:"queue cases"},
+        Series {name:"reviews",label:"evidence & receiving policy"},
+        Series {name:"brainstorm",label:"brainstorm"},
+    ]}
+}
+
+@derive(std.Json)
+struct TimedSeries {work:str,count:u64}
+
+@derive(std.Json)
+struct Workload {schedule:SamplePlan,name:str="",label:str=""}
+
+fn workload(q:TimedSeries) -> str {
+    let schedule=replay_plan(q.work)
+    if schedule.passes==0 {return ""}
+    let n=q.count
+    let run=match q.work {
+        "workshop"=>Workload {schedule,name:"shop",label:"medians in ms per ${n} workshop jobs"},
+        "creative"=>Workload {schedule,name:"originality",label:"medians in ms per ${n} fresh comparisons"},
+        "routing"=>Workload {schedule,name:"suggest",label:"median ms per ${n} routing calls"},
+        _=>Workload {schedule},
+    }
+    std.json.encode(run)
+}
+
+fn replay(mode:i32,data:str) -> str fails {std.json.Bad} {
+    if mode==9 {return std.json.encode(factory_replay(std.json.decode<u64>(data)?))}
+    if mode==10 {return std.json.encode(receipt_replay())}
+    if mode==11 {return workload(std.json.decode<TimedSeries>(data)?)}
+    if mode==12 {return replay_centers(std.json.decode<TimedPairs>(data)?)?}
+    if mode==13 {return std.json.encode(directory_replay(std.json.decode<Vec<CatalogEntry>>(data)?))}
+    if mode==14 {return std.json.encode(exercises())}
+    ""
+}
+
+test "all five directory checks run before the routing measurement" {
+    let plan=directory_replay([])
+    let names=Vec.new<str>()
+    for series in plan.series {names.push(series.name.clone())}
+    assert names==["queries","briefs","queues","reviews","brainstorm"]
+    assert plan.cases.briefs.len()==47 && plan.cases.brainstorm.len()==5
+}
+
+test "idea edits restore missing properties and preserve final comparison identities" {
+    let cases=exercises()
+    let trials=0u64
+    let retained=0u64
+    for item in cases {
+        for step in item.steps {
+            trials+=1
+            if step.retain {retained+=1}
+        }
+    }
+    assert trials==2419 && retained==150
+    assert cases[0].steps[1].edits.len()==0 && cases[0].steps[2].reverse=="locked"
+    assert cases[0].steps[3].reverse=="directions" && cases[0].steps[3].retain
+    assert cases[600].steps[1].edits[0].index is .Some(i) && i==1
+}

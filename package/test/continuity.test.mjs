@@ -1,27 +1,11 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
-import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,mkdirSync,chmodSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {isolated,cli} from './contracts.mjs'
+import {mkdirSync,chmodSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
+import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {spawnSync,execFile} from 'node:child_process'
-const cli=resolve('skills/fmp/scripts/fmp.mjs')
-const data={goal:'Check final export',state:'paused',last:'Waveforms aligned',next:'Review the caption',mode:'reviewing',constraints:'Preserve cut'}
-function fixture(t){
-  const cwd=mkdtempSync(join(tmpdir(),'sessions-')),home=join(cwd,'memory')
-  t.after(()=>rmSync(cwd,{recursive:true,force:true}))
-  const env={...process.env,FMP_HOME:home,FMP_PERSON:'alex',FMP_PROJECT:'movie',FMP_HOST:'editor',FMP_MODEL:'lens',FMP_ATTACH_HANDOFF:'0'}
-  const run=(command,input=null,over={},fail=false,dir=cwd)=>{
-    const r=spawnSync(process.execPath,[cli,...command.split(' ')],{cwd:dir,env:{...env,...over},encoding:'utf8',input:typeof input==='string'?input:JSON.stringify(input)})
-    if(fail){assert.notEqual(r.status,0);return r.stderr}
-    assert.equal(r.status,0,r.stderr)
-    return JSON.parse(r.stdout)
-  }
-  return {run,cwd,env,home}
-}
-contracts(73,(t,id)=>{
- const {run,cwd,env,home}=fixture(t)
- const io={run:args=>run(...args),data:()=>data}
+import {execFile} from 'node:child_process'
+isolated(73,({call,cwd,env,home},id,t)=>{
+ const io={run:([cmd,input=null,over])=>call(cmd,input,over)}
  if(id===0)return {...io,submit:items=>Promise.all(items.map(body=>new Promise(resolve=>{
   const p=execFile(process.execPath,[cli,'checkpoint'],{cwd,env},(e,out,err)=>resolve({ok:!e,err}))
   p.stdin.end(JSON.stringify(body))
@@ -58,12 +42,8 @@ contracts(73,(t,id)=>{
  }
 })
 
-contracts(22,(t,id)=>{
- const {run,cwd,env}=fixture(t)
+isolated(22,({call,cwd},id)=>{
  if(id===4){
-  const old=process.env.FMP_HOME
-  process.env.FMP_HOME=env.FMP_HOME
-  t.after(()=>{if(old==null)delete process.env.FMP_HOME;else process.env.FMP_HOME=old})
   return {adapt:async opts=>{
    const {adapt}=await import('../skills/fmp/scripts/adaptive.mjs')
    for(const s of opts.strategies)s.run=(i,event)=>({event:{...event,status:'completed'},answer:s.name})
@@ -72,7 +52,7 @@ contracts(22,(t,id)=>{
  }
  const app=join(cwd,'app')
  return {
-  run:([cmd,input,over,bad,sub])=>run(cmd,input,over,bad,sub?app:cwd),
-  mkdir:()=>mkdirSync(app)??null,cwd:()=>cwd,tmp:tmpdir,iso:n=>new Date(n).toISOString(),data:()=>data
+  run:([cmd,input=null,over,,sub])=>call(cmd,input,over,sub?app:cwd),
+  mkdir:()=>mkdirSync(app)??null,cwd:()=>cwd,tmp:tmpdir,iso:n=>new Date(n).toISOString()
  }
 })

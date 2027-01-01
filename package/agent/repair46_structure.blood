@@ -1,0 +1,57 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host controls AST extraction. Resolve the optional import helper and
+// check its anchoring against the very same lines used for the primary edit.
+namespace agent
+
+@derive(std.Json)
+struct Repair46Structure {
+    site:StructuralSite,roots:Vec<StructuralSite> = [],lines:Vec<str>,
+    prior:Option<std.json.Value> = .None,
+}
+
+fn repair46_structure(q:Repair46Structure) -> str {
+    if q.roots.len()>1 {return reject_board("Ambiguous import roots")}
+    let request=StructuralRequest {site:q.site.clone(),lines:q.lines.clone(),prior:q.prior.clone()}
+    if q.roots.len()==1 {
+        let site=q.roots[0]
+        if q.site.kind!="directory-resolution" || site.kind!="import-root" || site.file!=q.site.file {
+            return reject_board("Ambiguous import roots")
+        }
+        let helper=StructuralRequest {site:site.clone(),lines:q.lines.clone()}
+        let raw=structural_response(helper)
+        let change=try {std.json.decode<SourceChange>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        request.helper=site.owner.clone()
+        request.extra=.Some(change)
+    }
+    structural_response(request)
+}
+
+test "a structural helper must belong to the same selected directory repair" {
+    let site=StructuralSite {kind:"directory-resolution",file:"f.py",owner:"find",line:1,end:1,col:0,names:["root"]}
+    let other=StructuralSite {kind:"import-root",file:"g.py",owner:"path",line:1,end:1,col:0,names:[]}
+    let q=Repair46Structure {site,lines:[],roots:[other]}
+    assert repair46_structure(q).contains("Ambiguous import roots")
+    q.roots=[]
+    assert repair46_structure(q).contains("cause")
+}
+
+// Project just the edges and text needed by the structural recognizers.
+// Empty text selectors request the node itself, otherwise the named field.
+@derive(std.Json)
+struct Repair46Shape {
+    checks:Vec<RepairPattern>,words:Map<str,str>,
+    lists:Vec<str>=["body","orelse","args","keywords","targets","elts","values","generators"],
+    links:Vec<str>=["test","target","value"],
+}
+
+fn repair46_shape(report:str) -> str {
+    let words:Map<str,str> = Map.new()
+    words.insert("If","test")
+    words.insert("For","iter")
+    words.insert("Call","func")
+    words.insert("Name","id")
+    words.insert("arg","arg")
+    for kind in ["FunctionDef","AsyncFunctionDef"] {words.insert(kind.clone(),"name")}
+    for kind in ["ListComp","Expr","List","Return","While"] {words.insert(kind.clone(),"")}
+    std.json.encode(Repair46Shape {checks:structural_checks(report),words})
+}

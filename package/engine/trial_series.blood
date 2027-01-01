@@ -1,0 +1,83 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A saved trial stores the input once per case. Bind each measured pair
+// to its own parent and keep the final fresh case separate from practice.
+namespace firstmove
+
+@derive(std.Json)
+struct GainPair {
+    before:std.json.Value,
+    after:std.json.Value,
+    beforeMs:std.json.Value,
+    afterMs:std.json.Value,
+}
+
+@derive(std.Json)
+struct GainInput {
+    id:str,
+    input:std.json.Value,
+    expected:std.json.Value,
+    runs:Vec<GainPair>,
+}
+
+@derive(std.Json)
+struct GainSeries {scope:str,cases:Vec<GainInput>}
+
+@derive(std.Json)
+struct Unmeasured {
+    state:str="review",
+    allObservedGained:bool=false,
+    next:str="Measure at least three pairs per input with a distinct reserved input before claiming consistent gains.",
+}
+
+fn register_series(q:GainSeries) -> Option<Comparison> {
+    let count=q.cases.len()
+    if count<4 || count>256 {return .None}
+    let repeats=q.cases[0].runs.len()
+    if repeats<3 || repeats>32 {return .None}
+    let roster=Vec.new<GainCase>()
+    let rows=Vec.new<Observation>()
+    for i in 0..count {
+        let item=q.cases[i]
+        if item.runs.len()>repeats || !valid_shift_id(item.id) {return .None}
+        roster.push(GainCase {id:item.id.clone(),input:item.input.clone(),expected:item.expected.clone(),reserved:i+1==count})
+        for k in 0..item.runs.len() {
+            let pair=item.runs[k]
+            rows.push(Observation {id:item.id.clone(),input:item.input.clone(),repeat:(k+1).to_i32(),
+                before:pair.before.clone(),after:pair.after.clone(),beforeMs:pair.beforeMs.clone(),afterMs:pair.afterMs.clone()})
+        }
+    }
+    .Some(Comparison {scope:q.scope.clone(),repeats:repeats.to_i32(),roster,observations:rows})
+}
+
+fn gains_for_series(text:str) -> str {
+    if text=="null" {return std.json.encode(Unmeasured {})}
+    try {
+        let q=std.json.decode<GainSeries>(text)?
+        // Refuse excess expansion before copying a large input into every pair.
+        let remaining=2097152u64
+        for item in q.cases {
+            let bytes=std.json.encode(item.input).len*(item.runs.len()+1)
+            if bytes>remaining {return "oversized"}
+            remaining-=bytes
+        }
+        let plan=register_series(q) ?? return ""
+        if std.json.encode(plan).len>2097152 {return "oversized"}
+        let report=measure_gains(plan) ?? return ""
+        std.json.encode(report)
+    } catch {std.json.Bad {..} => ""}
+}
+
+test "one missing held-out pair stays in the denominator" {
+    let cases=Vec.new<GainInput>()
+    let pair=std.json.decode<GainPair>("{\"before\":true,\"after\":true,\"beforeMs\":4,\"afterMs\":1}")?
+    for i in 0..4 {
+        cases.push(GainInput {id:"case${i}",input:std.json.Value.parse("${i}")?,expected:.Bool {value:true},
+            runs:Vec.filled<GainPair>(if i==3 {2} else {3},pair.clone())})
+    }
+    let t=GainSeries {scope:"audit",cases}
+    let report=std.json.decode<GainReport>(gains_for_series(std.json.encode(t)))?
+    assert report.total==12 && report.wins==11 && !report.allObservedGained
+    assert report.issues.len()==1 && report.issues[0].id=="case3" && report.issues[0].reason=="missing"
+    t.cases[3].id="case1"
+    assert gains_for_series(std.json.encode(t))==""
+}

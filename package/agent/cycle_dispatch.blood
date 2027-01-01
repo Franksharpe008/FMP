@@ -1,0 +1,38 @@
+// Frank Sharpe · MIT. A live cycle can ask for several independent checks.
+// Supply field presence and bounded lengths only, never the jobs themselves.
+namespace agent
+
+@derive(std.Json)
+struct CycleIntake {keys:Vec<str>,goal:u64,brief:u64}
+
+@derive(std.Json)
+struct CycleStep {source:str,result:str}
+
+fn cycle_steps(q:CycleIntake) -> str {
+    let names:Vec<str> = ["brief","concepts","batch","work","adaptation","trials","gains"]
+    let outputs=["inspiration","originality","batch","checked","adaptation","iterations","gains"]
+    for key in q.keys {
+        if key!="goal" && key!="previous" && !names.contains(key) {return reject_board("Unknown cycle field")}
+    }
+    if q.goal==0 || q.goal>360 {return reject_board("Supply a short goal.")}
+    let tasks=Vec.new<CycleStep>()
+    for i in 0..names.len() {
+        if q.keys.contains(names[i]) {tasks.push(CycleStep {source:names[i].clone(),result:outputs[i].clone()})}
+    }
+    if tasks.len()==0 {return reject_board("Supply at least one task.")}
+    if q.keys.contains("brief") && (q.brief==0 || q.brief>4096) {return reject_board("Invalid creative brief")}
+    std.json.encode(tasks)
+}
+
+fn cycle_intake(text:str) -> str {
+    try {cycle_steps(std.json.decode<CycleIntake>(text)?)} catch {std.json.Bad {..} => "invalid-cycle"}
+}
+
+test "live cycles retain stable check order and reject unfamiliar fields before reading a goal" {
+    let q=CycleIntake {keys:["gains","work","goal","batch"],goal:20,brief:0}
+    let steps=std.json.decode<Vec<CycleStep>>(cycle_steps(q))?
+    assert steps.len()==3 && steps[0].source=="batch" && steps[1].result=="checked" && steps[2].source=="gains"
+    q.goal=0
+    q.keys.push("unexpected")
+    assert cycle_steps(q).contains("Unknown cycle field")
+}

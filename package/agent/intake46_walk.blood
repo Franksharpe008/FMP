@@ -1,0 +1,45 @@
+// First Move Protocol · Frank Sharpe · MIT
+// Plan the isolated exercise. The host creates the repository and supplies
+// the test bodies, executables and observed results.
+namespace agent
+
+@derive(std.Json)
+struct IntakeWalkEnv {
+    FMP_PROFILE:str="demo-writer",GIT_CONFIG_GLOBAL:str,
+    GIT_CONFIG_NOSYSTEM:str="1",GIT_TERMINAL_PROMPT:str="0",
+}
+@derive(std.Json)
+struct IntakeWalkStep {@std.Json(flatten:true) step:WalkStep,stage:str,script:str}
+@derive(std.Json)
+struct IntakeWalk {
+    environment:IntakeWalkEnv,flags:Vec<str>,commit:Vec<str>,steps:Vec<IntakeWalkStep>,
+    receiver:str="demo-receiver",permission:bool=false,
+}
+
+fn intake_walk(device:str) -> str fails {std.json.Bad} {
+    if !is_one_of(["/dev/null","\\\\.\\nul"],device) {return "invalid-git-device"}
+    let plan=std.json.decode<WalkPlan>(walkthrough_steps()?)?
+    let steps=Vec.new<IntakeWalkStep>()
+    for step in plan.steps {
+        let stage=if step.args[0]=="run" {step.args[1].clone()} else {""}
+        let script=match stage {
+            "red" | "green"=>"lock.cjs",
+            "baseline" | "verify"=>"before.cjs",
+            ""=>"",
+            _=>{return "invalid-walk-stage"},
+        }
+        steps.push(IntakeWalkStep {step:step.clone(),stage,script})
+    }
+    std.json.encode(IntakeWalk {environment:IntakeWalkEnv {GIT_CONFIG_GLOBAL:device.clone()},
+        flags:["-c","core.hooksPath=${device}"],
+        commit:["-c","user.name=Example","-c","user.email=test@example.invalid","commit","-qm","Example baseline"],
+        steps})
+}
+
+test "the walkthrough restores the original check after testing the repair" {
+    let plan=std.json.decode<IntakeWalk>(intake_walk("/dev/null")?)?
+    let scripts=Vec.new<str>()
+    for item in plan.steps {if item.stage!="" {scripts.push(item.script.clone())}}
+    assert scripts==["before.cjs","lock.cjs","lock.cjs","before.cjs"]
+    assert intake_walk("untrusted")?=="invalid-git-device"
+}

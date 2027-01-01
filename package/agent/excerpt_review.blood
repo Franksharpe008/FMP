@@ -1,0 +1,134 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// These excerpts are observations, never paths, imports or instructions.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct ExcerptRequest {
+    language:str, source:str, candidate:Option<str>,
+    measured:bool, sourceId:str="", candidateId:str="", runtime:str="",
+}
+
+// Preserve the line breaks recognized by the host. Quoted spaces and
+// non-ASCII letters must not accidentally join identifiers on either side.
+fn excerpt_units(source:str) -> str {
+    let text=""
+    for c:u32 in source.chars() {
+        if c==10 || c==13 || c==0x2028 || c==0x2029 {text.push_byte(10)}
+        else if (c>=9 && c<=13) || edge_space(c) {text.push_byte(32)}
+        else if c<128 {text.push_byte(c.to_u8())}
+        else {
+            text.push_byte(127)
+            if c>65535 {text.push_byte(127)}
+        }
+    }
+    text
+}
+
+// Find closing delimiters backwards. A missing quote or an unfinished
+// block comment leaves the original text in place. Each byte is visited
+// a bounded number of times, even on a long run of unmatched openers.
+fn closing_offsets(b:[u8]) -> Vec<u64> {
+    let n=b.len()
+    let stop=Vec.filled<u64>(n,0)
+    let tail=Vec.filled<u64>(n+2,0)
+    for ch in [34u8,39u8,96u8] {
+        let i=n
+        while i>0 {
+            i-=1
+            if b[i]==ch {
+                stop[i]=tail[i+1]
+                tail[i]=i+1
+            } else if b[i]==92 {
+                tail[i]=if i+1<n && b[i+1]!=10 {tail[i+2]} else {0}
+            } else {tail[i]=tail[i+1]}
+        }
+    }
+    let end=0u64
+    let i=n
+    while i>0 {
+        i-=1
+        if i+1<n && b[i]==47 && b[i+1]==42 {
+            // A slash and star cannot share the closing star.
+            stop[i]=tail[i+2]
+        }
+        if i+1<n && b[i]==42 && b[i+1]==47 {end=i+2}
+        tail[i]=end
+    }
+    stop
+}
+
+fn excerpt_body(source:str,hash_comment:bool) -> str {
+    let units=excerpt_units(source)
+    let b:[u8]=units
+    let stop=closing_offsets(b)
+    let i=0u64
+    let result=""
+    let comment=false
+    let space=false
+    while i<b.len() {
+        let ch=b[i]
+        let quoted=stop[i]!=0
+        if quoted {i=stop[i]}
+        else {
+            i+=1
+            if ch==10 {comment=false}
+            if (hash_comment && ch==35) || (!hash_comment && ch==47 && i<b.len() && b[i]==47 && stop[i]==0) {
+                comment=true
+            }
+        }
+        if comment {continue}
+        if quoted || ch==32 || ch==10 {
+            if !space {result.push_byte(32)}
+            space=true
+        } else {
+            space=false
+            if ch<128 {result.push_byte(ch)} else {result.push_byte(127)}
+        }
+    }
+    result
+}
+
+fn checked_excerpt(value:str,hash_comment:bool) -> Option<SourceExcerpt> {
+    if value.len>65536 || !front_nonblank(value) || value.contains("\x00") {return .None}
+    .Some(SourceExcerpt {id:fingerprint(value),text:excerpt_body(value,hash_comment)})
+}
+
+fn excerpt_intake(text:str) -> str {
+    try {
+        let data=std.json.decode<ExcerptRequest>(text)?
+        let issue="Use a short language name."
+        if data.language.len==0 || data.language.len>40 {return reject_board(issue)}
+        let bytes:[u8]=data.language
+        for c in bytes {
+            if !variable_byte(c) && c!=43 && c!=35 && c!=45 && c!=46 {return reject_board(issue)}
+        }
+        let language=std.text.lower(data.language)
+        let hash_comment=language=="python" || language=="ruby"
+        let problem="Provide a short source excerpt."
+        let before=checked_excerpt(data.source,hash_comment) ?? return reject_board(problem)
+        let after:Option<SourceExcerpt> = .None
+        if data.candidate is Option.Some(raw) {
+            after=.Some(checked_excerpt(raw,hash_comment) ?? return reject_board(problem))
+        }
+        let review=SourceReview {language,before,after}
+        if !data.measured {return review_source(review)}
+        let changed="Source, candidate or runtime changed. Measure again."
+        let candidate=review.after ?? return reject_board(changed)
+        if review.before.id==candidate.id || data.sourceId!=review.before.id ||
+            data.candidateId!=candidate.id || data.runtime!=review.language {return reject_board(changed)}
+        std.json.encode(review)
+    } catch {std.json.Bad {..} => "invalid-excerpt"}
+}
+
+test "quoted lookups, multiline comments and line endings stay out of source decisions" {
+    assert excerpt_body("let x=\"a // b\"; // nothing\nrun()",false)=="let x= ; run()"
+    assert excerpt_body("x#for k in a\u{2028}if y in b",true)=="x if y in b"
+    assert excerpt_body("a/**/b/*/c",true)=="a b/*/c"
+    assert excerpt_body("a/*/b*/c",false)=="a c"
+    assert excerpt_body("a /*unfinished",false)=="a /*unfinished"
+    assert excerpt_body("a'it\\'s me' b",false)=="a b"
+    assert excerpt_body("a// /* hidden\nstill hidden */ comment\nb",false)=="a b"
+    assert checked_excerpt("\x00",true) is Option.None
+    assert checked_excerpt("  \r\n",false) is Option.None
+}

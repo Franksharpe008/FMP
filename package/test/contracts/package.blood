@@ -1,5 +1,5 @@
 Package {
     name: "checks"
     entry: "checks.exercise"
-    ffi: Ffi { symbols: ["exercise","case_count","case_list","fmp_call"] }
+    ffi: Ffi { symbols: ["exercise","case_count","case_list","fixture_plan","fixture_input","fmp_call"] }
 }

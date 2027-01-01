@@ -1,0 +1,58 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host assigns temporary keys by exact identity. No token, executable,
+// proposal contents or workspace paths cross the scheduling boundary.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct DispatchBoard {phase:str,current:bool,requested:Vec<u64>,claims:Vec<u64>}
+
+fn dispatch_workers(q:DispatchBoard) -> str {
+    if q.phase!="build" || !q.current {return reject_board("Refresh the current team revision")}
+    let bad="Request one to eight separate assigned tasks"
+    let count=q.requested.len()
+    if count<1 || count>8 {return reject_board(bad)}
+    for i in 0..count {
+        for j in 0..i {
+            if q.requested[i]==q.requested[j] {return reject_board(bad)}
+        }
+    }
+    let order:Vec<u64> = []
+    for key in q.requested {
+        for i in 0..q.claims.len() {
+            if key!=0 && q.claims[i]==key {
+                order.push(i)
+                break
+            }
+        }
+    }
+    if order.len()!=count {return reject_board("Collect proposals only for assigned, unstarted tasks")}
+    std.json.encode(order)
+}
+
+fn worker_selection(text:str) -> str {
+    try {dispatch_workers(std.json.decode<DispatchBoard>(text)?)}
+    catch {std.json.Bad {..}=>reject_board("Invalid worker selection")}
+}
+
+test "dispatch returns board offsets in exact request order, never a partial set" {
+    let q=DispatchBoard {phase:"build",current:true,requested:[2,1],claims:[1,0,2]}
+    assert dispatch_workers(q)=="[2,0]"
+    q.claims[2]=0
+    assert dispatch_workers(q).contains("unstarted")
+    q.requested=[0]
+    assert dispatch_workers(q).contains("unstarted")
+    q.requested=[3,3]
+    assert dispatch_workers(q).contains("separate")
+    q.requested=[1,2,3,4,5,6,7,8]
+    q.claims=q.requested.clone()
+    assert dispatch_workers(q)=="[0,1,2,3,4,5,6,7]"
+    q.requested.push(9)
+    assert dispatch_workers(q).contains("separate")
+    q.current=false
+    assert dispatch_workers(q).contains("revision")
+    q.current=true
+    q.phase="finish"
+    assert dispatch_workers(q).contains("revision")
+    assert worker_selection("{}").contains("Invalid worker")
+}

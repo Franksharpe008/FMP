@@ -1,0 +1,73 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Use the real trial for the negative control, changing only one observation.
+@derive(std.Json)
+struct ReplayCase {id:str,input:std.json.Value,expected:u64,runs:Vec<MethodPair>}
+@derive(std.Json)
+struct ReplayTrial {id:str,tags:Vec<str>,lesson:str,profile:str,cases:Vec<ReplayCase>}
+@derive(std.Json)
+struct ReplayControls {
+    header:str="FMP · First Motion Protocol  /  Frank Sharpe\nSynthetic replays in a disposable project. No model calls.\n",
+    regression:ReplayTrial,unrelated:str="Draft a thank-you note",
+}
+
+fn replay_controls(trial:ReplayTrial) -> str {
+    if trial.cases.len()<2 || trial.cases[1].runs.len()==0 {return "invalid-trial"}
+    let bad=trial.clone()
+    bad.cases[1].runs[0].after=0
+    std.json.encode(ReplayControls {regression:bad})
+}
+
+@derive(std.Json)
+struct ReplayObservation {
+    name:str,title:str,prior:bool,selected:std.json.Value,context:str,lesson:str,
+    fresh:std.json.Value,original:std.json.Value,corrected:std.json.Value,expected:std.json.Value,
+    evidence:MethodPair,
+}
+
+fn evaluate_replay(q:ReplayObservation) -> str {
+    if q.prior || q.selected!=probe_text(q.name) || !q.context.contains(q.lesson) {
+        return reject_board("Unexpected selection")
+    }
+    if q.corrected!=q.expected || q.original==q.corrected {return reject_board("Fresh check failed")}
+    let fresh=std.json.encode(q.fresh)
+    let before=std.json.encode(q.original)
+    let after=std.json.encode(q.corrected)
+    let expected=std.json.encode(q.expected)
+    let lines:Vec<str>=["${q.title}   ${q.evidence.before}/3 → ${q.evidence.after}/3   |   Fresh input ${fresh}",
+        "First move   ${q.lesson}\nOriginal ${before}   Corrected ${after}   Expected ${expected}\n"]
+    std.json.encode(lines)
+}
+
+@derive(std.Json)
+struct ReplayRejection {eligible:bool,decision:std.json.Value}
+
+fn scenario46(action:i32,text:str) -> str {
+    try {
+        if action==710 {return replay_controls(std.json.decode<ReplayTrial>(text)?)}
+        if action==711 {return evaluate_replay(std.json.decode<ReplayObservation>(text)?)}
+        if action==712 {
+            let review=std.json.decode<ReplayRejection>(text)?
+            if review.eligible || review.decision!=probe_text("regression") {return reject_board("Regression missed")}
+            return std.json.encode("A change that fixes one case and breaks another was rejected.")
+        }
+        if action==713 {
+            if std.json.decode<bool>(text)? {return reject_board("Unrelated check selected")}
+            return std.json.encode("No lesson was selected for an unrelated request.")
+        }
+        if action==714 {return replay_shift(std.json.decode<ShiftComparison>(text)?)}
+        "invalid-scenario"
+    } catch {std.json.Bad {..}=>"invalid-scenario"}
+}
+
+test "scenario46 regression needs both a refusal and the regression reason" {
+    let q=ReplayRejection {eligible:false,decision:probe_text("regression")}
+    assert scenario46(712,std.json.encode(q)).contains("was rejected")
+    q.eligible=true
+    assert scenario46(712,std.json.encode(q)).contains("Regression missed")
+    q.eligible=false
+    q.decision=.Null
+    assert scenario46(712,std.json.encode(q)).contains("Regression missed")
+    assert scenario46(713,"true").contains("Unrelated check selected")
+}

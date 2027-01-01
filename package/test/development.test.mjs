@@ -1,12 +1,11 @@
-import {contracts} from './contracts.mjs'
+import {isolated,runCLI} from './contracts.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {join} from 'node:path'
-import {spawnSync} from 'node:child_process'
-import {worktree,cli} from './worktree-fixture.mjs'
-function project(t){
+import {worktree} from './worktree-fixture.mjs'
+function project({settings,timeout},i,t){
  const {git,write,save,opts:{cwd:root,env}}=worktree(t,'')
- Object.assign(env,{FMP_PERSON:'tester',FMP_PROFILE:'writer',FMP_PROJECT:'test'})
+ Object.assign(env,settings)
  write('sum.cjs','module.exports=(a,b)=>a-b');write('legacy.cjs',"require('node:assert').equal(require('./sum.cjs')(1,0),1)")
  save('base')
  const roles={peer:{FMP_PROFILE:'peer'},receiver:{FMP_PROFILE:'next-agent'},person:{FMP_PERSON:'different'},project:{FMP_PROJECT:'another'}}
@@ -17,10 +16,7 @@ function project(t){
    args=[...args,'--',process.execPath,file]
   }
   const argv=args[0]==='start'?args:['dev',...args]
-  const p=spawnSync(process.execPath,[cli,...argv],{cwd:root,encoding:'utf8',input:JSON.stringify(input),env:{...env,...roles[role]},timeout:10000})
-  if(p.error)throw p.error
-  assert.notEqual(p.status,null)
-  return {status:p.status,stderr:p.stderr,body:p.status===0?JSON.parse(p.stdout):null}
+  return runCLI(argv,JSON.stringify(input),{cwd:root,env:{...env,...roles[role]},timeout})
  }
  // The fixture owns the source bytes and every executable the tests can launch.
  const sum=body=>()=>{write('sum.cjs',body);return true}
@@ -36,4 +32,4 @@ function project(t){
   extra:()=>{write('new-file','unreviewed');return true}
  }
 }
-contracts(15,project)
+isolated(15,project)

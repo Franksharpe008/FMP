@@ -25,7 +25,7 @@ fn dev_error(command:std.json.Value,alternatives:Vec<str>) needs {Api} fails {st
 }
 
 fn dev_status() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
-    accepted("call",dev_cli(["status"]))?
+    dev_result(dev_cli(["status"]))?
 }
 
 fn dev_revision() -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
@@ -37,7 +37,7 @@ fn dev_send(action:str,body:std.json.Value) -> std.json.Value needs {Api} fails 
 }
 
 fn dev_event(action:str,body:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
-    let _=accepted("call",dev_send(action,body)?)?
+    let _=dev_result(dev_send(action,body)?)?
 }
 
 fn dev_run(phase:str,check:str,signal:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
@@ -49,11 +49,11 @@ fn dev_run(phase:str,check:str,signal:str) -> std.json.Value needs {Api} fails {
 }
 
 fn dev_check(phase:str,check:str,signal:str) needs {Api} fails {std.Malformed,std.json.Bad} {
-    let _=accepted("call",dev_run(phase,check,signal)?)?
+    let _=dev_result(dev_run(phase,check,signal)?)?
 }
 
 fn dev_plan(design:std.json.Value,tasks:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
-    accepted("call",design)?
+    dev_result(design)?
     dev_event("plan",review_member("tasks",tasks))?
     dev_event("approve",review_member("by",proof_string("owner")))?
     dev_check("baseline","suite","")?
@@ -87,13 +87,13 @@ fn dev_check_task(state:str) needs {Api} fails {std.Malformed,std.json.Bad} {
 }
 
 fn dev_guides() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let catalog=accepted("call",dev_cli(["catalog"]))?
+    let catalog=dev_result(dev_cli(["catalog"]))?
     let skills=field(catalog,"skills")?
     if proof_length(skills)?!=15 {return false}
     expect(catalog,"version","\"7.1.0\"")?
     for i in 0..15 {
         let guide=dev_cli(["guide",proof_text(at_index(skills,i)?)?])
-        let body=field(accepted("call",guide)?,"text")?
+        let body=field(dev_result(guide)?,"text")?
         if proof_text(body)?.utf16_count()<=100 {return false}
     }
     dev_error(dev_input(["guide","../LICENSE"],.Null)?,["unknown"])?
@@ -102,22 +102,22 @@ fn dev_guides() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
 }
 
 fn dev_accounts(design:std.json.Value,task:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let start=accepted("call",dev_input(["start"],proof_string("help"))?)?
+    let start=dev_result(dev_input(["start"],proof_string("help"))?)?
     if proof_text(field(start,"context")?)?.contains("FMP development") {return false}
-    accepted("call",design)?
-    let next=accepted("call",dev_as(dev_input(["start"],proof_string("continue"))?,"peer")?)?
+    dev_result(design)?
+    let next=dev_result(dev_as(dev_input(["start"],proof_string("continue"))?,"peer")?)?
     if !proof_text(field(next,"context")?)?.contains("FMP development") {return false}
     let stale=changed(review_member("tasks",vector([task.clone()])),"revision","0")?
     dev_error(dev_input(["plan"],stale)?,["stale"])?
     for role in ["person","project"] {
-        expect(accepted("call",dev_as(dev_input(["status"],.Null)?,role)?)?,"phase","\"idle\"")?
+        expect(dev_result(dev_as(dev_input(["status"],.Null)?,role)?)?,"phase","\"idle\"")?
     }
     true
 }
 
 fn dev_isolation() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     let before=invoke("head",.Null)?
-    let isolated=accepted("call",dev_cli(["isolate","trial"]))?
+    let isolated=dev_result(dev_cli(["isolate","trial"]))?
     if before!=invoke("head",.Null)? {return false}
     if invoke("present",field(isolated,"path")?)?!=(std.json.Value.Bool {value:true}) {return false}
     if invoke("changes",.Null)?!=proof_string("") {return false}
@@ -136,10 +136,10 @@ fn dev_dependencies(design:std.json.Value,job:std.json.Value) needs {Api} fails 
     more=changed(more,"depends","[\"add\"]")?
     dev_plan(design,vector([job.clone(),docs,more]))?
     expect(dev_status()?,"ready","[\"add\",\"docs\"]")?
-    let packet=accepted("call",dev_cli(["packet","docs"]))?
+    let packet=dev_result(dev_cli(["packet","docs"]))?
     expect(field(packet,"task")?,"id","\"docs\"")?
     dev_error(dev_input(["packet","more"],.Null)?,["ready"])?
-    expect(accepted("call",dev_cli(["diagnose"]))?,"phase","\"build\"")?
+    expect(dev_result(dev_cli(["diagnose"]))?,"phase","\"build\"")?
 }
 
 fn dev_diagnosis() needs {Api} fails {std.Malformed,std.json.Bad} {
@@ -155,7 +155,7 @@ fn dev_diagnosis() needs {Api} fails {std.Malformed,std.json.Bad} {
     let conflict=std.json.Value.parse("{\"id\":\"add\",\"stage\":\"spec\",\"by\":\"builder\",\"pass\":true,\"note\":\"ok\"}")?
     dev_error(dev_send("review",conflict)?,["different reviewer"])?
     dev_approve()?
-    expect(accepted("call",dev_cli(["diagnose"]))?,"testsFailed","1")?
+    expect(dev_result(dev_cli(["diagnose"]))?,"testsFailed","1")?
 }
 
 fn development_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
@@ -207,9 +207,9 @@ fn development_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.B
         dev_green()?
         dev_approve()?
         dev_check("verify","suite","")?
-        let receipt=accepted("call",dev_cli(["handoff"]))?
+        let receipt=dev_result(dev_cli(["handoff"]))?
         let verify=dev_input(["verify-handoff"],receipt)?
-        expect(accepted("call",dev_as(verify,"receiver")?)?,"matched","true")?
+        expect(dev_result(dev_as(verify,"receiver")?)?,"matched","true")?
         dev_error(dev_input(["verify-handoff"],changed(receipt,"tree","\"wrong\"")?)?,["mismatch"])?
         invoke("negative",.Null)?
         dev_error(verify,["stale"])?

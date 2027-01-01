@@ -1,0 +1,64 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host rejects spawn failures and missing exit codes. A refused
+// request must exit unsuccessfully even if stderr contains the right text.
+namespace checks
+
+@derive(Copy)
+enum CliOutput { Refusal, Text, Document }
+
+fn cli_observed(reply:std.json.Value,expected:CliOutput) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    let status=field(reply,"status")?.as_i64() ?? fail std.Malformed {at:740}
+    let failed=expected is CliOutput.Refusal
+    if (status!=0)!=failed {fail std.Malformed {at:741}}
+    if failed {return field(reply,"stderr")?}
+    let output=field(reply,"stdout")?
+    if expected is CliOutput.Text {return output}
+    std.json.Value.parse(qa_text(output)?)?
+}
+
+fn checkpoint_input() -> std.json.Value {
+    let data=std.json.object()
+    data.push("goal",proof_string("Check final export"))
+    data.push("state",proof_string("paused"))
+    data.push("last",proof_string("Waveforms aligned"))
+    data.push("next",proof_string("Review the caption"))
+    data.push("mode",proof_string("reviewing"))
+    data.push("constraints",proof_string("Preserve cut"))
+    data.finish()
+}
+
+fn memory_cli(args:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let failed=args.len()>3 && at_index(args,3)?.as_bool()==.Some(true)
+    cli_observed(invoke("run",args)?,if failed {.Refusal} else {.Document})?
+}
+
+fn memory_command(literal:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    memory_cli(std.json.Value.parse(literal)?)?
+}
+
+fn method_sample(spec:std.json.Value) -> std.json.Value fails {std.Malformed} {
+    let row=std.json.object()
+    row.push("family",field(spec,"family")?)
+    row.push("version",proof_string("v1"))
+    row.push("input",vector([proof_string("ABC "),proof_string("AbC"),proof_string(""),proof_string(" z")]))
+    row.push("expected",vector([proof_string("abc"),proof_string("z")]))
+    row.finish()
+}
+
+// The suite and companion commands may return an empty body. A nonempty
+// body must still be a JSON document, including for an expected failure.
+fn suite_output(op:str,request:std.json.Value,status:u64) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let result=invoke(op,request)?
+    same(result,"status",std.json.Value.from_u64(status))?
+    let output=qa_text(field(result,"stdout")?)?
+    if output.len==0 {return .Null}
+    std.json.Value.parse(output)?
+}
+
+fn checked_output(result:std.json.Value) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    cli_observed(result,.Document)?
+}
+
+fn dev_result(request:std.json.Value) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    checked_output(invoke("call",request)?)?
+}

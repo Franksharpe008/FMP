@@ -1,0 +1,59 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The installed launcher opts into the reviewed local modes. Keep the
+// public CLI defaults intact. Only exact argument vectors may be rewritten.
+namespace agent
+
+fn launch_route(args:Vec<str>) -> str {
+    if args.len()<2 || args.len()>3 || args[0]!="dev" {return ""}
+    let pair=args.len()==2
+    let flag=if pair {""} else {args[2].clone()}
+    match args[1] {
+        "focus" if pair=>"--rank",
+        "focus" if flag=="--verify"=>"--rank-verify",
+        "repair" if pair=>"--lean",
+        "repair" if flag=="--check"=>"--screen",
+        "evolve" if flag=="--adapt"=>"--adapt-local",
+        _=>"",
+    }
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct JobHeader {object:bool,sealed:bool,configured:bool,empty:bool}
+
+fn launch_defaults(q:JobHeader) -> str {
+    if !q.object || q.sealed {return reject_board("Expected an unsealed job object")}
+    if q.configured {return std.json.encode("")}
+    let defaults:Vec<str> = ["diagnosis","repair","recovery"]
+    let stages=std.json.encode(defaults)
+    let separator=if q.empty {""} else {","}
+    std.json.encode("\"retroPlus\":${stages}${separator}")
+}
+
+fn launcher_policy(action:i32,text:str) -> str {
+    try {
+        if action==581 {return std.json.encode(launch_route(std.json.decode<Vec<str>>(text)?))}
+        launch_defaults(std.json.decode<JobHeader>(text)?)
+    } catch {std.json.Bad {..}=>"invalid-launcher"}
+}
+
+test "the launcher never interprets a compound argument as a local switch" {
+    assert launch_route(["dev","focus"])=="--rank"
+    assert launch_route(["dev","repair","--check"])=="--screen"
+    assert launch_route(["dev","evolve","--adapt"])=="--adapt-local"
+    assert launch_route(["dev","focus --verify"])==""
+    assert launch_route(["dev","repair",""])==""
+    assert launch_route(["dev","repair","--check","again"])==""
+    assert launch_route(["dev","conduct","--run"])==""
+}
+
+test "explicit choices survive and sealed jobs cannot receive defaults" {
+    let input=JobHeader {object:true,sealed:false,configured:true,empty:false}
+    assert launch_defaults(input)=="\"\""
+    input.configured=false
+    assert std.json.decode<str>(launch_defaults(input))?.ends_with(",")
+    input.empty=true
+    assert !std.json.decode<str>(launch_defaults(input))?.ends_with(",")
+    input.sealed=true
+    assert launch_defaults(input).contains("unsealed")
+}

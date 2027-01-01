@@ -1,0 +1,44 @@
+// Frank Sharpe · MIT. Only equality observations cross the boundary.
+// Each row carries the region, old amount, exception and two independent
+// proposal comparisons. The final slot represents a wrong proposal length.
+namespace agent
+
+fn rate_check(rows:[u8],mut output:[u8]) -> i32 {
+    let size=rows.len()
+    if size==0 || size>10001 || output.len()<size || rows[size-1]>1 {return -1}
+    let n=size-1
+    let repaired=rows[n]
+    for i in 0..n {
+        let flags=rows[i]
+        if flags>31 {return -1}
+        let regional=(flags & 1)!=0
+        let same_price=(flags & 2)!=0
+        let protected=(flags & 4)!=0
+        let use_new=regional && same_price && !protected
+        output[i]=if use_new {1u8} else {0u8}
+    }
+    // Independently check the selected result against the original row,
+    // even after a discrepancy in the proposal has forced a repair.
+    for i in 0..n {
+        let expected=if (rows[i] & 7)==3 {1u8} else {0u8}
+        if output[i]!=expected {return -2}
+        let match_bit=if expected==0 {8u8} else {16u8}
+        if (rows[i] & match_bit)==0 {repaired=1}
+    }
+    output[n]=repaired
+    size.to_i32()
+}
+
+test "a protected row cannot take the new amount even if it was at the old price" {
+    let rows:[u8;4]=[19,15,8,0]
+    let result:[u8;4]=[0,0,0,0]
+    assert rate_check(rows,mut result)==4
+    assert result[0]==1 && result[1]==0 && result[2]==0 && result[3]==0
+    rows[1]=23
+    assert rate_check(rows,mut result)==4 && result[3]==1
+    rows[1]=15
+    rows[3]=1
+    assert rate_check(rows,mut result)==4 && result[3]==1
+    rows[2]=32
+    assert rate_check(rows,mut result)<0
+}

@@ -1,0 +1,187 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Inspect the smallest complete lines touched by a replacement. Compare raw
+// UTF-16 units before folding non-ASCII identifiers or discarding shared lines.
+namespace agent
+
+@derive(Copy,std.Json)
+struct ScreenCut {left:u64=0,right:u64=0}
+
+fn screen_lexical(raw:[u8]) -> str {
+    let text=""
+    let i=0u64
+    while i<raw.len() {
+        let c=raw[i].to_u32()+raw[i+1].to_u32()*256
+        i+=2
+        if (c>=9 && c<=13) || (c>=32 && c<=126) {text.push_byte(c.to_u8())}
+        else if c==0x2028 || c==0x2029 {text.push_byte(13)}
+        else if edge_space(c) {text.push_byte(11)}
+        else {text.push_byte(63)}
+    }
+    text
+}
+
+// Ignore unchanged lines inside broad edits. Compare whole lines, including
+// indentation and CR. A repeated new line still appears once per occurrence.
+fn screen_difference(raw:[u8],other:[u8]) -> str {
+    let have=Set.new<str>()
+    let i=0u64
+    while i<=other.len() {
+        let end=repair_find(other,b"\n\x00",i)
+        have.insert(std.enc.base64_str(other[i..end],.Standard))
+        i=end+2
+    }
+    let result=""
+    let first=true
+    i=0
+    while i<=raw.len() {
+        let end=repair_find(raw,b"\n\x00",i)
+        let line=raw[i..end]
+        if !have.contains(std.enc.base64_str(line,.Standard)) {
+            if !first {result.push_byte(10)}
+            result.push(screen_lexical(line))
+            first=false
+        }
+        i=end+2
+    }
+    result
+}
+
+fn stacked_properties(text:str) -> bool {
+    let bytes:[u8]=text
+    let i=0u64
+    while i<text.len {
+        let pos=text.find_sub_in(i,text.len,"@property") ?? break
+        i=pos+9
+        let next=retro_skip_space(bytes,i)
+        if next>i && edit_is(text,next,"@property") {return true}
+    }
+    false
+}
+
+fn returned_branches(text:str) -> bool {
+    let data:[u8]=text
+    let i=retro_skip_space(data,0)
+    if !edit_is(text,i,"if") {return false}
+    let colon=text.find_sub_in(i+2,text.len,"\n") ?? text.len
+    i+=2
+    while i<colon {
+        let at=text.find_sub_in(i,colon,":") ?? break
+        i=at+1
+        let r=retro_skip_space(data,i)
+        if !edit_at(text,r,"return") || r+6>=text.len || !issue_space(data[r+6]) {continue}
+        let start=r+7
+        let pos=start
+        while pos<text.len && data[pos]==10 {pos+=1}
+        if pos==text.len {continue}
+        let next=retro_skip_space(data,pos)
+        let last=text.find_sub_in(next,text.len,"\n") ?? text.len
+        let stop=retro_skip_space(data,last)
+        let k=pos+1
+        while k<=stop && k<text.len {
+            if edit_at(text,k,"else:") && edit_is(text,retro_skip_space(data,k+5),"return") {return true}
+            k+=1
+        }
+    }
+    false
+}
+
+fn screen_lines(old:[u8],now:[u8],issue:str,q:ScreenCut) -> str {
+    let step=2u64
+    if std.bytes.eq(old,now) {return "[]"}
+    let size=std.num.min(old.len(),now.len())
+    if q.left>size/step || q.right>size/step {return "invalid-screen"}
+    let a=q.left*step
+    let b=q.right*step
+    while a<size && std.bytes.eq(old[a..a+step],now[a..a+step]) {a+=step}
+    b=std.num.min(b,size-a)
+    while b<size-a && std.bytes.eq(old[old.len()-b-step..old.len()-b],now[now.len()-b-step..now.len()-b]) {b+=step}
+    // lastIndexOf('\n', -1) also examines index zero.
+    let start=if a==0 && old.len()>0 {step} else {a}
+    while start>0 && (old[start-step]!=10 || old[start-1]!=0) {start-=step}
+    let end=repair_find(old,b"\n\x00",old.len()-b)
+    let left=old[std.num.min(start,end)..end]
+    let stop=repair_find(now,b"\n\x00",now.len()-b)
+    let right=now[std.num.min(start,stop)..stop]
+    let broad=left.len()+right.len()>2400*step
+    let removed=if broad {screen_difference(left,right)} else {screen_lexical(left)}
+    let added=if broad {screen_difference(right,left)} else {screen_lexical(right)}
+    let pad=360*step
+    let context=screen_lexical(now[if start>pad {start-pad} else {0u64}..std.num.min(now.len(),now.len()-b+pad)])
+    let descriptor=stacked_properties(context)
+    let examples=now.len()<=2048*step && issue.contains("assert ")
+    let references=capped_range(added,true) || changed_functions(added).len()>0
+    let before=if descriptor || references {screen_lexical(old)} else {""}
+    let after=if references || examples {screen_lexical(now)} else {""}
+    let captures=ChangeCaptures {descriptor,original:descriptor && stacked_properties(before),branches:returned_branches(removed)}
+    review_change(captures,EditViews {removed,added,context,old:before,now:after,issue:if examples {issue.clone()} else {""}})
+}
+
+fn screen_change(text:str) -> str {
+    let parts=text.split("\x00")
+    if parts.len()!=4 {return "invalid-screen"}
+    let q=try {std.json.decode<ScreenCut>(parts[0])?} catch {std.json.Bad {..}=>{return "invalid-screen"}}
+    let issue:[u8]=parts[3]
+    for c in issue {if c>127 {return "invalid-screen"}}
+    let old=repair_text(parts[1]) ?? return "invalid-screen"
+    let now=repair_text(parts[2]) ?? return "invalid-screen"
+    screen_lines(old,now,parts[3],q)
+}
+
+test "repair host checks exact deltas, duplicate context and independent branches" {
+    assert returned_branches("if x: return 1\nelse: return 2")
+    assert !returned_branches("if x: return 1\nelse: returns")
+    assert stacked_properties("@property\n  @property")
+    assert !stacked_properties("@property\n  @property_name")
+    assert screen_difference(b"\n\x00a\x00\n\x00b\x00\n\x00b\x00",b"\n\x00a\x00")=="b\nb"
+    assert screen_lexical(b"\x3d\xd8\x21\xde\x28\x20\x00\x30")=="??\r\x0b"
+}
+
+// Run preflight against exactly the bytes accepted by the replacement
+// engine. Neither warnings nor a clean screen substitute for the tests.
+@derive(std.Json)
+struct ScreenInput {proposal:RepairProposal,issue:Option<str> = .None}
+@derive(std.Json)
+struct ScreenReason {file:str,reason:str}
+@derive(std.Json)
+struct ScreenedRepair {
+    action:str="test",screen:str="test",permission:bool=false,
+    notes:Vec<ScreenReason> = [],updated:Vec<RepairText>,
+}
+
+fn screen_proposal(q:ScreenInput) -> str {
+    let raw=repair_proposal(q.proposal)
+    let report=q.issue ?? return raw
+    let reply=try {std.json.decode<RepairCheck>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    if reply.action!="test" {return raw}
+    let topic:[u8]=report
+    for c in topic {if c>127 {return "invalid-screen"}}
+    let cut=ScreenCut {left:reply.left,right:reply.right}
+    let decision=ScreenedRepair {updated:reply.updated.clone()}
+    for change in reply.updated {
+        let original=for file in q.proposal.originals {
+            if file.file==change.file {break file.text.clone()}
+        } else {return "invalid-screen"}
+        let old=repair_text(original) ?? return "invalid-screen"
+        let now=repair_text(change.text) ?? return "invalid-screen"
+        let notes=screen_lines(old,now,report,cut)
+        let reasons=try {std.json.decode<Vec<str>>(notes)?} catch {std.json.Bad {..}=>{return "invalid-screen"}}
+        for reason in reasons {
+            decision.screen="revise"
+            decision.notes.push(ScreenReason {file:change.file.clone(),reason:reason.clone()})
+        }
+    }
+    std.json.encode(decision)
+}
+
+test "repair host reports warnings on the accepted replacement only" {
+    let before=std.enc.base64_str(b"x\x00",.Standard)
+    let after=std.enc.base64_str(b"y\x00",.Standard)
+    let proposal=RepairProposal {decision:"propose",expected:true,preserve:true,missing:false,count:1,
+        originals:[RepairText {file:"m.py",text:before.clone()}],
+        edits:[Replacement {file:"m.py",before,after}]}
+    let q=ScreenInput {proposal,issue:.Some("")}
+    let ok=std.json.decode<ScreenedRepair>(screen_proposal(q))?
+    assert !ok.permission && ok.screen=="test" && ok.notes.len()==0
+    q.proposal.edits[0].before=q.proposal.edits[0].after.clone()
+    assert screen_proposal(q).contains("unique current anchor")
+}

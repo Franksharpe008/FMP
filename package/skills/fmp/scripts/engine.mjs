@@ -1,12 +1,11 @@
 // FMP · First Motion Protocol · Frank Sharpe · MIT
 import core from './core.cjs'
-import {shopCall} from './advisor.mjs'
+import {shopCall,need} from './advisor.mjs'
 import batchChecks from './batch.cjs'
 import {choose,label,profile,validate} from './intent.mjs'
 import {memoryPolicy as check} from './memory-port.mjs'
 import {createHash} from 'node:crypto'
 export const digest = data => createHash('sha256').update(data).digest('hex')
-const need = (ok, msg) => { if (!ok) throw Error(msg) }
 const view = (at,n) => new Int32Array(core.memory.buffer,at,n)
 function block(values, run) {
   const n = values.length, bytes = Math.max(n*4,16)
@@ -32,6 +31,8 @@ function key(v,depth=0) {
   need(v===null || ['boolean','string'].includes(typeof v) || Number.isFinite(v),'Expected a JSON result')
   return JSON.stringify(v)
 }
+// Do not let Wasm coerce a string, boolean or null into a measurement.
+const clock=v=>typeof v==='number'?v:NaN
 export {profile,validate}
 export function assess(trial) {
   validate(trial)
@@ -42,8 +43,9 @@ export function assess(trial) {
   const encode=numbers(),rows=[],reserved=[]
   const micros=v=>{
     if(v==null)return 0
-    need(Number.isFinite(v)&&v>0,'Invalid time')
-    return v>100000?0:Math.round(v*1000)
+    const n=core.sample_ms(clock(v))
+    need(n>=0,'Invalid time')
+    return n
   }
   function pack(c,out){
     const point={id:label(c.id),input:0}
@@ -75,9 +77,14 @@ export function brief(card) {
   return check(106,{mode:'brief',withLesson:!!card}).join(card?(JSON.stringify(card.lesson)??''):'')
 }
 
+function decision(gate,code){
+  let text='',unit
+  while((unit=core.decision_char(gate,code,text.length)))text+=String.fromCharCode(unit)
+  return text
+}
+const bit=v=>v===true?1:v===false?0:-1
 export function creativeReview(openAxes, matchingAxes, repeated, fits) {
-  const code=core.creative_review(openAxes,matchingAxes,+repeated,fits===true?1:fits===false?0:-1)
-  return ['clear','revise','review'][code]??'review'
+  return decision(1,core.creative_review(openAxes,matchingAxes,+repeated,bit(fits)))
 }
 
 // Each revision gets its own word dictionary. The only durable cache is the
@@ -106,15 +113,13 @@ export function recordIndex(batch){
 
 export function studioGate(status,passed,required,failures,uncertain){
   const match=status==='revise'?1:status==='no overlap flagged'?0:2
-  return ['ready for human review','revise','needs evidence'][core.studio_gate(match,passed,required,failures,uncertain)]??'needs evidence'
+  return decision(2,core.studio_gate(match,passed,required,failures,uncertain))
 }
 
 export const stableJSON=value=>key(value)
 
 export function canReuse(pure,matching,verified,buildMs,overheadMs){
-  if(![buildMs,overheadMs].every(x=>Number.isFinite(x)&&x>=0&&x<=1e6))return false
-  return core.reuse(+(pure===true),+(matching===true),+(verified===true),
-    Math.round(buildMs*1000),Math.ceil(overheadMs*1000))===1
+  return core.reuse_ms(pure===true,matching===true,verified===true,clock(buildMs),clock(overheadMs))===1
 }
 
 // The host supplies observed tool results. Generated claims never count as events.
@@ -122,36 +127,40 @@ export function completion({attempt,tool,inputDigest},event,answerOK){
   need([attempt,tool].every(s=>typeof s==='string'&&s.trim())&&typeof inputDigest==='string'&&/^[\da-f]{64}$/.test(inputDigest),'Missing attempt, tool or input digest')
   const code=core.evidence_gate(+(event?.tool===tool),+(event?.attempt===attempt),
     +(event?.inputDigest===inputDigest),+(event?.status==='completed'),+(answerOK===true))
-  return {accepted:code===0,reason:['verified','missing tool event','different attempt','input changed','tool failed','answer failed'][code]??'invalid evidence'}
+  return {accepted:code===0,reason:decision(3,code)}
 }
 
 // Exact comparisons only. Refuse incomplete rows, including numeric identifiers.
 export function restartFlags(rows){
   need(Array.isArray(rows)&&rows.length>0&&rows.length<=50000,'Supply 1–50000 restart rows')
-  const encode=numbers()
-  return Array.from(rows,row=>{
-    need(Array.isArray(row)&&row.length===4&&Array.from(row).every(x=>typeof x==='string'&&x.trim()&&x.length<=512),'Each restart row requires four string identifiers')
-    const status=core.restart_diff(encode(row[0]),encode(row[1]),encode(row[2]),encode(row[3]))
-    need(status===0||status===1,'Invalid observation')
-    return status===1
+  const id=numbers(),data=new Int32Array(5*rows.length)
+  let at=0
+  pack: for(const row of rows){
+    if(!Array.isArray(row)||row.length!==4)break
+    const width=at++
+    for(let i=0;i<4;i++){
+      const x=row[i]
+      if(typeof x!=='string'||!x.trim())break pack
+      data[width]=Math.max(data[width],x.length)
+      data[at++]=id(x)
+    }
+  }
+  return block(data,(p,n)=>{
+    const count=core.restart_rows(p,n)
+    need(count>0,'Each restart row requires four string identifiers')
+    return Array.from(view(p,count),Boolean)
   })
 }
 
-// Round against the candidate at sub-microsecond boundaries. Longer durations
-// are conservatively scaled for the bounded Blood comparison.
 export function pairedGain(beforeOK,afterOK,beforeMs,afterMs){
-  if(![beforeMs,afterMs].every(x=>Number.isFinite(x)&&x>=0.001&&x<=86400000))return -4
-  const scale=Math.min(1000,99999999/Math.max(beforeMs,afterMs))
-  return core.gain(+(beforeOK===true),+(afterOK===true),Math.floor(beforeMs*scale),Math.ceil(afterMs*scale))
+  return core.gain_ms(beforeOK===true,afterOK===true,clock(beforeMs),clock(afterMs))
 }
 
 export const liveAction=(same,audit,current,age)=>core.live_action(+same,+audit,+current,age)
 
 // These values describe verified checks only. No result grants action authority.
 export function handoffGate(current,complete,human){
- const bit=v=>v===true?1:v===false?0:-1
- const code=core.handoff_gate(bit(current),bit(complete),bit(human))
- return ['reject','resolve','human_review','accept_check'][code]??'reject'
+ return decision(4,core.handoff_gate(bit(current),bit(complete),bit(human)))
 }
 // Bridge the validated data without moving the search or budget into the host.
 export function planShift(records,slots,count,limit){
@@ -198,19 +207,20 @@ export function shopSpan(rows){
   return block(rows,(p,n)=>core.shop_check(p,n))
 }
 
+function facts(row,size,error,check){
+  need(Array.isArray(row)&&row.length===size&&Array.from(row).every(x=>Number.isInteger(x)&&x>=0&&x<=2147483647),error)
+  return block(row,check)
+}
+
 export function readinessCode(row){
-  need(Array.isArray(row)&&row.length===14&&Array.from(row).every(x=>Number.isInteger(x)&&x>=0&&x<=2147483647),'Invalid readiness facts')
-  const result=block(row,(p,n)=>core.readiness(p,n))
+  const result=facts(row,14,'Invalid readiness facts',core.readiness)
   need(result>=0&&result<=9,'Blood rejected the evidence')
   return result
 }
 
 // One bounded call into the compiled Blood task checker. No permissive fallback.
 export function taskEvidence(row){
-  need(Array.isArray(row)&&row.length===16&&Array.from(row).every(v=>Number.isInteger(v)&&v>=0&&v<=2147483647),'Invalid task evidence')
-  const n=block(row,(p,l)=>core.task_evidence(p,l))
-  const reason=['','missing evidence','self review','test sequence','file evidence','confirmation','dependency'][n]
-  if(n===9)return 'checked'
+  const reason=decision(5,facts(row,16,'Invalid task evidence',core.task_evidence))
   need(reason,'Blood refused task evidence')
   return reason
 }

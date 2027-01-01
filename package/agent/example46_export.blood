@@ -1,0 +1,34 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// Validate the original scene boundaries before reading a saved card. Only
+// numeric geometry reaches this plan. The host owns both executable and path.
+@derive(std.Json)
+struct OrbitExport {width:u64,height:u64,from:u64,to:u64,encoding:Vec<str>}
+
+fn example46_orbit(text:str) -> str {
+    let problem=std.json.encode("Use frames 0–95 and an even 16:9 size of up to 1920 pixels wide")
+    try {
+        let params=std.json.decode<Vec<u64>>(text)?
+        if params.len()!=3 {return problem}
+        let from=params[0]
+        let to=params[1]
+        let width=params[2]
+        if from>to || to>95 || width<32 || width>1920 || width%32!=0 {return problem}
+        let height=width*9/16
+        let scale="scale=${width}:${height}:flags=lanczos:out_color_matrix=bt709:out_range=tv"
+        let space="setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        let encoding:Vec<str>=["-f","rawvideo","-s:v","${width}x${height}","-pixel_format","rgba",
+            "-framerate","24","-i","pipe:0","-an","-vf","${scale},format=yuv420p,${space}",
+            "-c:v","libx264","-crf","15","-preset","veryfast","-pix_fmt","yuv420p",
+            "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-movflags","+faststart"]
+        std.json.encode(OrbitExport {width,height,from,to,encoding})
+    } catch {std.json.Bad {..}=>problem}
+}
+
+test "example46 Orbit rejects partial rows and cropped frames" {
+    assert example46_orbit("[0,95,1920]").contains("1920x1080")
+    assert example46_orbit("[0,95,48]").contains("even")
+    assert example46_orbit("[1,96,640]").contains("even")
+    assert example46_orbit("[null,12,320]").contains("even")
+}

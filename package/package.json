@@ -1,6 +1,6 @@
 {
   "name": "@franksharpe008/first-move-protocol",
-  "version": "0.8.0-rc.52.dev.25",
+  "version": "0.8.0-rc.52.dev.27",
   "description": "FMP brings a tested correction to the next matching agent task before the first action.",
   "license": "MIT",
   "author": "Frank Sharpe",
@@ -51,6 +51,7 @@
     "engine/link-wasm.sh",
     "engine/build.mjs",
     "engine/native/repository.c",
+    "engine/native/reader/*.blood",
     "engine/native/build.sh",
     "examples",
     "NOTICE",

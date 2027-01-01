@@ -1,0 +1,16 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn command_host(action:i32,text:str) -> str {
+    if action==500 || action>=508 {return std.json.encode(command_members(action,text))}
+    if action==503 {return check_installation(text)}
+    try {
+        if action==501 {return suggested_partners(std.json.decode<CommandAdvice>(text)?)}
+        if action==502 {return std.json.encode(command_help(std.json.decode<CommandFailure>(text)?))}
+        if action==504 {return prepare_terms(std.json.decode<TermRows>(text)?)}
+        if action==505 {return command_envelope(std.json.decode<CommandEnvelope>(text)?)}
+        if action==506 {return lesson_aliases(std.json.decode<LessonAliases>(text)?)}
+        if action==507 {return retire_rule(std.json.decode<str>(text)?)}
+        "invalid-command-host"
+    } catch {std.json.Bad {..}=>"invalid-command-host"}
+}

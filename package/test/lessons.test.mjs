@@ -1,25 +1,15 @@
-import {contracts} from './contracts.mjs'
-import {mkdtempSync,readFileSync,rmSync,readdirSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {isolated,runCLI} from './contracts.mjs'
+import {readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {spawnSync} from 'node:child_process'
 import {makeIndex,catalog} from '../skills/fmp/scripts/retrieval.mjs'
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
-contracts(57,(t,i)=>{
+isolated(57,({home,env,timeout},i)=>{
  if(i===3){
   const items=catalog(),db=makeIndex(items)
   return {index:()=>({items,stats:db.stats}),query:args=>db.query(...args)}
  }
- const home=mkdtempSync(join(tmpdir(),'fmp-retrieval-'))
- t.after(()=>rmSync(home,{recursive:true,force:true}))
  let file
  return {
-  call:({args,input,scope})=>{
-   const {status,stdout}=spawnSync(process.execPath,[cli,...args],{encoding:'utf8',input:JSON.stringify(input)+'\n',timeout:10000,
-    env:{...process.env,FMP_HOME:home,FMP_PERSON:'one',FMP_PROJECT:'p',FMP_PROFILE:'x',FMP_ENVIRONMENT:'one',...scope}})
-   return {status,body:status===1?null:JSON.parse(stdout)}
-  },
+  call:({args,input,scope})=>runCLI(args,JSON.stringify(input)+'\n',{timeout,env:{...env,...scope}}),
   find:()=>{
    const names=readdirSync(home,{recursive:true}).filter(x=>x.endsWith('.json'))
    file=names.length?join(home,names[0]):null

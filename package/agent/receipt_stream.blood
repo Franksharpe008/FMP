@@ -1,0 +1,45 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+// One response per complete line. The caller can keep the pipe open
+// between requests. A rejected record never becomes the next baseline.
+@derive(std.Json)
+struct NoReceipt {
+    state:str="rejected",
+    committed:bool=false,
+    reason:str="Check the revision, jobs and local evidence. No answer was issued.",
+}
+
+fn receipt_response(mode:str,raw:str,stream:bool) -> TerminalReply {
+    let payload=read_handoff(mode,raw)
+    if payload.starts_with("invalid-") || payload.starts_with("{\"error\"") {
+        if stream {return TerminalReply {output:std.json.encode(NoReceipt {})}}
+        if payload.starts_with("invalid-") {return json_answer(payload,false)}
+        let message=try {std.json.decode<BoardError>(payload)?.error} catch {std.json.Bad {..} => "Invalid readiness record"}
+        return terminal_error(message)
+    }
+    if stream {return TerminalReply {output:payload.clone()}}
+    json_answer(payload,false)
+}
+
+fn receive_lines(mode:str) -> TerminalReply needs {std.sys.Stdio} fails {std.sys.IoError,std.Malformed} {
+    let chunk=std.bytes.Bytes.new()
+    let row=std.bytes.Bytes.new()
+    loop {
+        chunk.clear()
+        if std.sys.Stdio.read_in(mut chunk)?==0 {break}
+        for byte in chunk.view_of() {
+            if byte==10 {
+                let wire=std.text.from_utf8_slice(row.view_of())?
+                let reply=receipt_response(mode,wire,true)
+                std.sys.Stdio.write_out("${reply.output}\n")?
+                row.clear()
+            } else {
+                if row.len()>=2097152 {return terminal_error("Input exceeds 2 MiB on one line")}
+                row.push_byte(byte)
+            }
+        }
+    }
+    if row.len()>0 {return terminal_error("Terminate each request with a newline")}
+    TerminalReply {}
+}

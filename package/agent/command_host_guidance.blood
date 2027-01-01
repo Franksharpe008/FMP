@@ -1,0 +1,49 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The CLI has a smaller task limit than direct host recommendations. Decide
+// the route once and expose only matched inventory positions to the caller.
+namespace agent
+
+@derive(std.Json)
+struct CommandAdvice {
+    task:str,normalized:str,folded:str,size:u64,
+    keys:Option<Vec<str>> = .None,skills:Option<Vec<str>> = .None,
+}
+@derive(std.Json)
+struct SuggestedPartners {
+    decision:Suggestion,matches:Vec<CapabilityMatch>,hold:std.json.Value,
+}
+
+fn suggested_partners(q:CommandAdvice) -> str {
+    if q.keys is Option.Some(keys) {
+        let checked=toolkit_guide(GuideRequest {mode:"partners",task:q.task.clone(),size:q.size,keys:keys.clone()})
+        if checked!="true" {return checked}
+    }
+    let invalid="Expected up to 256 short skill labels"
+    let skills=q.skills ?? return reject_board(invalid)
+    if skills.len()>256 {return reject_board(invalid)}
+    for label in skills {
+        if !front_nonblank(label) || label.utf16_count()>200 {return reject_board(invalid)}
+    }
+    let decision=guided_route(GuidanceInput {task:q.task.clone(),normalized:q.normalized.clone(),text:q.folded.clone()})
+    let specialties=Vec.new<str>()
+    if decision.inspiration is Option.Some(plan) {specialties=plan.specialties.clone()}
+    let raw=match_inventory(Inventory {specialties,skills:skills.clone()})
+    let pending=front_entry(EntryFacts {kind:"skills",decision:.Some(decision.clone()),
+        skip:q.size>32768 || opted_out(words(q.task))})
+    try {
+        let matches=std.json.decode<Vec<CapabilityMatch>>(raw)?
+        let hold=std.json.Value.parse(pending)?
+        std.json.encode(SuggestedPartners {decision,matches,hold})
+    } catch {std.json.Bad {..}=>"invalid-command-guidance"}
+}
+
+@derive(std.Json)
+struct CommandFailure {command:str="undefined",argument:str=""}
+@derive(std.Json)
+struct CommandHelp {next:str,message:str=""}
+
+fn command_help(q:CommandFailure) -> CommandHelp {
+    let next=after_error("${q.command} ${q.argument}")
+    let message=if q.command=="status" && q.argument=="" {"Missing research job ID."} else {""}
+    CommandHelp {next,message}
+}

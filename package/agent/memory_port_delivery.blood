@@ -20,6 +20,7 @@ struct UnmatchedExchange {protocol:str="fmp/1",matched:bool=false,action:str="re
 
 fn route_exchange(q:ExchangeLabels) -> str {
     let message="Provide four distinct local labels"
+    if !verified_destinations(q.destinations) {return reject_board(message)}
     if q.current is Option.Some(row) {
         if row.matched && row.protocol=="fmp/1" && is_one_of(["accept_check","human_review","resolve"],row.action) {
             let destination=q.destinations.get(row.action) ?? return reject_board(message)

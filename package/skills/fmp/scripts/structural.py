@@ -3,50 +3,57 @@ import ast,json,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from feedback import policy
+from scope24 import members,FUNCTIONS
 
-def syntax(fn):
+def syntax(fn,shape=None):
     # Preserve parser order. Edges index the same function, with zero for absence.
     nodes=[None,*ast.walk(fn)]
     pos={node:i for i,node in enumerate(nodes)}
-    unparse={ast.If:"test",ast.For:"iter",ast.Call:"func"}
+    shape=shape or policy('repair-shapes','')
     def row(n):
         d=dict(op=type(n).__name__,line=getattr(n,'lineno',0),end=getattr(n,'end_lineno',0),col=getattr(n,'col_offset',0))
         if not n:return d
         for k,v in ast.iter_fields(n):
             if isinstance(v,ast.arguments):v=v.args
-            if isinstance(v,list) and k in ('body','orelse','args','keywords','targets','elts','values','generators'):
+            if isinstance(v,list) and k in shape['lists']:
                 d[k]=[pos[x] for x in v]
-            elif k in ('test','target','value') and isinstance(v,ast.AST):d[k]=pos[v]
+            elif k in shape['links'] and isinstance(v,ast.AST):d[k]=pos[v]
         if isinstance(n,ast.If) and isinstance(n.test,ast.UnaryOp):
             d['uses']=list({x.id for x in ast.walk(n) if isinstance(x,ast.Name)})
-        field=unparse.get(type(n))
-        if field:d['word']=ast.unparse(getattr(n,field))
-        elif isinstance(n,(ast.ListComp,ast.Expr,ast.List,ast.Return,ast.While)):d['word']=ast.unparse(n)
+        field=shape['words'].get(d['op'])
+        if field is not None:
+            value=getattr(n,field) if field else n
+            d['word']=value if isinstance(value,str) else ast.unparse(value)
         elif isinstance(n,ast.Constant) and isinstance(n.value,str):d['word']=n.value if len(n.value)<=11 else n.value[-2:]
-        elif isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)):d['word']=n.name
-        elif isinstance(n,ast.Name):d['word']=n.id
-        elif isinstance(n,ast.arg):d['word']=n.arg
         return d
     return [row(n) for n in nodes]
 
-def scan(issue,corpus):
-    checks=policy('patterns',issue.lower())
+def observations(issue,corpus):
+    shape=policy('repair-shapes',issue.lower())
+    checks=shape['checks']
     if not checks:return
-    batch=[]
     for key,text in corpus.items():
         kinds=[c['kind'] for c in checks if all(mark in text for mark in c['markers']) and not (c['exclude'] and c['exclude'] in text)]
         if not kinds:continue
         try:tree=ast.parse(text)
         except (SyntaxError,ValueError,RecursionError):continue
-        funcs=[n for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))]
+        funcs=list(members(tree,FUNCTIONS))
         for fn in funcs:
             if kinds==['empty-sequence'] and len(fn.body)!=6:continue
             wrappers=[w.name for w in funcs if isinstance(w,ast.FunctionDef) and w.lineno<fn.lineno<w.end_lineno]
-            batch.append(dict(file=key,kinds=kinds,tree=syntax(fn),wrappers=wrappers))
-            if len(batch)>=32 or sum(len(r['tree']) for r in batch)>8000:
-                yield from policy('sites',batch)
-                batch.clear()
+            yield dict(file=key,kinds=kinds,tree=syntax(fn,shape),wrappers=wrappers)
+
+def sites(rows):
+    batch=[];count=0
+    for row in rows:
+        batch.append(row)
+        count+=len(row['tree'])
+        if len(batch)>=32 or count>8000:
+            yield from policy('sites',batch)
+            batch.clear();count=0
     if batch:yield from policy('sites',batch)
+
+def scan(issue,corpus):yield from sites(observations(issue,corpus))
 
 def unique(issue,corpus):
     it=scan(issue,corpus)
@@ -54,25 +61,27 @@ def unique(issue,corpus):
     if not s or next(it,None):raise ValueError('Need one supported source owner')
     return s['file'],s['kind'],s['owner'],s
 
-def import_root(source,fn,folder,key):
+def _import_roots(source,fn,folder,key):
     tree=ast.parse(source)
-    owners=[n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name==fn]
+    owners=[n for n in members(tree,ast.FunctionDef) if n.name==fn]
     if len(owners)!=1:raise ValueError('Ambiguous directory owner')
     calls={n.func.id for n in ast.walk(owners[0]) if isinstance(n,ast.Call)
            and isinstance(n.func,ast.Name) and len(n.args)==1 and ast.unparse(n.args[0])==folder}
-    hits=[]
-    for f in tree.body:
-        if isinstance(f,ast.FunctionDef) and f.name in calls:
-            hits.extend(policy('sites',[dict(file=key,kinds=['import-root'],tree=syntax(f))]))
+    shape=policy('repair-shapes','')
+    return list(sites(dict(file=key,kinds=['import-root'],tree=syntax(f,shape))
+                      for f in tree.body if isinstance(f,ast.FunctionDef) and f.name in calls))
+
+def import_root(source,fn,folder,key):
+    hits=_import_roots(source,fn,folder,key)
     if len(hits)>1:raise ValueError('Ambiguous import roots')
     if hits:return hits[0]['owner'],policy('structural',dict(site=hits[0],lines=source.splitlines(True)))
 
 def diagnosis(issue,files,prior=None):
     key,kind,owner,site=unique(issue,files)
     source=files[key]
-    helper=import_root(source,owner,site['names'][0],key) if kind=='directory-resolution' else None
-    return policy('structural',dict(site=site,helper=helper[0] if helper else '',extra=helper[1] if helper else None,
-                                     prior=prior,lines=source.splitlines(True) if prior is not None else []))
+    roots=_import_roots(source,owner,site['names'][0],key) if kind=='directory-resolution' else []
+    return policy('repair-structure',dict(site=site,roots=roots[:2],prior=prior,
+        lines=source.splitlines(True) if len(roots)==1 or not roots and prior is not None else []))
 
 def propose(payload):
     if payload.get('observedFailure') is not True:raise ValueError('Missing reproduction')

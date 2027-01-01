@@ -1,13 +1,8 @@
 // Frank Sharpe · First Motion Protocol · MIT
 // Only explicitly supplied host functions run. Never load code from a trial or message.
-import {advise} from './advisor.mjs'
+import {memoryPolicy,need} from './memory-port.mjs'
 import {stableJSON,canReuse,digest} from './engine.mjs'
-const require=(pass,msg)=>{if(!pass)throw Error(msg)}
-function decision(action,input){
- const result=advise(action,JSON.stringify(input),65536)
- require(!result.error,result.error)
- return result
-}
+const decision=(action,input)=>memoryPolicy(action,input,65536)
 // Keep the existing conservative microsecond gate shared with live reuse.
 export function measuredPath(sample){
  const {medians,reference,ratios,floor,improved}=decision(104,{sample})
@@ -15,18 +10,18 @@ export function measuredPath(sample){
  return {medians,ratios,floor,kept}
 }
 export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit=8,budgetMs=60000,signal}){
-  require(typeof baseline==='function'&&typeof propose==='function','Supply trusted baseline and strategy provider')
+  need(typeof baseline==='function'&&typeof propose==='function','Supply trusted baseline and strategy provider')
   const count=x=>Number.isSafeInteger(x)&&x>0?x:0
-  const order=decision(137,{scope:[scope?.project,scope?.profile,scope?.environment,scope?.evaluator].every(v=>typeof v==='string'&&v.trim()),
+  const {order,mismatch}=decision(595,{scope:[scope?.project,scope?.profile,scope?.environment,scope?.evaluator].every(v=>typeof v==='string'&&v.trim()),
     controls:Array.isArray(cases)&&fresh?cases.length:0,repeats:count(repeats),limit:count(limit),budget:Number.isFinite(budgetMs)&&budgetMs>0})
   const inputs=structuredClone([...cases,fresh])
-  require(new Set(inputs.map(c=>stableJSON(c.input))).size===inputs.length,'Duplicate input')
+  need(new Set(inputs.map(c=>stableJSON(c.input))).size===inputs.length,'Duplicate input')
   const expected=inputs.map(c=>stableJSON(c.expected))
   const contract=digest(stableJSON([scope,inputs,repeats]))
   const start=performance.now(),elapsed=()=>performance.now()-start
   const stop=()=>signal?.aborted?'cancelled':elapsed()>=budgetMs?'budget exhausted':null
   const data=[],tried=new Set(['baseline'])
-  let best=null,original,reason='strategy limit'
+  let best,original,reason
   async function measure(run,name){
     const times=inputs.map(()=>[])
     for(const j of order){
@@ -34,7 +29,7 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
       const t=performance.now()
       try {
         const out=await run(structuredClone(inputs[j].input),signal)
-        if(stableJSON(out)!==expected[j])return {name,valid:false,reason:j===cases.length?'fresh mismatch':'control mismatch',case:j}
+        if(stableJSON(out)!==expected[j])return {name,valid:false,reason:mismatch[j],case:j}
       }catch{return {name,valid:false,reason:'execution failed',case:j}}
       times[j].push(performance.now()-t)
     }
@@ -44,26 +39,25 @@ export async function refine({baseline,propose,cases,fresh,scope,repeats=3,limit
   }
   original=await measure(baseline,'baseline')
   data.push(original)
-  if(original.valid)best=original
-  for(let i=1;i<=limit;i++){
-    if(stop()){reason=stop();break}
-    const choice=await propose(structuredClone({round:i,retained:best?.name??null,history:data,minimum:10,stretch:20,contract}))
-    if(!choice){reason='no further strategies';break}
-    if(stop()){reason=stop();break}
-    require(typeof choice.name==='string'&&choice.name.trim()&&typeof choice.run==='function','Invalid strategy')
-    if(tried.has(choice.name)){reason='repeated strategy';break}
-    tried.add(choice.name)
-    const row=await measure(choice.run,choice.name)
-    data.push(row)
-    if(row.kept){
-      best=row
-      if(original.valid&&row.floor>10){reason='awaiting user decision';break}
+  for(;;){
+    const trials=data.map(({valid,kept,floor})=>({valid,kept,floor}))
+    const plan=decision(476,{trials,limit,reason})
+    best=data[plan.retained]
+    const retained=best?.name??null
+    if(plan.report){
+      const {firstGain,squareTarget,needsApproval,question,decision:outcome,...metrics}=plan.report
+      return {contract,scope,firstGain,squareTarget,needsApproval,question,retained,...metrics,
+       reason:plan.reason,rounds:data,totalMs:elapsed(),decision:outcome}
     }
+    if(stop()){reason=stop();continue}
+    const choice=await propose(structuredClone({...plan.next,retained,history:data,contract}))
+    if(!choice){reason='no further strategies';continue}
+    if(stop()){reason=stop();continue}
+    need(typeof choice.name==='string'&&choice.name.trim()&&typeof choice.run==='function','Invalid strategy')
+    if(tried.has(choice.name)){reason='repeated strategy';continue}
+    tried.add(choice.name)
+    data.push(await measure(choice.run,choice.name))
   }
-  const trials=data.map(({valid,kept,floor})=>({valid,kept,floor}))
-  const {firstGain,squareTarget,needsApproval,question,decision:outcome,...metrics}=decision(138,{trials,reason})
-  return {contract,scope,firstGain,squareTarget,needsApproval,question,retained:best?.name??null,...metrics,
-    reason,rounds:data,totalMs:elapsed(),decision:outcome}
 }
 
 export function headroom({baselineMs,currentMs,firstGain,minimumMs=null}){

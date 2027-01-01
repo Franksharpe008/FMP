@@ -1,0 +1,73 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Finalize from the whole staged workspace, including untouched jobs.
+// No job payload, credentials or cache keys cross this boundary.
+namespace agent
+
+@derive(std.Json)
+struct StagedJob {id:str,open:bool,units:u64=0}
+
+@derive(std.Json)
+struct LiveRevision {
+    rows:Vec<StagedJob>,
+    computed:u64,
+    full:bool,
+    delta:bool,
+    age:u64,
+}
+
+@derive(std.Json)
+struct RevisionSummary {
+    computed:u64,
+    reused:u64,
+    audited:bool,
+    delta:bool,
+    state:str,
+    review:Vec<str>,
+    nextAge:u64,
+}
+
+fn summarize_revision(q:LiveRevision) -> str {
+    let count=q.rows.len()
+    let problem="Invalid staged workspace"
+    if count==0 || count>128 || q.computed>count || q.age>15 {return reject_board(problem)}
+    if (q.full && (q.delta || q.computed!=count)) || (!q.full && q.age==15) {return reject_board(problem)}
+    let remaining=16777216u64
+    let review=Vec.new<str>()
+    let seen=Set.new<str>()
+    for row in q.rows {
+        if !run_id(row.id) || seen.contains(row.id) {return reject_board(problem)}
+        seen.insert(row.id.clone())
+        if row.units>remaining {return reject_board("Workspace exceeds the memory limit")}
+        remaining-=row.units
+        if row.open {review.push(row.id.clone())}
+    }
+    let state=if review.len()==0 {"checked"} else {"review"}
+    std.json.encode(RevisionSummary {
+        computed:q.computed,reused:count-q.computed,audited:q.full,delta:q.delta,
+        state,review,nextAge:if q.full {0} else {q.age+1},
+    })
+}
+
+fn staged_revision(text:str) -> str {
+    try {summarize_revision(std.json.decode<LiveRevision>(text)?)}
+    catch {std.json.Bad {..} => reject_board("Invalid staged workspace")}
+}
+
+test "an untouched open job survives a partial update until rechecked" {
+    let q=LiveRevision {rows:[StagedJob {id:"cut",open:false,units:16},
+        StagedJob {id:"score",open:true,units:16777200}],computed:1,full:false,delta:true,age:14}
+    let changed=std.json.decode<RevisionSummary>(summarize_revision(q))?
+    assert changed.reused==1 && changed.computed==1 && changed.nextAge==15
+    assert changed.state=="review" && changed.review.len()==1 && changed.review[0]=="score"
+    q.age=changed.nextAge
+    assert summarize_revision(q).contains("Invalid staged")
+    q.delta=false
+    q.full=true
+    assert summarize_revision(q).contains("Invalid staged")
+    q.computed=2
+    q.rows[1].open=false
+    let audit=std.json.decode<RevisionSummary>(summarize_revision(q))?
+    assert audit.state=="checked" && audit.reused==0 && audit.nextAge==0
+    q.rows[0].units+=1
+    assert summarize_revision(q).contains("memory limit")
+}

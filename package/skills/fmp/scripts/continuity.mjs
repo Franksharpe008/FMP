@@ -2,17 +2,15 @@
 // One private local store. The host supplies identity and workspace, never prompt text.
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
-import {randomUUID} from 'node:crypto'
-import {memoryPolicy} from './memory-port.mjs'
+import {readPrivate,update,store,label} from './history.mjs'
+export {readPrivate,memoryDirectory} from './history.mjs'
+import {memoryPolicy,dict,need} from './memory-port.mjs'
 import {digest} from './engine.mjs'
-import {need,privateDir,privateBytes} from './dev-workspace.mjs'
-const label=/^[a-z0-9][a-z0-9_.-]{0,79}$/i
 const revision=v=>typeof v==='string'&&/^[a-f0-9-]{36}$/.test(v)
-function fields(x,kind){
-  need(x&&typeof x==='object'&&!Array.isArray(x),'Unexpected record fields')
-  const options=['preserve','style','state','mode'].map(k=>typeof x[k]==='string'?x[k].trim().match(/^[a-z]{1,16}$/)?.[0]||'':'')
-  return memoryPolicy(71,{kind,keys:Object.keys(x),options})
+function fields(x,kind,scope){
+  const keys=dict(x)?Object.keys(x):null
+  const options=['preserve','style','state','mode'].map(k=>typeof x?.[k]==='string'?x[k].trim().match(/^[a-z]{1,16}$/)?.[0]||'':'')
+  return memoryPolicy(505,{kind,keys,options,...scope})
 }
 function plain(value,max=360){
   need(typeof value==='string'&&value.trim()&&value.length<=max&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value),'Supply short single-line text')
@@ -25,30 +23,11 @@ function checked(data,kind){
   need(!issue,issue)
   return clean
 }
-export function readPrivate(file){
-  const raw=privateBytes(file)
-  if(raw===null)return null
-  try{return JSON.parse(raw.toString('utf8'))}catch{throw Error('Unreadable record. Preserve it for review.')}
-}
-function store(person,write=false){
-  need(typeof person==='string'&&label.test(person),'Use a trusted local person alias')
-  const home=process.env.FMP_HOME||path.join(os.homedir(),'.fmp')
-  need(path.isAbsolute(home),'Use an absolute FMP home')
-  const top=path.join(home,'continuity-v1'),dir=path.join(top,digest(person))
-  if(!write&&!fs.existsSync(top))return null
-  if(!privateDir(home,write)||!privateDir(top,write)||!privateDir(dir,write))return null
-  return dir
-}
-export function memoryDirectory(){
-  const dir=path.join(store(process.env.FMP_PERSON||'local',true),'methods')
-  privateDir(dir,true)
-  return dir
-}
-function scope(cwd){
+function scope(cwd,write=false){
   const person=process.env.FMP_PERSON||'local'
   const project=process.env.FMP_PROJECT||'work-'+digest(fs.realpathSync(cwd)).slice(0,32)
   need(label.test(project)&&label.test(person),'Invalid project or person alias')
-  return {person,project}
+  return {project,dir:store(person,write)}
 }
 const address=(dir,id)=>path.join(dir,id==='person'?'person.json':digest('project:'+id)+'.json')
 const projectId=s=>'project-'+s.project
@@ -56,13 +35,13 @@ function record(dir,id){
   if(!dir)return null
   const row=readPrivate(address(dir,id))
   if(!row)return null
-  fields(row,'record')
-  need(row.schema===1&&row.id===id&&revision(row.revision)&&typeof row.savedAt==='string'&&new Date(row.savedAt).toISOString()===row.savedAt,'Invalid checkpoint. Review the local record.')
+  fields(row,'record',{bound:row.schema===1&&row.id===id,version:revision(row.revision)})
+  need(typeof row.savedAt==='string'&&new Date(row.savedAt).toISOString()===row.savedAt,'Invalid checkpoint. Review the local record.')
   if(row.data===null)return {revision:row.revision,data:null}
   return {revision:row.revision,savedAt:row.savedAt,host:plain(row.host,64),model:plain(row.model,120),data:checked(row.data,id==='person'?'person':'work')}
 }
 export function resume(cwd=process.cwd()){
-  const s=scope(cwd),dir=store(s.person)
+  const s=scope(cwd),{dir}=s
   return {project:s.project,person:record(dir,'person'),work:record(dir,projectId(s))}
 }
 const handoff=(work,person)=>memoryPolicy(72,{state:work?.data?.state,
@@ -78,7 +57,7 @@ export function pending(cwd=process.cwd()){
     question:ask?question:undefined}
 }
 export function recent(cwd=process.cwd()){
-  const s=scope(cwd),dir=store(s.person)
+  const s=scope(cwd),{dir}=s
   if(!dir)return []
   const rows=[]
   for(const f of fs.readdirSync(dir)){
@@ -91,26 +70,15 @@ export function recent(cwd=process.cwd()){
   return rows.sort((a,b)=>b.savedAt.localeCompare(a.savedAt)).slice(0,20)
 }
 export function saveCheckpoint(cwd,kind,entry,erase=false){
-  need(['work','person'].includes(kind),'Choose work or person')
-  fields(entry,erase?'erase':'save')
-  need(entry.previous===null||revision(entry.previous),'Include previous revision or null on first save')
+  fields(entry,erase?'erase':'save',{target:kind==='work'||kind==='person',version:entry?.previous===null||revision(entry?.previous)})
   const data=erase?null:checked(entry.data,kind)
-  const s=scope(cwd),dir=store(s.person,true)
-  const id=kind==='person'?'person':projectId(s),file=address(dir,id),lock=file+'.lock'
+  const s=scope(cwd,true),{dir}=s
+  const id=kind==='person'?'person':projectId(s),file=address(dir,id)
   const host=plain(process.env.FMP_HOST||'unspecified',64)
   const model=plain(process.env.FMP_MODEL||process.env.FMP_PROFILE||'unspecified',120)
-  try{fs.mkdirSync(lock,{mode:0o700})}catch{throw Error('Record busy. Resume and reconcile before retrying.')}
-  const tmp=path.join(lock,'new')
-  try{
-    const old=record(dir,id)
-    need((old?.revision??null)===entry.previous,'Stale checkpoint. Resume and reconcile before saving.')
-    const savedAt=new Date().toISOString()
-    const row={schema:1,id,revision:randomUUID(),savedAt,host:erase?'removed':host,model:erase?'removed':model,data}
-    const fd=fs.openSync(tmp,'wx',0o600)
-    try{fs.writeFileSync(fd,JSON.stringify(row));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
-    fs.renameSync(tmp,file)
-    return {savedAt,revision:row.revision,kind,erased:erase}
-  }finally{fs.rmSync(tmp,{force:true});fs.rmdirSync(lock)}
+  const {savedAt,revision:next}=update(file,'checkpoint',()=>(record(dir,id)?.revision??null)===entry.previous,
+    revision=>({schema:1,id,revision,savedAt:new Date().toISOString(),host:erase?'removed':host,model:erase?'removed':model,data}))
+  return {savedAt,revision:next,kind,erased:erase}
 }
 export function continuityContext(cwd){
   const {person,work}=resume(cwd)

@@ -3,16 +3,17 @@ namespace firstmove
 
 @export("shop_api")
 pub fn shop_api(mode:i32,raw:[u8],mut out:[u8]) -> i32 {
-    let limit=if mode==10 || mode==11 {16777216u64} else {2097152u64}
+    let limit=if mode==10 || mode==11 || mode==15 {16777216u64} else {2097152u64}
     if raw.len()==0 || raw.len()>limit {return -1}
     try {
         let data=std.text.from_utf8_slice(raw)?
-        let answer=if mode==12 {std.json.encode(check_timeline(data))} else if mode==11 {compare_directions(data,true) ?? ""} else if mode==10 {studio_review(data) ?? ""} else if mode==9 {
+        let answer=if mode==15 {creative_revision(data) ?? ""} else if mode==14 {version_experiment(data)} else if mode==13 {gains_for_series(data)} else if mode==12 {std.json.encode(check_timeline(data))} else if mode==11 {compare_directions(data,true) ?? ""} else if mode==10 {studio_review(data) ?? ""} else if mode==9 {
             match gains_from_text(data) {
                 .Some(report) => std.json.encode(report),
                 .None => "",
             }
         } else if mode>=6 {shift_action(mode,data) ?? ""} else {shop_command(mode,data) ?? ""}
+        if answer=="oversized" {return -8}
         if answer=="duplicate" {return -7}
         if answer=="incomplete" {return -6}
         if answer.len==0 || answer.len>out.len() {return -2}
@@ -20,4 +21,24 @@ pub fn shop_api(mode:i32,raw:[u8],mut out:[u8]) -> i32 {
         for i in 0..bytes.len() {out[i]=bytes[i]}
         bytes.len().to_i32()
     } catch {std.Malformed { .. } => -3}
+}
+
+fn schedule_failure(mode:i32,status:i32) -> str {
+    if status==-8 {return "Give a shorter task"}
+    if status==-6 {return "Search incomplete. Hold for review."}
+    if status==-7 {return "Duplicate observation. Start another attempt for retries"}
+    if mode==11 || mode==15 {return "Invalid creative comparison. Check the descriptions and their IDs."}
+    if mode==10 {return "Invalid studio input. Check the project, artifact revisions, criteria and observations."}
+    if mode==9 || mode==13 || mode==14 {return "Invalid benchmark. Check inputs, repeats, held-out cases and paired observations."}
+    if mode>=6 {return "Invalid, changed or incomplete shift. Check the current request."}
+    "Invalid or stale schedule. Check revision, machine conflicts and operation times."
+}
+
+@export("explain_failure")
+pub fn explain_failure(mode:i32,status:i32,mut output:[u8]) -> i32 {
+    let detail=schedule_failure(mode,status)
+    let bytes:[u8]=detail
+    if bytes.len()>output.len() {return 0}
+    for i in 0..bytes.len() {output[i]=bytes[i]}
+    bytes.len().to_i32()
 }

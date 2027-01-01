@@ -1,26 +1,20 @@
 // Frank Sharpe • MIT. Independent validation for small, explicit data contracts.
-import {advise} from './advisor.mjs'
+import {memoryPolicy,need,exact,dict,validAmount} from './memory-port.mjs'
 import {restartFlags} from './engine.mjs'
 import {isDeepStrictEqual} from 'node:util'
-const need=(ok,m)=>{if(!ok) throw Error(m)}
 const has=(x,k)=>Object.hasOwn(x,k)
-const dict=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
-function shape(x,keys){
- need(dict(x)&&Object.keys(x).length===keys.length&&keys.every(k=>has(x,k)),'Unexpected or missing fields.')
+export function shape(x,keys,message='Unexpected or missing fields.'){
+ need(exact(x,keys),message)
 }
-const word=x=>typeof x==='string'&&x.trim().length>0&&x.length<=512&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x)
-const amount=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e12?x:1e12+1
+export const word=x=>typeof x==='string'&&x.trim().length>0&&x.length<=512&&!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(x)
+const amount=x=>validAmount(x)?x:1e12+1
 const list=x=>Array.isArray(x)&&x.length<=10000&&Object.keys(x).length===x.length
 const fields={files:['names','extension'],stale:['rows','run','version'],prices:['rows','old','new','region','protected'],frames:['first','last','step']}
 const width=Object.keys(fields).length+1
 export const ruleNames=x=>dict(x)?Object.keys(x).slice(0,width).map(k=>has(fields,k)?k:''):null
 function compute(kind,d){
  shape(d,fields[kind])
- const read=data=>{
-  const value=advise(101,JSON.stringify({kind,...data}),65536)
-  need(!value.error,value.error)
-  return value
- }
+ const read=data=>memoryPolicy(101,{kind,...data},65536)
  if(kind==='frames')return read({values:[d.first,d.last,d.step].map(amount)})
  if(kind==='files'){
   need(list(d.names)&&typeof d.extension==='string'&&/^[a-zA-Z0-9]{1,20}$/.test(d.extension),'Invalid extension or names.')
@@ -60,5 +54,5 @@ export function resolveWork(request){
   answer[key]=agrees?candidate[key]:computed
  }
  const facts={supplied,keys:Object.keys(input),proposed:ruleNames(candidate),matches}
- return {...advise(233,JSON.stringify(facts)),answer}
+ return {...memoryPolicy(233,facts),answer}
 }

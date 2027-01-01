@@ -1,25 +1,24 @@
 // First Motion Protocol · Frank Sharpe · MIT. Only the host reads files and computes receipt tags.
-import {need,stamp} from './dev-workspace.mjs'
+import {need,stamp,exact} from './dev-workspace.mjs'
 import {focus} from './dev-focus.mjs'
 import {campaign} from './dev-cycle.mjs'
 import {advise} from './advisor.mjs'
-import {concerns} from './retro-evidence.mjs'
+import {units,screenIssue} from './retro-evidence.mjs'
 import {isDeepStrictEqual} from 'node:util'
-const exact=(value,keys)=>value && typeof value==='object'&&!Array.isArray(value) && Object.keys(value).sort().join(' ')===keys
 const string=s=>typeof s==='string'&&!s.includes('\0')&&Buffer.byteLength(s)<=65536
 
 // Preserve JavaScript line boundaries and leading whitespace. Lengths
 // delimit each source without a second JSON copy of the entire inventory.
 const lexical=text=>text.replace(/[^\S\t-\r ]/g,c=>/[\u2028\u2029]/.test(c)?'\r':'\v')
 function selection(issue,sources,selected,traceOnly){
- const title=issue.split('\n',1)[0].match(/[A-Za-z_]\w{2,}/g)||[]
+ const title=issue.split('\n',1)[0]
  const frames=Array.from(issue.matchAll(/^\s*File\s+["']?([^\n"']+?\.py)(?:["'], line |:)(\d+), in ([A-Za-z_]\w*)(?=[.(\s]|$)/gm),
-  m=>({path:m[1].replaceAll('\\','/'),line:Math.min(Number(m[2]),Number.MAX_SAFE_INTEGER),symbol:m[3]}))
+  m=>m.slice(1))
  if(selected!==undefined)need(Array.isArray(selected)&&selected.every(f=>typeof f==='string'),'Invalid source selection')
  const texts=frames.length&&selected===undefined?sources.map(x=>lexical(x.source)):[]
  const header={available:sources.map(x=>x.file),size:sources.reduce((n,v)=>n+Buffer.byteLength(v.source),0),
   selected:selected??null,traceOnly,title,frames,lengths:texts.map(s=>Buffer.byteLength(s))}
- const result=advise(158,JSON.stringify(header)+'\n'+texts.join(''))
+ const result=advise(672,JSON.stringify(header)+'\n'+texts.join(''))
  need(!result.error&&result.permission===false,result.error||'Invalid source selection')
  return result
 }
@@ -33,9 +32,6 @@ export function prepare(request,lean=false){
  return files.length?brief:{...brief,candidates}
 }
 
-// Transfer code units losslessly through JSON. A replacement can start or
-// end between surrogate halves. Only the returned texts enter the receipt.
-const units=text=>Buffer.from(text,'utf16le').toString('base64')
 export function check(request,lean=false){
  need(exact(request,'context prior proposal'),'Expected a current context, prior and proposal')
  const {context,prior,proposal:p}=request
@@ -49,16 +45,10 @@ export function check(request,lean=false){
   ?{file:e.file,before:units(e.before),after:units(e.after)}:{file:'',before:'',after:''})
  const sources=new Map(context.sources.map(s=>[s.file,s.source]))
  const originals=now.files.filter(file=>edits.some(e=>e.file===file)).map(file=>({file,text:units(sources.get(file))}))
- const bytes=originals.reduce((n,e)=>n+Buffer.byteLength(sources.get(e.file)),0)
- const result=campaign(89,{decision:typeof p.decision==='string'?p.decision:'',missing:!!p.missing_context.trim(),
-  expected:!!p.expected.trim(),preserve:!!p.preserve.trim(),count:p.edits.length,edits,originals},Math.ceil(bytes*8/3)+131072)
+ const proposal={decision:typeof p.decision==='string'?p.decision:'',missing:!!p.missing_context.trim(),
+  expected:!!p.expected.trim(),preserve:!!p.preserve.trim(),count:p.edits.length,edits,originals}
+ const result=campaign(574,{proposal,issue:lean===true?screenIssue(context.issue):null},131072)
  if(result.action!=='test')return {...base,action:result.action,reason:result.reason}
- const cut=p.edits.length===1?{left:result.left,right:result.right}:undefined
- const notes=[]
- const updated=result.updated.map(({file,text})=>{
-  const source=Buffer.from(text,'base64').toString('utf16le')
-  if(lean===true)for(const reason of concerns(sources.get(file),source,cut,context.issue))notes.push({file,reason})
-  return {file,digest:stamp(source)}
- })
- return {...base,...(lean===true?{screen:notes.length?'revise':'test',notes}:{}),action:'test',proposal:stamp([p.expected,p.preserve,p.edits.map(e=>[e.file,e.before,e.after])]),updated}
+ const {screen,notes,updated}=result
+ return {...base,...(screen?{screen,notes}:{}),action:'test',proposal:stamp([p.expected,p.preserve,p.edits.map(e=>[e.file,e.before,e.after])]),updated}
 }

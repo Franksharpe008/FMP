@@ -6,7 +6,9 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.25` | [Test registration](package/test/contracts/registry.blood). | Check names and positions against build 24. |
+| `0.8.0-rc.52.dev.27` | [Team observation](package/agent/observe_assignments.blood), [assignment ownership](package/agent/pace.blood) and [repository reads](package/engine/native/reader/reader.blood). | Check a local retry, an unresolved failure and a passing batch against both command paths. Compare the optional reader with its previous build. |
+| `0.8.0-rc.52.dev.26` | [Startup](package/agent/startup.blood), [repair](package/agent/repair_navigation.blood) and [correction decisions](package/agent/corrections.blood). | Compare commands, edit refusals and document reports with earlier builds. |
+| [`0.8.0-rc.52.dev.25`](https://github.com/Franksharpe008/FMP/tree/8c8862bda1d60e648087952ea09c5cdfaa810f4c) | [Test registration](package/test/contracts/registry.blood). | Check names and positions against build 24. |
 | [`0.8.0-rc.52.dev.24`](https://github.com/Franksharpe008/FMP/tree/ad657a7afd453efaa54f5cb8d5764cd7b89789f4) | [Offline delivery](website/offline_blocks.blood). | Rechecks both modules against their original bytes. |
 | [`0.8.0-rc.52.dev.23`](https://github.com/Franksharpe008/FMP/tree/c16a2fabd19c45d6b4f2fce5072080dccedf4f0f) | [Repair intake](package/agent/repair_conductor.blood) and [source ownership](package/agent/worker_graph.blood). | Checks review evidence and follows calls to the relevant definitions. |
 | [`0.8.0-rc.52.dev.22`](https://github.com/Franksharpe008/FMP/tree/260a739a91495aeb787e70da5e634c21d8b7a471) | [Setup](package/agent/install_registry.blood) and [repair](package/agent/scratch_structural.blood). | Verifies client settings, review boundaries and repair decisions. |
@@ -389,3 +391,13 @@ The entire tree measures 1,791,753 Blood bytes out of 2,786,880 (64.29%). Other 
 This change covers test registration. The [Blood registry](package/test/contracts/registry.blood) now supplies the ordered names in 68 suites to the test host. The independent case counts remain in place. All 384 names and positions matched build 24 across 56 test files. A deliberately shortened suite was refused before calling any host operation. Its neighbor still loaded. Restoring the registration reproduced the test module byte for byte. A separate run without the optional interpreter skipped exactly the two companion checks as intended.
 
 All 384 package tests passed with their normal dependencies. The agent passed 236 checks and the engine passed 50. All 31 startup checks and 296 command comparisons passed with the expected version update. Upgrade, rollback and reinstall passed in a temporary account. The test module is separate from the installed runtime. The change makes no new claim about speed or creative quality.
+
+## Development builds 26 and 27
+
+Build 26 measured 1,864,089 of 2,846,910 bytes (65.48%). It gave the coordinator a direct assignment, kept dependent jobs waiting and passed the original 384 package checks.
+
+Build 27 measures **2,094,676 of 3,047,042 bytes (68.74%)**. The fixed count includes the site, bundled libraries, bindings and tests. Since build 25, Blood source grew by 302,923 bytes and the remaining source fell by 42,761 bytes to 952,366. New behavior and tests account for part of the percentage gain. The optional Mac repository reader grew from about 52 to 297 KiB. Building that optional component from source now requires Blood and libgit2. The standard Git path is still available.
+
+The [team planner](package/skills/fmp/references/team.md) gives the coordinator a job, keeps a routine failure with its owner and checks unresolved requests against the current evidence. A blocked owner can request help without stopping independent work. The host still owns assignments, permissions and execution. The combined check follows independent verification.
+
+All 384 package cases passed with their original names and order, including the 31 startup cases. The build passed 318 agent and 59 engine checks. Both command paths agreed on 47 planner checks. The 296 command comparisons and 64 stream cases matched after accounting for the version change. Upgrade, rollback and reinstall passed in a temporary account. These checks establish functional behavior. No new timing or Superpowers result is claimed here.

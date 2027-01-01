@@ -4,6 +4,7 @@ namespace agent
 @export("advise")
 pub fn advise(action: i32, raw: [u8], mut output: [u8]) -> i32 {
     if raw.len() > 16777216 || (action < 5 && raw.len() > 262144) { return -1 }
+    if action==386 {return rate_check(raw,mut output)}
     try {
         let text = std.text.from_utf8_slice(raw)?
         let result = dispatch(action,text)
@@ -14,4 +15,25 @@ pub fn advise(action: i32, raw: [u8], mut output: [u8]) -> i32 {
         for i in 0..data.len() { output[i] = data[i] }
         data.len().to_i32()
     } catch { std.Malformed { .. } => -4 }
+}
+
+fn command_failure(action:i32,status:i32) -> str {
+    if action==386 && status==-2 {return "Disagreement on a price"}
+    if status==-5 {return "Cyclic or unknown dependency"}
+    "Check the local task input and size"
+}
+
+@export("explain_failure")
+pub fn explain_failure(action:i32,status:i32,mut output:[u8]) -> i32 {
+    let detail=command_failure(action,status)
+    let bytes:[u8]=detail
+    if bytes.len()>output.len() {return 0}
+    for i in 0..bytes.len() {output[i]=bytes[i]}
+    bytes.len().to_i32()
+}
+
+test "price and queue diagnostics stay distinct from malformed input" {
+    assert command_failure(386,-2)=="Disagreement on a price"
+    assert command_failure(5,-5)=="Cyclic or unknown dependency"
+    assert command_failure(5,-2)==command_failure(386,-3)
 }

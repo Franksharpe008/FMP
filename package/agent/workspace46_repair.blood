@@ -1,0 +1,71 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Sign the exact JSON string that the host would have obtained by decoding
+// UTF-16LE. A lone surrogate must be escaped, never replaced by U+FFFD.
+namespace agent
+
+fn source_receipt(raw:[u8]) -> str {
+    let hex:[u8]=b"0123456789abcdef"
+    let quoted="\""
+    let i=0u64
+    while i<raw.len() {
+        let c=raw[i].to_u32()+256*raw[i+1].to_u32()
+        i+=2
+        if c>=55296 && c<56320 && i<raw.len() {
+            let low=raw[i].to_u32()+256*raw[i+1].to_u32()
+            if low>=56320 && low<57344 {
+                c=65536+(c-55296)*1024+(low-56320)
+                i+=2
+            }
+        }
+        if c==34 || c==92 {
+            quoted.push_char('\\')
+        } else if c<32 || c>=55296 && c<57344 {
+            quoted.push_char('\\')
+            let short=match c {8=>98u32,9=>116u32,10=>110u32,12=>102u32,13=>114u32,_=>0u32}
+            if short>0 {quoted.push_char(std.text.Char(short))}
+            else {
+                quoted.push_char('u')
+                for shift in [12u32,8u32,4u32,0u32] {
+                    quoted.push_char(std.text.Char(hex[((c>>shift)&15).to_u64()].to_u32()))
+                }
+            }
+            continue
+        }
+        quoted.push_char(std.text.Char(c))
+    }
+    quoted.push_char('"')
+    fingerprint(quoted)
+}
+
+@derive(std.Json)
+struct ChangedDigest {file:str,digest:str}
+@derive(std.Json)
+struct SourceDigests {
+    action:str="test",updated:Vec<ChangedDigest> = [],
+    @std.Json(omit_empty:true) screen:Option<str> = .None,
+    @std.Json(omit_empty:true) notes:Option<Vec<ScreenReason>> = .None,
+    permission:bool=false,
+}
+
+// Source text never returns across the adapter. Only the freshly applied
+// replacement and its own screening result can produce these file tags.
+fn checked_sources(q:ScreenInput) -> str {
+    let raw=screen_proposal(q)
+    let report=try {std.json.decode<ScreenedRepair>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    if report.action!="test" {return raw}
+    let answer=SourceDigests {}
+    if q.issue is Option.Some {
+        answer.screen=.Some(report.screen.clone())
+        answer.notes=.Some(report.notes.clone())
+    }
+    for change in report.updated {
+        let units=repair_text(change.text) ?? return "invalid-source"
+        answer.updated.push(ChangedDigest {file:change.file.clone(),digest:source_receipt(units)})
+    }
+    std.json.encode(answer)
+}
+
+test "workspace host signs controls and unmatched UTF-16 units without normalization" {
+    let bytes:[u8]=b"\x00\x00\x3d\xd8\x00\xde\x00\xd8\x0d\x00\x22\x00"
+    assert source_receipt(bytes)==fingerprint("\"\\u0000😀\\ud800\\r\\\"\"")
+}

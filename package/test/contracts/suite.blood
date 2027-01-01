@@ -67,7 +67,7 @@ fn suite_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     }
     let example=invoke("example",.Null)?
     if id==5 {
-        let response=accepted("current",example)?
+        let response=suite_output("current",example,0)?
         expect(response,"saved","null")?
         let result=field(response,"result")?
         if proof_length(proof_path(result,["inspiration","directions"])?)?!=3 {return false}
@@ -76,16 +76,16 @@ fn suite_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
         expect(checked,"repaired","[\"files\",\"stale\"]")?
         expect(field(result,"batch")?,"state","\"clean\"")?
         if !proof_text(field(response,"next")?)?.contains("fresh") {return false}
-        return accepted("pending",proof_string("one"))?.is_null()
+        return suite_output("pending",proof_string("one"),0)?.is_null()
     }
     if id==6 {
         let job=patch(example,"previous",.Null)?
-        let result=accepted("save",job)?
-        let pending=accepted("pending",proof_string("two"))?
+        let result=suite_output("save",job,0)?
+        let pending=suite_output("pending",proof_string("two"),0)?
         same(field(pending,"pending")?,"next",field(result,"next")?)?
         same(pending,"revision",proof_path(result,["saved","revision"])?)?
-        expect(invoke("save",job)?,"status","1")?
-        same(accepted("pending",proof_string("one"))?,"revision",field(pending,"revision")?)?
+        let _denied=suite_output("save",job,1)?
+        same(suite_output("pending",proof_string("one"),0)?,"revision",field(pending,"revision")?)?
         return true
     }
     if id==7 {
@@ -96,9 +96,7 @@ fn suite_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
         let retained=Vec.new<std.json.Value>()
         for i in 0..(n-1) {retained.push(at_index(returned,i)?)}
         let missing=patch(batch,"returned",vector(move retained))?
-        let response=invoke("current",patch(example,"batch",missing)?)?
-        expect(response,"status","2")?
-        let answer=field(response,"body")?
+        let answer=suite_output("current",patch(example,"batch",missing)?,2)?
         expect(answer,"state","\"review\"")?
         return proof_text(field(answer,"next")?)?.contains("batch")
     }

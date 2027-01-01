@@ -1,4 +1,7 @@
-// First Motion Protocol · Frank Sharpe · MIT. Test data only, independent of both builds.
+// First Motion Protocol · Frank Sharpe · MIT. Comparison harness, independent of both builds.
+import {join} from 'node:path'
+import {performance} from 'node:perf_hooks'
+import {pathToFileURL} from 'node:url'
 import {readFileSync} from 'node:fs'
 const module=new WebAssembly.Module(readFileSync(new URL('./verification.wasm',import.meta.url)))
 export function draw(mode,catalog=null){
@@ -15,4 +18,26 @@ export function draw(mode,catalog=null){
   if(n<=0||n>capacity)throw Error('Invalid verification draw '+mode)
   return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(core.memory.buffer,out,n)))
  }finally{core.blood_free(ptr,source.length+capacity)}
+}
+
+export const implementations=(base,here='.')=>async name=>{
+ const load=dir=>import(pathToFileURL(join(dir,'package/skills/fmp/scripts',name+'.mjs')))
+ return [await load(base),await load(here)]
+}
+
+export function measure(work,run,rows) {
+ const {schedule,name,label}=draw(11,{work,count:rows?.length??0})
+ const samples=[[],[]]
+ for(const {side,retain} of schedule.visits){
+  const start=performance.now()
+  if(name){
+   const impl=run[side]
+   for(const row of rows)impl[name](row)
+  }else run(side,schedule.passes)
+  if(retain)samples[side].push(performance.now()-start)
+ }
+ const medians=draw(12,{work,samples}).map(([i,j],s)=>
+  j===undefined?samples[s][i]:(samples[s][i]+samples[s][j])/2)
+ if(label)console.log(label,medians)
+ return medians
 }

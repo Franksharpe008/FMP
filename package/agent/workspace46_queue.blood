@@ -1,0 +1,14 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace agent
+
+fn workspace46_queue(action:i32,text:str) -> str {
+    try {
+        if action==590 {return plan_refresh(std.json.decode<WatchQuery>(text)?,std.json.decode<RegistryRows>(text)?)}
+        if action==591 {return comparison_order(std.json.decode<WatchChange>(text)?,std.json.decode<SourceRegister>(text)?)}
+        if action==592 {return price_schedule(std.json.decode<PriceTurn>(text)?)}
+        if action==593 {return plan_observations(std.json.decode<RunBatch>(text)?,std.json.decode<BatchObservations>(text)?)}
+        if action==594 {return reading_index(std.json.decode<Vec<PublicReading>>(text)?)}
+        if action==595 {return ordered_controls(std.json.decode<PrepExperiment>(text)?)}
+        "invalid-workspace-queue"
+    } catch {std.json.Bad {..}=>"invalid-workspace-queue"}
+}

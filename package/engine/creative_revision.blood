@@ -1,0 +1,115 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A comparison session owns one previous slate. Keep one four-bit comparison
+// per unordered pair, even if the two items both become references for a turn.
+// A zero link means an edit, a new identity or a point missing last turn.
+namespace firstmove
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct PriorPairs {count:u64=0,values:Vec<i32> = []}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct CreativeRevision {
+    names:Vec<str>,
+    points:Vec<CreativeTerms>,
+    fit:Vec<i32>,
+    constraints:CreativeTerms,
+    locked:Vec<str>,
+    links:Vec<u64>,
+    cache:PriorPairs,
+}
+
+@derive(std.Json)
+struct CreativeRevisionResult {result:DirectionReport,cache:PriorPairs,work:ComparisonWork}
+
+fn prior_size(n:u64) -> u64 {if n<2 {0} else {n*(n-1)/2}}
+fn prior_offset(i:u64,j:u64) -> u64 {
+    if i>j {prior_size(i)+j} else {prior_size(j)+i}
+}
+
+fn remap_prior(cache:PriorPairs,links:Vec<u64>) -> Option<PriorPairs> {
+    let n=links.len()
+    if n>60 || cache.count>60 || cache.values.len()!=prior_size(cache.count) {return .None}
+    for value in cache.values {
+        if value< -1 || value>15 {return .None}
+    }
+    let next=PriorPairs {count:n}
+    for i in 0..n {
+        let a=links[i]
+        if a>cache.count {return .None}
+        for j in 0..i {
+            let b=links[j]
+            if a==0 || b==0 {next.values.push(-1);continue}
+            if a==b {return .None}
+            next.values.push(cache.values[prior_offset(a-1,b-1)])
+        }
+    }
+    .Some(next)
+}
+
+fn compare_revision(q:CreativeRevision) -> Option<CreativeRevisionResult> {
+    let n=q.names.len()
+    let m=q.fit.len()
+    if n>60 || n!=q.links.len() || m==0 || m>12 || m>n || n-m>48 {return .None}
+    let cache=remap_prior(q.cache,q.links)?
+    let previous=Vec.new<Vec<i32>>()
+    let start=n-m
+    for i in start..n {
+        let row=Vec.new<i32>()
+        for j in 0..n {
+            row.push(if i==j {-1} else {cache.values[prior_offset(i,j)]})
+        }
+        previous.push(row)
+    }
+    // The current locks, required terms, roles and fit never come from cache.
+    let slate=CreativeSlate {names:q.names.clone(),points:q.points.clone(),fit:q.fit.clone(),
+        constraints:q.constraints.clone(),locked:q.locked.clone(),previous}
+    let answer=compare_slate(slate,true)?
+    for i in start..n {
+        for j in 0..i {cache.values[prior_offset(i,j)]=answer.pairs[i-start][j]}
+    }
+    .Some(CreativeRevisionResult {result:answer.result,work:answer.work,cache})
+}
+
+fn creative_revision(data:str) -> Option<str> {
+    try {
+        let request=std.json.decode<CreativeRevision>(data)?
+        .Some(std.json.encode(compare_revision(request)?))
+    } catch {std.json.Bad {..}=>.None}
+}
+
+test "reordering and editing a slate preserves only unchanged unordered pairs" {
+    let old=PriorPairs {count:4,values:[1,2,3,4,5,6]}
+    let moved=remap_prior(old,[4,2,0,1]) ?? {assert false;return}
+    assert moved.values==[5,-1,-1,4,1,-1]
+    assert remap_prior(old,[0,2,0,2]) is Option.None
+    assert remap_prior(old,[5]) is Option.None
+    old.values[4]=16
+    assert remap_prior(old,[2,4]) is Option.None
+    old.values=[]
+    assert remap_prior(old,[1]) is Option.None
+}
+
+test "a comparison survives a reference-only round but its review is always fresh" {
+    let empty=CreativeTerms {idea:[],structure:[],mechanism:[],excerpt:[]}
+    let a=CreativeTerms {idea:["candle"],structure:["shot"],mechanism:["smoke"],excerpt:[]}
+    let b=CreativeTerms {idea:["cup"],structure:["cut"],mechanism:["steam"],excerpt:[]}
+    let c=CreativeTerms {idea:["book"],structure:["page"],mechanism:["fold"],excerpt:[]}
+    let q=CreativeRevision {names:["a","b","c"],points:[a,b,c],fit:[1,1],locked:[],constraints:empty,links:[0,0,0],cache:PriorPairs {}}
+    let first=compare_revision(q) ?? {assert false;return}
+    assert first.work.evaluated==3
+    q.cache=first.cache
+    q.links=[1,2,3]
+    q.fit=[1]
+    let second=compare_revision(q) ?? {assert false;return}
+    assert second.work.evaluated==0 && second.work.reused==2
+    q.cache=second.cache
+    q.fit=[0,1]
+    let next=compare_revision(q) ?? {assert false;return}
+    assert next.work.evaluated==0 && next.work.reused==4
+    assert next.result.rows[0].status=="revise"
+    q.links[0]=0
+    let revised=compare_revision(q) ?? {assert false;return}
+    assert revised.work.evaluated==2
+}

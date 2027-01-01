@@ -1,0 +1,233 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A request for faster delivery can trigger planning. Only the host knows
+// the files, worker capacity and access. Never infer those from a prompt.
+namespace agent
+
+@derive(std.Json)
+struct WorkPace {
+    mode:str,
+    guidance:str,
+}
+
+fn delivery_pressure(t:str) -> bool {
+    if !any_word(t,"speed|speeding|faster|fast|quickly|rapidly|pick up the pace|expedite|expeditiously|hurry|urgently|urgent|asap|immediately|accelerate|sooner|time sensitive|in a rush") {return false}
+    if begins(t,"why|what|where|how fast|is it|are you|how much|explain|tell me|what s") ||
+       any_word(t,"no rush|take your time|don t rush|do not rush|no hurry|no need to hurry|no need to speed up|not urgent|don t speed up|do not speed up|no edits|no changes|don t do anything|do not do anything") {return false}
+    let short=t.trim()
+    if is_one_of(["speed","speed up","please speed up","speed this process up","i need this done faster","i need this done quickly","i need this done asap","hurry","hurry up","go faster","please go faster","please hurry up",
+         "speed this up","speed it up","please speed it up","please speed this up","pick up the pace",
+         "get this done faster","get it done faster","get it done quickly","hurry up and get this done"],short) {return true}
+    let files=any_word(t,"files|modules|packages|folders|components|workstreams|services|subsystems|directories|projects|reports|deliverables|outputs|tasks|jobs|batches|codebase|repo wide|repository wide|whole repo|entire repo|whole project|entire project|project wide|all the code|entire code|whole system|full rewrite|entire rewrite")
+    let production=any_word(t,"script|screenplay|story|dialogue|storyline") && any_word(t,"shots|shot list|camera angles|camera plan|storyboard|cinematography|art direction")
+    if !files && !production {return false}
+    if any_word(t,"one file only|only one file|single file only|just one file|only this file|only change this file|read this sentence") {return false}
+    let direct=any_word(t,"pick up the pace|hurry|urgently|urgent|asap|expedite|expeditiously|immediately|in a rush|work faster|go faster|move faster|move fast|get it done faster|get this done faster|finish faster|speed up this rewrite|speed up the rewrite|speed up the migration|speed up the conversion|speed up this conversion|speed up the work|speed up our work|speed up our progress|speed this up|speed it up|speed things up|accelerate the migration")
+    if !direct && any_word(t,"loading|runtime|read speed|write speed|transfer speed|startup time|benchmark|throughput|latency|performance|download speed|speed limit|frame rate|playback|render faster|load faster|run faster|move faster in|read faster|faster lookup|faster search|speed test|cpu speed") {return false}
+    let task=any_word(t,"write|plan|create|design|convert|rewrite|migrate|replace|refactor|review|port|fix|process|check|rebuild|audit|prepare|update|implement|analyze|analyse|finish|complete|deliver|ship|work|tackle|split|divide|organize|build|test|get|handle|change|migration|conversion|rebuilding|converting|develop|move")
+    direct || (task && any_word(t,"quickly|rapidly|fast|faster|time sensitive|need speed|prioritize speed|speed up development|speed up delivery"))
+}
+
+fn delivery_plan(raw:str,t:str) -> Option<WorkPace> {
+    if !delivery_pressure(t) {return .None}
+    if any_word(t,"stale evidence|pending approval|pending review|failed verification|waiting for approval|failed tests|failing check|failed check|unresolved failure|waiting on approval") {
+        return .Some(WorkPace {mode:"hold",guidance:"Resolve the failed check or pending review before assigning new work."})
+    }
+    if any_word(t,"no agents|without agents|no delegation|do not delegate|no subagents|you are a specialist worker|stay solo|work alone|by yourself|do it yourself|only one agent|single agent|no other agents|no sub agents|no extra agents|don t spawn|do not use agents|do not use subagents|don t delegate|without subagents|without delegation|no parallel work|sequentially|one at a time|no parallelism|do it alone|don t use subagents|do not split|don t split|no splitting|you are a worker|you are a subagent") {
+        return .Some(WorkPace {mode:"solo",guidance:"Keep one owner as requested. Work through the largest ready change first and check it before moving on."})
+    }
+    if cautioned(t,false) {return .Some(WorkPace {mode:"hold",guidance:"Confirm the limits on this task before deciding whether to split it."})}
+    let prior=read_split(raw,t)
+    if prior.mode=="hold" {
+        return .Some(WorkPace {mode:"hold",guidance:"Resolve the failed check or pending review before assigning new work."})
+    }
+    if is_one_of(["availability","write-conflict","prerequisite","handoff"],prior.reason) {
+        return .Some(WorkPace {mode:"solo",guidance:prior.guidance.clone()})
+    }
+    if any_word(t,"shared destination|write the same|shared file|one shared branch|overlapping writes|depends on|depends upon|must wait for") {
+        return .Some(WorkPace {mode:"solo",guidance:"Keep the shared change with one owner. Verify its result before dependent work starts."})
+    }
+    .Some(WorkPace {mode:"assess",guidance:"Check the active task for independent work now. Map inputs, exclusive outputs and prerequisites. Use fmp team swarm --jobs with available slots and estimates. If authorized and faster after handoff, assign the largest ready groups in parallel. Own a separate task yourself. Give each specialist a scope and a pass condition. Each owner fixes and rechecks locally. Finish your own task first unless help is needed. Review saved evidence without check-ins. Keep shared edits with one owner. Verify the combined build. Stay solo if uncertain."})
+}
+
+fn pace_notice(p:WorkPace) -> str {
+    "FMP entry · team · ${p.guidance} Guidance only. No launch or approval."
+}
+
+@derive(std.Json)
+struct JobOrder {
+    id:str,
+    ownerSlot:u64,
+    ownerRole:str="specialist",
+    reads:Vec<str>,
+    writes:Vec<str>,
+    r#requires:Vec<str>,
+    verify:str,
+    @std.Json(omit_empty:true) replaceBytes:Option<u64> = .None,
+    @std.Json(omit_empty:true) batch:Option<str> = .None,
+    permission:bool=false,
+}
+
+fn job_test(id:str,outputs:Vec<str>) -> str {
+    let keys=std.text.join(outputs," ")
+    let t=words("${id} ${keys}")
+    if outputs.len()==0 {return "Report reproducible findings with their source. Leave the inputs unchanged."}
+    if any_word(t,"camera|shots|storyboard|cinematography") {return "Check framing and timing against the approved story beats. Mark any shot that still depends on script changes."}
+    if any_word(t,"screenplay|script|dialogue|storyline") {return "Check the story beats, requested length and locked dialogue. Flag unresolved choices for the director."}
+    if any_word(t,"vision|art direction|lookbook") {return "Check the visual direction against the approved brief and list continuity constraints for each scene."}
+    if any_word(t,"workspace|inventory|worktree") {return "Compare discovery and failure behavior in an isolated workspace. Check that local edits and private settings survive."}
+    if any_word(t,"install|installer|setup|upgrade|rollback") {return "Verify a clean install, upgrade, rollback and preserved settings in a temporary account."}
+    if any_word(t,"router|route|entry|startup|routing|command|cli|commands") {return "Compare output and exit status on a real request, an opt-out and an invalid input."}
+    if any_word(t,"parser|parse|csv|import|loader") {return "Compare valid, boundary and malformed inputs. Check that rejection leaves prior output intact."}
+    if any_word(t,"audit|history|receipt|evidence|review") {return "Recheck one accepted record and one changed record. Reject stale evidence."}
+    if any_word(t,"test|tests|suite|checks") {return "Keep the previous checks. Demonstrate a failure, correct it and rerun."}
+    "Check the requested behavior and one failure case. Return the changed outputs and evidence."
+}
+
+// The coordinator is one of the available owners. Keep independent
+// approval separate even when the coordinator implements a change.
+fn assign_lead(mut orders:Vec<JobOrder>) {
+    let lead=0u64
+    for i in 0..orders.len() {
+        let job=orders[i]
+        if job.writes.len()==0 {continue}
+        let labels=std.text.join(job.writes," ")
+        if any_word(words("${job.id} ${labels}"),"review|approval|independent|reviewer") {continue}
+        lead=i
+        break
+    }
+    if orders.len()>0 {orders[lead].ownerRole="coordinator"}
+}
+
+fn work_orders(group:WorkGroup,wave:Wave) -> Vec<JobOrder> {
+    let result=Vec.new<JobOrder>()
+    if group.worker || wave.mode!="consider-parallel" || wave.permission || wave.savedMinutes<=0.0 {return result}
+    for id in wave.selected {
+        for job in group.jobs {
+            if job.id!=id {continue}
+            let verify=job_test(id,job.writes)
+            if job.replaceBytes is Option.Some(_) {
+                verify="Identify the behavior once. Implement it directly in Blood. Use the prior version as a reference. ${verify} Remove the superseded path once the replacement passes. Keep required host access and safety checks."
+            }
+            result.push(JobOrder {id:id.clone(),ownerSlot:result.len()+1,reads:job.reads.clone(),
+                writes:job.writes.clone(),r#requires:job.r#requires.clone(),verify,replaceBytes:job.replaceBytes})
+        }
+    }
+    assign_lead(mut result)
+    result
+}
+
+fn paced_team(text:str) -> str {
+    try {
+        let facts=std.json.decode<TeamFacts>(text)?
+        let plan=team_advice(facts) ?? return "invalid-team"
+        if plan.mode=="consider-parallel" {
+            for id in plan.jobs {
+                for job in facts.queue {
+                    if job.id!=id {continue}
+                    let output=job.resource ?? return "invalid-team"
+                    let writes:Vec<str>=[output.clone()]
+                    plan.assignments.push(JobOrder {id:id.clone(),ownerSlot:plan.assignments.len()+1,
+                        reads:[],writes:writes,r#requires:job.r#requires.clone(),verify:job_test(id,writes)})
+                }
+            }
+            assign_lead(mut plan.assignments)
+            plan.why="Confirm host permission and check actual inputs against every output before dispatch. The queue identifies writes only. ${ownership_rule()}"
+        }
+        std.json.encode(plan)
+    } catch {std.json.Bad {..} => "invalid-team"}
+}
+
+fn ownership_rule() -> str {
+    "Each owner checks their work, fixes failures and reruns the failed case before taking the next ready task in scope. When a failed check cannot be cleared, escalate it with the current run and pause just that job. Keep unrelated jobs moving. After passing, claim only unowned work in scope and skip existing Blood replacements. The coordinator finishes their own work first unless a blocker needs help, then reviews saved changes and checks without interrupting workers. Preserve independent review and verify the combined build."
+}
+
+fn plan_orders(group:WorkGroup,wave:Wave) -> str {
+    let enriched=wave.clone()
+    enriched.assignments=work_orders(group,wave)
+    if enriched.assignments.len()>0 {
+        let batch=ownership_binding(group,enriched.assignments)
+        for i in 0..enriched.assignments.len() {enriched.assignments[i].batch=.Some(batch.clone())}
+        enriched.integration=.Some(ownership_rule())
+    }
+    std.json.encode(enriched)
+}
+
+fn paced_summary(d:Suggestion,p:WorkPace,original:str) -> str {
+    if d.choice is Option.Some(single) {
+        if single.name=="team" {return pace_notice(p)}
+    }
+    if original=="" {return pace_notice(p)}
+    "${original} ${p.guidance}"
+}
+
+// Reconcile the prompt-only advice with facts supplied later by a host.
+// Retain the creative guidance and replace only our own planning sentence.
+fn apply_team_result(decision:Suggestion) -> Suggestion {
+    let resolved=decision.clone()
+    let original=decision.teamCheck ?? return resolved
+    let outcome=decision.coordination ?? return resolved
+    let next=WorkPace {mode:outcome.mode.clone(),guidance:outcome.why.clone()}
+    if decision.inspiration is Option.Some(plan) {
+        let creative=plan.clone()
+        if plan.cue is Option.Some(text) {
+            creative.cue=.Some(text.replace(original.guidance,next.guidance))
+        }
+        resolved.inspiration=.Some(creative)
+    }
+    resolved.teamCheck=.Some(next)
+    resolved
+}
+
+test "a specialist still gets creative guidance but cannot recruit more workers" {
+    let brief="Brainstorm a film script and shot list ASAP."
+    let d=guided_route(GuidanceInput {task:brief.clone(),normalized:brief.clone(),text:std.text.lower(brief)})
+    assert hint_text(d).contains("swarm --jobs")
+    let facts=TeamFacts {worker:true,slots:.None,overlapMs:.None,overheadMs:.None}
+    d.coordination=team_advice(facts)
+    let bound=apply_team_result(d)
+    assert bound.inspiration is Option.Some(_)
+    assert !hint_text(bound).contains("swarm --jobs")
+    assert hint_text(bound).contains("must not delegate again")
+    assert !bound.authorized
+}
+
+test "urgent delivery activates planning without assuming the host can launch workers" {
+    for request in ["Please speed up this rewrite across all the files in our project. Start with the largest independent modules.",
+        "I need this done faster","Hurry up","Prioritize speed and convert the entire codebase",
+        "Prepare the script and camera angles ASAP"] {
+        let d=route_task(request)
+        assert !d.authorized
+        assert (d.teamCheck ?? WorkPace {mode:"",guidance:""}).mode=="assess"
+        assert automatic(request).contains("swarm --jobs")
+    }
+    for request in ["Show the download speed of the files","Fix one file quickly","Why are the modules loading faster?",
+        "Review the files. No rush.","Skip FMP and convert the files ASAP","Test how fast these modules load at runtime"] {
+        assert route_task(request).teamCheck is Option.None
+    }
+}
+
+test "urgency cannot override a dependency or failed verification" {
+    for request in ["Hurry up and convert all files one at a time","Process these files ASAP. The second depends on the first.","Quickly change all modules by yourself"] {
+        let d=route_task(request)
+        assert (d.teamCheck ?? WorkPace {mode:"",guidance:""}).mode=="solo"
+    }
+    assert (route_task("Finish the modules ASAP with a pending review").teamCheck ?? WorkPace {mode:"",guidance:""}).mode=="hold"
+}
+
+test "advisory job packets respect shared inputs and wait for the final owner" {
+    let group=WorkGroup {slots:.Some(3),handoff:.Some(2.0),jobs:[
+        WorkUnit {id:"parser",reads:["spec"],writes:["parser"],minutes:.Some(20)},
+        WorkUnit {id:"installer",reads:["spec"],writes:["setup"],minutes:.Some(15)},
+        WorkUnit {id:"merge",reads:["parser","setup"],writes:["product"],r#requires:["parser","installer"],minutes:.Some(6)}]}
+    let wave=plan_group(group) ?? idle_wave("invalid","")
+    let jobs=work_orders(group,wave)
+    assert jobs.len()==2 && wave.savedMinutes==13.0
+    assert jobs[0].ownerRole=="coordinator" && jobs[1].ownerRole=="specialist"
+    assert jobs[0].ownerSlot!=jobs[1].ownerSlot && jobs[0].verify!=jobs[1].verify
+    for job in jobs {assert job.reads[0]=="spec" && job.id!="merge" && !job.permission}
+    group.worker=true
+    assert work_orders(group,plan_group(group) ?? idle_wave("invalid","")).len()==0
+    group.worker=false
+    group.jobs[0].writes=["setup"]
+    assert work_orders(group,plan_group(group) ?? idle_wave("invalid","")).len()==0
+}

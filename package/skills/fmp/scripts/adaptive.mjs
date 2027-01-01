@@ -1,13 +1,10 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Reorder an explicit set of trusted read-only methods. No saved prompts or code.
-import fs from 'node:fs'
-import path from 'node:path'
-import {randomUUID} from 'node:crypto'
-import {digest,stableJSON} from './engine.mjs'
+import {stableJSON} from './engine.mjs'
+import {hash,openRecord} from './history.mjs'
 import {memoryPolicy as decide} from './memory-port.mjs'
 import {advise} from './advisor.mjs'
 import {resolveTask,scopeLabels} from './agent.mjs'
-import {memoryDirectory,readPrivate} from './continuity.mjs'
 
 export async function adapt(options){
   const {scope,strategies,family,version}=options
@@ -15,9 +12,8 @@ export async function adapt(options){
   if(!decide(150,{mode:'adapt',labels:scopeLabels(scope,family,version)})||
     !Array.isArray(strategies)||!strategies.every(s=>s.readOnly===true))
     throw Error('Supply a versioned task family, a full scope and read-only strategies')
-  const key=digest(stableJSON([family,version,scope,strategies.map(s=>[s.name,s.tool])]))
-  const file=path.join(memoryDirectory(),'route-'+key+'.json')
-  const prior=readPrivate(file)
+  const key=hash([family,version,scope,strategies.map(s=>[s.name,s.tool])])
+  const {prior,save}=openRecord('route',key)
   const snapshot={prior:prior||null,key,count:strategies.length,now:Date.now()}
   const ordered=decide(151,snapshot).map(i=>strategies[i])
   const result=await resolveTask({...options,strategies:ordered})
@@ -25,15 +21,8 @@ export async function adapt(options){
   const {action,index:winner,write}=decide(73,{...snapshot,state:result.state,
     names:strategies.map(s=>s.name),last:result.trace.at(-1)?.name})
   if(!write)return finish(action)
-  const lock=file+'.lock',tmp=path.join(lock,'new')
-  try{fs.mkdirSync(lock,{mode:0o700})}catch(e){if(e.code==='EEXIST')return finish('busy');throw e}
-  try{
-    if(readPrivate(file)?.revision!==prior?.revision)return finish('newer result kept')
-    const row={key,index:winner,revision:randomUUID(),at:Date.now()}
-    fs.writeFileSync(tmp,JSON.stringify(row),{flag:'wx',mode:0o600})
-    fs.renameSync(tmp,file)
-    return finish(action)
-  }finally{fs.rmSync(tmp,{force:true});fs.rmdirSync(lock)}
+  const saved=save(revision=>({key,index:winner,revision,at:Date.now()}))
+  return finish(typeof saved==='string'?saved:action)
 }
 
 // Keep the verifier independent of both candidate methods.

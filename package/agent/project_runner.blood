@@ -1,0 +1,114 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Plan one controller turn before any reservation. Commands, log output
+// and the executable allowlist remain in the trusted process.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RunnerTurn {
+    options:SessionModes,name:str,phase:str="",count:u64,
+    revision:Option<i64> = .None,jobs:u64=0,declined:bool=false,
+}
+
+@derive(std.Json)
+struct RunnerProgress {
+    event:str="group-progress",revision:i64,phase:str,observed:u64,total:u64,
+    provisional:bool=true,permission:bool=false,
+}
+
+@derive(std.Json)
+struct RunnerSchedule {
+    step:SessionStep,progress:Vec<RunnerProgress> = [],
+    passed:SessionFollowup,failed:SessionFollowup,idle:SessionFollowup,
+    permission:bool=false,
+}
+
+fn runner_turn(q:RunnerTurn) -> str {
+    if q.count==0 {return reject_board("Missing command or payload")}
+    let modes=q.options
+    let raw=session_step(SessionOperation {name:q.name.clone(),phase:q.phase.clone(),count:q.count,
+        grouped:modes.grouped,early:modes.early,fast:modes.fast,stream:modes.stream})
+    let step=try {std.json.decode<SessionStep>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    step.retry=step.retry && q.declined
+    let completion=SessionCompletion {options:modes,step:step.clone(),slot:false,exit:false,failed:false}
+    let idle=finish_session(completion)
+    completion.slot=true
+    let passed=finish_session(completion)
+    // A failed baseline closes the pool whether or not a slot existed.
+    completion.failed=true
+    completion.exit=true
+    let schedule=RunnerSchedule {step:step.clone(),passed,idle,failed:finish_session(completion)}
+    // Only the host can emit a progress event, after the corresponding
+    // observations. No invalid size or phase can expand the reply.
+    if step.route=="group" && q.jobs>=2 && q.jobs<=32 && is_one_of(["red","green","confirm"],q.phase) {
+        if q.revision is Option.Some(revision) {
+            for i in 0..q.jobs+1 {
+                schedule.progress.push(RunnerProgress {revision,phase:q.phase.clone(),observed:i,total:q.jobs})
+            }
+        }
+    }
+    std.json.encode(schedule)
+}
+
+fn project_runner(action:i32,text:str) -> str {
+    try {
+        if action==550 {return runner_turn(std.json.decode<RunnerTurn>(text)?)}
+        if action==551 {return runner_checks(std.json.decode<RunnerChecks>(text)?)?}
+        if action==552 {return runner_scope(std.json.Value.parse(text)?)}
+        if action==553 {return runner_sources(std.json.decode<RunnerSources>(text)?)}
+        "invalid-project-runner"
+    } catch {std.json.Bad {..}=>"invalid-project-runner"}
+}
+
+test "project runner separates a failed baseline from a reservation miss and an expected red" {
+    let q=RunnerTurn {name:"run",phase:"baseline",count:4,
+        options:SessionModes {grouped:true,pool:true,early:true,fast:true,stream:true}}
+    let plan=std.json.decode<RunnerSchedule>(runner_turn(q))?
+    assert plan.idle.close && plan.idle.fill && !plan.passed.close && plan.passed.fill
+    assert plan.failed.close && !plan.failed.fill && plan.failed.state=="failed"
+    q.phase="red"
+    assert std.json.decode<RunnerSchedule>(runner_turn(q))?.failed.state=="recorded"
+    q.name="group"
+    q.count=2
+    q.jobs=32
+    q.revision=.Some(3)
+    let group=std.json.decode<RunnerSchedule>(runner_turn(q))?
+    assert group.progress.len()==33 && group.progress[32].observed==32 && !group.progress[0].permission
+    assert group.idle.remember && !group.failed.remember && group.failed.close
+    q.jobs=33
+    assert std.json.decode<RunnerSchedule>(runner_turn(q))?.progress.len()==0
+    q.options.grouped=false
+    assert runner_turn(q).contains("opt-in")
+}
+
+@derive(std.Json)
+struct RunnerBinding {scope:str,permission:bool=false}
+
+fn runner_scope(q:std.json.Value) -> str {
+    let raw=trial_keys(proof_field(q,"scope"))
+    let keys=try {std.json.decode<TrialKeys>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    std.json.encode(RunnerBinding {scope:campaign_tag(keys.controls)})
+}
+
+// No issue text or source bodies are needed for this admission check.
+@derive(std.Json)
+struct RunnerSources {task:str,size:u64,keys:str,verify:bool,rows:Vec<Option<FocusSource>>}
+
+fn runner_sources(q:RunnerSources) -> str {
+    let expected=if q.verify {"issue prior sources task"} else {"issue sources task"}
+    if q.keys!=expected {return reject_board("Only issue, task and approved sources are accepted")}
+    if !short_id(q.task) {return reject_board("Expected a short ID")}
+    if q.size==0 || q.size>65536 {return reject_board("Supply a bounded issue description")}
+    focus_order(q.rows)
+}
+
+test "project runner requires a prior for verification before inspecting task or source" {
+    let q=RunnerSources {task:"",size:0,keys:"issue sources task",verify:true,rows:[]}
+    assert runner_sources(q).contains("approved sources")
+    q.verify=false
+    assert runner_sources(q).contains("short ID")
+    q.task="one"
+    assert runner_sources(q).contains("bounded issue")
+    q.size=65536
+    assert runner_sources(q).contains("explicit source set")
+}

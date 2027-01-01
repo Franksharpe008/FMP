@@ -1,0 +1,30 @@
+// First Move Protocol · Frank Sharpe · MIT
+namespace agent
+
+@derive(std.Json)
+struct FormatCheck {mode:str,codes:Vec<str>,ids:Vec<str>,issues:Vec<Vec<str>>,findings:Vec<std.json.Value>}
+@derive(std.Json)
+struct FormatScore {status:str,answer:Vec<str>,correct:bool}
+
+fn format_score(q:FormatCheck) -> str {
+    let answer=Vec.new<str>()
+    for item in q.findings {
+        let pair=Vec.new<str>()
+        if q.mode=="string" {
+            let text=item.as_str() ?? return "invalid-shape"
+            for part in text.split("|") {pair.push(part.clone())}
+        } else {
+            pair.push(proof_string(item,"code"))
+            pair.push(proof_string(item,"id"))
+        }
+        if pair.len()!=2 || !q.codes.contains(pair[0]) || !q.ids.contains(pair[1]) {return "invalid-shape"}
+        answer.push(std.text.join(pair,"|"))
+    }
+    // The generated codes and IDs are ASCII. Retain duplicate answers.
+    let expected=Vec.new<str>()
+    for issue in q.issues {expected.push(std.text.join(issue,"|"))}
+    answer.sort()
+    expected.sort()
+    let correct=fingerprint(std.json.encode(answer))==fingerprint(std.json.encode(expected))
+    std.json.encode(FormatScore {status:if correct {"correct"} else {"incorrect"},answer,correct})
+}

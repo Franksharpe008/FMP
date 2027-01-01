@@ -35,13 +35,14 @@ fn parallel_open(mode:str) -> std.json.Value needs {Api} fails {std.Malformed,st
     }
     let _plan=parallel_record(["plan"],review_member("tasks",vector(tasks)),1)?
     let approved=parallel_record(["approve"],std.json.Value.parse("{\"by\":\"owner\"}")?,2)?
-    if mode=="baseline" {
-        qa_equal(invoke("started",.Null)?,"false")?
-        qa_equal(qa_call("launch","{\"revision\":3}")?,"true")?
-        return approved
-    }
     let command=field(controls,"baseline")?
     let argv:Vec<str> = ["run","baseline","--",qa_text(at_index(command,0)?)?,qa_text(at_index(command,1)?)?]
+    if mode=="baseline" {
+        qa_equal(invoke("started",.Null)?,"false")?
+        let request=review_member("revision",std.json.Value.from_u64(3))
+        qa_equal(parallel_message("pause",argv,request)?,"true")?
+        return approved
+    }
     let _baseline=parallel_record(argv,std.json.object().finish(),3)?
     let assigned=parallel_record(["dispatch"],review_member("assignments",vector(owners)),4)?
     qa_equal(invoke("scripts",.Bool {value:mode=="paused"})?,"true")?

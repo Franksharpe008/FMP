@@ -1,0 +1,41 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// This action operates only on the installed public principles catalog.
+// User-supplied documents and their Unicode tokens remain in the host.
+namespace agent
+
+@derive(std.Json)
+struct PublicReading {repo:str,signals:Vec<str>,domains:Vec<str>,check:str,r#move:str,source:str}
+
+fn reading_index(entries:Vec<PublicReading>) -> str {
+    let documents=builtin_rules()
+    for entry in entries {
+        let parts=entry.signals.clone()
+        for domain in entry.domains {parts.push(domain.clone())}
+        parts.push(entry.check.clone())
+        parts.push(entry.r#move.clone())
+        documents.push(BuiltinRule {id:entry.repo.clone(),text:std.text.join(parts," "),
+            check:entry.check.clone(),source:entry.source.clone()})
+    }
+    std.json.encode(documents)
+}
+
+@derive(std.Json)
+struct ControlOrder {order:Vec<u64>,mismatch:Vec<str>}
+fn ordered_controls(q:PrepExperiment) -> str {
+    let raw=prep_experiment(q)
+    let order=try {std.json.decode<Vec<u64>>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    let mismatch=Vec.filled<str>(q.controls,"control mismatch")
+    mismatch.push("fresh mismatch")
+    std.json.encode(ControlOrder {order,mismatch})
+}
+
+test "queue host appends public guidance after builtins and preserves field order" {
+    let item=PublicReading {repo:"sample",signals:["x","y"],domains:["image"],check:"confirm",r#move:"test",source:"local"}
+    let docs=std.json.decode<Vec<BuiltinRule>>(reading_index([item]))?
+    assert docs[builtin_rules().len()].text=="x y image confirm test"
+}
+
+test "queue host classifies the held out case even after the order rotates" {
+    let plan=std.json.decode<ControlOrder>(ordered_controls(PrepExperiment {scope:true,controls:3,repeats:3,limit:1,budget:true}))?
+    assert plan.mismatch[plan.order[3]]=="fresh mismatch" && plan.mismatch[plan.order[4]]=="control mismatch"
+}

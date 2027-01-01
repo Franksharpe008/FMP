@@ -1,9 +1,8 @@
 // First Motion Protocol · Frank Sharpe · MIT
-import {contracts} from './contracts.mjs'
-import {readFileSync} from 'node:fs'
+import {contracts,example} from './contracts.mjs'
 import make from '../skills/fmp/scripts/methods.cjs'
 import {digest,stableJSON} from '../skills/fmp/scripts/engine.mjs'
-const {examples,holdout}=JSON.parse(readFileSync(new URL('../examples/discovery/labels.json',import.meta.url)))
+const {examples,holdout}=example('discovery/labels')
 const page=make(JSON.stringify)
 const cli=make(x=>digest(stableJSON(x)))
 const search=([rows,blocked,prior])=>cli.search(rows,new Set(blocked),prior,Infinity)

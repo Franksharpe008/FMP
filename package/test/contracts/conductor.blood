@@ -3,15 +3,41 @@ namespace checks
 
 // Exercise the real isolated-repair entry points. An interrupted run or a
 // broken process is an error in the fixture, never a passing refusal.
-fn isolated_receipt(mode:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
-    let result=invoke("run",proof_string(mode))?
+@derive(std.Json)
+struct RoleScenario {mode:str,issue:str,by:str="test",goal:str,evidence:str,signal:str}
+
+fn check_role_status(suite:i32,reply:std.json.Value) fails {std.Malformed} {
+    if suite==50 {
+        let code=field(reply,"status")?.as_i64() ?? fail std.Malformed {at:742}
+        if code!=0 && code!=2 {fail std.Malformed {at:743}}
+    }
+}
+
+fn isolated_receipt(suite:i32,mode:str) -> std.json.Value needs {Api} fails {std.Malformed,std.json.Bad} {
+    let scenario=match suite {
+        49=>RoleScenario {mode:mode.clone(),issue:"Price.quote should double the supplied n",by:"local-test",
+            goal:"Keep quantity pricing accurate",evidence:"quote(5) must equal 10",signal:"wrong-price"},
+        50=>RoleScenario {mode:mode.clone(),issue:"cost should double its input",
+            goal:"accurate costs",evidence:"cost(5) is ten",signal:"price-incorrect"},
+        63=>RoleScenario {mode:mode.clone(),issue:"viewer fails on Item",
+            goal:"Fix viewer",evidence:"4 maps to 8",signal:"mismatch"},
+        _=>fail std.Malformed {at:744},
+    }
+    let prepared=invoke("prepare",std.json.Value.parse(std.json.encode(scenario))?)?
+    check_role_status(suite,prepared)?
+    if suite==49 {expect(prepared,"contract","true")?}
+    let change=if mode=="scope" || mode=="replace" || mode=="tamper" {proof_string(mode)} else {std.json.Value.Null}
+    let outcome=invoke("run",change)?
+    check_role_status(suite,outcome)?
+    let result=field(outcome,"body")?
+    qa_equal(invoke("unchanged",.Null)?,"true")?
     expect(result,"permission","false")?
     result
 }
 
 fn conduct_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     if id==0 {
-        let result=isolated_receipt("good")?
+        let result=isolated_receipt(49,"good")?
         expect(result,"verified","true")?
         expect(result,"staleRejected","true")?
         expect(result,"calls","[\"diagnose\",\"edit\",\"review\"]")?
@@ -21,7 +47,7 @@ fn conduct_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} 
     let cases:Vec<(str,u64,str)>=[("scope",0,"manifest"),("replace",0,"selection"),("invented",1,"selection"),
         ("outside",1,"selection"),("stale",1,"selection"),("wrong-red",1,"red"),("reject",3,"review"),("risk",3,"review"),("miss",2,"target")]
     let (mode,count,stage)=cases[(id-1).to_u64()]
-    let result=isolated_receipt(mode)?
+    let result=isolated_receipt(49,mode)?
     same(result,"stage",proof_string(stage))?
     expect(result,"verified","false")?
     proof_length(field(result,"calls")?)?==count && result.get_view("receipt").is_none()
@@ -29,7 +55,7 @@ fn conduct_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} 
 
 fn trace_live(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
     let modes:Vec<str>=["ok","reject","tamper","stale"]
-    let result=isolated_receipt(modes[id.to_u64()])?
+    let result=isolated_receipt(50,modes[id.to_u64()])?
     if id==0 {
         expect(result,"verified","true")?
         expect(result,"staleRejected","true")?
@@ -103,7 +129,7 @@ fn recovery_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad}
     }
     let modes:Vec<(str,str)>=[("hold","missing-context"),("veto","review-blocked"),("good","verified")]
     let (mode,state)=modes[(id-2).to_u64()]
-    let result=isolated_receipt(mode)?
+    let result=isolated_receipt(63,mode)?
     let feedback=field(result,"feedback")?
     same(feedback,"state",proof_string(state))?
     expect(feedback,"automaticRetry","false")?

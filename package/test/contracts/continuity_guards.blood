@@ -3,7 +3,7 @@
 namespace checks
 
 fn continuity_race(initial:std.json.Value,data:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let start=invoke("run",initial)?
+    let start=memory_cli(initial)?
     let revision=field(start,"revision")?
     let pending=Vec.new<std.json.Value>()
     for i in 0..4 {
@@ -23,7 +23,7 @@ fn continuity_race(initial:std.json.Value,data:std.json.Value) -> bool needs {Ap
             if !error.contains("Stale") && !error.contains("busy") {return false}
         }
     }
-    let state=qa_call("run","[\"resume\"]")?
+    let state=memory_command("[\"resume\"]")?
     let kept=field(field(state,"work")?,"data")?
     winner!="" && qa_text(field(kept,"next")?)?==winner
 }
@@ -39,13 +39,13 @@ fn continuity_private(initial:std.json.Value) -> bool needs {Api} fails {std.Mal
     }
     continuity_reject(continuity_request("checkpoint",qa_edit(save,"data.next","\"a\\nb\"")?),"")?
     let path=qa_append(initial,std.json.Value.parse("{\"FMP_PROJECT\":\"../other\"}")?)?
-    let _denied=invoke("run",qa_append(path,.Bool {value:true})?)?
+    let _denied=memory_cli(qa_append(path,.Bool {value:true})?)?
     if qa_call("private","null")?==std.json.Value.parse("true")? {
-        expect(qa_call("run","[\"resume\"]")?,"work","null")?
+        expect(memory_command("[\"resume\"]")?,"work","null")?
         continuity_reject(initial,"private")?
         qa_command("restore","null")?
     }
-    let _start=invoke("run",initial)?
+    let _start=memory_cli(initial)?
     qa_command("damage","null")?
     continuity_reject(continuity_request("resume",.Null),"Unreadable")?
     continuity_reject(initial,"")?
@@ -53,7 +53,7 @@ fn continuity_private(initial:std.json.Value) -> bool needs {Api} fails {std.Mal
 }
 
 fn continuity_attachment(initial:std.json.Value,data:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let _start=invoke("run",initial)?
+    let _start=memory_cli(initial)?
     qa_command("setup","null")?
     let before=qa_call("context","[true,true]")?
     qa_equal(before,"\"Base\"")?
@@ -68,7 +68,7 @@ fn continuity_attachment(initial:std.json.Value,data:std.json.Value) -> bool nee
 }
 
 fn continuity_guards(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
-    let data=invoke("data",.Null)?
+    let data=checkpoint_input()
     let request=continuity_request("checkpoint",patch(review_member("previous",.Null),"data",data)?)
     if id==0 {return continuity_race(request,data)?}
     if id==1 {return continuity_private(request)?}

@@ -1,32 +1,84 @@
 // First Motion Protocol · Frank Sharpe · MIT
 // Test-only bindings. Only the named operations of each suite are available.
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdtempSync,realpathSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 const binary=new WebAssembly.Module(readFileSync(new URL('./contracts.wasm',import.meta.url)))
-const cli=fileURLToPath(new URL('../skills/fmp/scripts/fmp.mjs',import.meta.url))
-const prompt=fileURLToPath(new URL('../skills/fmp/scripts/prompt-entry.mjs',import.meta.url))
-export function runCLI(args,input='',{cwd,env,promptEntry=false}={}){
- const p=spawnSync(process.execPath,[promptEntry?prompt:cli,...args],{input,cwd,env,encoding:'utf8'})
+export const packagePath=name=>fileURLToPath(new URL('../'+name,import.meta.url))
+export const readJSON=file=>JSON.parse(readFileSync(file,'utf8'))
+export const example=name=>readJSON(packagePath('examples/'+name+'.json'))
+export const skill=()=>readFileSync(packagePath('skills/fmp/SKILL.md'),'utf8')
+export const cli=packagePath('skills/fmp/scripts/fmp.mjs')
+const prompt=packagePath('skills/fmp/scripts/prompt-entry.mjs')
+export function runCLI(args,input='',{cwd,env,promptEntry=false,timeout}={}){
+ const p=spawnSync(process.execPath,[promptEntry?prompt:cli,...args],{input,cwd,env,timeout,encoding:'utf8'})
  if(p.error)throw p.error
  assert.notEqual(p.status,null)
  return {status:p.status,stdout:p.stdout,stderr:p.stderr}
 }
-export function caseNames(suite){
+export function checked({status,stdout,stderr},fail=false,raw=false){
+ if(fail){assert.notEqual(status,0);return stderr}
+ assert.equal(status,0,stderr)
+ return raw?stdout:JSON.parse(stdout)
+}
+function inventory(suite,id){
  const core=new WebAssembly.Instance(binary,{env:{fmp_call(){throw Error("inventory is read only")}}}).exports
  core.__wasm_call_ctors?.()
  const cap=16384,p=core.blood_alloc(cap,16)>>>0
  assert(p,'test inventory buffer')
  try{
-   const n=core.case_list(suite,p,cap)
+   let n
+   if(typeof id==='string'){
+     const bytes=new TextEncoder().encode(id)
+     new Uint8Array(core.memory.buffer,p,cap).set(bytes)
+     n=core.fixture_input(suite,bytes.length,p,cap)
+   }else n=id===undefined?core.case_list(suite,p,cap):core.fixture_plan(suite,id,p,cap)
    assert(n>0&&n<=cap,'missing suite '+suite)
-   const titles=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(new Uint8Array(core.memory.buffer,p,n)))
-   assert(Array.isArray(titles)&&titles.length===core.case_count(suite),'incomplete suite '+suite)
-   return titles
+   const data=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(new Uint8Array(core.memory.buffer,p,n)))
+   if(id!==undefined)return data
+   assert(Array.isArray(data)&&data.length===core.case_count(suite),'incomplete suite '+suite)
+   return data
  }finally{core.blood_free(p,cap)}
 }
+export const caseNames=suite=>inventory(suite)
+export const fixtureInput=(suite,key)=>inventory(suite,key)
+
+// Plans name private folders, never their parent or an executable.
+// Allocate once per test, outside the asynchronous replay loop.
+export function isolated(suite,setup){
+ contracts(suite,(t,i)=>{
+   const {prefix,canonical,home,bare,install,settings,timeout,group}=inventory(suite,i)
+   const open=()=>{
+     assert(/^[a-zA-Z0-9 '-]+$/.test(prefix))
+     const dir=mkdtempSync(join(tmpdir(),prefix))
+     t.after(()=>rmSync(dir,{recursive:true,force:true}))
+     return canonical?realpathSync(dir):dir
+   }
+   const cwd=prefix?open():undefined
+   if(home){
+     assert(cwd&&/^(?:[a-z]+|\.)$/.test(home))
+     settings.FMP_HOME=join(cwd,home)
+   }
+   const allowed=/^FMP_(?:PERSON|PROJECT|PROFILE|HOME|HOST|MODEL|ENVIRONMENT|ATTACH_HANDOFF|DEV_PROGRESS|PRESTART_NODE|FAST_GROUPS|OVERLAP_CHECKS|STREAM_CHECKS)$/
+   assert(Object.keys(settings).every(key=>allowed.test(key)))
+   const env=bare?{PATH:process.env.PATH}:{...process.env}
+   if(bare&&cwd)env.HOME=cwd
+   Object.assign(env,settings)
+   if(install){
+     const prior=Object.keys(settings).map(k=>[k,process.env[k]])
+     t.after(()=>{for(const [k,v] of prior)if(v===undefined)delete process.env[k];else process.env[k]=v})
+     Object.assign(process.env,settings)
+   }
+   const call=(args,input,over,dir=cwd)=>runCLI(typeof args==='string'?args.split(' '):args,
+     typeof input==='string'?input:JSON.stringify(input),{cwd:dir,env:{...env,...over},timeout})
+   return setup({suite,cwd,home:settings.FMP_HOME,env,call,open,group,settings,timeout,bare},i,t)
+ })
+}
+
 export function contracts(suite,setup,commands={}){
  const titles=caseNames(suite)
  const encode=new TextEncoder(),decode=new TextDecoder('utf8',{fatal:true})

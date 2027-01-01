@@ -1,0 +1,131 @@
+// First Move Protocol · Frank Sharpe · MIT
+// Prepare synthetic inputs before the timed sections. The host still
+// selects the trusted programs and compares their actual output.
+namespace agent
+
+@derive(Copy,std.Json)
+struct LookupInput {size:u64,seed:u64}
+@derive(std.Json)
+struct LookupCase {id:str,input:LookupInput,expected:Vec<str>,runs:Vec<std.json.Value> = []}
+@derive(std.Json)
+struct LookupTrial {text:str,example:LookupCase,orders:Vec<Vec<u64>>}
+
+fn lookup_key(tag:str,n:u64) -> str {
+    let number="${100000+n}"
+    "${tag}${number[1..number.len]}"
+}
+
+fn lookup_trials() -> str {
+    let trials=Vec.new<LookupTrial>()
+    let sizes=[1000u64,2200,3500,2701]
+    for j in 0..4 {
+        let n=sizes[j]
+        let keys=Vec.new<str>()
+        for i in 0..n {keys.push(lookup_key("id",i))}
+        for key in ["001","S","S"] {keys.push(key.clone())}
+        let query:Vec<str>=["k${j}","s","1","001","S","s"]
+        for i in 0..n {
+            if i%6==0 {query.push(lookup_key("extra",i))}
+            else {query.push(lookup_key("id",(i*137+31*j)%n))}
+        }
+        // Keep duplicates and distinguish both letter case and leading zeros.
+        let expected=Vec.new<str>()
+        for item in query {
+            if item.starts_with("extra") || item=="s" || item=="1" || item=="k${j}" {expected.push(item.clone())}
+        }
+        let text=std.text.join(keys," ")
+        text.push("\n")
+        text.push(std.text.join(query," "))
+        text.push("\n")
+        let orders=Vec.new<Vec<u64>>()
+        for rep in 0..3 {
+            let first=(j+rep)%2
+            orders.push([first,1-first])
+        }
+        let example=LookupCase {id:"input${j}",input:LookupInput {size:n,seed:j},expected}
+        trials.push(LookupTrial {text,example,orders})
+    }
+    std.json.encode(trials)
+}
+
+@derive(Copy,std.Json)
+struct EditClock {full:f64,fmp:f64,manual:f64,builds:u64}
+@derive(std.Json)
+struct EditMeasurements {name:str,count:u64,changed:bool,rounds:Vec<EditClock>,result:str}
+@derive(std.Json)
+struct EditComparison {
+    name:str,count:u64,changed:bool,full:Vec<f64> = [],fmp:Vec<f64> = [],manual:Vec<f64> = [],
+    baseBuilds:Vec<u64> = [],vsFull:Option<f64> = .None,vsManual:Option<f64> = .None,result:str,
+}
+
+fn edit_comparison(q:EditMeasurements) -> str {
+    if q.rounds.len()!=edit_schedule().orders.len() {return "invalid-edit-rounds"}
+    let result=EditComparison {name:q.name.clone(),count:q.count,changed:q.changed,result:q.result.clone()}
+    // Warm-up output is verified by the caller but its time never counts.
+    for i in 1..q.rounds.len() {
+        let sample=q.rounds[i]
+        result.full.push(sample.full)
+        result.fmp.push(sample.fmp)
+        result.manual.push(sample.manual)
+        result.baseBuilds.push(sample.builds)
+    }
+    let time=observed_median(result.fmp) ?? return "invalid-samples"
+    if time>0.0 {
+        result.vsFull=.Some((observed_median(result.full) ?? 0.0)/time)
+        result.vsManual=.Some((observed_median(result.manual) ?? 0.0)/time)
+    }
+    std.json.encode(result)
+}
+
+@derive(std.Json)
+struct LiveSamples {incumbent:Vec<f64>,selected:Vec<f64>}
+@derive(std.Json)
+struct RouteSamples {decisionMs:f64,live:LiveSamples}
+
+fn route_ratio(q:RouteSamples) -> str {
+    let count=edit_schedule().live.len()
+    if q.live.incumbent.len()!=count || q.live.selected.len()!=count {return "invalid-live-samples"}
+    let current=observed_median(q.live.incumbent) ?? return "invalid-samples"
+    let selected=(observed_median(q.live.selected) ?? return "invalid-samples")+q.decisionMs
+    if selected==0.0 {return "null"}
+    std.json.encode(current/selected)
+}
+
+@derive(std.Json)
+struct DiscoveryRound {seed:str,order:Vec<str>}
+@derive(std.Json)
+struct SearchTimes {fresh:Vec<f64>,prior:Vec<f64>}
+@derive(Copy,std.Json)
+struct SearchSummary {rounds:u64,ratio:Option<f64> = .None,freshMs:f64=0.0,priorMs:f64=0.0}
+
+fn search_comparison(input:Option<SearchTimes>) -> str {
+    let n=8u64
+    if input is Option.Some(times) {
+        if times.fresh.len()!=n || times.prior.len()!=n {return "invalid-search-timings"}
+        let result=SearchSummary {rounds:n}
+        for i in 0..n {
+            result.freshMs+=times.fresh[i]
+            result.priorMs+=times.prior[i]
+        }
+        if result.priorMs>0.0 {result.ratio=.Some(result.freshMs/result.priorMs)}
+        return std.json.encode(result)
+    }
+    let rounds=Vec.new<DiscoveryRound>()
+    for i in 0..n {
+        let order:Vec<str>=if i%2==1 {["prior","fresh"]} else {["fresh","prior"]}
+        rounds.push(DiscoveryRound {seed:"prior${i}",order})
+    }
+    std.json.encode(rounds)
+}
+
+fn demo_trials(action:i32,text:str) -> str {
+    try {
+        if action==530 {return lookup_trials()}
+        if action==531 {return edit_comparison(std.json.decode<EditMeasurements>(text)?)}
+        if action==532 {return route_ratio(std.json.decode<RouteSamples>(text)?)}
+        if action==533 {return search_comparison(std.json.decode<Option<SearchTimes>>(text)?)}
+        if action==534 {return pixel_trial(std.json.decode<Option<PixelTimes>>(text)?)}
+        if action==535 {return format_score(std.json.decode<FormatCheck>(text)?)}
+        "invalid-demo"
+    } catch {std.json.Bad {..}=>"invalid-demo"}
+}

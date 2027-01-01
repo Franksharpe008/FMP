@@ -5,29 +5,25 @@ import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {memoryDirectory,readPrivate,resume} from './continuity.mjs'
-import {digest,stableJSON} from './engine.mjs'
+import {hash} from './history.mjs'
+import {memoryPolicy as policy} from './memory-port.mjs'
 import {discover} from './discovery.mjs'
 const self=fileURLToPath(import.meta.url)
-function scope(root){
- const row=resume(root)
- return digest(stableJSON([row.project,row.person?.revision||null,row.work?.revision||null,process.env.FMP_PROFILE||'default']))
-}
 function address(root,job){
  if(!/^[a-f0-9-]{36}$/.test(job))throw Error('Invalid job')
- const project=resume(root).project
- return path.join(memoryDirectory(),'job-'+digest(stableJSON([project,process.env.FMP_PROFILE||'default',job]))+'.json')
+ const {project,person,work}=resume(root),profile=process.env.FMP_PROFILE||'default'
+ return {file:path.join(memoryDirectory(),'job-'+hash([project,profile,job])+'.json'),
+  key:hash([project,person?.revision||null,work?.revision||null,profile])}
 }
 export function status(root,job){
- const row=readPrivate(address(root,job))
- if(!row)throw Error('Unknown local job')
- if(row.state==='queued'&&Date.now()-row.created>20000)return {state:'interrupted'}
- return row
+ const row=readPrivate(address(root,job).file)
+ return policy(475,{op:'status',present:!!row,state:row?.state,age:Date.now()-row?.created})??row
 }
 export async function launch(root,spec){
- const job=randomUUID(),file=address(root,job),created=Date.now()
- const key=scope(root)
- fs.writeFileSync(file,JSON.stringify({state:'queued',created}),{flag:'wx',mode:0o600})
- const env=Object.fromEntries(['HOME','USERPROFILE','FMP_PERSON','FMP_HOME','FMP_PROFILE','FMP_PROJECT'].flatMap(k=>process.env[k]?[[k,process.env[k]]]:[]))
+ const job=randomUUID(),{file,key}=address(root,job)
+ const {queued,keys}=policy(475,{op:'launch',now:Date.now()})
+ fs.writeFileSync(file,JSON.stringify(queued),{flag:'wx',mode:0o600})
+ const env=Object.fromEntries(keys.filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
  const child=spawn(process.execPath,[self,job,key],{stdio:['pipe','ignore','ignore'],detached:true,env,cwd:root})
  await new Promise((ok,bad)=>{
   child.on('error',bad)
@@ -35,21 +31,20 @@ export async function launch(root,spec){
   child.stdin.end(JSON.stringify(spec),ok)
  })
  child.unref()
- return {job,state:'queued'}
+ return {job,state:queued.state}
 }
 if(process.argv[1]===self){
  const [job,key]=process.argv.slice(2),root=process.cwd()
- const file=address(root,job),tmp=file+'.new'
+ const {file}=address(root,job),tmp=file+'.new'
  const original=readPrivate(file)
- if(original?.state!=='queued')throw Error('No pending job')
- let summary
+ policy(475,{op:'begin',state:original?.state})
+ let result
  try{
   const chunks=[]
   for await(const line of process.stdin)chunks.push(line)
-  if(scope(root)!==key)throw Error('Scope changed')
-  const result=discover(root,JSON.parse(Buffer.concat(chunks).toString('utf8')))
-  summary={state:'finished',result}
- }catch{summary={state:'rejected',reason:'Check inputs, stale context and constraints using the foreground command.'}}
- fs.writeFileSync(tmp,JSON.stringify({created:original.created,finished:Date.now(),...summary}),{flag:'wx',mode:0o600})
+  if(address(root,job).key===key)result=discover(root,JSON.parse(Buffer.concat(chunks).toString('utf8')))
+ }catch{}
+ const summary=policy(475,{op:'finish',created:original.created,now:Date.now(),ok:!!result})
+ fs.writeFileSync(tmp,JSON.stringify({...summary,result}),{flag:'wx',mode:0o600})
  fs.renameSync(tmp,file)
 }

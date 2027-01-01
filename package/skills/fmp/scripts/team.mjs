@@ -17,15 +17,16 @@ export async function team(args){
  }
  const guide=fs.readFileSync(path.join(home,'references/team.md'),'utf8')
  const doc=fs.readFileSync(path.join(home,'references/readiness.md'),'utf8')
- const bundle=advise(120,doc,Buffer.byteLength(doc)*6+2048)
+ const command='node "${CLAUDE_PLUGIN_ROOT}/session.mjs"'
+ const {bundle,codex,settings}=advise(653,JSON.stringify({readiness:doc,command}),Buffer.byteLength(doc)*6+2048)
  const {info,header,readiness,scope,capabilities}=bundle
  put('package.json',bundle.package)
  put('skills/fmp-team/SKILL.md',header+guide)
  put('index.js',"export {default, FmpTeamPlugin} from './resources/fmp/scripts/team-host.mjs'\n")
  put('session.mjs',"import {sessionStart} from './resources/fmp/scripts/team-host.mjs'\nprocess.stdout.write(JSON.stringify(sessionStart()))\n")
  put('.claude-plugin/plugin.json',info)
- put('.codex-plugin/plugin.json',{...info,skills:'./skills/',hooks:{}})
- put('hooks/hooks.json',{hooks:{SessionStart:[{matcher:'startup|resume|clear|compact',hooks:[{type:'command',command:'node "${CLAUDE_PLUGIN_ROOT}/session.mjs"'}]}]}})
+ put('.codex-plugin/plugin.json',codex)
+ put('hooks/hooks.json',settings)
  put('README.md',guide)
  put('readiness.md',readiness)
  put('skills/fmp-team/readiness.md',readiness)

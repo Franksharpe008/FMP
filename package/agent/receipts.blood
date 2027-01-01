@@ -1,0 +1,166 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Rebuild a receipt from a trusted snapshot on the receiving side.
+// No receipt, even an exact one, grants permission to perform an action.
+namespace agent
+
+@derive(std.Json)
+struct ReadinessReceipt {
+    protocol:str="fmp/readiness-result/1",
+    batch:str,
+    revision:i32,
+    input:str,
+    results:Vec<ReviewResult>,
+    permission:bool=false,
+}
+
+@derive(std.Json)
+struct RoutedReceipt {
+    protocol:str="fmp/routes/1",
+    input:str,
+    batch:str,
+    revision:i32,
+    policy:str,
+    routes:Vec<Delivery>,
+    permission:bool=false,
+}
+
+// Snapshot fields and check IDs are ASCII. Sort object members by key
+// while preserving list order, opaque Unicode values and explicit nulls.
+// The same pass rejects duplicate keys at every depth before decoding.
+fn receipt_wire(v:std.json.Value,mut out:str,depth:u64) -> bool {
+    if depth>10 {return false}
+    match v {
+        .Object {keys,values} => {
+            if keys.len()>512 || keys.len()!=values.len() {return false}
+            let positions=Map.new<str,u64>()
+            let order=Vec.new<str>()
+            for i in 0..keys.len() {
+                let key=keys[i]
+                if key.len>128 || positions.contains(key) {return false}
+                positions.insert(key.clone(),i)
+                order.push(key.clone())
+            }
+            order.sort()
+            out.push("{")
+            for i in 0..order.len() {
+                if i>0 {out.push(",")}
+                let name=order[i]
+                out.push(std.json.encode(name))
+                out.push(":")
+                let at=positions.get(name) ?? return false
+                if !receipt_wire(values[at],mut out,depth+1) {return false}
+            }
+            out.push("}")
+        },
+        .List {items} => {
+            if items.len()>512 {return false}
+            out.push("[")
+            for i in 0..items.len() {
+                if i>0 {out.push(",")}
+                if !receipt_wire(items[i],mut out,depth+1) {return false}
+            }
+            out.push("]")
+        },
+        .Number {..} => {
+            let n=v.as_f64() ?? return false
+            if !std.f64.is_finite(n) || n<0.0 || n>2147483647.0 || std.f64.floor(n)!=n {return false}
+            out.push_u64(n.to_u64())
+        },
+        _ => {out.push(std.json.encode(v))},
+    }
+    true
+}
+
+fn normalized_receipt(v:std.json.Value) -> Option<str> {
+    let raw=""
+    if !receipt_wire(v,mut raw,0) {return .None}
+    .Some(raw)
+}
+
+fn receipt_fields(value:std.json.Value,names:Vec<str>) -> bool {
+    if !value.is_object() || value.len()!=names.len() {return false}
+    for name in names {
+        if value.get_view(name) is Option.None {return false}
+    }
+    true
+}
+
+// Validate before typed decoding. Missing proof is not a null proof.
+fn snapshot_issue(current:std.json.Value) -> str {
+    let fields="Invalid readiness fields"
+    if !receipt_fields(current,["batch","items","now","protocol","revision"]) {return fields}
+    let rows=current.get_view("items") ?? return fields
+    if !rows.is_array() || rows.len()==0 || rows.len()>512 {return "Invalid review batch"}
+    for i in 0..rows.len() {
+        let row=rows.at_view(i) ?? return fields
+        if !receipt_fields(row,["human","id","needs","proof","tests","work"]) {return fields}
+        let work=row.get_view("work") ?? return fields
+        if !receipt_fields(work,["artifact","run","version"]) {return fields}
+        let proof=row.get_view("proof") ?? return fields
+        if proof.is_null() {continue}
+        if !receipt_fields(proof,["artifact","author","by","checks","expires","run","version"]) {return fields}
+        let checks=proof.get_view("checks") ?? return fields
+        if !checks.is_object() {return "Invalid completion evidence"}
+    }
+    ""
+}
+
+fn inspect_current(current:std.json.Value) -> str fails {std.json.Bad} {
+    let issue=snapshot_issue(current)
+    if issue.len>0 {return reject_board(issue)}
+    let wire=normalized_receipt(current) ?? return "invalid-snapshot"
+    let snapshot=std.json.decode<Snapshot>(wire)?
+    let answer=assess(snapshot)
+    if answer.starts_with("invalid-") {return answer}
+    let results=std.json.decode<Vec<ReviewResult>>(answer)?
+    std.json.encode(ReadinessReceipt {batch:snapshot.batch.clone(),revision:snapshot.revision,input:fingerprint(wire),results})
+}
+
+fn read_handoff(mode:str,raw:str) -> str {
+    try {
+        let message=std.json.Value.parse(raw)?
+        if mode=="assess" {return inspect_current(message)?}
+        let route=mode=="route"
+        if !message.is_object() || message.len()!=(if route {4} else {2}) ||
+            message.get_view("receipt") is Option.None {return reject_board("Invalid readiness fields")}
+        let current=message.get_view("current") ?? return reject_board("Invalid readiness fields")
+        let expected=inspect_current(current)?
+        if expected.starts_with("invalid-") || expected.starts_with("{\"error\"") {return expected}
+        let received=message.get_view("receipt") ?? return "invalid-receipt"
+        let stale="Outdated or mismatched readiness receipt"
+        let actual=normalized_receipt(received) ?? return reject_board(stale)
+        let reference=normalized_receipt(std.json.Value.parse(expected)?) ?? return "invalid-receipt"
+        if reference!=actual {return reject_board(stale)}
+        if mode=="receive" {return expected}
+        if !route {return "invalid-delivery"}
+        let policy=message.get_view("destinations") ?? return reject_board("Invalid readiness fields")
+        if !receipt_fields(policy,["ready","recheck","review"]) {return reject_board("Invalid readiness fields")}
+        let rule=normalized_receipt(policy) ?? return "invalid-policy"
+        let labels=std.json.decode<Destinations>(rule)?
+        let proposal=message.get_view("proposal") ?? return reject_board("Invalid readiness fields")
+        if !proposal.is_object() && !proposal.is_null() {return reject_board("Unusable routing proposal")}
+        let proposal_text=normalized_receipt(proposal) ?? return "invalid-proposal"
+        let proposed=std.json.decode<Option<Map<str,str>>>(proposal_text)?
+        let checked=std.json.decode<ReadinessReceipt>(expected)?
+        let routes=apply_policy(checked.results,labels,proposed)
+        if routes.starts_with("invalid-") {return routes}
+        std.json.encode(RoutedReceipt {input:checked.input.clone(),batch:checked.batch.clone(),
+            revision:checked.revision,policy:fingerprint(rule),routes:std.json.decode<Vec<Delivery>>(routes)?})
+    } catch {std.json.Bad {..} => "invalid-receipt"}
+}
+
+fn receipt_request(action:i32,text:str) -> str {
+    if action==480 {return read_handoff("assess",text)}
+    if action==481 {return read_handoff("receive",text)}
+    read_handoff("route",text)
+}
+
+test "typed handoffs distinguish a missing field from a pending job" {
+    let input="{\"protocol\":\"fmp/readiness/1\",\"batch\":\"b\",\"revision\":7,\"now\":1,\"items\":[{\"human\":false,\"id\":\"a\",\"needs\":[],\"proof\":null,\"tests\":[\"unit\"],\"work\":{\"artifact\":\"file\",\"run\":\"r\",\"version\":\"v\"}}]}"
+    let result=read_handoff("assess",input)
+    assert result.contains("\"reason\":\"no-proof\"")
+    let pair="{\"current\":${input},\"receipt\":${result}}"
+    assert read_handoff("receive",pair)==result
+    assert read_handoff("receive",pair.replace("\"now\":1","\"now\":2")).contains("mismatched")
+    assert read_handoff("assess",input.replace("\"proof\":null,","")).contains("Invalid readiness fields")
+}

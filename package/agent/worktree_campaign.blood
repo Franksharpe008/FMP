@@ -1,0 +1,104 @@
+// Frank Sharpe · First Move Protocol · MIT
+// One round mutation per observed revision. The caller keeps the journal
+// identity, enforces the exclusive lock and signs the exact committed bytes.
+namespace agent
+
+@derive(std.Json)
+struct CampaignMutation {
+    binding:str,op:str,request:std.json.Value,prior:std.json.Value,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct StoredHistory {
+    scope:std.json.Value,policy:str,events:Vec<Attempt>,size:u64,goal:u64,
+}
+
+@derive(std.Json)
+struct StoredCampaign {
+    history:StoredHistory,candidate:str,incumbent:str,
+    recoveries:Vec<LaterAttempt>,closed:std.json.Value,
+    tasks:Vec<std.json.Value>,timings:Vec<std.json.Value>,
+}
+
+@derive(std.Json)
+struct ArchivedRound {
+    round:u64,record:std.json.Value,candidate:str,size:u64,
+    firstPass:u64,recovered:u64,decision:std.json.Value,
+}
+
+@derive(std.Json)
+struct RoundPair {baseline:str,candidate:str,scope:std.json.Value,cases:Vec<std.json.Value>}
+
+@derive(std.Json)
+struct CampaignDelta {
+    fields:std.json.Value,
+    @std.Json(omit_empty:true) archive:Option<ArchivedRound> = .None,
+    @std.Json(omit_empty:true) event:Option<std.json.Value> = .None,
+    @std.Json(omit_empty:true) retry:Option<std.json.Value> = .None,
+    @std.Json(omit_empty:true) comparison:Option<RoundPair> = .None,
+    permission:bool=false,
+}
+
+fn worktree_change(q:CampaignMutation) -> str fails {std.json.Bad} {
+    let opening=q.op=="begin"
+    let opened:Option<NewRound> = .None
+    let prior:Option<OldRound> = .None
+    let stored=std.json.encode(q.prior)
+    // Validate the draw before inspecting or archiving the previous round.
+    if opening {
+        prior=std.json.decode<Option<OldRound>>(stored)?
+        let raw=open_round(OpenRound {binding:q.binding.clone(),request:q.request.clone(),prior:prior.clone()})
+        if raw.len>524288 {return "invalid-round"}
+        let answer=try {std.json.decode<RoundOpened>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+        if prior is Option.None {return raw}
+        opened=.Some(answer.fields)
+    }
+    let invalid="Invalid recovery log"
+    let events=proof_field(proof_field(q.prior,"history"),"events")
+    let count=match events {.List {items}=>items.len(),_=>{return reject_board(invalid)}}
+    let retries=proof_field(q.prior,"recoveries")
+    match retries {
+        .List {items}=>{if count>1000 || items.len()>count {return reject_board(invalid)}},
+        _=>{return reject_board(invalid)},
+    }
+    let s=std.json.decode<StoredCampaign>(stored)?
+    let h=s.history
+    let history=Experiment {scope:q.binding.clone(),policy:h.policy.clone(),events:h.events.clone(),size:h.size,goal:h.goal}
+    let raw=campaign_progress(CampaignCycle {history,recoveries:s.recoveries.clone(),closed:!s.closed.is_null()})
+    let current=try {std.json.decode<CampaignProgress>(raw)?} catch {std.json.Bad {..}=>{return raw}}
+    if opened is Option.Some(fields) {
+        let last=prior ?? return "invalid-round"
+        let archive=ArchivedRound {round:last.round,record:proof_field(q.request,"token"),candidate:s.candidate.clone(),
+            size:h.size,firstPass:current.progress.passed,recovered:current.next.recovered,decision:s.closed.clone()}
+        let next=fields.clone()
+        let seen=last.seen.clone()
+        for item in fields.seen {seen.push(item.clone())}
+        next.seen=seen
+        return std.json.encode(CampaignDelta {fields:std.json.Value.parse(std.json.encode(next))?,archive:.Some(archive)})
+    }
+    let state=RoundSnapshot {current:current.clone(),tasks:s.tasks.clone(),position:count,
+        incumbent:s.incumbent.clone(),candidate:s.candidate.clone(),goal:h.goal}
+    let update=RecordRound {state,op:q.op.clone(),request:q.request.clone()}
+    if q.op=="close" && !proof_field(q.request,"baseline").is_null() {
+        for event in h.events {update.states.push(event.state.clone())}
+        update.timings=s.timings.clone()
+    }
+    let result=record_round(update)
+    if result.len>1048576 {return "invalid-round"}
+    let change=try {std.json.decode<RoundChange>(result)?} catch {std.json.Bad {..}=>{return result}}
+    let delta=CampaignDelta {fields:std.json.object().finish()}
+    if change.operation=="record" {delta.event=.Some(change.entry)}
+    else if change.operation=="recover" {delta.retry=.Some(change.entry)}
+    else {
+        let fields=std.json.object()
+        fields.push("suggested",probe_text(current.suggested))
+        if change.operation=="retain" {fields.push("closed",change.entry)}
+        else {
+            delta.comparison=.Some(RoundPair {baseline:s.incumbent.clone(),candidate:s.candidate.clone(),
+                scope:h.scope.clone(),cases:change.cases})
+        }
+        delta.fields=fields.finish()
+    }
+    std.json.encode(delta)
+}

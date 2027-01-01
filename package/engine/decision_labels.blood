@@ -1,0 +1,46 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The public decision codes stay stable across the native and portable hosts.
+namespace firstmove
+
+fn decision_name(gate:i32,code:i32) -> str {
+    match gate {
+        1 => match code {
+            0=>"clear",1=>"revise",_=>"review",
+        },
+        2 => match code {
+            0=>"ready for human review",1=>"revise",_=>"needs evidence",
+        },
+        3 => match code {
+            0=>"verified",1=>"missing tool event",2=>"different attempt",
+            3=>"input changed",4=>"tool failed",5=>"answer failed",_=>"invalid evidence",
+        },
+        4 => match code {
+            1=>"resolve",2=>"human_review",3=>"accept_check",_=>"reject",
+        },
+        5 => match code {
+            1=>"missing evidence",2=>"self review",3=>"test sequence",4=>"file evidence",
+            5=>"confirmation",6=>"dependency",9=>"checked",_=>"",
+        },
+        _=>"",
+    }
+}
+
+// The same read-only convention as batch_problem. Return zero at end of text.
+@export("decision_char")
+pub fn decision_char(gate:i32,code:i32,index:i32) -> i32 {
+    let label=decision_name(gate,code)
+    if index<0 || index.to_u64()>=label.len {return 0}
+    let text:[u8]=label
+    text[index.to_u64()].to_i32()
+}
+
+test "negative evidence remains distinguishable from approval" {
+    assert decision_name(3,evidence_gate(1,1,0,1,1))=="input changed"
+    assert decision_name(4,handoff_gate(1,1,1))=="human_review"
+    assert decision_name(4,handoff_gate(-1,1,0))=="reject"
+    assert decision_name(1,creative_review(3,0,0,-1))=="review"
+    assert decision_name(2,studio_gate(0,2,3,0,0))=="needs evidence"
+    assert decision_name(5,task_evidence([]))==""
+    assert decision_char(3,0,0)==118 && decision_char(3,0,8)==0
+    assert decision_char(4,3,-1)==0 && decision_char(0,0,0)==0
+}

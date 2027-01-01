@@ -1,0 +1,92 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Keep malformed lines distinct from tool failures. An invalid request
+// cannot echo an untrusted ID or move the connection to the next phase.
+namespace agent
+
+@derive(std.Json)
+struct BridgeResponse {
+    jsonrpc:str="2.0",
+    id:std.json.Value= .Null,
+    @std.Json(omit_empty:true) error:Option<FrontError> = .None,
+    @std.Json(omit_empty:true) result:Option<std.json.Value> = .None,
+}
+
+@derive(std.Json)
+struct BridgeTurn {
+    phase:u8,
+    call:str="",echo:bool=false,
+    @std.Json(omit_empty:true) reply:Option<BridgeResponse> = .None,
+}
+
+@derive(std.Json)
+struct ToolText {r#type:str="text",text:str}
+
+@derive(std.Json)
+struct ToolMessage {
+    @std.Json(omit_empty:true) isError:Option<bool> = .None,
+    content:Vec<ToolText>,
+}
+
+fn bridge_failure(phase:u8,code:i32,message:str) -> BridgeTurn {
+    let packet=BridgeResponse {error:.Some(FrontError {code,message:message.clone()})}
+    BridgeTurn {phase,reply:.Some(packet)}
+}
+
+fn bridge_turn(request:FrontRpc) -> BridgeTurn fails {std.json.Bad} {
+    let step=rpc_decide(request)?
+    if step.call=="silent" {return BridgeTurn {phase:step.phase}}
+    let packet=BridgeResponse {error:step.error.clone(),result:step.result.clone()}
+    if step.error is Option.Some(error) {
+        if error.code== -32600 {return BridgeTurn {phase:step.phase,reply:.Some(packet)}}
+    }
+    // Echo the original ID in the host. JSON permits individual UTF-16
+    // surrogates that a Unicode scalar string cannot round-trip.
+    BridgeTurn {phase:step.phase,call:step.call.clone(),echo:true,reply:.Some(packet)}
+}
+
+fn tool_message(value:str) -> str {
+    if value.len==0 {
+        let text="Invalid input. Check the fields and size limits in tools/list."
+        return std.json.encode(ToolMessage {isError:.Some(true),content:[ToolText {text}]})
+    }
+    std.json.encode(ToolMessage {content:[ToolText {text:value.clone()}]})
+}
+
+fn bridge_packet(text:str) -> str {
+    try {std.json.encode(bridge_turn(std.json.decode<FrontRpc>(text)?)?)}
+    catch {std.json.Bad {..}=>"invalid-bridge"}
+}
+
+fn bridge_line_failure(kind:str) -> str {
+    let rejected=match kind {
+        "oversize"=>bridge_failure(0,-32600,"Line exceeds one MiB"),
+        "malformed"=>bridge_failure(0,-32700,"Invalid JSON line or duplicate fields"),
+        _=>bridge_failure(0,-32600,"Invalid request"),
+    }
+    std.json.encode(rejected.reply)
+}
+
+test "a bad request cannot change the negotiated phase or echo its ID" {
+    let q=FrontRpc {phase:1,version:"demo",message:std.json.Value.parse("{\"jsonrpc\":\"1.0\",\"id\":4,\"method\":\"ping\"}")?}
+    let bad=bridge_turn(q)?
+    assert !bad.echo && bad.phase==1 && bad.call.len==0
+    let packet=bad.reply ?? {assert false;return}
+    assert packet.id.is_null()
+    q.message=std.json.Value.parse("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")?
+    let next=bridge_turn(q)?
+    assert next.phase==2 && next.reply is Option.None
+    q.phase=2
+    q.message=std.json.Value.parse("{\"jsonrpc\":\"2.0\",\"id\":\"ok\",\"method\":\"tools/list\"}")?
+    let response=bridge_turn(q)?
+    assert response.echo
+    let good=response.reply ?? {assert false;return}
+    assert good.id.is_null() && good.result is Option.Some
+}
+
+test "reply text cannot introduce fields or promote a tool error to a success" {
+    let payload="{\"isError\":true,\"method\":\"tools/call\"}"
+    let ok=std.json.decode<ToolMessage>(tool_message(payload))?
+    assert ok.isError is Option.None && ok.content.len()==1 && ok.content[0].text==payload
+    let bad=std.json.decode<ToolMessage>(tool_message(""))?
+    assert bad.isError==.Some(true) && bad.content[0].text.contains("Invalid input")
+}

@@ -1,15 +1,12 @@
 // Scope and storage are supplied by the host. Never persist task text or user files.
-import fs from 'node:fs'
-import path from 'node:path'
-import {randomUUID} from 'node:crypto'
-import {digest,profile,stableJSON} from './engine.mjs'
-import {memoryDirectory,readPrivate,resume} from './continuity.mjs'
+import {digest} from './engine.mjs'
+import {label} from './intent.mjs'
+import {hash,intact,openRecord} from './history.mjs'
+import {resume} from './continuity.mjs'
 import {resolveWork,ruleNames} from './resolve.mjs'
-import {memoryPolicy} from './memory-port.mjs'
+import {memoryPolicy,need} from './memory-port.mjs'
 import {related} from './retrieval.mjs'
 import {isDeepStrictEqual as same} from 'node:util'
-const need=(v,m)=>{if(!v)throw Error(m)}
-const hash=x=>digest(stableJSON(x))
 // The validated price schema uses arrays of primitives. This fixed order
 // serializes the same keys as stableJSON without walking every scalar twice.
 function fieldDigest(id,x){
@@ -19,26 +16,13 @@ function fieldDigest(id,x){
 function context(cwd,first){
  const {project,person,work}=resume(cwd)
  const model=process.env.FMP_PROFILE,environment=process.env.FMP_ENVIRONMENT
- need(process.env.FMP_PERSON&&model&&environment,'Set explicit person, model and environment aliases')
- const scope=hash(['live-1',project,profile(model),profile(environment),person?.revision??null,work?.data?.goal??null,work?.data?.constraints??null])
- const file=path.join(memoryDirectory(),'live-'+scope+'.json')
- const old=readPrivate(file)
- if(old){
-  const {checksum,...body}=old
-  need(checksum===hash(body)&&body.scope===scope&&typeof body.version==='string'&&body.cards,'Invalid lesson record')
- }
+ memoryPolicy(506,{present:!!(process.env.FMP_PERSON&&model&&environment),model:label(model),environment:label(environment)})
+ const scope=hash(['live-1',project,model,environment,person?.revision??null,work?.data?.goal??null,work?.data?.constraints??null])
+ const {prior:old,save}=openRecord('live',scope)
+ if(old)need(intact(old)&&old.scope===scope&&typeof old.version==='string'&&old.cards,'Invalid lesson record')
  const cards=old?.cards??{}
  const view=first||old?memoryPolicy(230,{cards,now:Date.now(),...first}):null
- function commit(){
-  const lock=file+'.lock',temp=file+'.'+randomUUID()
-  fs.mkdirSync(lock,{mode:0o700})
-  try{
-   need((readPrivate(file)?.checksum??null)===(old?.checksum??null),'Stale lesson write')
-   const body={scope,version:randomUUID(),cards}
-   fs.writeFileSync(temp,JSON.stringify({...body,checksum:hash(body)}),{flag:'wx',mode:0o600})
-   fs.renameSync(temp,file)
-  }finally{fs.rmSync(temp,{force:true});fs.rmdirSync(lock)}
- }
+ const commit=()=>save(version=>({scope,version,cards}))
  return {cards,commit,view}
 }
 // In a bounded host transaction, stage evidence and persist at the final audit.
@@ -67,9 +51,9 @@ export function journalFor(cwd,deferred=false){
 }
 export function remember(cwd,jobs,records){return journalFor(cwd)(jobs,records)}
 export function retire(cwd,id){
- const result=memoryPolicy(231,typeof id==='string'&&id.length<=64?id.toWellFormed():'')
+ const {result,changes}=memoryPolicy(507,typeof id==='string'&&id.length<=64?id.toWellFormed():'')
  const {cards,commit}=context(cwd)
- cards[id]={at:Date.now(),samples:[],blocked:true}
+ cards[id]={at:Date.now(),...changes}
  commit()
  return result
 }

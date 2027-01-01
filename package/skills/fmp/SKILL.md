@@ -34,7 +34,7 @@ Apply a supplied FMP entry once before substantive work, including short creativ
 
 ## When to involve another agent
 
-Keep small or tightly timed work with one owner. For independent outputs use [team checks](references/team.md) before proposing a split. Explain each specialty and its check. If missing, explain the gap, local fallback and benefit. A suggestion cannot install a skill or launch a worker.
+When speed matters on a large task, first map independent outputs and dependencies. Use `fmp team swarm --jobs` with real estimates and available slots. If authorized and worthwhile, take one independent task yourself. Give each specialist an outcome, exclusive scope, ordered work and pass conditions. Each owner fixes failures and reruns the failed check. Escalate a check the owner cannot clear with the current work record. Pause only the affected work. After passing, claim the next unclaimed job in scope without waiting for a check-in. Leave existing Blood replacements untouched. Finish your own task before routine review unless an owner needs help. Then use saved evidence with `fmp team swarm --status` and verify the combined result. Never interrupt workers for routine updates. Keep small or tightly timed work with one owner. For independent outputs use [team checks](references/team.md) before proposing a split. Explain each specialty and its check. If missing, explain the gap, local fallback and benefit. A suggestion cannot install a skill or launch a worker.
 
 ## Boundaries
 

@@ -1,0 +1,54 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// No amount, label or executable crosses this planning call. The same core
+// revision gate used by live evaluations decides when a full audit is due.
+namespace agent
+
+@derive(Copy,std.Json)
+struct PriceTurn {
+    first:bool,status:i32,finalValid:bool,count:Option<u64>,age:u64,
+}
+@derive(std.Json)
+struct PriceSchedule {
+    full:bool,nextAge:u64,fields:Vec<str>,terms:Vec<str> = ["rows","region","old","new","protected"],
+}
+fn price_schedule(q:PriceTurn) -> str {
+    if !q.finalValid || q.status<0 {return reject_board("Invalid review revision")}
+    let n=q.count ?? 129
+    if n>128 || q.first && n==0 {return reject_board("Invalid review size")}
+    let full=q.first || q.status==0
+    std.json.encode(PriceSchedule {full,nextAge:if full {0} else {q.age+1},
+        fields:["id",if q.first {"terms"} else {"protected"},"proposal"]})
+}
+
+// Validation and execution must stay interleaved. Return the first bad
+// position in execution order, including a reordered whole-cache audit.
+@derive(std.Json)
+struct JobObservation {
+    id:str,shape:bool,previous:bool,object:bool,missing:bool,
+}
+@derive(std.Json)
+struct BatchObservations {rows:Vec<JobObservation>}
+fn plan_observations(q:RunBatch,items:BatchObservations) -> str {
+    let request=q.clone()
+    for i in 0..items.rows.len() {
+        let item=items.rows[i]
+        request.ids.push(item.id.clone())
+        if !item.shape {request.malformed.push(i)}
+        if item.previous {request.previous.push(i)}
+        if !item.object {request.nonobject.push(i)}
+        if item.missing {request.missing=true}
+    }
+    run_batch(request)
+}
+
+test "queue host distinguishes an empty patch, an opening list and a mandatory price audit" {
+    let turn=PriceTurn {first:true,status:1,age:0,finalValid:true,count:.Some(0)}
+    assert price_schedule(turn).contains("size")
+    turn.first=false
+    let patch=std.json.decode<PriceSchedule>(price_schedule(turn))?
+    assert !patch.full && patch.nextAge==1 && patch.fields[1]=="protected"
+    turn.status=0
+    assert std.json.decode<PriceSchedule>(price_schedule(turn))?.full
+    turn.status= -1
+    assert price_schedule(turn).contains("revision")
+}

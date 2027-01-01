@@ -179,6 +179,10 @@ fn entry_context(f:EntryFacts) -> str {
 fn front_entry(f:EntryFacts) -> str {
     if f.kind=="tool" {return std.json.encode(tool_advice(f))}
     if f.kind=="context" {return std.json.encode(entry_context(f))}
+    if f.kind=="team-result" {
+        let d=f.decision ?? return "invalid-guidance"
+        return std.json.encode(apply_team_result(d))
+    }
     if f.kind=="skills" {
         let d=f.decision ?? return "invalid-guidance"
         if f.skip || d.options.len()>1 || (d.inspiration is Option.None && d.choice is Option.None) {
