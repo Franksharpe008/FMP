@@ -1,0 +1,101 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Native command-line host. The portable adapters share the classifier,
+// ranking, ordering and guidance in navigator.blood. No source reads.
+namespace agent
+
+struct WalkEntry {base:str,depth:u64}
+
+@derive(std.Json)
+struct ProjectSummary {
+    stacks:Vec<str>,
+    languages:Vec<str>,
+    signals:Vec<str>,
+    partial:bool,
+    visited:u64,
+    plan:str,
+}
+
+fn project_summary(data:TreeHints) -> ProjectSummary {
+    let text=tree_hint_label(data)
+    let plan=if text.len>0 {text} else {"Identify the entry point and a passing control before comparing changes."}
+    ProjectSummary {stacks:data.stacks.clone(),languages:data.languages.clone(),signals:data.signals.clone(),
+        partial:data.partial,visited:data.visited,plan:plan}
+}
+
+fn walk_directory(path:str) -> Option<std.os.DirListing> needs {std.sys.Fs} {
+    try {
+        let info=std.sys.Fs.stat(path)?
+        if info.kind!=std.sys.FileKind.Dir {return .None}
+        .Some(std.sys.Fs.list_lossless(path)?)
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+fn scan_project(root:str) -> Option<ProjectSummary> needs {std.sys.Fs,std.sys.Clock} {
+    if root.len==0 || root.contains("\0") {return .None}
+    let started=std.sys.Clock.now()
+    let paths=std.VecDeque.new<WalkEntry>()
+    paths.push_back(WalkEntry {base:root.clone(),depth:0})
+    let rows=TreeNames {files:[],dirs:[],partial:false,visited:0}
+    let opened=0u64
+    while paths.len()>0 {
+        if rows.visited>=1200 || opened>=64 || std.sys.Clock.now()-started>250000000 {
+            rows.partial=true
+            break
+        }
+        let next=paths.pop_front() ?? break
+        let listing=walk_directory(next.base)
+        if listing is Option.None {
+            if next.depth==0 {return .None}
+            rows.partial=true
+            continue
+        }
+        let found=listing ?? break
+        opened+=1
+        if found.invalid.len()>0 {
+            rows.partial=true
+            rows.visited=std.num.min(1201u64,rows.visited+found.invalid.len())
+        }
+        let expired=false
+        for entry in found.entries {
+            if rows.visited>1200 {break}
+            rows.visited+=1
+            if rows.visited>1200 || (rows.visited%32==0 && std.sys.Clock.now()-started>250000000) {
+                expired=true
+                break
+            }
+            if entry.kind==std.sys.FileKind.File {
+                rows.files.push(std.text.lower(entry.name))
+            } else if entry.kind==std.sys.FileKind.Dir {
+                let name=std.text.lower(entry.name)
+                let priority=folder_rank(name)
+                if priority==0 {continue}
+                if next.depth>=4 {rows.partial=true;continue}
+                let child=WalkEntry {base:std.path.join(next.base,entry.name),depth:next.depth+1}
+                rows.dirs.push(name)
+                if priority==2 {paths.push_front(child)} else {paths.push_back(child)}
+            }
+        }
+        if expired {rows.partial=true;break}
+    }
+    .Some(project_summary(scan_tree(rows)))
+}
+
+fn visit_projects(args:Vec<str>) -> Option<str> needs {std.sys.Fs,std.sys.Clock} {
+    let many=args[0]=="scan-many"
+    if many && (args.len()<2 || args.len()>257) || !many && args.len()>2 {return .None}
+    let reports=Vec.new<ProjectSummary>()
+    if args.len()==1 {reports.push(scan_project(".")?)}
+    for i in 1..args.len() {reports.push(scan_project(args[i])?)}
+    if many {return .Some(std.json.encode(reports))}
+    .Some(std.json.encode(reports[0]))
+}
+
+test "a partial native summary preserves labels without disclosing project names" {
+    let data=TreeNames {files:["review.test.js","draft.blood","package.blood"],dirs:["bench"],visited:4,partial:true}
+    let report=project_summary(scan_tree(data))
+    assert report.visited==4 && report.partial
+    assert report.plan.starts_with("Local file hints (partial): Blood, JavaScript.")
+    assert !report.plan.contains("review.test")
+    let blank=TreeNames {files:["misc"],dirs:[],visited:1,partial:false}
+    assert project_summary(scan_tree(blank)).plan.starts_with("Identify the entry point")
+}

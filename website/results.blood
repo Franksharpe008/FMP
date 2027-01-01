@@ -151,6 +151,8 @@ fn results(data:Series, github:str) -> str {
     page.push("<details><summary>Where did Blood save time?</summary>")
     page.push("<p>Against an earlier FMP build, the standalone Blood run check took 3.81 ms instead of 49.64 ms, including startup. It loads just the checker. That’s a 13.02× ratio for four rows.</p>")
     page.push("<p>Checking several schedule constraints together gave a 12.12× ratio on six reference schedules and 2.11× on a mixed set. These compare FMP versions on one machine.</p>")
+    page.push("<p>We also timed a fresh start and a project scan. The native Blood command gave the same answer as the previous FMP command in all 48 trials. Median speed ratios were 11.46× for one folder and 13.61× for five. Startup is included. The portable version took about 5 ms longer for one folder.</p>")
+    page.push("<a href=\"downloads/project-scans.csv\" download>Download all 48 FMP scan timings</a>")
     page.push("</details></div>${guide}</section>")
     page
 }

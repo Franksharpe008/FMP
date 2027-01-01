@@ -1,6 +1,7 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=36 && action<=38 {return nav_request(action,text)}
     if action==32 {return judge_pair_request(text)}
     if action>=33 && action<=35 {return learning_request(action,text)}
     if action==31 {return evaluate_checkpoint(text)}
@@ -65,7 +66,17 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host } {
         let args = std.os.args()
         if args.len()==1 && (args[0]=="--help" || args[0]=="help") {
-            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  paired       Evaluate scoped measurements and regressions\n  landmark     Score a first attempt history\n  recoveries   Track ordered retries separately\n  promotion    Retain or replace a candidate after comparison\n  checkpoint   Decide the next review or test from supplied facts\n  design       Validate the selected design and alternatives\n  jobs         Validate outputs and exclusive file ownership\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            std.sys.Stdio.write_out("First Motion Protocol · Blood agent tools\n  scan         Inspect a local directory by name and type only\n  scan-many    Inspect up to 256 local directories\n  entry        Return automatic guidance without invoking a tool\n  suggest      List matching methods for a short task\n  domain       Identify the creative field\n  inspire      Explore a brief and choose three relevant practices\n  brainstorm   Compare approaches, costs and checks\n  ready        Plan and verify an independent batch from a job list\n  paired       Evaluate scoped measurements and regressions\n  landmark     Score a first attempt history\n  recoveries   Track ordered retries separately\n  promotion    Retain or replace a candidate after comparison\n  checkpoint   Decide the next review or test from supplied facts\n  design       Validate the selected design and alternatives\n  jobs         Validate outputs and exclusive file ownership\n  board        Check the current work queue and proposed assignment batch\n  team-reply   Check a proposed split against the job descriptions\n  draft-check  Check a draft against the stated constraints\n  team-check   Read a two-job brief and check the cost of a split\n  swarm        Plan a wave with shared reads, writes, dependencies and costs\n  coordinate   Weigh savings and handoff costs without dispatch\n  find         Search the offline directory on stdin\n  match        Match approved labels by capability\n  methods      Find up to three relevant methods and checks\n  assess       Check evidence on a supplied snapshot\n  route        Apply a receiving policy to current evidence\n  measure      Audit a complete git ls-tree -rlz listing\nSupply the input on stdin. All results are local and advisory.\n")?
+            return
+        }
+        if args.len()>0 && (args[0]=="scan" || args[0]=="scan-many") {
+            match visit_projects(args) {
+                .Some(data) => std.sys.Stdio.write_out("${data}\n")?,
+                .None => {
+                    std.sys.Stdio.write_err_bytes("Supply a readable directory to scan, or 1–256 directories for scan-many. Choose the real directory instead of a link.\n")?
+                    std.sys.Process.exit(1)
+                },
+            }
             return
         }
         if args.len()==1 && args[0]=="measure" {
