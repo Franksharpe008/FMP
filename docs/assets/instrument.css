@@ -1,0 +1,65 @@
+/* FMP · inspection dial. Keep the existing controls and the static illustration usable offline. */
+.hero .intro h1 {letter-spacing:-.048em;word-spacing:.055em;line-height:1.015}
+.hero .composer {box-shadow:0 12px 34px -21px #19262d47,0 2px 8px #19262d05}
+.hero .composer:focus-within {box-shadow:0 0 0 3px #ff5c2a25,0 16px 38px -22px #ad431b54}
+.hero .product {
+ display:grid;grid-template-columns:100%;text-align:center;align-items:center;
+ border-radius:26px;padding:19px 0 18px;overflow:hidden;isolation:isolate;
+ background:radial-gradient(ellipse 77% 55% at 50% 35%,#48342b 0%,#21252a 55%,#13171b 100%);
+ color:#f7f8fa;box-shadow:inset 0 0 0 1px #ffffff10,0 18px 40px -26px #17202b70;
+}
+.instrument-bar {display:flex;align-items:center;justify-content:space-between;padding:0 4.25%;gap:6px;line-height:1.2}
+.instrument-bar span {text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:650;display:flex;gap:9px;align-items:center}
+.instrument-bar span:before {content:"";width:7px;height:7px;transform:skew(-20deg);background:#ff622d;box-shadow:0 0 13px #ff58258c}
+.instrument-bar a {color:#d6dadd;font:12px/1.4 var(--mono);padding:6px 0;text-decoration:none}
+.product a:hover,.product a:focus-visible {color:#ffaa78;text-decoration:underline;text-underline-offset:4px}
+.product figcaption {display:contents}
+.product .stage,.product .dial {grid-area:2/1}
+.product .dial {width:100%;height:auto;display:block;color:#ffffff55;pointer-events:none;z-index:0}
+.product .stage {z-index:1;aspect-ratio:600/540}
+.product .stage:after {inset:0;background:radial-gradient(#ffffff2c .8px,transparent 1px) 50%/15px 15px;mask-image:linear-gradient(transparent,#000 20%,#000 75%,transparent)}
+.product .stage:before {background:radial-gradient(closest-side,#000,transparent);bottom:1%}
+.product .origin {opacity:.45;inset:5% 4%}
+.product #instrument {width:98%;height:100%;left:1%;top:0}
+.product #motion {right:4%;bottom:4%;background:#23282d;color:white;border-color:#ffffff40}
+.product #motion:hover {background:#39302b;border-color:#ff7d48}
+.product .selector {width:90%;margin:0 auto;gap:0;border-bottom:1px solid #ffffff20}
+.product .selector button {flex:1;min-height:44px;color:#b5bdc5;margin-bottom:-1px}
+.product .selector span {margin-left:4px}
+.product .selector button[aria-pressed=true],.product .selector button:hover {color:#ff8556;border-color:currentColor}
+.product .selector button[aria-pressed=true] span {color:white}
+.product #stage-text {margin:14px 6% 0;min-height:1.5em;color:#d6dade;text-align:center}
+.stage-actions a {display:none;gap:9px;align-items:center;font-weight:600;font-size:15px;color:#ff8656;min-height:40px;text-decoration:none}
+.stage-actions svg {width:18px;height:18px}
+.product:has(.selector button:first-child[aria-pressed=true]) .stage-actions a:first-child,
+.product:has(.selector button:nth-child(2)[aria-pressed=true]) .stage-actions a:nth-child(2),
+.product:has(.selector button:nth-child(3)[aria-pressed=true]) .stage-actions a:nth-child(3) {display:inline-flex}
+.product:has(.selector button:nth-child(2)[aria-pressed=true]) .sweep {stroke-dashoffset:-100}
+.product:has(.selector button:nth-child(3)[aria-pressed=true]) .sweep {stroke-dashoffset:-200}
+@media(prefers-reduced-motion:no-preference) {
+ .sweep {transition:stroke-dashoffset .62s cubic-bezier(.22,.72,.21,1)}
+ .stage-actions a {animation:act-in .3s ease-out}
+ .stage-actions svg {transition:transform .22s}
+ .stage-actions a:hover svg {transform:translateX(4px)}
+ @keyframes act-in {from {opacity:0;transform:translateY(4px)}}
+}
+@media(max-width:1050px) {
+ .product #stage-text {min-height:2.8em}
+}
+@media(max-width:760px) {
+ .hero .product {border-radius:20px;padding:14px 0 10px}
+ .hero .intro h1 {line-height:1.04}
+ .instrument-bar span {font-size:10px;letter-spacing:.075em;gap:6px}
+ .instrument-bar a {font-size:11px}
+ .product .selector span {margin-left:1px}
+ .product .selector {width:94%}
+ .product #motion {bottom:2%}
+}
+@media(max-width:355px) {
+ .instrument-bar span {font-size:9px}
+ .instrument-bar a {font-size:10px}
+ .product .selector button {font-size:10px}
+}
+@media(min-width:1020px) {
+ .hero .product {justify-self:center;max-width:min(100%,clamp(490px,64vh,616px))}
+}

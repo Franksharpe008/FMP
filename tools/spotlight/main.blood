@@ -1,0 +1,41 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Run from tools/spotlight. Only the marked region in the static homepage is generated.
+namespace spotlight
+
+fn dial() -> str {
+    let ticks=""
+    for i in 0..72 {
+        let length:i32=if i%6==0 {14} else {5}
+        ticks.push("<path transform=\"rotate(${i*5} 300 270)\" d=\"M300 16v${length}\"/>")
+    }
+    "<svg class=\"dial\" aria-hidden=\"true\" viewBox=\"0 0 600 540\" fill=\"none\"><g stroke=\"currentColor\">${ticks}<circle cx=\"300\" cy=\"270\" r=\"260\" stroke-opacity=\".38\"/></g><circle class=\"sweep\" cx=\"300\" cy=\"270\" r=\"260\" pathLength=\"300\" stroke=\"#ff703a\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-dasharray=\"95 205\"/></svg>"
+}
+
+fn actions() -> str {
+    let links=""
+    for (tool,label,summary) in [
+        ("blood","Compare ideas","Check two ideas for the same underlying pattern."),
+        ("studio","Open draft editor","Lock your favorite lines and rewrite the rest."),
+        ("ideas","Try an example","Pick a working example and adapt it to your project.")
+    ] {
+        links.push("<a data-step=\"${summary}\" href=\"#${tool}\">${label}<svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a>")
+    }
+    "<div class=\"stage-actions\">${links}</div>"
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide {std.sys.Host} {
+        let path="../../docs/index.html"
+        let page=std.sys.Fs.read_text(path)?
+        let top="<!-- instrument dial -->"
+        let end="<!-- end dial -->"
+        let left=page.split(top)
+        let right=page.split(end)
+        if left.len()!=2 || right.len()!=2 || !left[1].contains(end) {fail std.Malformed {at:0}}
+        for name in ["blood","studio","ideas"] {
+            if !page.contains("id=\"${name}\"") {fail std.Malformed {at:0}}
+        }
+        let fragment="${top}\n      ${dial()}\n      ${actions()}\n      ${end}"
+        std.sys.write_text(path,"${left[0]}${fragment}${right[1]}")?
+    }
+}

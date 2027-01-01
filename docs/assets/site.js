@@ -22,7 +22,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('#menu'))menu(false)}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&byId('links').classList.contains('open')){menu(false);byId('menu').focus()}
 })
-const steps=['Check two ideas for the same underlying pattern.','Lock your favorite lines and rewrite the rest.','Take your finished draft into your next project.']
+const steps=all('.stage-actions a').map(link=>link.dataset.step)
 const poses=all('.stage img')
 const controls=all('.selector button')
 controls.forEach((button,i)=>button.onclick=()=>{

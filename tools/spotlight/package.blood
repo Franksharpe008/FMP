@@ -1,0 +1,4 @@
+Package {
+    name: "spotlight"
+    entry: "spotlight.main"
+}
