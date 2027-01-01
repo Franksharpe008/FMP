@@ -1,0 +1,219 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Decide which version metadata is due and which observations can still be
+// used. Only the host can fetch, compare a local adapter or write a selection.
+namespace agent
+
+@derive(std.Json)
+struct WatchPlan {baseline:str,version:str}
+
+@derive(std.Json)
+struct WatchProof {passed:bool,plan:str,at:u64}
+
+@derive(std.Json)
+struct Watch {
+    id:str,
+    baseline:str,
+    hours:u64,
+    checked:u64=0,
+    attempt:u64=0,
+    seen:str="",
+    failed:bool=false,
+    plan:Option<WatchPlan> = .None,
+    proof:Option<WatchProof> = .None,
+}
+
+@derive(std.Json)
+struct WatchQuery {
+    tasks:Vec<Watch>,
+    now:u64,
+    key:str="",
+    force:bool=false,
+    entry:bool=false,
+}
+
+@derive(std.Json)
+struct WatchState {status:str,next:str}
+
+@derive(std.Json)
+struct WatchReport {states:Vec<WatchState>,refresh:Vec<u64>,notice:str}
+
+fn watch_status(w:Watch,now:u64) -> str {
+    if w.failed {return "unknown"}
+    if w.hours==0 || w.hours>720 || w.checked==0 || now<w.checked ||
+        now-w.checked>=w.hours*3600000 {return "due"}
+    if w.seen==w.baseline {"current"} else {"candidate"}
+}
+
+fn watch_next(state:str,w:Watch) -> str {
+    if state!="candidate" {return "Keep the working version."}
+    if w.proof is Option.Some(p) {
+        if p.passed {return "Review the comparison before selection."}
+    }
+    "Test a candidate in isolation with a reserved case."
+}
+
+fn source_report(q:WatchQuery) -> str {
+    if q.tasks.len()>12 {return reject_board("Duplicate watch or 12 source limit")}
+    let states=Vec.new<WatchState>()
+    let refresh=Vec.new<u64>()
+    let due=0u64
+    let candidates=0u64
+    let uncertain=0u64
+    let keyed=q.key.len!=0 && q.key!="--force"
+    let found=false
+    for i in 0..q.tasks.len() {
+        let w=q.tasks[i]
+        let status=watch_status(w,q.now)
+        if status=="due" {due+=1}
+        if status=="candidate" {candidates+=1}
+        if status=="unknown" {uncertain+=1}
+        states.push(WatchState {status:status.clone(),next:watch_next(status,w)})
+        if keyed && q.key!=w.id {continue}
+        found=true
+        if !q.force && status!="due" && status!="unknown" {continue}
+        // On entry do at most one lookup. A clock rollback cannot bypass backoff.
+        if q.entry && (refresh.len()>0 ||
+            (w.attempt>0 && (q.now<w.attempt || q.now-w.attempt<900000))) {continue}
+        refresh.push(i)
+    }
+    if keyed && !found {return reject_board("Unknown source")}
+    let notices=Vec.new<str>()
+    if due>0 {notices.push("${due} due")}
+    if candidates>0 {notices.push("${candidates} candidate")}
+    if uncertain>0 {notices.push("${uncertain} unknown")}
+    let labels=std.text.join(notices,", ")
+    let notice=if labels.len==0 {""} else {
+        "FMP source checks: ${labels}. See current status. Keep the working versions until verified."
+    }
+    std.json.encode(WatchReport {states,refresh,notice})
+}
+
+@derive(std.Json)
+struct SelectionCheck {
+    watch:Watch,
+    now:u64,
+    requested:str,
+    digest:str,
+}
+
+fn selection_current(x:SelectionCheck) -> bool {
+    let w=x.watch
+    if watch_status(w,x.now)!="candidate" || x.requested!=w.seen || x.digest.len==0 {return false}
+    let proof=w.proof ?? return false
+    let plan=w.plan ?? return false
+    plan.baseline==w.baseline && plan.version==w.seen && proof.passed &&
+        proof.plan==x.digest && x.now>=proof.at && x.now-proof.at<w.hours*3600000
+}
+
+// Accept only a registry identifier. No remote URL, revision expression,
+// userinfo or arbitrary path may participate in the request.
+fn package_part(text:str,kind:str) -> bool {
+    let b:[u8]=text
+    if b.len()==0 {return false}
+    for i in 0..b.len() {
+        let c=b[i]
+        if (c>=97 && c<=122) || (c>=48 && c<=57) {continue}
+        if kind!="npm" && c>=65 && c<=90 {continue}
+        if i==0 {
+            if kind=="repo" && c==95 {continue}
+            return false
+        }
+        if c==45 {continue}
+        if kind=="owner" {return false}
+        if c==95 || c==46 {continue}
+        if kind=="version" && (c==43 || c==64 || c==47 || c==58) {continue}
+        return false
+    }
+    true
+}
+
+@derive(std.Json)
+struct RegistryName {kind:str,name:str}
+
+fn metadata_url(q:RegistryName) -> str {
+    let name=q.name
+    if name.utf16_count()>=160 {return reject_board("Missing public package name")}
+    if q.kind=="github-head" || q.kind=="github-release" {
+        let parts=name.split("/")
+        if parts.len()!=2 || !package_part(parts[0],"owner") || !package_part(parts[1],"repo") {
+            return reject_board("Use a public owner/repository")
+        }
+        let path=if q.kind=="github-head" {"commits?per_page=1"} else {"releases/latest"}
+        return std.json.encode("https://api.github.com/repos/${name}/${path}")
+    }
+    if q.kind=="npm" {
+        if package_part(name,"npm") {return std.json.encode("https://registry.npmjs.org/${name}/latest")}
+        if name.starts_with("@") {
+            let coordinate=name[1..name.len].clone()
+            let parts=coordinate.split("/")
+            if parts.len()==2 && package_part(parts[0],"npm") && package_part(parts[1],"npm") {
+                return std.json.encode("https://registry.npmjs.org/@${parts[0]}%2F${parts[1]}/latest")
+            }
+        }
+        return reject_board("Invalid npm name")
+    }
+    if q.kind=="pypi" && package_part(name,"pypi") {
+        return std.json.encode("https://pypi.org/pypi/${name}/json")
+    }
+    reject_board("Choose GitHub release, GitHub head, npm or PyPI")
+}
+
+fn watch_request(action:i32,text:str) -> str {
+    try {
+        if action==45 {return source_report(std.json.decode<WatchQuery>(text)?)}
+        if action==46 {return metadata_url(std.json.decode<RegistryName>(text)?)}
+        if action==47 {return std.json.encode(text.len<=127 && package_part(text,"version"))}
+        if action==48 {return std.json.encode(selection_current(std.json.decode<SelectionCheck>(text)?))}
+        "invalid-watch"
+    } catch {std.json.Bad {..} => "invalid-watch"}
+}
+
+test "only registered package coordinates can name version checks" {
+    assert metadata_url(RegistryName {kind:"npm",name:"@scope/a-b"})==
+        std.json.encode("https://registry.npmjs.org/@scope%2Fa-b/latest")
+    assert metadata_url(RegistryName {kind:"github-head",name:"Maker/_Repo"})==
+        std.json.encode("https://api.github.com/repos/Maker/_Repo/commits?per_page=1")
+    for name in ["../bad","a/b?token=val","a/b c","a/b#","a/b%2Ffoo","a/..","a/","a//b"] {
+        assert metadata_url(RegistryName {kind:"github-release",name:name.clone()}).contains("error")
+    }
+    assert watch_request(47,"v1.0.0-rc.10+test")=="true"
+    assert watch_request(47,"v1\n")=="false"
+}
+
+test "source age and entry backoff use separate clocks" {
+    let row=Watch {id:"x",baseline:"a",seen:"b",checked:1,attempt:3600001,hours:1}
+    assert watch_status(row,0)=="due"
+    assert watch_status(row,3600000)=="candidate"
+    assert watch_status(row,3600001)=="due"
+    let other=row.clone()
+    other.id="other"
+    other.failed=true
+    let q=WatchQuery {tasks:[row,other],now:4500000,entry:true}
+    let early=source_report(q)
+    assert early.contains("\"refresh\":[]") && early.contains("1 due, 1 unknown")
+    q.now+=1
+    assert source_report(q).contains("\"refresh\":[0]")
+    q.entry=false
+    assert source_report(q).contains("\"refresh\":[0,1]")
+    q.key="bad"
+    assert source_report(q).contains("Unknown source")
+}
+
+test "a passed comparison belongs to one version, registered plan and time window" {
+    let row=Watch {id:"x",baseline:"a",seen:"b",checked:4000000,hours:1,
+        proof:.Some(WatchProof {passed:true,at:1000000,plan:"plan1"}),
+        plan:.Some(WatchPlan {version:"b",baseline:"a"})}
+    let x=SelectionCheck {watch:row,now:4599999,requested:"b",digest:"plan1"}
+    assert selection_current(x)
+    x.now+=1
+    assert !selection_current(x)
+    x.now-=1
+    x.digest="plan2"
+    assert !selection_current(x)
+    x.digest="plan1"
+    x.watch.baseline="c"
+    assert !selection_current(x)
+    x.watch.baseline="a"
+    x.watch.failed=true
+    assert !selection_current(x)
+}

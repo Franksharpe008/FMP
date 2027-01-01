@@ -6,7 +6,8 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
-| `0.8.0-rc.52.dev.1` | Shared command, bridge and native version reporting. First numbered build after the [30% checkpoint](https://github.com/Franksharpe008/FMP/commit/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631). | 100 agent checks, 383 package checks and 31 startup checks passed. Of 296 command comparisons, 295 stayed identical and the version answer changed as intended. |
+| `0.8.0-rc.52.dev.2` | [Version checks](package/agent/watch.blood) verify package names, schedule refreshes and match evidence to the selected version and registered plan. The host keeps network access, file operations and the final choice. | Matched the previous build on 2,030 address checks and 383 operations with 151 simulated lookups. |
+| [`0.8.0-rc.52.dev.1`](https://github.com/Franksharpe008/FMP/tree/004903c56c56b26f08964cf7af376af16b1a1311) | Shared command, bridge and native version reporting. First numbered build after the [30% checkpoint](https://github.com/Franksharpe008/FMP/commit/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631). | 100 agent checks, 383 package checks and 31 startup checks passed. Of 296 command comparisons, 295 stayed identical and the version answer changed as intended. |
 
 A clean install of release candidate 51 upgraded to the first development build and rolled back, then installed again. The command and bridge agreed on each version. A deliberately mismatched package number failed the build check. [Earlier timings and command results](BENCHMARKS.md) remain tied to the builds tested.
 

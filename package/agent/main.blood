@@ -1,6 +1,7 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action>=45 && action<=48 {return watch_request(action,text)}
     if action==44 {return recall_request(text)}
     if action>=40 && action<=43 {return guidance_request(action,text)}
     if action==39 {return cli_request(text)}

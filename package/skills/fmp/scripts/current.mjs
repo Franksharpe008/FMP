@@ -1,9 +1,10 @@
-// First Move Protocol · Frank Sharpe · MIT
+// First Motion Protocol · Frank Sharpe · MIT
 // Version metadata only. No install, source body, remote executable, login or polling daemon.
 import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import {digest,stableJSON} from './engine.mjs'
+import {advise} from './advisor.mjs'
 import {gains} from './gains.mjs'
 import {need,id,journal,load,commit} from './dev-workspace.mjs'
 const hash=x=>digest(stableJSON(x))
@@ -11,37 +12,30 @@ function fileFor(root,write=false){
  const key=journal(root,write);return key?key+'.sources':null
 }
 function version(v){
- need(typeof v==='string'&&/^[0-9a-z][a-z0-9_.+@/:-]{0,126}$/i.test(v),'Invalid version tag')
+ need(typeof v==='string'&&v.length<=127&&advise(47,v),'Invalid version tag')
  return v
+}
+function policy(action,x){
+ const r=advise(action,JSON.stringify(x))
+ need(!r.error,r.error)
+ return r
 }
 export function sourceURL(kind,name){
  need(typeof name==='string'&&name.length<160,'Missing public package name')
- if(kind==='github-release'||kind==='github-head'){
-  need(/^[a-z0-9][a-z0-9-]*\/[a-z0-9_][a-z0-9_.-]*$/i.test(name),'Use a public owner/repository')
-  return 'https://api.github.com/repos/'+name+(kind==='github-release'?'/releases/latest':'/commits?per_page=1')
- }
- if(kind==='npm'){
-  need(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name),'Invalid npm name')
-  return 'https://registry.npmjs.org/'+name.replace('/','%2F')+'/latest'
- }
- need(kind==='pypi'&&/^[a-z0-9][a-z0-9_.-]*$/i.test(name),'Choose GitHub release, GitHub head, npm or PyPI')
- return 'https://pypi.org/pypi/'+name+'/json'
+ return policy(46,{kind:typeof kind==='string'?kind:'',name})
 }
-function status(s,now){
- if(s.failed)return 'unknown'
- if(!s.checked||now<s.checked||now-s.checked>=s.hours*3600000)return 'due'
- return s.baseline===s.seen?'current':'candidate'
+function sources(db,now,options){
+ return policy(45,{tasks:db.tasks,now,...options})
 }
 function view(db,now){
- return {revision:db.revision,sources:db.tasks.map(s=>({id:s.id,name:s.name,kind:s.kind,baseline:s.baseline,seen:s.seen,
-   status:status(s,now),checkedAt:s.checked?new Date(s.checked).toISOString():null,hours:s.hours,
-   next:status(s,now)==='candidate'?(s.proof?.passed?'Review the comparison before selection.':'Test a candidate in isolation with a reserved case.'):'Keep the working version.',
-   planned:s.plan?.roster.length,comparison:s.proof?.summary,previous:s.previous,selection:s.lastSelection}))}
+ const {states}=sources(db,now)
+ return {revision:db.revision,sources:db.tasks.map((s,i)=>({id:s.id,name:s.name,kind:s.kind,baseline:s.baseline,seen:s.seen,
+   status:states[i].status,checkedAt:s.checked?new Date(s.checked).toISOString():null,hours:s.hours,
+   next:states[i].next,planned:s.plan?.roster.length,comparison:s.proof?.summary,previous:s.previous,selection:s.lastSelection}))}
 }
 export function freshness(root){
- const db=load(fileFor(root));if(!db)return ''
- const labels=db.tasks.map(s=>status(s,Date.now())).filter(a=>a!=='current')
- return labels.length?'FMP source checks: '+['due','candidate','unknown'].filter(x=>labels.includes(x)).map(x=>labels.filter(y=>y===x).length+' '+x).join(', ')+'. See current status. Keep the working versions until verified.':''
+ const db=load(fileFor(root))
+ return db?sources(db,Date.now()).notice:''
 }
 async function poll(s,env){
  const url=sourceURL(s.kind,s.name)
@@ -100,10 +94,7 @@ export async function current(args,x={},root=process.cwd(),env={fetch:globalThis
  if(op==='status')return view(db,now)
  let s=db.tasks.find(row=>row.id===key),report
  if(op==='refresh'){
-  need(!key||s||key==='--force','Unknown source')
-  const force=args.includes('--force')
-  const eligible=db.tasks.filter(row=>(!s||row===s)&&(force||['unknown','due'].includes(status(row,now))))
-  const list=env.entry?eligible.filter(row=>!row.attempt||now-row.attempt>=900000).slice(0,1):eligible
+  const list=sources(db,now,{key,force:args.includes('--force'),entry:!!env.entry}).refresh.map(i=>db.tasks[i])
   if(!list.length)return {...view(db,now),requests:0}
   for(const row of list){
    row.attempt=now
@@ -124,7 +115,7 @@ export async function current(args,x={},root=process.cwd(),env={fetch:globalThis
   else if(op==='rollback'){
    need(s.previous,'No previous selection');s.baseline=s.previous;delete s.previous;delete s.plan;delete s.proof
   }else{
-   need(status(s,now)==='candidate','Refresh first and compare a distinct candidate')
+   need(sources(db,now).states[db.tasks.indexOf(s)].status==='candidate','Refresh first and compare a distinct candidate')
    if(op==='plan'){
     const {roster,repeats=3}=x
     need(Array.isArray(roster)&&roster.length*repeats<=96&&Buffer.byteLength(JSON.stringify(roster))<=65536,'Use at most 96 comparisons and 64 KiB of non-sensitive inputs')
@@ -137,7 +128,7 @@ export async function current(args,x={},root=process.cwd(),env={fetch:globalThis
      s.proof={...r.proof,at:env.now()};report=r.report
     }catch(err){delete s.proof;commit(file,rev,db);throw Error('Comparison incomplete. Evidence withdrawn. Check the local adapter and case budget.')}
    }else if(op==='select'){
-    need(x.version===s.seen&&s.proof?.passed&&s.plan?.version===s.seen&&s.plan.baseline===s.baseline&&s.proof.plan===hash(s.plan)&&s.proof.at<=now&&now-s.proof.at<s.hours*3600000,'Current passing evidence for this version and plan is required')
+    need(typeof x.version==='string'&&s.plan&&policy(48,{watch:s,requested:x.version,now,digest:hash(s.plan)}),'Current passing evidence for this version and plan is required')
     need(args[2]==='--'&&s.proof.identity===adapter(args.slice(3),root),'Adapter changed. Supply the same adapter to confirm evidence.')
     s.lastSelection={from:s.baseline,to:s.seen,at:now,proof:s.proof,by:id(x.by)}
     s.previous=s.baseline;s.baseline=s.seen;delete s.plan;delete s.proof
