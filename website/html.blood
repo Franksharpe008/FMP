@@ -1,0 +1,114 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Static component primitives. Text, attribute values and SVG labels are
+// escaped exactly once. Untrusted inputs never become element names.
+namespace motion
+
+fn opening(tag:str,attrs:Vec<(str,str)>) -> str {
+    let out="<${tag}"
+    for (key,value) in attrs {
+        out.push(" ")
+        out.push(key)
+        if value.len>0 || key=="alt" {
+            out.push("=\"")
+            out.push(esc(value).replace("\n","&#10;"))
+            out.push("\"")
+        }
+    }
+    out
+}
+
+fn leaf(tag:str,attrs:Vec<(str,str)>) -> str {
+    "${opening(tag,attrs)}>"
+}
+
+fn shape(tag:str,attrs:Vec<(str,str)>) -> str {
+    "${opening(tag,attrs)}/>"
+}
+
+fn node(tag:str,attrs:Vec<(str,str)>,children:Vec<str>) -> str {
+    let out=leaf(tag,attrs)
+    for child in children {out.push(child)}
+    out.push("</${tag}>")
+    out
+}
+
+fn group(style:str,children:Vec<str>) -> str {
+    node("div",[("class",style.clone())],children)
+}
+
+fn caption(tag:str,label:str) -> str {
+    node(tag,[],[esc(label)])
+}
+
+fn symbol_ref(id:str) -> str {
+    node("svg",[("aria-hidden","true")],[shape("use",[("href","#${id}")])])
+}
+
+fn labeled_button(key:str,label:str) -> str {
+    node("button",[("type","button"),("id",key.clone())],[esc(label)])
+}
+
+fn description(name:str,content:str) -> str {
+    leaf("meta",[("name",name.clone()),("content",content.clone())])
+}
+
+fn social(key:str,content:str) -> str {
+    leaf("meta",[("property","og:${key}"),("content",content.clone())])
+}
+
+fn sheet(file:str) -> str {
+    leaf("link",[("rel","stylesheet"),("href","assets/${file}")])
+}
+
+fn deferred(file:str) -> str {
+    node("script",[("defer",""),("src","assets/${file}")],[])
+}
+
+test "a link label or attribute cannot escape into the page" {
+    assert caption("p","a <b> & c")=="<p>a &lt;b&gt; &amp; c</p>"
+    assert leaf("input",[("hidden",""),("value","a\"\nb")])=="<input hidden value=\"a&quot;&#10;b\">"
+    assert leaf("img",[("alt","")])=="<img alt=\"\">"
+}
+
+fn identified(tag:str,id:str,children:Vec<str>) -> str {
+    node(tag,[("id",id.clone())],children)
+}
+
+fn labeled_field(id:str,label:str) -> str {
+    node("label",[("for",id.clone())],[esc(label)])
+}
+
+fn repo_action(style:str, label:str, icon:bool) -> str {
+    let parts:Vec<str> = [esc(label)]
+    if icon {
+        parts.push(" ")
+        parts.push(symbol_ref("arrow"))
+    }
+    let props:Vec<(str,str)> = [("href",github()),("target","_blank"),("rel","noopener")]
+    if style.len>0 {props.push(("class",style.clone()))}
+    node("a",props,parts)
+}
+
+fn row_item(title:str, explanation:str) -> str {
+    node("li",[],[caption("strong",title),explanation.clone()])
+}
+
+fn help_topic(title:str, text:str) -> str {
+    node("details",[],[caption("summary",title),caption("p",text)])
+}
+
+fn message_area(id:str) -> str {
+    node("div",[("id",id.clone()),("class","message"),("role","status")],[])
+}
+
+fn file_link(url:str,text:str) -> str {
+    node("a",[("download",""),("href",url.clone())],[esc(text)])
+}
+
+fn icon_symbol(name:str, body:Vec<str>) -> str {
+    node("symbol",[("id",name.clone()),("viewBox","0 0 24 24")],body)
+}
+
+fn path_data(data:str) -> str {
+    shape("path",[("d",data.clone())])
+}

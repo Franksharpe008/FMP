@@ -1,98 +1,122 @@
-// FMP · Frank Sharpe · MIT
-// The same definitions generate the controls and the panels they open.
-// The browser reads the resulting names and initial state from the page.
+// First Motion Protocol · Frank Sharpe · MIT
+// The visitor download follows the published release independently of this build.
 namespace motion
 
-fn esc(s: str) -> str {
+fn github() -> str {"https://github.com/Franksharpe008/FMP"}
+fn release() -> str {"0.8.0-rc.51"}
+
+fn esc(s:str) -> str {
     s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
 }
 
-fn link(url: str, label: str) -> str {
-    "<a href=\"${esc(url)}\">${esc(label)}</a>"
+fn link(url:str,label:str) -> str {
+    node("a",[("href",url.clone())],[esc(label)])
 }
 
-fn navigation(repo: str) -> str {
-    let s = link("#chat","AI Studio")
-    s.push(link("#lab","Tools"))
-    s.push(link("#capabilities","Our story"))
-    s.push(link(repo,"GitHub"))
-    s.push(link("#install","Install"))
-    s
+fn navigation() -> str {
+    let entries=[("#chat","AI Studio"),("#lab","Tools"),("#capabilities","Our story"),("#results","Results")]
+    let out=""
+    for (href,name) in entries {out.push(link(href,name))}
+    out
 }
 
-struct Tool { key: str, title: str, active: bool }
+struct Tool {key:str,title:str,active:bool=false}
 
-fn render_tools(shell: str) -> str {
-    let tools: [Tool;5] = [
-        Tool { key: "studio", title: "Draft editor", active: false },
-        Tool { key: "angles", title: "Explore an idea", active: true },
-        Tool { key: "blood", title: "Compare ideas", active: false },
-        Tool { key: "teach", title: "Find a method", active: false },
-        Tool { key: "batch", title: "Check two CSVs", active: false }
+fn tools() -> Vec<Tool> {
+    [
+        Tool {key:"studio",title:"Draft editor"},
+        Tool {key:"angles",title:"Explore an idea",active:true},
+        Tool {key:"blood",title:"Compare ideas"},
+        Tool {key:"teach",title:"Find a method"},
+        Tool {key:"batch",title:"Check two CSVs"}
     ]
-    let tabs = ""
-    let page = shell.clone()
-    for tool in tools {
-        let key = tool.key
-        let state = if tool.active { "true" } else { "false" }
-        let attr = if tool.active { "" } else { " hidden" }
-        let slot = "{{fmp.panel.${key}}}"
-        if !page.contains(slot) { return "" }
-        tabs.push("\n      <button id=\"${key}-tab\" type=\"button\" aria-controls=\"${key}\" aria-pressed=\"${state}\">${esc(tool.title)}</button>")
-        page = page.replace(slot,"<div id=\"${key}\" class=\"tool\"${attr}>")
-    }
-    page.replace("{{fmp.tabs}}",tabs)
 }
 
-struct Layer { title: str, description: str }
+fn tool_controls(rail:bool) -> str {
+    let out=""
+    let all=tools()
+    for i in 0..all.len() {
+        let t=all[i]
+        if rail {
+            out.push(node("button",[("data-view",t.key.clone())],[esc(t.title)]))
+        } else {
+            out.push("\n      ")
+            out.push(node("button",[("id","${t.key}-tab"),("type","button"),("aria-controls",t.key.clone()),
+                ("aria-pressed",if t.active {"true"} else {"false"})],[esc(t.title)]))
+        }
+    }
+    out
+}
+
+fn tool_panels() -> str {
+    let out=""
+    for t in tools() {
+        let props:Vec<(str,str)> = [("id",t.key.clone()),("class","tool")]
+        if !t.active {props.push(("hidden",""))}
+        let body=match t.key {
+            "studio"=>studio_panel(),
+            "angles"=>ideas_panel(),
+            "blood"=>compare_panel(),
+            "teach"=>method_panel(),
+            "batch"=>csv_panel(),
+            _=>return "",
+        }
+        out.push("\n")
+        out.push(node("div",props,[body]))
+    }
+    out
+}
 
 fn layers() -> str {
-    let steps: [Layer;3] = [
-        Layer { title: "Check", description: "Check two ideas for the same underlying pattern." },
-        Layer { title: "Correct", description: "Lock your favorite lines and rewrite the rest." },
-        Layer { title: "Reuse", description: "Take your finished draft into your next project." }
+    let items=[
+        ("Check","Check two ideas for the same underlying pattern."),
+        ("Correct","Lock your favorite lines and rewrite the rest."),
+        ("Reuse","Take your finished draft into your next project.")
     ]
-    let s = ""
-    for i in 0..steps.len() {
-        let desc = esc(steps[i].description)
-        let title = esc(steps[i].title)
-        let state = if i == 0 { "true" } else { "false" }
-        s.push("\n        <button type=\"button\" data-description=\"${desc}\" aria-pressed=\"${state}\">0${i+1} <span>${title}</span></button>")
+    let buttons=""
+    let first=""
+    let count=0u64
+    for (title,description) in items {
+        if count==0 {first=description.clone()}
+        count+=1
+        buttons.push("\n        ")
+        buttons.push(node("button",[("type","button"),("data-description",description.clone()),
+            ("aria-pressed",if count==1 {"true"} else {"false"})],["0${count} ",caption("span",title)]))
     }
-    s.push("\n      </div>\n      <div id=\"stage-text\">${esc(steps[0].description)}</div>")
-    s
+    let menu=node("div",[("class","selector"),("role","group"),("aria-label","Explore the three steps")],[buttons,"\n      "])
+    let note=node("div",[("id","stage-text")],[esc(first)])
+    "${menu}\n      ${note}"
 }
 
 fn comparison() -> str {
-    let questions: [str;3] = ["What do we see?","What happens in order?","What causes the reveal?"]
-    let subjects: [str;2] = ["An amber window","A green doorway"]
-    let s = "<div class=\"inputs\">"
+    let questions=["What do we see?","What happens in order?","What causes the reveal?"]
+    let subjects=["An amber window","A green doorway"]
+    let columns=Vec.new<str>()
     for i in 0..subjects.len() {
-        let name = if i == 0 { "A" } else { "B" }
-        s.push("<fieldset><legend>Idea ${name}</legend>")
-        let answers: [str;3] = [subjects[i].clone(),"Pull back as the street goes dark","A hand flips the open sign"]
+        let legend=if i==0 {"Idea A"} else {"Idea B"}
+        let fields:Vec<str> = [caption("legend",legend)]
+        let answers=[subjects[i].clone(),"Pull back as the street goes dark","A hand flips the open sign"]
         for axis in 0..questions.len() {
-            let question = esc(questions[axis])
-            let answer = esc(answers[axis])
-            s.push("<label>${question}<textarea rows=\"2\" maxlength=\"300\" required id=\"idea-${i}-${axis}\">${answer}</textarea></label>\n")
+            let field=node("textarea",[("rows","2"),("maxlength","300"),("required",""),("id","idea-${i}-${axis}")],
+                [esc(answers[axis])])
+            fields.push(node("label",[],[esc(questions[axis]),field]))
+            fields.push("\n")
         }
-        s.push("</fieldset>")
+        columns.push(node("fieldset",[],fields))
     }
-    s.push("</div>")
-    s
+    group("inputs",columns)
 }
 
-fn home_page(shell: str) -> str {
-    let github = "https://github.com/Franksharpe008/FMP"
-    let release = "0.8.0-rc.51"
-    let page = render_tools(shell)
-        .replace("{{fmp.navigation}}",navigation(github))
-        .replace("{{fmp.layers}}",layers())
-        .replace("{{fmp.comparison}}",comparison())
-        .replace("{{fmp.github}}",github)
-        .replace("{{fmp.release}}",release)
-    if page.contains("{{fmp.") { return "" }
-    page
+fn home_page(report:str) -> str {
+    if report.len==0 {return ""}
+    let content=std.text.join([hero(),examples(),script_help(),workbench(),story(),report.clone(),installer(),support()],"\n")
+    let parts:Vec<str> = [intro(),node("script",[("src","assets/first-light.js?v=blood1")],[]),icons(),
+        node("a",[("href","#lab"),("class","skip")],["Skip to the tools"]),header(),
+        node("main",[],["\n",content,"\n"]),assistant_dialog(),footer()]
+    let body=node("body",[("id","top")],["\n",std.text.join(parts,"\n"),"\n"])
+    let html=node("html",[("lang","en")],["\n",document_head(),"\n",body,"\n"])
+    if html.contains("{{fmp.") {return ""}
+    "<!doctype html>\n${html}\n"
 }
 
 test "HTML controls keep the same ID pairs and escape inserted copy" {
@@ -100,4 +124,23 @@ test "HTML controls keep the same ID pairs and escape inserted copy" {
     assert comparison().contains("id=\"idea-1-2\"")
     assert layers().contains("03 <span>Reuse</span>")
     assert home_page("{{fmp.tabs}}") == ""
+}
+
+test "every page tool has one rail button and one tab linked to a panel" {
+    let html=home_page("results")
+    let count=0u64
+    for t in tools() {
+        let key=t.key
+        if t.active {count+=1}
+        for attr in ["id=\"${key}-tab\"","aria-controls=\"${key}\"","data-view=\"${key}\"","id=\"${key}\""] {
+            assert html.split(attr).len()==2
+        }
+    }
+    assert count==1 && html.contains("Created by Frank Sharpe")
+    assert html.contains(release()) && html.contains("Get FMP on GitHub")
+    assert !html.contains("downloads/FMP-") && !html.contains("git clone") && !html.contains("install.mjs")
+    for slot in [header(),hero(),installer(),assistant_dialog()] {
+        assert slot.contains("href=\"${github()}\" target=\"_blank\" rel=\"noopener\"")
+    }
+    assert home_page("")==""
 }

@@ -1,0 +1,119 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn studio_header() -> str {
+    node("div",[("id","chat"),("class","guide-head")],[
+        node("button",[("id","rail-open"),("aria-label","Show chats and tools"),("aria-expanded","false"),("aria-controls","rail")],[
+            node("svg",[("aria-hidden","true"),("viewBox","0 0 24 24")],[
+                shape("rect",[("x","2"),("y","4"),("width","20"),("height","16"),("rx","3")]),
+                path_data("M9 4v16")
+            ])
+        ]),
+        node("h2",[],[
+            node("a",[("href","#top"),("id","chat-home"),("aria-label","FMP home"),("title","Back to home")],[
+                leaf("img",[("src","assets/mark.svg"),("alt",""),("width","27"),("height","23")]),
+                "FMP ",
+                caption("span","AI Studio")
+            ])
+        ]),
+        node("select",[("id","chat-mode"),("aria-label","AI mode for chat and drafts"),("title","AI mode for chat and drafts")],[
+            node("option",[("value","quick")],["Quick"]),
+            node("option",[("value","detail")],["Detailed"])
+        ]),
+        node("button",[("type","button"),("id","fresh-chat"),("aria-label","New chat"),("title","New chat")],[
+            node("svg",[("aria-hidden","true"),("viewBox","0 0 24 24")],[path_data("M5 12h14M12 5v14")]),
+            caption("span","New chat")
+        ]),
+        node("button",[("type","button"),("id","dismiss"),("aria-label","Close chat and return to the site"),("title","Close chat")],[
+            node("svg",[("aria-hidden","true"),("viewBox","0 0 24 24")],[path_data("m6 6 12 12M6 18 18 6")])
+        ])
+    ])
+}
+
+fn studio_download() -> str {
+    group("rail-info",[
+        caption("h3","Beyond this example"),
+        caption("p","The full FMP skill works with your agent to carry work between sessions, check handoffs and test what it learned."),
+        repo_action("","Get FMP on GitHub ↗",false)
+    ])
+}
+
+fn studio_menu() -> str {
+    identified("div","rail",[
+        group("rail-tools",[caption("h3","Tools"),tool_controls(true)]),
+        group("recents",[caption("h3","Chats in this tab"),identified("div","recent-list",[])]),
+        studio_download()
+    ])
+}
+
+fn welcome_message() -> str {
+    identified("div","welcome",[
+        node("div",[("id","emblem"),("aria-hidden","true")],[
+            node("div",[],[leaf("img",[("width","45"),("height","36"),("src","assets/mark.svg"),("alt","")])])
+        ]),
+        identified("h3","context-title",["What’s on your mind?"]),
+        identified("p","context-copy",[
+            "Try FMP with a small edge model running on your device. Ask a question, shape an idea or make a plan."
+        ])
+    ])
+}
+
+fn studio_composer() -> str {
+    node("form",[("id","ask-form"),("autocomplete","off")],[
+        node("textarea",[("id","question"),("aria-label","Message FMP"),("placeholder","Ask anything, or paste a rough idea…"),("maxlength","700"),("rows","2"),("required","")],[]),
+        group("guide-actions",[
+            identified("span","ai-state",[]),
+            node("button",[("type","button"),("id","cancel-ai"),("hidden","")],["Stop"]),
+            node("button",[("type","submit"),("id","send"),("aria-label","Send message"),("title","Send message")],[
+                node("svg",[("aria-hidden","true"),("viewBox","0 0 24 24")],[path_data("M12 20V4m-7 7 7-7 7 7")])
+            ])
+        ]),
+        node("progress",[("max","100"),("value","0"),("aria-label","AI startup progress"),("hidden","")],[])
+    ])
+}
+
+fn studio_body() -> str {
+    node("div",[("id","desk"),("class","empty")],[
+        identified("div","scroll-chat",[
+            welcome_message(),
+            node("div",[("id","thread"),("role","log"),("aria-label","Conversation"),("aria-live","polite"),("aria-relevant","additions")],[])
+        ]),
+        identified("div","dock",[
+            studio_composer(),
+            node("div",[("id","starters"),("aria-label","Try a question")],[]),
+            group("guide-foot",[
+                caption("span","Edge model example · Check important details"),
+                node("button",[("title","Remember whether Quick loads automatically when you return"),("type","button"),("id","auto-set")],[
+                    "Auto-load on"
+                ]),
+                node("button",[("type","button"),("id","wipe"),("hidden","")],["Clear chat"])
+            ])
+        ])
+    ])
+}
+
+fn studio_chat() -> str {
+    node("dialog",[("id","guide"),("aria-label","FMP AI Studio")],[
+        studio_header(),
+        node("button",[("id","rail-cover"),("hidden",""),("aria-label","Hide sidebar")],[]),
+        studio_menu(),
+        studio_body()
+    ])
+}
+
+fn assistant_dialog() -> str {
+    node("div",[("id","companion"),("hidden","")],[
+        group("runner",[
+            node("button",[("type","button"),("id","assistant-open"),("aria-haspopup","dialog"),("aria-controls","guide"),("aria-expanded","false")],[
+                leaf("img",[("src","assets/mark.svg"),("alt",""),("width","24"),("height","20")]),
+                caption("strong","Ask FMP"),
+                identified("span","mini-state",[]),
+                node("progress",[("max","100"),("value","0"),("aria-label","AI startup progress"),("hidden","")],[])
+            ]),
+            node("button",[("type","button"),("id","halt"),("hidden",""),("aria-label","Stop automatic AI loading"),("title","Stop automatic AI loading")],[
+                "×"
+            ])
+        ]),
+        studio_chat()
+    ])
+}

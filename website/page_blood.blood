@@ -1,0 +1,43 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn pair_form() -> str {
+    identified("form","compare-form",[
+        comparison(),
+        group("actions",[
+            node("button",[("class","button dark"),("type","submit")],["Run Blood check"]),
+            node("button",[("class","link"),("type","button"),("id","compare-change")],["Try a different ending"]),
+            node("button",[("class","link"),("type","button"),("id","compare-reset")],["Reset example"]),
+            node("button",[("class","link"),("type","button"),("id","compare-clear")],["Use my own"])
+        ]),
+        message_area("compare-result"),
+        node("div",[("id","pick-ending"),("hidden","")],[
+            caption("strong","Which one do you want to build on?"),
+            node("button",[("class","button dark small"),("type","button"),("id","take-a")],["Edit idea A →"]),
+            node("button",[("class","button dark small"),("type","button"),("id","take-b")],["Edit idea B →"])
+        ])
+    ])
+}
+
+fn compare_panel() -> str {
+    std.text.join([
+        group("tooltitle",[
+            node("div",[],[
+                caption("h3","Did the idea change, or just the props?"),
+                caption("p","Compare what happens and why. Pick the version you like to keep working on it. Use the same words for actions that are alike.")
+            ]),
+            node("a",[("class","engine-link"),("href","${github()}/blob/main/package/engine/main.blood#L113")],[
+                "Built with Blood ↗"
+            ])
+        ]),
+        pair_form(),
+        node("details",[("class","hint")],[
+            caption("summary","What did Blood check?"),
+            node("p",[],[
+                "FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. ",
+                link("${github()}/blob/main/package/skills/fmp/references/originality.md","See the matching rules"),
+                "."
+            ])
+        ])
+    ],"\n")
+}

@@ -1,0 +1,121 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn story() -> str {
+    node("section",[("class","wrap answers"),("id","capabilities")],[
+        caption("h2","Why I built FMP."),
+        group("questions",[
+            node("p",[("class","letter")],[
+                "I kept watching my agents drift away from the idea I had in my head. I’d ask for something different and get the same story in different clothes."
+            ]),
+            node("p",[("class","letter")],[
+                "Sometimes I’m working on music. Sometimes it’s a scene I can already picture, or a problem in my day. I wanted to be able to pull an idea apart, move the pieces around and still recognize it as mine. That’s what I built First Motion Protocol for."
+            ]),
+            node("p",[("class","letter")],[caption("strong","Frank Sharpe")," · Creator of FMP"]),
+            node("details",[],[
+                caption("summary","Why Blood?"),
+                node("p",[],[
+                    "When an agent hands off an old answer, I want the next agent to catch it. I built FMP’s checking engine in ",
+                    link("https://github.com/anomalyco/blood","the Blood programming language"),
+                    ". It can flag a stale handoff or a repeated creative choice. You can ",
+                    link("#blood","run a comparison here"),
+                    ", ",
+                    link("${github()}/blob/main/package/engine/main.blood","read the code"),
+                    " or ",
+                    link("${github()}/blob/main/BUILD.md","rebuild the engine"),
+                    "."
+                ])
+            ]),
+            help_topic("What can it check?","Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine."),
+            help_topic("What does the agent see?","A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.")
+        ])
+    ])
+}
+
+fn repo_steps() -> str {
+    node("ol",[("class","repo-steps")],[
+        row_item("Choose your download",node("p",[],[
+                "In the README, choose ",
+                caption("b","Download ZIP"),
+                " for the packaged release or ",
+                caption("b","Install with Git"),
+                " for the terminal."
+            ])),
+        row_item("Check your first result",caption("p","Use the booking example to see if your agent keeps the price a customer was promised.")),
+        row_item("Save FMP for later",node("p",[],["If FMP helps, use ",caption("b","Star")," at the top of the repository to find it again."]))
+    ])
+}
+
+fn installer() -> str {
+    node("div",[("class","get"),("id","install")],[
+        node("section",[("class","wrap install"),("aria-labelledby","get-title")],[
+            node("div",[],[
+                group("eyebrow",[node("b",[],[]),"From this tab to your agent"]),
+                identified("h2","get-title",["Take FMP with you."]),
+                caption("p","Keep a decision from one session to the next. Give your agent the full skill, including the Blood engine and the checks you can run yourself."),
+                repo_action("button primary","Get FMP on GitHub",true)
+            ]),
+            group("terminal",[caption("h3","When you get to GitHub"),repo_steps()])
+        ])
+    ])
+}
+
+fn get_involved() -> str {
+    group("join",[
+        identified("h2","support-title",["Get involved",caption("span",".")]),
+        caption("p","What did you make with FMP? Share the idea you started with and the part you kept."),
+        node("a",[("class","join-art"),("href",github()),("aria-label","Explore FMP on GitHub")],[
+            leaf("img",[("src","assets/fmp-first-light.jpg"),("loading","lazy"),("width","1440"),("height","756"),("alt","")]),
+            node("span",[("class","join-streak"),("aria-hidden","true")],[]),
+            node("span",[("class","join-cta")],["FMP on GitHub ",symbol_ref("arrow")])
+        ]),
+        group("support-note",[
+            caption("h3","Support my research"),
+            caption("p","FMP is free. If it helped you bring an idea to life, I welcome donations to keep testing new ideas and building free tools for everyone."),
+            node("a",[("class","link"),("href","https://www.linkedin.com/in/therelentlessconnoisseur/")],[
+                "Ask Frank about donating ↗"
+            ])
+        ])
+    ])
+}
+
+fn support() -> str {
+    node("section",[("class","wrap answers"),("id","support"),("aria-labelledby","support-title")],[
+        get_involved(),
+        group("questions",[
+            node("details",[("open","")],[
+                caption("summary","How can I support FMP?"),
+                group("join-options",[
+                    link("https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/","Join the conversation"),
+                    link("${github()}/issues/new","Report a problem"),
+                    link("${github()}/blob/main/CONTRIBUTING.md","Contribute a fix"),
+                    link(github(),"Star FMP on GitHub")
+                ]),
+                caption("p","One short example helps. Leave private details out of public posts.")
+            ]),
+            help_topic("What travels between sessions?","The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions."),
+            help_topic("What happens when a correction fails?","If a method fails on a fresh example, FMP blocks it. If a trusted correction contradicts a saved method, FMP retires it. Give it corrected examples and new checks to try again. The browser only explores methods in this tab."),
+            help_topic("Can I use it without a model?","Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host."),
+            node("details",[],[
+                caption("summary","Where do my inputs go?"),
+                node("p",[],[
+                    "Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds. Press Send while speaking, or tap the square to edit before sending. Cancel restores your previous text. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. ",
+                    link("assets/voice-license.txt","Voice licenses"),
+                    ". The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent."
+                ])
+            ])
+        ])
+    ])
+}
+
+fn footer() -> str {
+    node("footer",[("class","wrap")],[
+        node("a",[("class","logo"),("href","#top"),("aria-label","Back to top")],[
+            leaf("img",[("src","assets/mark.svg"),("alt",""),("width","30"),("height","25")]),
+            "FMP"
+        ]),
+        caption("span","Created by Frank Sharpe."),
+        node("button",[("id","replay"),("class","link"),("type","button"),("hidden","")],["Replay intro"]),
+        link("downloads/LICENSE","MIT license")
+    ])
+}

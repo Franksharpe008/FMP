@@ -2,13 +2,17 @@
 
 # FMP · First Motion Protocol
 
+[**Download ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Install with Git**](#install) · [**ZIP setup**](#prefer-a-download) · [**Setup & undo**](START.md) · [**Verify the ZIP**](docs/downloads/SHA256.txt)
+
+If FMP helps you, use **Star** at the top of this page to save the project for later.
+
 **An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
 
-[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Install**](#install) · [**Download the ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Read the engine**](package/engine/main.blood)
+[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Read the engine**](package/engine/main.blood)
 
-### Blood development build `0.8.0-rc.52.dev.2`
+### Blood development build `0.8.0-rc.52.dev.3`
 
-Blood now checks when to look for an update and whether a comparison still applies to the exact version you tested. You decide whether to switch. Run `node launch.mjs --version` from this checkout to identify it. The [public download](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) stays at `0.8.0-rc.51`. [What changed and what passed](BLOOD.md#development-builds).
+Blood now builds the site, ranks evidence for debugging, checks learned methods and decides which workflow step is ready. Run `node launch.mjs --version` from this checkout to identify it. The [public download](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) stays at `0.8.0-rc.51`. [What changed and what passed](BLOOD.md#development-builds).
 
 Start in [the page builder](website/page.blood) and follow a frame through [the opening waves](website/first_light.blood) and [the moving chip](website/instrument.blood). The same Blood engine powers [idea comparisons](package/engine/originality.blood), [record checks](package/engine/records.blood), [factory shifts](package/engine/shift.blood) and [workshop scheduling](package/engine/shop.blood). Try [a native command](package/engine/cli.blood) without Node.
 

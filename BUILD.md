@@ -51,7 +51,7 @@ After rebuilding the engine or changing the originality check, run `node tools/b
 
 ## Rebuild the page and animation
 
-Start in the repository root with the same compiler and linker. Edit the static markup in `website/shell.html` and the controls, linked panels and download version in `website/page.blood`. The build generates `docs/index.html`. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
+Start in the repository root with the same compiler and linker. Edit the shared controls, linked panels and public release version in `website/page.blood`. The `website/page_*.blood` files build each section with the element helpers in `website/html.blood`. The site sends visitors to the GitHub repository for installation. Keep the Git and ZIP choices in the README. The build generates `docs/index.html`. The native Blood bundler embeds the WebAssembly in `docs/assets/first-light.js` alongside the browser drawing adapter. The splash starts without a separate request for motion.wasm.
 
 ```sh
 export BLOOD="$(command -v blood)"

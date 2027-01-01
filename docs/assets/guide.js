@@ -141,7 +141,7 @@ const cases={
  teach:['Explain the method','FMP learns a list transformation from three pairs and checks two more. Use | between items. Explain only the operations in the current result. Use the checker’s exact test numbers and differences.','How could I test this rule with one more example?','program'],
  batch:['Understand a mismatch','FMP matches text IDs exactly. The Expected CSV header is id,run,value,keep and Returned is id,run,value. True protects the value. You only see a summary. Matching files do not prove source accuracy. Never invent records or tell the visitor to overwrite a protected value.','What should I check first if two deliveries disagree?','csv-msg'],
  capabilities:['Discover FMP','The Blood engine can flag repeated creative choices and stale handoffs. The full skill can carry verified work between sessions.','How would FMP help me move a project between agents?'],
- install:['Get started','The ZIP includes the skill, Blood, source and tests. Install Node.js 20 or later, extract the ZIP and open Install.command on Mac or Install.cmd on Windows. On Linux run node install.mjs inside the extracted folder. Windows verification is pending. Never invent commands.','What can the installed skill do that this browser example can’t?']
+ install:['Get FMP on GitHub','The Get FMP on GitHub button opens the Franksharpe008/FMP repository. Its README offers Download ZIP, Install with Git, setup and undo, and a booking example. Direct visitors there for installation. Never give install commands or direct file links. The full skill adds local checks and handoffs between sessions.','What can the full skill do with my agent?'],
 }
 function contextFor(key){
  const [title,info,example,id]=cases[key]
@@ -165,7 +165,7 @@ const prompts={
  teach:'Explain how to test a rule',
  batch:'Help me understand a mismatch',
  capabilities:'What could I do with FMP?',
- install:'Walk me through installation',
+ install:'Which GitHub option should I use?',
  support:'Help me report a problem'
 }
 // Choose a destination before sending. Only a visitor action writes to a tool.
@@ -524,7 +524,6 @@ function rail(open){
 $('rail-open').onclick=()=>rail(!$('rail').classList.contains('shown'))
 $('rail-cover').onclick=()=>rail(false)
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>visit(b.dataset.view))
-one('#rail a').onclick=e=>{e.preventDefault();visit('install')}
 let leaving
 function show(){
  if(!chat.open){
@@ -818,7 +817,7 @@ if(window.ResizeObserver){
  observer.observe(runner)
 }
 Object.keys(cases).forEach(installAid)
-protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.command,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
+protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.repo-steps,.install .primary,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
 if(window.ResizeObserver){
  const refresh=new ResizeObserver(positionChip)
  document.querySelectorAll('.aid-panel,.tool').forEach(p=>refresh.observe(p))

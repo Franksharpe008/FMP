@@ -1,0 +1,298 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The host supplies scoped records and exact comparison results. Only input
+// and answer fingerprints cross the boundary for the example register.
+namespace agent
+
+@derive(std.Json)
+struct MethodScope {guards:Vec<str>,state:str="",program:Vec<str> = []}
+
+@derive(std.Json)
+struct MethodLimits {banned:Vec<str>,closed:bool}
+
+fn method_limits(scope:MethodScope) -> str {
+    let banned=Vec.new<str>()
+    if scope.guards.contains("order") {banned.push("sort");banned.push("reverse")}
+    if scope.guards.contains("case") {banned.push("lower");banned.push("upper")}
+    if scope.guards.contains("duplicates") {banned.push("unique")}
+    for step in scope.program {
+        if banned.contains(step) {return reject_board("Personal constraint conflict")}
+    }
+    std.json.encode(MethodLimits {banned,closed:scope.state=="satisfied" || scope.state=="waiting"})
+}
+
+@derive(std.Json)
+struct SavedMethod {
+    seen:Vec<str>,
+    program:Vec<str>,
+    imported:bool=false,
+    retired:bool=false,
+    labelsByInput:Option<Map<str,str>> = .None,
+}
+
+@derive(std.Json)
+struct MethodLabel {input:str,expected:str}
+
+@derive(std.Json)
+struct LabelTrial {rows:Vec<MethodLabel>,prior:Option<SavedMethod>}
+
+@derive(std.Json)
+struct LabelIndex {seen:Vec<str>,labelsByInput:Map<str,str>}
+
+fn index_labels(q:LabelTrial) -> str {
+    if q.rows.len()<5 || q.rows.len()>24 {return reject_board("Missing or excessive evidence")}
+    let seen=Vec.new<str>()
+    let labelsByInput=Map.new<str,str>()
+    for row in q.rows {
+        if seen.contains(row.input) {return reject_board("Training and reserved inputs must be distinct")}
+        seen.push(row.input.clone())
+        labelsByInput.insert(row.input.clone(),row.expected.clone())
+    }
+    if q.prior is Option.Some(previous) {
+        let controls=previous.labelsByInput ?? return reject_board("Invalid stored method")
+        for key in controls.keys_view() {
+            let expected=labelsByInput.get(key) ?? continue
+            if expected!=(controls.get(key) ?? "") {
+                return reject_board("A verified expected answer changed. Use a new version.")
+            }
+        }
+    }
+    std.json.encode(LabelIndex {seen,labelsByInput})
+}
+
+@derive(std.Json)
+struct MethodTransfer {
+    transfer:bool,
+    source:Option<SavedMethod>,
+    seen:Vec<str>,
+    banned:Vec<str>,
+}
+
+fn method_history(q:MethodTransfer) -> str {
+    let history=Vec.new<str>()
+    if q.transfer {
+        let source=q.source ?? return reject_board("No active original method in the source profile")
+        if source.imported {return reject_board("No active original method in the source profile")}
+        if source.seen.len()>160 {return reject_board("Invalid stored method")}
+        for id in source.seen {
+            if q.seen.contains(id) {return reject_board("Transfer needs independent cases")}
+            if !history.contains(id) {history.push(id.clone())}
+        }
+        for step in source.program {
+            if q.banned.contains(step) {return reject_board("Method conflicts with the current constraints")}
+        }
+    }
+    for id in q.seen {history.push(id.clone())}
+    std.json.encode(history)
+}
+
+@derive(std.Json)
+struct MethodSearch {program:Option<Vec<str>> = .None,evaluated:u64,reason:str=""}
+
+@derive(std.Json)
+struct SearchPair {warm:MethodSearch,cold:MethodSearch}
+
+@derive(std.Json)
+struct SearchCost {withPrior:u64,fromScratch:u64,retained:str}
+
+@derive(std.Json)
+struct ChosenMethod {program:Vec<str>,evaluated:u64,search:SearchCost}
+
+@derive(std.Json)
+struct SearchMiss {evaluated:u64,reason:str,search:SearchCost}
+
+// A successful empty program beats any nonempty program. A missing program
+// is a failed search, even when it consumed fewer trials.
+fn compare_search(q:SearchPair) -> str {
+    let fresh=match q.cold.program {
+        .None => false,
+        .Some(cold) => match q.warm.program {
+            .None => true,
+            .Some(warm) => cold.len()<warm.len() || (cold.len()==warm.len() && q.cold.evaluated<=q.warm.evaluated),
+        },
+    }
+    let search=SearchCost {withPrior:q.warm.evaluated,fromScratch:q.cold.evaluated,
+        retained:if fresh {"fresh search"} else {"prior search"}}
+    let selected=if fresh {q.cold} else {q.warm}
+    let evaluated=selected.evaluated
+    match selected.program {
+        .Some(program) => std.json.encode(ChosenMethod {program:program.clone(),evaluated,search}),
+        .None => std.json.encode(SearchMiss {evaluated,reason:selected.reason.clone(),search}),
+    }
+}
+
+@derive(std.Json)
+struct MethodProbe {check:str,trials:u64,failed:u64}
+
+fn probes_pass(probes:Vec<MethodProbe>) -> bool {
+    for p in probes {if p.failed!=0 {return false}}
+    true
+}
+
+@derive(std.Json)
+struct MethodAudit {results:Vec<MethodProbe>,passed:bool,action:str}
+
+@derive(std.Json)
+struct MethodChecks {
+    checks:Vec<str>,
+    required:Vec<str> = [],
+    results:Option<Vec<MethodProbe>> = .None,
+}
+
+fn review_checks(q:MethodChecks) -> str {
+    for key in q.required {
+        if !q.checks.contains(key) {return reject_board("Cannot discard a verified constraint")}
+    }
+    let results=q.results ?? return std.json.encode(q.checks)
+    if q.checks.len()==0 {return reject_board("Choose one or more declared properties")}
+    if results.len()!=q.checks.len() {return reject_board("Missing probe results")}
+    for i in 0..results.len() {
+        if results[i].check!=q.checks[i] || results[i].trials==0 {return reject_board("Missing probe results")}
+    }
+    let passed=probes_pass(results)
+    let action=if passed {"no failure in synthetic probes"} else {"review the proposed constraints"}
+    std.json.encode(MethodAudit {results:results.clone(),passed,action})
+}
+
+@derive(Copy,std.Json)
+struct MethodCounts {cases:u64,before:u64,after:u64}
+
+@derive(std.Json)
+struct MethodVote {decision:str,eligible:bool,evidence:MethodCounts}
+
+@derive(std.Json)
+struct MethodTrial {
+    vote:MethodVote,
+    program:u64,
+    baseline:u64,
+    held:Vec<bool>,
+    probes:Vec<MethodProbe>,
+    seen:Vec<str>,
+    previous:Option<SavedMethod>,
+    active:bool,
+    history:u64,
+}
+
+@derive(std.Json)
+struct MethodEvidence {
+    blood:str,
+    allPassed:bool,
+    training:u64,
+    beforePassed:u64,
+    heldOut:u64,
+    passed:u64,
+    improved:bool,
+}
+
+@derive(std.Json)
+struct MethodResult {evidence:MethodEvidence,inspect:bool,keep:bool,reason:str}
+
+// Keep spent holdouts distinct from missing controls. Inactive imports and
+// retired methods need fresh cases even though neither supplies a baseline.
+fn replacement_issue(q:MethodTrial,training:u64) -> str {
+    let old=q.previous ?? return ""
+    for i in training..q.seen.len() {
+        if !old.seen.contains(q.seen[i]) {continue}
+        if !q.active && old.imported {return "new reserved examples required to recheck an import"}
+        if old.retired {return "new reserved examples required after retirement"}
+        if q.active {return "reserved examples already used"}
+    }
+    if q.active {
+        let controls=old.labelsByInput ?? return "Invalid stored method"
+        for id in controls.keys_view() {
+            if !q.seen.contains(id) {return "replay all prior controls before replacement"}
+        }
+    }
+    ""
+}
+
+fn judge_method(q:MethodTrial) -> str {
+    let totals=q.vote.evidence
+    let n=totals.cases
+    if n<3 || n>12 || q.held.len()<2 || q.held.len()>12 || n+q.held.len()!=q.seen.len() ||
+        totals.before>n || totals.after>n || (q.active && q.previous is Option.None) {
+        return reject_board("Missing or excessive evidence")
+    }
+    let passed=0u64
+    for ok in q.held {if ok {passed+=1}}
+    let allPassed=totals.after==n && passed==q.held.len()
+    let simpler=totals.before==n && q.program<q.baseline
+    let improved=allPassed && (q.vote.eligible || simpler)
+    let evidence=MethodEvidence {blood:q.vote.decision.clone(),allPassed,training:n,beforePassed:totals.before,
+        heldOut:q.held.len(),passed,improved}
+    let sound=probes_pass(q.probes)
+    let reason=if !sound {"declared property failed"}
+        else if !allPassed {"reserved or training failure"}
+        else if !improved {"no demonstrated improvement"}
+        else {replacement_issue(q,n)}
+    let keep=reason.len==0
+    if keep && q.history>160 {return reject_board("Evidence limit reached")}
+    std.json.encode(MethodResult {evidence,inspect:sound && allPassed,keep,
+        reason:if keep {"verified on supplied examples"} else {reason}})
+}
+
+fn method_search_request(action:i32,text:str) -> str {
+    try {
+        if action==61 {return method_limits(std.json.decode<MethodScope>(text)?)}
+        if action==62 {return index_labels(std.json.decode<LabelTrial>(text)?)}
+        if action==63 {return method_history(std.json.decode<MethodTransfer>(text)?)}
+        if action==64 {return compare_search(std.json.decode<SearchPair>(text)?)}
+        if action==65 {return judge_method(std.json.decode<MethodTrial>(text)?)}
+        if action==66 {return review_checks(std.json.decode<MethodChecks>(text)?)}
+        "invalid-method"
+    } catch {std.json.Bad {..} => "invalid-method"}
+}
+
+test "search distinguishes a tie, an empty winner and exhausted alternatives" {
+    let seed=MethodSearch {program:.Some(["trim"]),evaluated:1}
+    let q=SearchPair {warm:seed.clone(),cold:seed.clone()}
+    assert compare_search(q).contains("fresh search")
+    q.cold.evaluated=2
+    assert compare_search(q).contains("prior search")
+    q.cold.program=.Some([])
+    assert compare_search(q).contains("\"program\":[]")
+    q.cold=MethodSearch {evaluated:0,reason:"budget exhausted"}
+    assert compare_search(q).contains("prior search")
+    q.warm=MethodSearch {evaluated:8,reason:"no match within the search limits"}
+    let miss=compare_search(q)
+    assert !miss.contains("\"program\"") && miss.contains(q.warm.reason)
+}
+
+test "a retained method needs a full replay and independent holdouts" {
+    let labels=Map.new<str,str>()
+    labels.insert("control","answer")
+    let previous=SavedMethod {program:["trim"],seen:["control"],labelsByInput:.Some(labels)}
+    let vote=MethodVote {decision:"accuracy improved",eligible:true,evidence:MethodCounts {cases:3,before:2,after:3}}
+    let trial=MethodTrial {vote,program:2,baseline:1,held:[true,true],probes:[],seen:["a","b","c","d","e"],
+        previous:.Some(previous.clone()),active:true,history:5}
+    assert judge_method(trial).contains("replay all prior controls")
+    trial.seen[3]="control"
+    assert judge_method(trial).contains("reserved examples already used")
+    trial.active=false
+    previous.retired=true
+    trial.previous=.Some(previous.clone())
+    assert judge_method(trial).contains("after retirement")
+    trial.seen[3]="d"
+    trial.seen[0]="control"
+    trial.history=160
+    assert judge_method(trial).contains("\"keep\":true")
+    trial.history=161
+    assert judge_method(trial).contains("Evidence limit")
+    trial.held[1]=false
+    assert judge_method(trial).contains("reserved or training failure")
+    trial.probes.push(MethodProbe {check:"keep-count",trials:6,failed:1})
+    assert judge_method(trial).contains("declared property failed")
+}
+
+test "one hop transfers preserve source and destination constraints" {
+    let source=SavedMethod {program:["lower"],seen:["a"]}
+    let request=MethodTransfer {transfer:true,source:.Some(source),seen:["b"],banned:["lower"]}
+    assert method_history(request).contains("current constraints")
+    request.banned=[]
+    let guards=MethodChecks {checks:["unique"],required:["unique","nonblank"]}
+    assert review_checks(guards).contains("Cannot discard")
+    guards.checks.push("nonblank")
+    assert review_checks(guards)==std.json.encode(guards.checks)
+    assert method_history(request)=="[\"a\",\"b\"]"
+    request.seen=["a"]
+    assert method_history(request).contains("independent cases")
+}

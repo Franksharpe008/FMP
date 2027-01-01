@@ -1,0 +1,67 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn method_form() -> str {
+    node("form",[("id","training"),("autocomplete","off")],[
+        node("div",[("class","row rowhead"),("aria-hidden","true")],[
+            caption("span","Case"),
+            caption("span","Input list"),
+            caption("span","Expected result")
+        ]),
+        identified("div","pairs",[]),
+        group("actions",[
+            node("button",[("class","button dark"),("type","submit")],["Find and test ",symbol_ref("arrow")]),
+            node("details",[("class","hint")],[
+                caption("summary","What can it learn?"),
+                caption("p","It can combine up to six steps from ten text operations. Trim, collapse spaces, change case, drop empty items, remove repeats, keep filenames or stems, sort, or reverse. It tries at most 5,000 candidates.")
+            ])
+        ])
+    ])
+}
+
+fn method_result() -> str {
+    node("div",[("id","method-result"),("class","receipt"),("hidden","")],[
+        identified("h4","program",[]),
+        identified("p","method-details",[]),
+        node("div",[("id","challenge"),("class","challenge"),("hidden","")],[]),
+        node("div",[("id","choice-log"),("hidden","")],[]),
+        node("form",[("id","apply"),("autocomplete","off")],[
+            labeled_field("fresh","Try a new list"),
+            group("testline",[
+                leaf("input",[("id","fresh"),("type","text"),("maxlength","1024"),("required",""),("spellcheck","false")]),
+                node("button",[("class","button dark small"),("type","submit")],["Run method"])
+            ])
+        ]),
+        node("p",[("id","prediction"),("role","status")],[]),
+        node("button",[("type","button"),("class","link"),("id","get-method")],[
+            "Save examples as JSON ",
+            symbol_ref("down")
+        ]),
+        identified("p","carry-note",[
+            "To keep a method across sessions, run ",
+            caption("code","fmp discover < fmp-examples.json"),
+            " in your project. The installed version checks your constraints before saving. The JSON contains your examples. Use distinct family and version names for separate tasks."
+        ])
+    ])
+}
+
+fn method_panel() -> str {
+    std.text.join([
+        group("tooltitle",[
+            node("div",[],[
+                caption("h3","Show FMP what to change."),
+                node("p",[],[
+                    "Edit three examples and give it two fresh cases to check. Separate items with a vertical bar ",
+                    caption("code","|"),
+                    ". Spaces count. Use ",
+                    caption("code","[]"),
+                    " for an empty list."
+                ])
+            ]),
+            group("edit",[labeled_button("empty","Clear"),labeled_button("sample","Run example")])
+        ]),
+        method_form(),
+        message_area("method-msg"),
+        method_result()
+    ],"\n")
+}

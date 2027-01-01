@@ -1,0 +1,23 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn ideas_panel() -> str {
+    std.text.join([
+        group("tooltitle",[
+            node("div",[],[
+                caption("h3","One idea, three ways to take it."),
+                caption("p","Write a few words or try an example. Pick a direction to open in the draft editor, or copy it to use anywhere.")
+            ])
+        ]),
+        identified("form","brief-form",[
+            labeled_field("brief","Your idea"),
+            node("textarea",[("id","brief"),("rows","3"),("required",""),("maxlength","2400"),("placeholder","A five-second animation for a bakery that only opens after midnight")],[]),
+            group("actions",[
+                node("button",[("type","submit"),("class","button dark")],["Show three ways ",symbol_ref("arrow")]),
+                node("button",[("class","link"),("type","button"),("id","story-sample")],["Try an example"])
+            ])
+        ]),
+        message_area("direction-status"),
+        node("div",[("id","directions"),("class","receipt"),("hidden","")],[])
+    ],"\n")
+}

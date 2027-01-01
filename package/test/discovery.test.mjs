@@ -174,3 +174,7 @@ test('an imported method pauses when its source disappears, even across a new CL
  assert.equal(run('discover',independentTransfer('fresh'),target).stored,true)
  assert.equal(run('apply',sample,target).verified,true)
 })
+test('a missing transfer source is reported before invalid property names',t=>{
+ const {run}=session(t)
+ assert.match(run('discover',{...spec,fromProfile:source,checks:['unknown']},target,{},true),/No active original/)
+})

@@ -1,0 +1,127 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn draft_formats() -> str {
+    identified("select","format",[
+        node("option",[("value","auto")],["Choose for me"]),
+        node("option",[("value","motion")],["Storyboard"]),
+        node("option",[("value","writing")],["Story"]),
+        node("option",[("value","business")],["Business test"]),
+        node("option",[("value","sound")],["Sound design"]),
+        node("option",[("value","visual")],["Art direction"]),
+        node("option",[("value","interface")],["Interface"]),
+        node("option",[("value","software")],["Software plan"]),
+        node("option",[("value","general")],["Concept"])
+    ])
+}
+
+fn draft_lenses() -> str {
+    node("fieldset",[("id","lenses"),("hidden","")],[
+        caption("legend","How should it unfold?"),
+        identified("div","lens-buttons",[
+            node("button",[("type","button"),("aria-pressed","true")],["Detail"]),
+            node("button",[("type","button"),("aria-pressed","false")],["Analogy"]),
+            node("button",[("type","button"),("aria-pressed","false")],["Reversal"])
+        ]),
+        node("div",[("id","lens-text"),("aria-live","polite")],[])
+    ])
+}
+
+fn model_sizes() -> str {
+    node("select",[("id","model-size"),("aria-label","Draft mode")],[
+        node("option",[("value","quick")],["Quick"]),
+        node("option",[("value","detail")],["Detailed"])
+    ])
+}
+
+fn model_controls() -> str {
+    group("model-note",[
+        node("span",[("class","engine-dot")],[]),
+        labeled_field("model-size","On-device AI"),
+        model_sizes(),
+        identified("span","weight",["240–247 MB on first use"])
+    ])
+}
+
+fn draft_form() -> str {
+    node("form",[("id","draft-form"),("autocomplete","off")],[
+        group("brief-title",[
+            labeled_field("request","Your brief"),
+            node("button",[("type","button"),("class","link"),("id","studio-example")],["Try a new idea"])
+        ]),
+        node("textarea",[("id","request"),("maxlength","700"),("rows","3"),("required",""),("placeholder","Describe a scene, a story or a business idea…")],[]),
+        group("must-keep",[
+            node("label",[("for","detail")],["Keep a detail ",caption("small","Optional")]),
+            leaf("input",[("type","text"),("maxlength","54"),("id","detail"),("placeholder","A word or phrase, like a train ticket"),("aria-describedby","keep-help")]),
+            identified("small","keep-help",["FMP will look for these words in the draft."])
+        ]),
+        group("format-line",[labeled_field("format","Format"),draft_formats()]),
+        draft_lenses(),
+        node("div",[("id","change-line"),("hidden","")],[
+            node("label",[("for","change")],["What should change? ",caption("small","Optional")]),
+            leaf("input",[("id","change"),("maxlength","200"),("placeholder","Describe your next change")]),
+            node("button",[("id","nudge"),("class","link"),("type","button")],["Suggest a twist"])
+        ]),
+        model_controls(),
+        group("run-actions",[
+            node("button",[("type","submit"),("id","make"),("class","button primary")],[
+                esc("Load AI & draft "),
+                symbol_ref("arrow")
+            ]),
+            node("button",[("type","button"),("class","button dark"),("id","stop"),("hidden","")],["Stop"]),
+            node("button",[("type","button"),("class","link"),("id","no-model")],["Use FMP alone"])
+        ]),
+        node("div",[("id","meter"),("hidden","")],[node("progress",[("id","progress"),("max","100")],[])]),
+        node("p",[("id","run-status"),("role","status")],[]),
+        node("details",[("class","model-info")],[
+            caption("summary","How it runs and what it saves"),
+            caption("p","On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background. Detailed is optional and needs about 745 MB. Files come from Hugging Face, jsDelivr and GitHub. Stop the download at any time. Your browser checks the files and can save them for next time. Reloading clears the draft."),
+            caption("p","FMP picks a direction. The studio writes three short sections. Lock any section to leave it exactly as written on the next pass. Blood checks for similar wording across unlocked sections of consecutive drafts. You decide whether the draft works. Try Quick first on phones. Detailed needs more memory. Check the facts, wording and costs before using a draft."),
+            node("p",[],[
+                link("assets/model-license.txt","Model license"),
+                " · ",
+                link("assets/wllama-LICENSE.txt","wllama license")
+            ]),
+            node("button",[("type","button"),("class","link"),("id","erase")],["Unload AI and clear model cache"])
+        ])
+    ])
+}
+
+fn studio_panel() -> str {
+    group("bench",[
+            draft_form(),
+            identified("div","manuscript",[
+                group("draft-title",[
+                    identified("h3","draft-name",["Your first draft"]),
+                    identified("span","edition",["3 parts"])
+                ]),
+                identified("p","draft-hint",[
+                    "Write a brief or try an example. Each part can be edited and locked separately."
+                ]),
+                node("p",[("id","detail-result"),("role","status"),("hidden","")],[]),
+                identified("div","paper",[]),
+                node("div",[("id","preview-tools"),("hidden","")],[
+                    node("button",[("class","button dark small"),("id","edit-take"),("type","button")],[
+                        "Edit this version"
+                    ]),
+                    node("button",[("class","link"),("id","copy-take"),("type","button")],["Copy outline"])
+                ]),
+                node("p",[("id","blood-note"),("role","status"),("hidden","")],[]),
+                node("div",[("class","draft-tools"),("hidden","")],[
+                    node("button",[("type","button"),("class","link"),("id","copy-draft")],[
+                        symbol_ref("copy"),
+                        "Copy draft"
+                    ]),
+                    node("button",[("type","button"),("class","link"),("id","save-draft")],[
+                        symbol_ref("down"),
+                        "Save text"
+                    ]),
+                    node("button",[("type","button"),("class","link"),("id","undo-draft"),("hidden","")],[
+                        "Previous draft"
+                    ]),
+                    node("button",[("type","button"),("class","link"),("id","clear-draft")],["Start over"])
+                ]),
+                node("p",[("role","status"),("id","draft-action")],[])
+            ])
+        ])
+}

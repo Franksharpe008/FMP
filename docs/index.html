@@ -1,391 +1,56 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#f7f8f7">
-<meta name="description" content="FMP is an open-source AI agent skill built with Blood. Draft with AI on your device. Lock the parts you love, rewrite the rest and check what changed.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'self' blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' blob: 'wasm-unsafe-eval'">
-<meta property="og:title" content="FMP · First Motion Protocol">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://franksharpe008.github.io/FMP/">
-<meta property="og:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:site_name" content="FMP">
-<meta property="og:image:width" content="1440">
-<meta property="og:image:height" content="756">
-<meta property="og:image:alt" content="The orange FMP mark surrounded by ribbons of light.">
-<meta property="og:description" content="Ask a question, shape an idea and check what changed. Try First Motion Protocol with an edge model running in your browser.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg">
-<meta name="twitter:image:alt" content="The orange FMP mark surrounded by ribbons of light.">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/fmp-touch.png">
-<title>FMP · First Motion Protocol by Frank Sharpe</title>
-<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/font.css">
-<link rel="stylesheet" href="assets/site.css">
-<link rel="stylesheet" href="assets/results.css">
-<script defer src="assets/methods.js"></script>
-<script defer src="assets/batch.js?v=blood2"></script>
-<link rel="stylesheet" href="assets/studio.css?v=51a">
-<link rel="stylesheet" href="assets/first-light.css?v=blood1">
-<link rel="stylesheet" href="assets/guide.css?v=54">
-<link rel="stylesheet" href="assets/finish.css?v=55">
-<script defer src="assets/finish.js?v=55"></script>
-<script defer src="assets/planner.js"></script>
-<script defer src="assets/angles.js?v=55"></script>
-<script defer src="assets/blood.js?v=blood2"></script>
-<script defer src="assets/site.js?v=blood3"></script>
-<script defer src="assets/instrument.js?v=blood1"></script>
-<script defer src="assets/detail.js"></script>
-<script defer src="assets/studio.js?v=55"></script>
-<script defer src="assets/voice.js?v=54"></script>
-<script defer src="assets/guide.js?v=55"></script>
-<script defer src="assets/motion.js?v=blood1"></script>
-</head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"><meta name="color-scheme" content="light"><meta name="theme-color" content="#f7f8f7"><meta name="description" content="FMP is an open-source AI agent skill built with Blood. Draft with AI on your device. Lock the parts you love, rewrite the rest and check what changed."><meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self'; connect-src 'self' blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self'; font-src 'self' data:; script-src 'self' blob: 'wasm-unsafe-eval'"><meta property="og:title" content="FMP · First Motion Protocol"><meta property="og:type" content="website"><meta property="og:url" content="https://franksharpe008.github.io/FMP/"><meta property="og:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg"><meta property="og:image:type" content="image/jpeg"><meta property="og:site_name" content="FMP"><meta property="og:image:width" content="1440"><meta property="og:image:height" content="756"><meta property="og:image:alt" content="The orange FMP mark surrounded by ribbons of light."><meta property="og:description" content="Ask a question, shape an idea and check what changed. Try First Motion Protocol with an edge model running in your browser."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://franksharpe008.github.io/FMP/assets/fmp-first-light.jpg"><meta name="twitter:image:alt" content="The orange FMP mark surrounded by ribbons of light."><link rel="apple-touch-icon" sizes="180x180" href="assets/fmp-touch.png"><title>FMP · First Motion Protocol by Frank Sharpe</title><link rel="icon" href="assets/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="assets/font.css"><link rel="stylesheet" href="assets/site.css?v=gh1"><link rel="stylesheet" href="assets/results.css"><script defer src="assets/methods.js"></script><script defer src="assets/batch.js?v=blood2"></script><link rel="stylesheet" href="assets/studio.css?v=51a"><link rel="stylesheet" href="assets/first-light.css?v=blood1"><link rel="stylesheet" href="assets/guide.css?v=gh1b"><link rel="stylesheet" href="assets/finish.css?v=55"><script defer src="assets/finish.js?v=55"></script><script defer src="assets/planner.js"></script><script defer src="assets/angles.js?v=55"></script><script defer src="assets/blood.js?v=blood2"></script><script defer src="assets/site.js?v=gh1b"></script><script defer src="assets/instrument.js?v=blood1"></script><script defer src="assets/detail.js"></script><script defer src="assets/studio.js?v=55"></script><script defer src="assets/voice.js?v=54"></script><script defer src="assets/guide.js?v=gh1b"></script><script defer src="assets/motion.js?v=blood1"></script></head>
 <body id="top">
-<dialog id="first-light" aria-label="First Motion Protocol opening animation">
-  <canvas aria-hidden="true"></canvas>
-  <div class="opening-title" aria-hidden="true"><span>First</span> <span>Motion</span> <span>Protocol</span></div>
-  <div id="start-meter"><span id="start-label">Preparing on-device AI</span><progress max="100" value="0" aria-label="AI startup progress"></progress><button type="button" hidden id="start-stop">Stop download</button></div>
-  <button type="button" autofocus aria-label="Skip intro">Skip intro <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 5 7 7-7 7m11-14v14"/></svg></button>
-</dialog>
+<dialog id="first-light" aria-label="First Motion Protocol opening animation"><canvas aria-hidden="true"></canvas><div class="opening-title" aria-hidden="true"><span>First</span> <span>Motion</span> <span>Protocol</span></div><div id="start-meter"><span id="start-label">Preparing on-device AI</span><progress max="100" value="0" aria-label="AI startup progress"></progress><button type="button" hidden id="start-stop">Stop download</button></div><button type="button" autofocus aria-label="Skip intro">Skip intro <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 5 7 7-7 7m11-14v14"/></svg></button></dialog>
 <script src="assets/first-light.js?v=blood1"></script>
-<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
-<symbol id="unlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0"/></symbol>
-<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-<symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
-<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
-<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 4V3H3v13h1"/></symbol>
-<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
-</svg>
+<svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg"><symbol id="unlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0"/></symbol><symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol><symbol id="cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol><symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol><symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 4V3H3v13h1"/></symbol><symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol><symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol></svg>
 <a href="#lab" class="skip">Skip to the tools</a>
-<header class="wrap">
-  <a class="logo" href="#top" aria-label="FMP home"><img src="assets/mark.svg" width="37" height="31" alt="">FMP</a>
-  <nav id="links" aria-label="Main"><a href="#chat">AI Studio</a><a href="#lab">Tools</a><a href="#capabilities">Our story</a><a href="https://github.com/Franksharpe008/FMP">GitHub</a><a href="#install">Install</a></nav>
-  <a class="button small dark" href="downloads/FMP-0.8.0-rc.51.zip" download aria-label="Download FMP"><span>Download<span class="brand-end"> FMP</span></span> <svg aria-hidden="true"><use href="#down"/></svg></a>
-  <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Menu"><i></i><i></i></button>
-</header>
+<header class="wrap"><a class="logo" href="#top" aria-label="FMP home"><img src="assets/mark.svg" width="37" height="31" alt="">FMP</a><nav id="links" aria-label="Main"><a href="#chat">AI Studio</a><a href="#lab">Tools</a><a href="#capabilities">Our story</a><a href="#results">Results</a></nav><a class="button small dark" href="https://github.com/Franksharpe008/FMP" target="_blank" rel="noopener" aria-label="Get FMP on GitHub (opens in a new tab)"><span>Get<span class="brand-end"> FMP</span> on GitHub</span> <svg aria-hidden="true"><use href="#arrow"/></svg></a><button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Menu"><i></i><i></i></button></header>
 <main>
-<section class="wrap hero" aria-labelledby="headline">
-  <div class="intro">
-    <div class="eyebrow"><b></b>First Motion Protocol <span>0.8.0-rc.51</span></div>
-    <h1 id="headline">Keep your<br>idea yours<span>.</span></h1>
-    <p>Talk through a decision or turn a rough idea into a draft. Keep the parts you love and change the rest.</p>
-    <form id="launch-studio" class="composer">
-      <div hidden class="launch-mode" role="group" aria-label="How can FMP help?">
-        <button type="button" id="quick-ask" aria-pressed="true">Ask anything</button>
-        <button type="button" id="quick-draft" aria-pressed="false">Make a draft</button>
-      </div>
-      <label for="seed" class="sr">What can I help you figure out?</label>
-      <textarea id="seed" rows="2" maxlength="700" placeholder="What can I help you figure out?"></textarea>
-      <div class="launchline">
-        <button type="button" class="sample-idea" id="spark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.3M16 8h.3M12 12h.3M8 16h.3M16 16h.3" stroke-width="2.8"/></svg>Try an example</button>
-        <button class="button primary" type="submit">Ask FMP <svg aria-hidden="true"><use href="#arrow"/></svg></button>
-      </div>
-    </form>
-    <div class="meta"><a href="#blood">Built with Blood</a> <i></i> <a href="#ideas">Try examples</a> <i></i> No sign-in</div>
-    <div class="edge-note"><b>Live example</b> Try a small edge model in your browser. <a href="#install">Install FMP</a> to use the full skill with your own agent.</div>
-    <div id="chip-slot"></div>
-  </div>
-  <figure class="product" aria-label="How FMP works">
-    <div class="stage">
-      <canvas id="instrument" width="1200" height="1060" hidden aria-label="FMP’s three layers. Drag to rotate or use the controls below."></canvas>
-      <button type="button" hidden id="motion" aria-label="Pause motion" title="Pause motion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
-      <div class="origin" aria-hidden="true"></div>
-      <img src="assets/protocol.webp" alt="Exploded view of a vermilion FMP module, glass inspection layer and graphite base." width="1440" height="1440" fetchpriority="high">
-      <img src="assets/inspect.webp" width="1440" height="1440" hidden alt="The clear inspection layer moves into place.">
-      <img src="assets/handoff.webp" width="1440" height="1440" hidden alt="The finished FMP assembly with its layers locked together.">
-    </div>
-    <figcaption>
-      <div class="selector" role="group" aria-label="Explore the three steps">
+<section class="wrap hero" aria-labelledby="headline"><div class="intro"><div class="eyebrow"><b></b>First Motion Protocol <span>0.8.0-rc.51</span></div><h1 id="headline">Keep your<br>idea yours<span>.</span></h1><p>Talk through a decision or turn a rough idea into a draft. Keep the parts you love and change the rest.</p><form id="launch-studio" class="composer"><div hidden class="launch-mode" role="group" aria-label="How can FMP help?"><button type="button" id="quick-ask" aria-pressed="true">Ask anything</button><button type="button" id="quick-draft" aria-pressed="false">Make a draft</button></div><label for="seed" class="sr">What can I help you figure out?</label><textarea id="seed" rows="2" maxlength="700" placeholder="What can I help you figure out?"></textarea><div class="launchline"><button type="button" class="sample-idea" id="spark"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.3M16 8h.3M12 12h.3M8 16h.3M16 16h.3" stroke-width="2.8"/></svg>Try an example</button><button class="button primary" type="submit">Ask FMP <svg aria-hidden="true"><use href="#arrow"/></svg></button></div></form><div class="meta"><a href="#blood">Built with Blood</a> <i></i> <a href="#ideas">Try examples</a> <i></i> No sign-in</div><div class="edge-note"><b>Live example</b> Try a small edge model in your browser. <a href="https://github.com/Franksharpe008/FMP" target="_blank" rel="noopener">Get FMP on GitHub</a> for your own agent.</div><div id="chip-slot"></div></div><figure class="product" aria-label="How FMP works"><div class="stage"><canvas id="instrument" width="1200" height="1060" hidden aria-label="FMP’s three layers. Drag to rotate or use the controls below."></canvas><button type="button" hidden id="motion" aria-label="Pause motion" title="Pause motion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button><div class="origin" aria-hidden="true"></div><img src="assets/protocol.webp" alt="Exploded view of a vermilion FMP module, glass inspection layer and graphite base." width="1440" height="1440" fetchpriority="high"><img src="assets/inspect.webp" width="1440" height="1440" hidden alt="The clear inspection layer moves into place."><img src="assets/handoff.webp" width="1440" height="1440" hidden alt="The finished FMP assembly with its layers locked together."></div><figcaption><div class="selector" role="group" aria-label="Explore the three steps">
         <button type="button" data-description="Check two ideas for the same underlying pattern." aria-pressed="true">01 <span>Check</span></button>
         <button type="button" data-description="Lock your favorite lines and rewrite the rest." aria-pressed="false">02 <span>Correct</span></button>
         <button type="button" data-description="Take your finished draft into your next project." aria-pressed="false">03 <span>Reuse</span></button>
       </div>
-      <div id="stage-text">Check two ideas for the same underlying pattern.</div>
-    </figcaption>
-  </figure>
-</section>
-<section hidden class="wrap scenarios" id="ideas" aria-labelledby="scene-title">
-  <div class="scene-pick"><h2 id="scene-title">What could <br>you try<span>?</span></h2>
-    <div id="scene-options" role="group" aria-label="Choose a situation"></div>
-  </div>
-  <div class="cue-sheet">
-    <div class="cue-head"><span id="scene-type"></span><span id="scene-count"></span></div>
-    <div id="scene-copy" aria-live="polite"><h3 id="scene-prompt"></h3><p id="scene-how"></p></div>
-    <div class="scene-run"><button type="button" class="button primary" id="scene-tool"></button><button type="button" class="link" id="scene-try">Ask in chat ↗</button></div>
-  </div>
-</section>
-<noscript><div class="wrap">Enable JavaScript to use the local tools. The downloads and installation guide work without it.</div></noscript>
-<section id="lab" class="lab">
-  <div class="wrap">
-
-    <div class="heading"><h2>Try it on your work.</h2><span class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg> Your inputs stay in this tab.</span></div>
-    <div class="tabs" role="group" aria-label="Choose a tool">
+      <div id="stage-text">Check two ideas for the same underlying pattern.</div></figcaption></figure></section>
+<section hidden class="wrap scenarios" id="ideas" aria-labelledby="scene-title"><div class="scene-pick"><h2 id="scene-title">What could <br>you try<span>?</span></h2><div id="scene-options" role="group" aria-label="Choose a situation"></div></div><div class="cue-sheet"><div class="cue-head"><span id="scene-type"></span><span id="scene-count"></span></div><div id="scene-copy" aria-live="polite"><h3 id="scene-prompt"></h3><p id="scene-how"></p></div><div class="scene-run"><button type="button" class="button primary" id="scene-tool"></button><button type="button" class="link" id="scene-try">Ask in chat ↗</button></div></div></section>
+<noscript><div class="wrap">Enable JavaScript to use the local tools. You can still <a href="https://github.com/Franksharpe008/FMP">get FMP on GitHub</a>.</div></noscript>
+<section id="lab" class="lab"><div class="wrap"><div class="heading"><h2>Try it on your work.</h2><span class="privacy"><svg aria-hidden="true"><use href="#lock"/></svg> Your inputs stay in this tab.</span></div><div class="tabs" role="group" aria-label="Choose a tool">
       <button id="studio-tab" type="button" aria-controls="studio" aria-pressed="false">Draft editor</button>
       <button id="angles-tab" type="button" aria-controls="angles" aria-pressed="true">Explore an idea</button>
       <button id="blood-tab" type="button" aria-controls="blood" aria-pressed="false">Compare ideas</button>
       <button id="teach-tab" type="button" aria-controls="teach" aria-pressed="false">Find a method</button>
-      <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false">Check two CSVs</button>
-    </div>
-    <div id="studio" class="tool" hidden>
-      <div class="bench">
-        <form id="draft-form" autocomplete="off">
-          <div class="brief-title"><label for="request">Your brief</label><button type="button" class="link" id="studio-example">Try a new idea</button></div>
-          <textarea id="request" maxlength="700" rows="3" required placeholder="Describe a scene, a story or a business idea…"></textarea>
-          <div class="must-keep"><label for="detail">Keep a detail <small>Optional</small></label>
-            <input type="text" maxlength="54" id="detail" placeholder="A word or phrase, like a train ticket" aria-describedby="keep-help">
-            <small id="keep-help">FMP will look for these words in the draft.</small>
-          </div>
-          <div class="format-line"><label for="format">Format</label><select id="format">
-            <option value="auto">Choose for me</option><option value="motion">Storyboard</option><option value="writing">Story</option><option value="business">Business test</option><option value="sound">Sound design</option><option value="visual">Art direction</option><option value="interface">Interface</option><option value="software">Software plan</option><option value="general">Concept</option>
-          </select></div>
-          <fieldset id="lenses" hidden>
-            <legend>How should it unfold?</legend>
-            <div id="lens-buttons"><button type="button" aria-pressed="true">Detail</button><button type="button" aria-pressed="false">Analogy</button><button type="button" aria-pressed="false">Reversal</button></div>
-            <div id="lens-text" aria-live="polite"></div>
-          </fieldset>
-          <div id="change-line" hidden><label for="change">What should change? <small>Optional</small></label><input id="change" maxlength="200" placeholder="Describe your next change"><button id="nudge" class="link" type="button">Suggest a twist</button></div>
-          <div class="model-note">
-            <span class="engine-dot"></span><label for="model-size">On-device AI</label>
-            <select id="model-size" aria-label="Draft mode"><option value="quick">Quick</option><option value="detail">Detailed</option></select>
-            <span id="weight">240–247 MB on first use</span>
-          </div>
-          <div class="run-actions">
-            <button type="submit" id="make" class="button primary">Load AI &amp; draft <svg aria-hidden="true"><use href="#arrow"/></svg></button>
-            <button type="button" class="button dark" id="stop" hidden>Stop</button>
-            <button type="button" class="link" id="no-model">Use FMP alone</button>
-          </div>
-          <div id="meter" hidden><progress id="progress" max="100"></progress></div>
-          <p id="run-status" role="status"></p>
-          <details class="model-info"><summary>How it runs and what it saves</summary>
-            <p>On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background. Detailed is optional and needs about 745 MB. Files come from Hugging Face, jsDelivr and GitHub. Stop the download at any time. Your browser checks the files and can save them for next time. Reloading clears the draft.</p>
-            <p>FMP picks a direction. The studio writes three short sections. Lock any section to leave it exactly as written on the next pass. Blood checks for similar wording across unlocked sections of consecutive drafts. You decide whether the draft works. Try Quick first on phones. Detailed needs more memory. Check the facts, wording and costs before using a draft.</p>
-            <p><a href="assets/model-license.txt">Model license</a> · <a href="assets/wllama-LICENSE.txt">wllama license</a></p>
-            <button type="button" class="link" id="erase">Unload AI and clear model cache</button>
-          </details>
-        </form>
-        <div id="manuscript">
-          <div class="draft-title"><h3 id="draft-name">Your first draft</h3><span id="edition">3 parts</span></div>
-          <p id="draft-hint">Write a brief or try an example. Each part can be edited and locked separately.</p>
-          <p id="detail-result" role="status" hidden></p>
-          <div id="paper"></div>
-          <div id="preview-tools" hidden>
-            <button class="button dark small" id="edit-take" type="button">Edit this version</button>
-            <button class="link" id="copy-take" type="button">Copy outline</button>
-          </div>
-          <p id="blood-note" role="status" hidden></p>
-          <div class="draft-tools" hidden>
-            <button type="button" class="link" id="copy-draft"><svg aria-hidden="true"><use href="#copy"/></svg>Copy draft</button>
-            <button type="button" class="link" id="save-draft"><svg aria-hidden="true"><use href="#down"/></svg>Save text</button>
-            <button type="button" class="link" id="undo-draft" hidden>Previous draft</button>
-            <button type="button" class="link" id="clear-draft">Start over</button>
-          </div>
-          <p role="status" id="draft-action"></p>
-        </div>
-      </div>
-    </div>
-    <div id="angles" class="tool">
-<div class="tooltitle"><div><h3>One idea, three ways to take it.</h3><p>Write a few words or try an example. Pick a direction to open in the draft editor, or copy it to use anywhere.</p></div></div>
-<form id="brief-form">
-<label for="brief">Your idea</label>
-<textarea id="brief" rows="3" required maxlength="2400" placeholder="A five-second animation for a bakery that only opens after midnight"></textarea>
-<div class="actions"><button type="submit" class="button dark">Show three ways <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
-<div class="message" role="status" id="direction-status"></div>
-<div id="directions" class="receipt" hidden></div>
-</div><div id="blood" class="tool" hidden>
-  <div class="tooltitle"><div>
-    <h3>Did the idea change, or just the props?</h3>
-    <p>Compare what happens and why. Pick the version you like to keep working on it. Use the same words for actions that are alike.</p>
-  </div><a class="engine-link" href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood#L113">Built with Blood ↗</a></div>
-  <form id="compare-form">
-    <div class="inputs"><fieldset><legend>Idea A</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-0-0">An amber window</textarea></label>
+      <button id="batch-tab" type="button" aria-controls="batch" aria-pressed="false">Check two CSVs</button></div>
+<div id="studio" class="tool" hidden><div class="bench"><form id="draft-form" autocomplete="off"><div class="brief-title"><label for="request">Your brief</label><button type="button" class="link" id="studio-example">Try a new idea</button></div><textarea id="request" maxlength="700" rows="3" required placeholder="Describe a scene, a story or a business idea…"></textarea><div class="must-keep"><label for="detail">Keep a detail <small>Optional</small></label><input type="text" maxlength="54" id="detail" placeholder="A word or phrase, like a train ticket" aria-describedby="keep-help"><small id="keep-help">FMP will look for these words in the draft.</small></div><div class="format-line"><label for="format">Format</label><select id="format"><option value="auto">Choose for me</option><option value="motion">Storyboard</option><option value="writing">Story</option><option value="business">Business test</option><option value="sound">Sound design</option><option value="visual">Art direction</option><option value="interface">Interface</option><option value="software">Software plan</option><option value="general">Concept</option></select></div><fieldset id="lenses" hidden><legend>How should it unfold?</legend><div id="lens-buttons"><button type="button" aria-pressed="true">Detail</button><button type="button" aria-pressed="false">Analogy</button><button type="button" aria-pressed="false">Reversal</button></div><div id="lens-text" aria-live="polite"></div></fieldset><div id="change-line" hidden><label for="change">What should change? <small>Optional</small></label><input id="change" maxlength="200" placeholder="Describe your next change"><button id="nudge" class="link" type="button">Suggest a twist</button></div><div class="model-note"><span class="engine-dot"></span><label for="model-size">On-device AI</label><select id="model-size" aria-label="Draft mode"><option value="quick">Quick</option><option value="detail">Detailed</option></select><span id="weight">240–247 MB on first use</span></div><div class="run-actions"><button type="submit" id="make" class="button primary">Load AI &amp; draft <svg aria-hidden="true"><use href="#arrow"/></svg></button><button type="button" class="button dark" id="stop" hidden>Stop</button><button type="button" class="link" id="no-model">Use FMP alone</button></div><div id="meter" hidden><progress id="progress" max="100"></progress></div><p id="run-status" role="status"></p><details class="model-info"><summary>How it runs and what it saves</summary><p>On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background. Detailed is optional and needs about 745 MB. Files come from Hugging Face, jsDelivr and GitHub. Stop the download at any time. Your browser checks the files and can save them for next time. Reloading clears the draft.</p><p>FMP picks a direction. The studio writes three short sections. Lock any section to leave it exactly as written on the next pass. Blood checks for similar wording across unlocked sections of consecutive drafts. You decide whether the draft works. Try Quick first on phones. Detailed needs more memory. Check the facts, wording and costs before using a draft.</p><p><a href="assets/model-license.txt">Model license</a> · <a href="assets/wllama-LICENSE.txt">wllama license</a></p><button type="button" class="link" id="erase">Unload AI and clear model cache</button></details></form><div id="manuscript"><div class="draft-title"><h3 id="draft-name">Your first draft</h3><span id="edition">3 parts</span></div><p id="draft-hint">Write a brief or try an example. Each part can be edited and locked separately.</p><p id="detail-result" role="status" hidden></p><div id="paper"></div><div id="preview-tools" hidden><button class="button dark small" id="edit-take" type="button">Edit this version</button><button class="link" id="copy-take" type="button">Copy outline</button></div><p id="blood-note" role="status" hidden></p><div class="draft-tools" hidden><button type="button" class="link" id="copy-draft"><svg aria-hidden="true"><use href="#copy"/></svg>Copy draft</button><button type="button" class="link" id="save-draft"><svg aria-hidden="true"><use href="#down"/></svg>Save text</button><button type="button" class="link" id="undo-draft" hidden>Previous draft</button><button type="button" class="link" id="clear-draft">Start over</button></div><p role="status" id="draft-action"></p></div></div></div>
+<div id="angles" class="tool"><div class="tooltitle"><div><h3>One idea, three ways to take it.</h3><p>Write a few words or try an example. Pick a direction to open in the draft editor, or copy it to use anywhere.</p></div></div>
+<form id="brief-form"><label for="brief">Your idea</label><textarea id="brief" rows="3" required maxlength="2400" placeholder="A five-second animation for a bakery that only opens after midnight"></textarea><div class="actions"><button type="submit" class="button dark">Show three ways <svg aria-hidden="true"><use href="#arrow"/></svg></button><button class="link" type="button" id="story-sample">Try an example</button></div></form>
+<div id="direction-status" class="message" role="status"></div>
+<div id="directions" class="receipt" hidden></div></div>
+<div id="blood" class="tool" hidden><div class="tooltitle"><div><h3>Did the idea change, or just the props?</h3><p>Compare what happens and why. Pick the version you like to keep working on it. Use the same words for actions that are alike.</p></div><a class="engine-link" href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood#L113">Built with Blood ↗</a></div>
+<form id="compare-form"><div class="inputs"><fieldset><legend>Idea A</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-0-0">An amber window</textarea></label>
 <label>What happens in order?<textarea rows="2" maxlength="300" required id="idea-0-1">Pull back as the street goes dark</textarea></label>
 <label>What causes the reveal?<textarea rows="2" maxlength="300" required id="idea-0-2">A hand flips the open sign</textarea></label>
 </fieldset><fieldset><legend>Idea B</legend><label>What do we see?<textarea rows="2" maxlength="300" required id="idea-1-0">A green doorway</textarea></label>
 <label>What happens in order?<textarea rows="2" maxlength="300" required id="idea-1-1">Pull back as the street goes dark</textarea></label>
 <label>What causes the reveal?<textarea rows="2" maxlength="300" required id="idea-1-2">A hand flips the open sign</textarea></label>
-</fieldset></div>
-    <div class="actions"><button class="button dark" type="submit">Run Blood check</button>
-    <button class="link" type="button" id="compare-change">Try a different ending</button>
-    <button class="link" type="button" id="compare-reset">Reset example</button>
-    <button class="link" type="button" id="compare-clear">Use my own</button></div>
-    <div id="compare-result" role="status" class="message"></div>
-    <div id="pick-ending" hidden><strong>Which one do you want to build on?</strong>
-      <button class="button dark small" type="button" id="take-a">Edit idea A →</button>
-      <button class="button dark small" type="button" id="take-b">Edit idea B →</button>
-    </div>
-  </form>
-  <details class="hint"><summary>What did Blood check?</summary><p>FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. <a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/originality.md">See the matching rules</a>.</p></details>
-</div>
-<div id="teach" class="tool" hidden>
-      <div class="tooltitle">
-        <div><h3>Show FMP what to change.</h3>
-        <p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div>
-        <div class="edit"><button type="button" id="empty">Clear</button><button type="button" id="sample">Run example</button></div>
-      </div>
-      <form id="training" autocomplete="off">
-        <div class="row rowhead" aria-hidden="true"><span>Case</span><span>Input list</span><span>Expected result</span></div>
-        <div id="pairs"></div>
-        <div class="actions"><button class="button dark" type="submit">Find and test <svg aria-hidden="true"><use href="#arrow"/></svg></button><details class="hint"><summary>What can it learn?</summary><p>It can combine up to six steps from ten text operations. Trim, collapse spaces, change case, drop empty items, remove repeats, keep filenames or stems, sort, or reverse. It tries at most 5,000 candidates.</p></details></div>
-      </form>
-      <div id="method-msg" class="message" role="status"></div>
-      <div id="method-result" class="receipt" hidden>
-        <h4 id="program"></h4><p id="method-details"></p>
-        <div id="challenge" class="challenge" hidden></div>
-        <div id="choice-log" hidden></div>
-        <form id="apply" autocomplete="off">
-          <label for="fresh">Try a new list</label><div class="testline"><input id="fresh" type="text" maxlength="1024" required spellcheck="false"><button class="button dark small" type="submit">Run method</button></div>
-        </form>
-        <p id="prediction" role="status"></p>
-        <button type="button" class="link" id="get-method">Save examples as JSON <svg aria-hidden="true"><use href="#down"/></svg></button>
-        <p id="carry-note">To keep a method across sessions, run <code>fmp discover &lt; fmp-examples.json</code> in your project. The installed version checks your constraints before saving. The JSON contains your examples. Use distinct family and version names for separate tasks.</p>
-      </div>
-    </div>
-    <div id="batch" class="tool" hidden>
-      <div class="tooltitle">
-        <div><h3>Did all the right work come back?</h3><p>Choose two files or paste CSV below. IDs and run numbers match exactly. Mark exceptions with <code>keep</code> set to <code>true</code>.</p></div>
-        <div class="edit"><button type="button" id="clear-csv">Clear</button><button type="button" id="csv-example">Run example</button></div>
-      </div>
-      <form id="checker" autocomplete="off">
-        <div class="inputs">
-          <div><div class="filehead"><label for="expected">Expected</label><label class="upload">Choose file<input type="file" id="ref" aria-label="Choose expected CSV" accept=".csv,text/csv"></label></div>
-            <textarea rows="7" id="expected" spellcheck="false" placeholder="id,run,value,keep&#10;001,R2,Dock 3,false"></textarea></div>
-          <div><div class="filehead"><label for="returned">Returned</label><label class="upload">Choose file<input type="file" id="got" aria-label="Choose returned CSV" accept=".csv,text/csv"></label></div>
-            <textarea rows="7" id="returned" spellcheck="false" placeholder="id,run,value&#10;001,R1,Dock 3"></textarea></div>
-        </div>
-        <div class="actions"><button class="button dark" id="compare" type="submit">Check batch <svg aria-hidden="true"><use href="#arrow"/></svg></button><span class="fine">UTF-8 · Up to 1 MiB and 10,000 rows per file</span></div>
-      </form>
-      <div class="message" role="status" id="csv-msg"></div>
-      <div id="csv-result" class="receipt" hidden>
-        <div id="findings"></div>
-        <button id="corrected" type="button" class="link" hidden>Fix example &amp; recheck</button>
-        <button id="save-report" type="button" class="link">Save report as JSON <svg aria-hidden="true"><use href="#down"/></svg></button>
-      </div>
-      <details><summary>Get CSV templates and see the rules</summary>
-        <p><a download href="downloads/expected.csv">Expected</a> · <a download href="downloads/returned.csv">Returned with issues</a> · <a download href="downloads/corrected.csv">Corrected</a></p>
-        <p>Use the headers shown in the fields. Each expected ID must appear once. An unexpected return or duplicate is flagged first. With one match, FMP checks the run before the value. An old run can mask a wrong value, so always recheck after correcting the source.</p>
-        <p>The report contains issue types and IDs. FMP leaves both files alone. It cannot tell you whether the expected file itself is correct.</p>
-      </details>
-    </div>
-  </div>
-</section>
-<section class="wrap answers" id="capabilities">
-<h2>Why I built FMP.</h2>
-<div class="questions"><p class="letter">I kept watching my agents drift away from the idea I had in my head. I’d ask for something different and get the same story in different clothes.</p>
-<p class="letter">Sometimes I’m working on music. Sometimes it’s a scene I can already picture, or a problem in my day. I wanted to be able to pull an idea apart, move the pieces around and still recognize it as mine. That’s what I built First Motion Protocol for.</p>
-<p class="letter"><strong>Frank Sharpe</strong> · Creator of FMP</p>
-<details><summary>Why Blood?</summary><p>When an agent hands off an old answer, I want the next agent to catch it. I built FMP’s checking engine in <a href="https://github.com/anomalyco/blood">the Blood programming language</a>. It can flag a stale handoff or a repeated creative choice. You can <a href="#blood">run a comparison here</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood">read the code</a> or <a href="https://github.com/Franksharpe008/FMP/blob/main/BUILD.md">rebuild the engine</a>.</p></details>
-<details><summary>What can it check?</summary><p>Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine.</p></details>
-<details><summary>What does the agent see?</summary><p>A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.</p></details></div></section>
+</fieldset></div><div class="actions"><button class="button dark" type="submit">Run Blood check</button><button class="link" type="button" id="compare-change">Try a different ending</button><button class="link" type="button" id="compare-reset">Reset example</button><button class="link" type="button" id="compare-clear">Use my own</button></div><div id="compare-result" class="message" role="status"></div><div id="pick-ending" hidden><strong>Which one do you want to build on?</strong><button class="button dark small" type="button" id="take-a">Edit idea A →</button><button class="button dark small" type="button" id="take-b">Edit idea B →</button></div></form>
+<details class="hint"><summary>What did Blood check?</summary><p>FMP compares the words in each pair of descriptions. Its Blood engine runs as WebAssembly in this tab and flags a revision if two or more fields match. Different wording can hide a repeated idea. You judge the result against your brief. <a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/originality.md">See the matching rules</a>.</p></details></div>
+<div id="teach" class="tool" hidden><div class="tooltitle"><div><h3>Show FMP what to change.</h3><p>Edit three examples and give it two fresh cases to check. Separate items with a vertical bar <code>|</code>. Spaces count. Use <code>[]</code> for an empty list.</p></div><div class="edit"><button type="button" id="empty">Clear</button><button type="button" id="sample">Run example</button></div></div>
+<form id="training" autocomplete="off"><div class="row rowhead" aria-hidden="true"><span>Case</span><span>Input list</span><span>Expected result</span></div><div id="pairs"></div><div class="actions"><button class="button dark" type="submit">Find and test <svg aria-hidden="true"><use href="#arrow"/></svg></button><details class="hint"><summary>What can it learn?</summary><p>It can combine up to six steps from ten text operations. Trim, collapse spaces, change case, drop empty items, remove repeats, keep filenames or stems, sort, or reverse. It tries at most 5,000 candidates.</p></details></div></form>
+<div id="method-msg" class="message" role="status"></div>
+<div id="method-result" class="receipt" hidden><h4 id="program"></h4><p id="method-details"></p><div id="challenge" class="challenge" hidden></div><div id="choice-log" hidden></div><form id="apply" autocomplete="off"><label for="fresh">Try a new list</label><div class="testline"><input id="fresh" type="text" maxlength="1024" required spellcheck="false"><button class="button dark small" type="submit">Run method</button></div></form><p id="prediction" role="status"></p><button type="button" class="link" id="get-method">Save examples as JSON <svg aria-hidden="true"><use href="#down"/></svg></button><p id="carry-note">To keep a method across sessions, run <code>fmp discover &lt; fmp-examples.json</code> in your project. The installed version checks your constraints before saving. The JSON contains your examples. Use distinct family and version names for separate tasks.</p></div></div>
+<div id="batch" class="tool" hidden><div class="tooltitle"><div><h3>Did all the right work come back?</h3><p>Choose two files or paste CSV below. IDs and run numbers match exactly. Mark exceptions with <code>keep</code> set to <code>true</code>.</p></div><div class="edit"><button type="button" id="clear-csv">Clear</button><button type="button" id="csv-example">Run example</button></div></div>
+<form id="checker" autocomplete="off"><div class="inputs"><div><div class="filehead"><label for="expected">Expected</label><label class="upload">Choose file<input type="file" id="ref" aria-label="Choose expected CSV" accept=".csv,text/csv"></label></div><textarea rows="7" id="expected" spellcheck="false" placeholder="id,run,value,keep&#10;001,R2,Dock 3,false"></textarea></div><div><div class="filehead"><label for="returned">Returned</label><label class="upload">Choose file<input type="file" id="got" aria-label="Choose returned CSV" accept=".csv,text/csv"></label></div><textarea rows="7" id="returned" spellcheck="false" placeholder="id,run,value&#10;001,R1,Dock 3"></textarea></div></div><div class="actions"><button class="button dark" id="compare" type="submit">Check batch <svg aria-hidden="true"><use href="#arrow"/></svg></button><span class="fine">UTF-8 · Up to 1 MiB and 10,000 rows per file</span></div></form>
+<div id="csv-msg" class="message" role="status"></div>
+<div id="csv-result" class="receipt" hidden><div id="findings"></div><button id="corrected" type="button" class="link" hidden>Fix example &amp; recheck</button><button id="save-report" type="button" class="link">Save report as JSON <svg aria-hidden="true"><use href="#down"/></svg></button></div>
+<details><summary>Get CSV templates and see the rules</summary><p><a download href="downloads/expected.csv">Expected</a> · <a download href="downloads/returned.csv">Returned with issues</a> · <a download href="downloads/corrected.csv">Corrected</a></p><p>Use the headers shown in the fields. Each expected ID must appear once. An unexpected return or duplicate is flagged first. With one match, FMP checks the run before the value. An old run can mask a wrong value, so always recheck after correcting the source.</p><p>The report contains issue types and IDs. FMP leaves both files alone. It cannot tell you whether the expected file itself is correct.</p></details></div></div></section>
+<section class="wrap answers" id="capabilities"><h2>Why I built FMP.</h2><div class="questions"><p class="letter">I kept watching my agents drift away from the idea I had in my head. I’d ask for something different and get the same story in different clothes.</p><p class="letter">Sometimes I’m working on music. Sometimes it’s a scene I can already picture, or a problem in my day. I wanted to be able to pull an idea apart, move the pieces around and still recognize it as mine. That’s what I built First Motion Protocol for.</p><p class="letter"><strong>Frank Sharpe</strong> · Creator of FMP</p><details><summary>Why Blood?</summary><p>When an agent hands off an old answer, I want the next agent to catch it. I built FMP’s checking engine in <a href="https://github.com/anomalyco/blood">the Blood programming language</a>. It can flag a stale handoff or a repeated creative choice. You can <a href="#blood">run a comparison here</a>, <a href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood">read the code</a> or <a href="https://github.com/Franksharpe008/FMP/blob/main/BUILD.md">rebuild the engine</a>.</p></details><details><summary>What can it check?</summary><p>Take a shop raising prices from $80 to $95. A customer who already booked at $80 should keep that price. The included example catches the extra $15, then checks your correction. You can change the numbers and rerun it on your machine.</p></details><details><summary>What does the agent see?</summary><p>A matching task can bring up a short suggestion before the agent gets to work. Your agent chooses how to use it. Advice does not grant permission or prove that a check ran. The browser tools above run separately from your agent.</p></details></div></section>
 <section class="wrap field-test" id="results" aria-labelledby="results-title"><div><div class="eyebrow"><b></b>Field tests · Jan 2027</div><h2 id="results-title">How fast can a team hand off the work?</h2><p>Give six workers the same set of changes. Time how long it takes to bring everything together and verify the result.</p><p>With the Blood work board, the FMP development build finished first in 46 of 46 paired runs on one Mac. Both sides returned the same 55,382 checked values, including repeats.</p><a class="compare-link" href="https://github.com/Franksharpe008/FMP/blob/main/BENCHMARKS.md">Read the test notes <svg aria-hidden="true"><use href="#arrow"/></svg></a></div><div class="duel"><div class="duel-top"><strong>1.65×</strong><span>Median speed ratio <br>FMP vs. Superpowers helpers</span></div><figure><svg class="duel-trace" viewBox="0 0 460 104" aria-hidden="true" focusable="false"><path d="M1 100V75"/><path d="M5 100V61"/><path d="M11 100V75"/><path d="M15 100V62"/><path d="M21 100V73"/><path d="M25 100V61"/><path d="M31 100V76"/><path d="M35 100V65"/><path d="M41 100V75"/><path d="M45 100V63"/><path d="M51 100V76"/><path d="M55 100V64"/><path d="M61 100V75"/><path d="M65 100V63"/><path d="M71 100V76"/><path d="M75 100V63"/><path d="M81 100V75"/><path d="M85 100V64"/><path d="M91 100V75"/><path d="M95 100V64"/><path d="M101 100V75"/><path d="M105 100V63"/><path d="M111 100V75"/><path d="M115 100V58"/><path d="M121 100V74"/><path d="M125 100V58"/><path d="M131 100V75"/><path d="M135 100V63"/><path d="M141 100V68"/><path d="M145 100V42"/><path d="M151 100V70"/><path d="M155 100V51"/><path d="M161 100V68"/><path d="M165 100V48"/><path d="M171 100V70"/><path d="M175 100V42"/><path d="M181 100V57"/><path d="M185 100V26"/><path d="M191 100V59"/><path d="M195 100V32"/><path d="M201 100V62"/><path d="M205 100V38"/><path d="M211 100V60"/><path d="M215 100V37"/><path d="M221 100V64"/><path d="M225 100V40"/><path d="M231 100V64"/><path d="M235 100V40"/><path d="M241 100V64"/><path d="M245 100V39"/><path d="M251 100V64"/><path d="M255 100V39"/><path d="M261 100V64"/><path d="M265 100V39"/><path d="M271 100V64"/><path d="M275 100V38"/><path d="M281 100V64"/><path d="M285 100V19"/><path d="M291 100V64"/><path d="M295 100V40"/><path d="M301 100V65"/><path d="M305 100V41"/><path d="M311 100V64"/><path d="M315 100V40"/><path d="M321 100V48"/><path d="M325 100V14"/><path d="M331 100V49"/><path d="M335 100V14"/><path d="M341 100V50"/><path d="M345 100V15"/><path d="M351 100V48"/><path d="M355 100V5"/><path d="M361 100V46"/><path d="M365 100V10"/><path d="M371 100V45"/><path d="M375 100V16"/><path d="M381 100V46"/><path d="M385 100V15"/><path d="M391 100V51"/><path d="M395 100V11"/><path d="M401 100V51"/><path d="M405 100V17"/><path d="M411 100V49"/><path d="M415 100V14"/><path d="M421 100V49"/><path d="M425 100V14"/><path d="M431 100V49"/><path d="M435 100V13"/><path d="M441 100V50"/><path d="M445 100V4"/><path d="M451 100V50"/><path d="M455 100V18"/></svg><figcaption><span>FMP</span><span>Superpowers</span><span>Shorter is faster</span></figcaption></figure><details><summary>What did the test measure?</summary><p>Each pair of bars shows elapsed time for one job, ordered by task count. The test supplied the edits. It measured coordination and checking, with up to six workers on each side.</p><p>On the ten heavy runs, the median times were 2.29 seconds for FMP and 3.88 for Superpowers. Our next target is 3–5× on matched parallel work. Pairs at or above 3× · 0 of 46.</p><p>In a separate blind repair test, Superpowers solved four of ten issues on the first attempt. FMP solved two.</p><a href="downloads/coordination-board.csv" download>Download the 46 pairs (CSV)</a></details><details><summary>What did the first January test show?</summary><p>Before the Blood work board, FMP finished first in 46 of 46 pairs. The median ratio was 1.50×. Both sides returned 55,247 matching values. The two rounds have the same workload sizes and different inputs.</p><a href="downloads/coordination-2027-01.csv" download>Download the earlier January pairs (CSV)</a></details><details class="checks"><summary>Would you spend $50 on a $20 budget?</summary><p>One practice answer added up ten customer deposits and called the $50 total an affordable expense. It had all four requested lines. It still got the money wrong.</p><p>FMP’s new draft check flagged the budget conflict and a second mistake. The owner wanted paid deposits. The plan counted sign-ups. The revised test uses paper orders, counts paying buyers and refunds them if the batch falls short.</p><p>We asked four business questions twice each. Here’s how often each answer followed the requested format.</p><ul><li>First try · FMP 0/8 · Superpowers 2/8</li><li>After practice · FMP 8/8 · Superpowers 2/8</li></ul><p>Only FMP was tuned. We kept all 136 practice answers. The separate check flagged 33 of 33 format misses and asked for another look at 35 of 103 that passed. A flag is a question for the owner. These scores measure neither creativity nor actual sales.</p><a href="downloads/guide-fresh.json" download>Original scores</a><br><a href="downloads/business-replay.json" download>Business replay</a><br><a href="downloads/business-practice.csv" download>Practice and checks</a></details><details class="checks"><summary>Can the order start before the count is in?</summary><p>In the original test FMP missed 2 of 2 decisions. The buyer needs the final count. A second pair of hands can’t supply a missing number.</p><p>We changed the guidance to name the input that has to arrive first. We also tried the opposite case. The buyer already has confirmed quantities and the other person is counting stock for a different supplier. Now both can start.</p><p>We asked four questions twice each. Here’s how often each workflow chose the right order.</p><ul><li>First revision · FMP 6/8 · Superpowers 2/8</li><li>Final replay · FMP 8/8 · Superpowers 2/8</li></ul><p>We refined FMP on these examples. The score counts the decision only. It doesn’t measure how fast a team works.</p><a href="downloads/order-first.json" download>First revision</a><br><a href="downloads/order-replay.json" download>Final replay</a><br><a href="downloads/order-practice.csv" download>Practice record</a></details><details class="checks"><summary>How did the workflows handle 20 new requests?</summary><p>Each workflow gave two answers per request, with the order reversed. The scores count first answers that met the written checks. Speed compares Superpowers time with FMP time only on pairs that both passed.</p><ul><li><b>Propose a business test.</b> FMP 0/8, Superpowers 2/8. No joint pass to time.</li><li><b>Follow the storyboard instructions.</b> FMP 0/8, Superpowers 0/8. No joint pass to time.</li><li><b>Choose when to split the work.</b> FMP 10/12, Superpowers 6/12. 3.05× across 6 joint passes.</li><li><b>Decide whether the work is verified.</b> FMP 5/12, Superpowers 2/12. No joint pass to time.</li></ul><p>A separate Blood check reviewed 56 of those answers. It flagged 37 of 38 misses and flagged 0 of 18 passing answers as errors. It separately asked for clarification on 8 answers. The review covered the first three tasks above. We left the original scores unchanged.</p><p>The creative check can count lines and spot a banned word. Only a person can tell you which scene they would direct.</p><a href="downloads/guide-fresh.json" download>New paired trials</a> · <a href="downloads/fresh-check.json" download>Answer checks</a></details><details class="with-hooks"><summary>Would a second check catch a bad answer?</summary><p>We ran the same Blood check on 224 saved replies from both workflows. We used these examples to improve it. The replies and original scores stayed unchanged.</p><p>Out of 139 earlier misses, the revised check flagged 134, asked for clarification on 4, and missed 1. It also questioned 4 passing decisions and flagged 1 passing proposal for a discount that the customer had ruled out.</p><p>A flag tells you where to look. A person still has to check the work. These figures measure review of familiar replies, separate from the first-answer results.</p><a href="downloads/first-draft-check.json" download>Initial checks</a> · <a href="downloads/draft-check.json" download>Revised checks</a></details><details><summary>How did the December runs compare?</summary><p>In the earlier round, FMP finished first in all 46 pairs at a median ratio of 1.53×. Both sides returned 53,673 matching values. The ten heavy jobs took a median 1.98 seconds for FMP and 3.19 for Superpowers.</p><a href="downloads/coordination.csv" download>Download the December pairs (CSV)</a></details><details><summary>Where did Blood save time?</summary><p>Against an earlier FMP build, the standalone Blood run check took 3.81 ms instead of 49.64 ms, including startup. It loads just the checker. That’s a 13.02× ratio for four rows.</p><p>Checking several schedule constraints together gave a 12.12× ratio on six reference schedules and 2.11× on a mixed set. These compare FMP versions on one machine.</p><p>We also timed a fresh start and a project scan. The native Blood command gave the same answer as the previous FMP command in all 48 trials. Median speed ratios were 11.46× for one folder and 13.61× for five. Startup is included. The portable version took about 5 ms longer for one folder.</p><a href="downloads/project-scans.csv" download>Download all 48 FMP scan timings</a></details><details><summary>What changed at 30% Blood?</summary><p>A repair shop wants to try a new service and keep its price. Earlier FMP treated the whole idea as fixed. The new command suggests three ways to test it. When a draft offers 20% off, it flags the discount.</p><p>We also timed a separate animation brainstorm. Starting FMP and preparing three directions took 3.89 ms in native Blood, 59.06 ms in earlier FMP and 60.15 ms in the updated portable command. These medians include startup on one Mac. They measure planning before an AI writes, not the quality of its ideas.</p><p><a href="https://github.com/Franksharpe008/FMP/tree/4bfbbd3254ab0c91e66f2abbf5ad8ba5acbdf631">See the tested build · 30.16% Blood</a></p><a href="downloads/command-starts.csv" download>Download all 108 trials (CSV)</a></details></div><div class="guide-score"><div class="guide-story"><div class="eyebrow"><b></b>Same model · different guides</div><h3>Can a shorter guide get you there faster?</h3><p>We asked one local model 20 questions twice with each guide. Both sides passed the same number of checks in each category. FMP was quicker on the 20 pairs where both passed.</p><p>One shared blind spot? Both missed the exact seven-line storyboard format every time. Judging which story you’d actually use takes a human.</p><a class="compare-link" href="downloads/guide-matched.json" download>Get all 40 pairs <svg aria-hidden="true"><use href="#arrow"/></svg></a></div><div class="guide-matrix"><table aria-label="Guide checks passed and median speed ratio for FMP"><thead><tr><th scope="col">Guide test</th><th scope="col">FMP</th><th scope="col">Super<wbr>powers</th><th scope="col">Ratio</th></tr></thead><tbody><tr><th scope="row">Brainstorm a test</th><td>7/8</td><td>7/8</td><td>1.91×<small>6 pairs</small></td></tr><tr><th scope="row">Split the work?</th><td>6/12</td><td>6/12</td><td>1.84×<small>6 pairs</small></td></tr><tr><th scope="row">Is it finished?</th><td>8/12</td><td>8/12</td><td>2.19×<small>8 pairs</small></td></tr><tr><th scope="row">Storyboard format</th><td>0/8</td><td>0/8</td><td>—<small>0 pairs</small></td></tr></tbody></table><p>Each ratio compares Superpowers time with FMP time where both passed. Shorter prompts, caching and reply length affect timing. These were single replies with no tools.</p><details class="with-hooks"><summary>What changed with the plugins on?</summary><p>We added the startup guidance from each OpenCode plugin to its guide. One local model answered 20 new requests twice per side in a controlled test.</p><p>For brainstorming, FMP followed the brief 8/8 times and Superpowers 6/8. Across the 6 pairs where both passed, FMP’s median speed ratio was 2.00×.</p><p>Both chose parallel work every time, including when two writers needed to edit one title. With the resources and costs spelled out separately, the Blood planner kept one owner on that title.</p><p>Both missed the exact storyboard format. On completion, Superpowers opened with a sentence instead of the required verdict. FMP gave the right verdict first on 8/12 attempts.</p><a href="downloads/guide-context.json" download>Get all 40 plugin pairs</a></details><details class="with-hooks"><summary>What if we reverse the choices?</summary><p>On 20 fresh prompts we listed solo work first and put the recheck option first on completion questions. Both setups still picked parallel work all 12 times. FMP got 6 right and Superpowers got 6 right.</p><p>With startup guidance, FMP passed 6 of 8 brainstorming checks and Superpowers passed 5. The median speed ratio was 2.37× for the 3 pairs that both passed.</p><p>On completion, FMP led with the correct verdict 10 of 12 times and Superpowers 2. The two never passed on the same prompt and seed. Neither met the exact storyboard format. We have no speed comparison for either category.</p><a href="downloads/guide-holdout.json" download>Get the 40 new pairs</a></details><details class="with-hooks"><summary>How did the revised guidance score?</summary><p>We taught FMP to count requested sections and check for shared edits, dependencies and handoff time. We then tried 20 fresh requests with both plugins and two seeds. The prompts vary, so compare the two sides within this round.</p><ul><li><b>Design an experiment.</b> FMP 1/8, Superpowers 3/8. No joint pass to time.</li><li><b>Follow a storyboard brief.</b> FMP 2/8, Superpowers 0/8. No joint pass to time.</li><li><b>Choose when to split work.</b> FMP 6/12, Superpowers 6/12. 4.10× across 6 joint passes.</li><li><b>Give the right verdict first.</b> FMP 8/12, Superpowers 2/12. No joint pass to time.</li></ul><p>We timed the same local model and counted only pairs where both replies passed. These checks score the requested structure and decision. A director still has to judge the story. The team test asks for a recommendation and never starts a worker.</p><a href="downloads/guide-transfer.json" download>Download all 40 comparisons</a></details><details class="with-hooks"><summary>Can we fix the misses on a second try?</summary><p>We put FMP’s team recommendation first and made the brainstorming guidance more specific. Then we repeated the same 20 requests, seeds and order for both tools. This is a replay of familiar questions.</p><ul><li><b>Plan an experiment.</b> FMP 2/8, Superpowers 3/8. No joint pass to time. <small>FMP gained 1 and lost 0 passes. Superpowers gained 0 and lost 0.</small></li><li><b>Follow a storyboard brief.</b> FMP 3/8, Superpowers 0/8. No joint pass to time. <small>FMP gained 2 and lost 1 passes. Superpowers gained 0 and lost 0.</small></li><li><b>Decide whether to split work.</b> FMP 4/12, Superpowers 6/12. 3.03× across 2 joint passes. <small>FMP gained 2 and lost 4 passes. Superpowers gained 0 and lost 0.</small></li><li><b>Choose a completion verdict.</b> FMP 8/12, Superpowers 2/12. No joint pass to time. <small>Both kept every earlier pass and miss.</small></li></ul><p>Ratios compare the two tools within this replay. The team score checks the first word. One FMP reply picked sequential work for two independent 13-minute illustrations. With a two-minute handoff, the faster plan takes 15 minutes instead of 26. Read the reasoning before assigning the work.</p><a href="downloads/guide-replay.json" download>Download the 40 repeat comparisons</a> · <a href="downloads/replay-audit.json" download>Check what changed</a></details></div></div></section>
-<div class="get" id="install">
-  <section class="wrap install">
-    <div><div class="eyebrow"><b></b>Local install</div><h2>Take FMP with you.</h2>
-      <p>One download with the skill, the Blood engine, source and tests. Install with <a href="https://nodejs.org/">Node.js 20 or newer</a>. Tested on Mac and Linux. Windows launcher included, native test pending.</p>
-      <a class="button primary" href="downloads/FMP-0.8.0-rc.51.zip" download>Download 0.8.0-rc.51 <svg aria-hidden="true"><use href="#down"/></svg></a>
-      <p>Already downloaded it? Extract the ZIP and open Install.command on Mac or Install.cmd on Windows. Or run the command below inside the extracted folder.</p>
-      <div class="command"><code id="zip-command">node install.mjs</code><button type="button" class="copy" aria-label="Copy ZIP install command" data-what="ZIP install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
-      <div class="resources"><a href="https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip">GitHub download</a><a href="https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51">Release notes</a><a href="downloads/SHA256.txt">Checksum</a></div>
-    </div>
-    <div class="terminal">
-      <h3>Install straight from GitHub</h3>
-      <p>With Git and Node.js installed, paste this in Mac or Linux Terminal or Windows Command Prompt. Start where you can create a new FMP folder.</p>
-      <div class="command"><code id="install-command">git clone --depth 1 --branch v0.8.0-rc.51 https://github.com/Franksharpe008/FMP.git FMP &amp;&amp; node FMP/install.mjs</code><button type="button" class="copy" aria-label="Copy install command" data-what="install command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
-      <p>From the same terminal, check a price change. Look for <strong>95, 80, 80</strong>. The customer who already booked keeps the original price.</p>
-      <div class="command"><code id="check-command">node FMP/launch.mjs resolve FMP/examples/booking.json</code><button type="button" class="copy" aria-label="Copy checkup command" data-what="checkup command"><svg aria-hidden="true"><use href="#copy"/></svg></button></div>
-      <p>Restart your agent. Check which integrations it found and approve only those you trust.</p>
-      <details><summary>Ask your agent to help install FMP</summary><div class="command"><code id="agent-command">Help me install Franksharpe008/FMP from GitHub at tag v0.8.0-rc.51. Read START.md, check Node.js and run node install.mjs --plan from a fresh checkout. Show me what would change in my account before installing. Keep my other skills and approval settings intact. After I approve, install it and run the included booking example. Tell me what actually worked.</code><button type="button" class="copy" aria-label="Copy agent instructions" data-what="agent instructions"><svg aria-hidden="true"><use href="#copy"/></svg></button></div></details>
-      <div class="resources"><a href="https://github.com/Franksharpe008/FMP/blob/main/START.md">Setup &amp; undo</a><a href="https://github.com/Franksharpe008/FMP/blob/main/package/skills/fmp/references/capabilities.md">All capabilities</a><a href="https://github.com/Franksharpe008/FMP/blob/main/package/engine/main.blood">Blood source</a></div>
-      <span role="status" id="copy-status"></span>
-    </div>
-  </section>
-</div>
-<section class="wrap answers" id="support" aria-labelledby="support-title">
-  <div class="join">
-    <h2 id="support-title">Get involved<span>.</span></h2>
-    <p>What did you make with FMP? Share the idea you started with and the part you kept.</p>
-    <a class="join-art" href="https://github.com/Franksharpe008/FMP" aria-label="Explore FMP on GitHub">
-      <img src="assets/fmp-first-light.jpg" loading="lazy" width="1440" height="756" alt="">
-      <span class="join-streak" aria-hidden="true"></span>
-      <span class="join-cta">FMP on GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></span>
-    </a>
-    <div class="support-note">
-      <h3>Support my research</h3>
-      <p>FMP is free. If it helped you bring an idea to life, I welcome donations to keep testing new ideas and building free tools for everyone.</p>
-      <a class="link" href="https://www.linkedin.com/in/therelentlessconnoisseur/">Ask Frank about donating ↗</a>
-    </div>
-  </div>
-  <div class="questions">
-    <details open><summary>How can I support FMP?</summary>
-      <div class="join-options">
-        <a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the conversation</a>
-        <a href="https://github.com/Franksharpe008/FMP/issues/new">Report a problem</a>
-        <a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">Contribute a fix</a>
-        <a href="https://github.com/Franksharpe008/FMP">Star FMP on GitHub</a>
-      </div>
-      <p>One short example helps. Leave private details out of public posts.</p>
-    </details>
-    <details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details>
-    <details><summary>What happens when a correction fails?</summary><p>If a method fails on a fresh example, FMP blocks it. If a trusted correction contradicts a saved method, FMP retires it. Give it corrected examples and new checks to try again. The browser only explores methods in this tab.</p></details>
-    <details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details>
-    <details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds. Press Send while speaking, or tap the square to edit before sending. Cancel restores your previous text. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details>
-  </div>
-</section>
+<div class="get" id="install"><section class="wrap install" aria-labelledby="get-title"><div><div class="eyebrow"><b></b>From this tab to your agent</div><h2 id="get-title">Take FMP with you.</h2><p>Keep a decision from one session to the next. Give your agent the full skill, including the Blood engine and the checks you can run yourself.</p><a href="https://github.com/Franksharpe008/FMP" target="_blank" rel="noopener" class="button primary">Get FMP on GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></a></div><div class="terminal"><h3>When you get to GitHub</h3><ol class="repo-steps"><li><strong>Choose your download</strong><p>In the README, choose <b>Download ZIP</b> for the packaged release or <b>Install with Git</b> for the terminal.</p></li><li><strong>Check your first result</strong><p>Use the booking example to see if your agent keeps the price a customer was promised.</p></li><li><strong>Save FMP for later</strong><p>If FMP helps, use <b>Star</b> at the top of the repository to find it again.</p></li></ol></div></section></div>
+<section class="wrap answers" id="support" aria-labelledby="support-title"><div class="join"><h2 id="support-title">Get involved<span>.</span></h2><p>What did you make with FMP? Share the idea you started with and the part you kept.</p><a class="join-art" href="https://github.com/Franksharpe008/FMP" aria-label="Explore FMP on GitHub"><img src="assets/fmp-first-light.jpg" loading="lazy" width="1440" height="756" alt=""><span class="join-streak" aria-hidden="true"></span><span class="join-cta">FMP on GitHub <svg aria-hidden="true"><use href="#arrow"/></svg></span></a><div class="support-note"><h3>Support my research</h3><p>FMP is free. If it helped you bring an idea to life, I welcome donations to keep testing new ideas and building free tools for everyone.</p><a class="link" href="https://www.linkedin.com/in/therelentlessconnoisseur/">Ask Frank about donating ↗</a></div></div><div class="questions"><details open><summary>How can I support FMP?</summary><div class="join-options"><a href="https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/">Join the conversation</a><a href="https://github.com/Franksharpe008/FMP/issues/new">Report a problem</a><a href="https://github.com/Franksharpe008/FMP/blob/main/CONTRIBUTING.md">Contribute a fix</a><a href="https://github.com/Franksharpe008/FMP">Star FMP on GitHub</a></div><p>One short example helps. Leave private details out of public posts.</p></details><details><summary>What travels between sessions?</summary><p>The installed tool can keep a short, timestamped project handoff and verified methods. An agent needs access to the same local store. Profiles are separate. Transferring a method between profiles needs fresh examples. If the source method is later retired, the copy pauses until you check it again. A handoff grants no permissions.</p></details><details><summary>What happens when a correction fails?</summary><p>If a method fails on a fresh example, FMP blocks it. If a trusted correction contradicts a saved method, FMP retires it. Give it corrected examples and new checks to try again. The browser only explores methods in this tab.</p></details><details><summary>Can I use it without a model?</summary><p>Yes. Stop the download from the chip or switch off Auto-load in AI Studio. Chat, voice and drafting use local models. Explore an idea, compare ideas, find a method or check CSVs without a model download. The agent adapter is optional. Existing agent settings stay as they are until you connect a host.</p></details><details><summary>Where do my inputs go?</summary><p>Your browser processes your words and audio on this device. Tap the mic to speak for up to 45 seconds. Press Send while speaking, or tap the square to edit before sending. Cancel restores your previous text. Voice files (about 36 MB) load from GitHub alongside Quick (about 245 MB from Hugging Face and jsDelivr) on eligible connections. Your browser can cache those files. Chat and drafts disappear when you reload. <a href="assets/voice-license.txt">Voice licenses</a>. The installed tool stores method metadata and selected checkpoints locally. Exported examples include your text, and reports include IDs. Review what you send to a connected agent.</p></details></div></section>
 </main>
-<div id="companion" hidden>
- <div class="runner">
-  <button type="button" id="assistant-open" aria-haspopup="dialog" aria-controls="guide" aria-expanded="false">
-   <img src="assets/mark.svg" alt="" width="24" height="20"><strong>Ask FMP</strong><span id="mini-state"></span>
-   <progress max="100" value="0" aria-label="AI startup progress" hidden></progress>
-  </button>
-  <button type="button" id="halt" hidden aria-label="Stop automatic AI loading" title="Stop automatic AI loading">×</button>
- </div>
- <dialog id="guide" aria-label="FMP AI Studio">
-  <div id="chat" class="guide-head">
-   <button id="rail-open" aria-label="Show chats and tools" aria-expanded="false" aria-controls="rail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
-   <h2><a href="#top" id="chat-home" aria-label="FMP home" title="Back to home"><img src="assets/mark.svg" alt="" width="27" height="23">FMP <span>AI Studio</span></a></h2>
-   <select id="chat-mode" aria-label="AI mode for chat and drafts" title="AI mode for chat and drafts"><option value="quick">Quick</option><option value="detail">Detailed</option></select>
-   <button type="button" id="fresh-chat" aria-label="New chat" title="New chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span>New chat</span></button>
-   <button type="button" id="dismiss" aria-label="Close chat and return to the site" title="Close chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
-  </div>
-  <button id="rail-cover" hidden aria-label="Hide sidebar"></button>
-  <div id="rail">
-   <div class="rail-tools"><h3>Tools</h3>
-    <button data-view="studio">Draft editor</button><button data-view="angles">Explore an idea</button>
-    <button data-view="blood">Compare ideas</button><button data-view="teach">Find a method</button><button data-view="batch">Check two CSVs</button>
-   </div>
-   <div class="recents"><h3>Chats in this tab</h3><div id="recent-list"></div></div>
-   <div class="rail-info"><h3>Beyond this example</h3><p>The full FMP skill works with your agent to carry work between sessions, check handoffs and test what it learned.</p><a href="#install">Install FMP ↗</a></div>
-  </div>
-  <div id="desk" class="empty">
-   <div id="scroll-chat">
-    <div id="welcome">
-     <div id="emblem" aria-hidden="true"><div><img width="45" height="36" src="assets/mark.svg" alt=""></div></div>
-     <h3 id="context-title">What’s on your mind?</h3>
-     <p id="context-copy">Try FMP with a small edge model running on your device. Ask a question, shape an idea or make a plan.</p>
-    </div>
-    <div id="thread" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></div>
-   </div>
-   <div id="dock">
-    <form id="ask-form" autocomplete="off">
-     <textarea id="question" aria-label="Message FMP" placeholder="Ask anything, or paste a rough idea…" maxlength="700" rows="2" required></textarea>
-     <div class="guide-actions">
-      <span id="ai-state"></span>
-      <button type="button" id="cancel-ai" hidden>Stop</button>
-      <button type="submit" id="send" aria-label="Send message" title="Send message"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
-     </div>
-     <progress max="100" value="0" aria-label="AI startup progress" hidden></progress>
-    </form>
-    <div id="starters" aria-label="Try a question"></div>
-    <div class="guide-foot"><span>Edge model example · Check important details</span><button title="Remember whether Quick loads automatically when you return" type="button" id="auto-set">Auto-load on</button><button type="button" id="wipe" hidden>Clear chat</button></div>
-   </div>
-  </div>
- </dialog>
-</div>
+<div id="companion" hidden><div class="runner"><button type="button" id="assistant-open" aria-haspopup="dialog" aria-controls="guide" aria-expanded="false"><img src="assets/mark.svg" alt="" width="24" height="20"><strong>Ask FMP</strong><span id="mini-state"></span><progress max="100" value="0" aria-label="AI startup progress" hidden></progress></button><button type="button" id="halt" hidden aria-label="Stop automatic AI loading" title="Stop automatic AI loading">×</button></div><dialog id="guide" aria-label="FMP AI Studio"><div id="chat" class="guide-head"><button id="rail-open" aria-label="Show chats and tools" aria-expanded="false" aria-controls="rail"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M9 4v16"/></svg></button><h2><a href="#top" id="chat-home" aria-label="FMP home" title="Back to home"><img src="assets/mark.svg" alt="" width="27" height="23">FMP <span>AI Studio</span></a></h2><select id="chat-mode" aria-label="AI mode for chat and drafts" title="AI mode for chat and drafts"><option value="quick">Quick</option><option value="detail">Detailed</option></select><button type="button" id="fresh-chat" aria-label="New chat" title="New chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span>New chat</span></button><button type="button" id="dismiss" aria-label="Close chat and return to the site" title="Close chat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div><button id="rail-cover" hidden aria-label="Hide sidebar"></button><div id="rail"><div class="rail-tools"><h3>Tools</h3><button data-view="studio">Draft editor</button><button data-view="angles">Explore an idea</button><button data-view="blood">Compare ideas</button><button data-view="teach">Find a method</button><button data-view="batch">Check two CSVs</button></div><div class="recents"><h3>Chats in this tab</h3><div id="recent-list"></div></div><div class="rail-info"><h3>Beyond this example</h3><p>The full FMP skill works with your agent to carry work between sessions, check handoffs and test what it learned.</p><a href="https://github.com/Franksharpe008/FMP" target="_blank" rel="noopener">Get FMP on GitHub ↗</a></div></div><div id="desk" class="empty"><div id="scroll-chat"><div id="welcome"><div id="emblem" aria-hidden="true"><div><img width="45" height="36" src="assets/mark.svg" alt=""></div></div><h3 id="context-title">What’s on your mind?</h3><p id="context-copy">Try FMP with a small edge model running on your device. Ask a question, shape an idea or make a plan.</p></div><div id="thread" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions"></div></div><div id="dock"><form id="ask-form" autocomplete="off"><textarea id="question" aria-label="Message FMP" placeholder="Ask anything, or paste a rough idea…" maxlength="700" rows="2" required></textarea><div class="guide-actions"><span id="ai-state"></span><button type="button" id="cancel-ai" hidden>Stop</button><button type="submit" id="send" aria-label="Send message" title="Send message"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></div><progress max="100" value="0" aria-label="AI startup progress" hidden></progress></form><div id="starters" aria-label="Try a question"></div><div class="guide-foot"><span>Edge model example · Check important details</span><button title="Remember whether Quick loads automatically when you return" type="button" id="auto-set">Auto-load on</button><button type="button" id="wipe" hidden>Clear chat</button></div></div></div></dialog></div>
 <footer class="wrap"><a class="logo" href="#top" aria-label="Back to top"><img src="assets/mark.svg" alt="" width="30" height="25">FMP</a><span>Created by Frank Sharpe.</span><button id="replay" class="link" type="button" hidden>Replay intro</button><a href="downloads/LICENSE">MIT license</a></footer>
 </body>
 </html>

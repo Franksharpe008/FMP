@@ -1,11 +1,16 @@
-// First Move Protocol · Frank Sharpe. Local evidence only. No execution, edits or permissions.
+// First Motion Protocol · Frank Sharpe · MIT. Local evidence only. No execution, edits or permissions.
+import {advise} from './advisor.mjs'
 const skip=new Set('the for from class def return when does with are have and that for can than all not self this that has foo you test use true false should using instead its new out now how'.split(' '))
 const tokens=s=>new Set((s.toLowerCase().match(/[a-z_][a-z0-9_]{2,63}/g)||[]).filter(w=>!skip.has(w)))
 function labels(s){return [...s.matchAll(/\b([a-zA-Z_]\w{2,62})\s*\(/g)].map(m=>m[1].toLowerCase())}
-const cmp=(a,b)=>a.file<b.file?-1:a.file>b.file?1:0
 
-// Read the corpus once for line hits, keeping enough context for the existing investigator.
-// Only bounded identifier characters from the issue enter the matcher.
+// Blood scans ASCII identifiers. Keep a byte per UTF-16 unit of the folded text,
+// including two for a supplementary character. Non-ASCII whitespace is a
+// separator but cannot indent a nested body like an actual tab or space.
+const searchable=s=>s.replace(/[^\S\x00-\x7f]/g,'\r').replace(/[^\t-\r\x20-\x7e]/g,'?')
+
+// Extract the issue's bounded regular expressions and preserve case-sensitive
+// facts from the original source. The agent returns only indexes and ranges.
 export function prioritize(issue,files){
  const topic=issue.split('\n',1)[0].toLowerCase()
  const words=tokens(topic), lower=issue.toLowerCase()
@@ -36,106 +41,42 @@ export function prioritize(issue,files){
  const namespaces=new Set(options.map(k=>k.split(/[-_]/)[0]))
  const shape=issue.split('\n',1)[0].match(/^([A-Z][A-Za-z0-9_]{2,55})\b/)?.[1]
  const leading=shape?.toLowerCase()
- const effectNames=new Set(), results=[]
  const stack=[...issue.matchAll(/File\s+["']([^"'\n]+\.py)["'],\s*line\s+\d+/g)].map(m=>m[1].replaceAll('\\','/'))
- const re=ask.length?new RegExp('\\b(?:'+ask.join('|')+')\\b','g'):null
  const lead=topic.split(/\b(?:with|versus|compared|rather|instead|but|when)\b/)[0]
- for(const {file,source} of files){
-    const path=file.toLowerCase(), stem=path.split('/').pop().slice(0,-3)
-    const lines=[],all=new Set(), defs=new Set()
-    let weight=(paths.includes(path)?110:0)
-    const frames=stack.findLastIndex(p=>p===file||p.endsWith('/'+file))
-    if(frames>=0)weight+=500+frames
-    const text=source.toLowerCase()
-    let offset=0,number=1
-    if(re) {
-     re.lastIndex=0
-     let m
-     while((m=re.exec(text))){
-       const i=m.index
-       let next
-       while((next=text.indexOf('\n',offset))>=0 && next<i){number++;offset=next+1}
-       const end=next<0?text.length:next
-       const raw=text.slice(offset,end)
-       const parts=raw.match(re)||[]
-       const seen=new Set(parts)
-       let rating=0
-       for(const w of seen){
-         all.add(w);rating+=(words.has(w)?4:1)+(calls.has(w)?2:0)
-       }
-       const declaration=raw.match(/^\s*(?:class|(?:async )?def)\s+([a-z_]\w*)/)
-       if(declaration && seen.has(declaration[1])){
-          const symbol=declaration[1]
-          defs.add(symbol);rating+=18
-          // A delegated operation can own a failure in a reducing wrapper.
-          if(words.has(symbol)){
-            const body=text.slice(offset,offset+1100).split(/\n[ \t]*(?:def |class |@)/,1)[0]
-            for(const delegate of body.matchAll(/\breduce\(\s*\w+\.(\w+)/g))effectNames.add(delegate[1])
-          }
-       }
-       if(/^\s*(?:#|import |from )/.test(raw))rating*=.3
-       lines.push({line:number,start:offset,end,rating})
-       re.lastIndex=end+1
-     }
-    }
-    for(const w of all)weight+=(words.has(w)?3:1)
-    for(const d of defs)weight+=(words.has(d)?40:0)+(calls.has(d)?18:0)+(d===stem?10:0)+(goals.has(d)?115:0)+(explicitCalls.has(d)?80:0)+(calls.has(d)&&imports.has(d)&&stem===d?80:0)
-    if(words.has(stem))weight+=lead.includes(stem)?55:12
-    if(!['print','printer','printing'].includes(stem) && words.has(stem) && lead.includes(stem) && /\bprint(?:ing|er|ers)\b/.test(topic) && /class\s+\w*printer\b/.test(text))weight+=140
-    if(filenames.has(stem))weight+=350
-    if(!hasTrace&&!stack.length&&firstCall&&defs.has(firstCall))weight+=115
-    if(target&&defs.has(target))weight+=145
-    if(attr&&defs.has(attr.toLowerCase())&&source.includes('class '+attr+'('))weight+=140
-    if(firstWord?.endsWith('_code')&&defs.has(firstWord)&&stem===firstWord.slice(0,-5))weight+=135
-    if(pretty&&stem==='pretty'&&/\bclass\s+\w*printer\b/.test(text))weight+=190
-    if(!stack.length&&!hasTrace){
-      if(leading && defs.has(leading) && (source.includes('class '+shape+'(')||source.includes('class '+shape+':')))weight+=100
-      if(message&&text.includes(message))weight+=220
-      for(const option of switches){
-        if(text.includes('.config.'+option)||text.includes('.options.'+option))weight+=190
-      }
-      if(options.length){
-        const parent=path.split('/').at(-2)
-        let hasOption=false
-        for(const key of options){
-          const pos=text.indexOf(key)
-          if(pos<0)continue
-          // A comment alone does not establish ownership of a setting.
-          if(text.slice(text.lastIndexOf('\n',pos)+1,pos).trimStart().startsWith('#') && text.indexOf(key,pos+key.length)<0)continue
-          hasOption=true
-          weight+=45
-          if(namespaces.has(parent))weight+=55
-          if(key===parent+'_'+stem)weight+=110
-        }
-        // Reward a branch that uses a second title term in the same module.
-        if(hasOption&&predicates.some(w=>text.includes('if '+w+':')||text.includes('if not '+w+':')))weight+=140
-      }
-      if(stem.length>3&&stem.endsWith('s')&&words.has(stem.slice(0,-1))&&defs.has(stem.slice(0,-1)))weight+=90
-    }
-    if(!weight)continue
-    lines.sort((a,b)=>b.rating-a.rating||a.line-b.line)
-    const hits=[]
-    for(const l of lines){
-       if(hits.every(h=>Math.abs(h.line-l.line)>3)){
-          hits.push({line:l.line,text:source.slice(l.start,l.end).trim().slice(0,155)})
-          weight+=l.rating/hits.length
-       }
-       if(hits.length===3)break
-    }
-    results.push({file,weight,hits,text})
- }
- if(effectNames.size && /\b(?:zeros?|empty|shape)\b/.test(lower)){
-   for(const row of results){
-     for(const next of effectNames){
-       if(next.length>64)continue
-       const location=row.text.indexOf('def '+next+'(')
-       if(location<0)continue
-       const fn=row.text.slice(location,location+2500).split(/\n[ \t]*(?:def |class |@)/,1)[0]
-       if(/\bif\s+not\s+self\s*:\s*return\s+[^\n]*\bother\b/.test(fn))row.weight+=155
-     }
+ const terms=ask.map(name=>({name,title:words.has(name),call:calls.has(name),explicit:explicitCalls.has(name),
+   goal:goals.has(name),imported:imports.has(name)}))
+ // Omit the text of files with no possible lexical match, keeping even
+ // those files in the inventory for filename and traceback evidence. Only
+ // bounded ASCII identifiers or message words enter this literal probe.
+ const printing=/\bprint(?:ing|er|ers)\b/.test(topic), empty=/\b(?:zeros?|empty|shape)\b/.test(lower)
+ const markers=[...ask,...namespaces,...switches]
+ if(message)markers.push(message.slice(0,64))
+ if(pretty||printing)markers.push('class')
+ if(empty)markers.push('def ')
+ const probe=markers.length?new RegExp(markers.join('|')):null
+ // Keep JS code-unit order for all paths, including unpaired surrogates
+ // that a JSON decoder would replace. The usual ASCII inventory is direct.
+ const ascii=files.every(({file})=>!/[\x80-\uffff]/.test(file))
+ const sources=files.map(({file,source})=>{
+   const pathKey=ascii?file:Buffer.from(file,'utf16le').swap16().toString('hex')
+   const text=source.toLowerCase()
+   const path=file.toLowerCase(), parts=path.split('/'), stem=parts.at(-1).slice(0,-3), parent=parts.at(-2)
+   return {
+     pathKey,stem,parent:String(parent),text:probe?.test(text)?searchable(text):'',
+     mentioned:paths.includes(path),named:filenames.has(stem),
+     frame:stack.findLastIndex(p=>p===file||p.endsWith('/'+file))+1,
+     title:words.has(stem),lead:lead.includes(stem),singular:words.has(stem.slice(0,-1)),inNamespace:namespaces.has(parent),
+     hasAttribute:!!attr&&source.includes('class '+attr+'('),
+     hasShape:!!shape&&(source.includes('class '+shape+'(')||source.includes('class '+shape+':'))
    }
- }
- return results.sort((a,b)=>b.weight-a.weight||cmp(a,b)).slice(0,10).map(({file,hits})=>({file,hits}))
+ })
+ const query={terms,sources,options,switches,predicates,message:message??'',pretty,printing,empty,
+   trace:hasTrace||!!stack.length,firstCall:firstCall??'',
+   firstWord:firstWord??'',leading:leading??'',target:target??'',attribute:attr?.toLowerCase()??''}
+ return advise(51,JSON.stringify(query)).map(({index,hits})=>{
+   const {file,source}=files[index]
+   return {file,hits:hits.map(({line,start,end})=>({line,text:source.slice(start,end).trim().slice(0,155)}))}
+ })
 }
 
 // Inspect the minimal changed lines, independent of the supplied replacement's padding.

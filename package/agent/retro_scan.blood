@@ -1,0 +1,202 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Scan source as data. Positions in the host's folded ASCII view are the
+// corresponding UTF-16 offsets for excerpt selection, including CR and LF.
+namespace agent
+
+fn retro_word(c:u8) -> bool {
+    (c>=97 && c<=122) || (c>=48 && c<=57) || c==95
+}
+
+fn retro_skip_space(data:[u8],at:u64) -> u64 {
+    let i=at
+    while i<data.len() && (data[i]==32 || (data[i]>=9 && data[i]<=13)) {i+=1}
+    i
+}
+
+fn retro_word_end(data:[u8],at:u64) -> u64 {
+    let i=at
+    while i<data.len() && retro_word(data[i]) {i+=1}
+    i
+}
+
+// Match a declaration at the beginning of this line only. A reference to
+// another symbol later in the parameter list never makes it a definition.
+fn retro_decl(line:str,index:Map<str,u64>,missing:u64) -> u64 {
+    let pos=if line.starts_with("class") {5u64} else if line.starts_with("def") {3u64}
+        else if line.starts_with("async def") {9u64} else {return missing}
+    let start=retro_skip_space(line,pos)
+    if start==pos {return missing}
+    let stop=retro_word_end(line,start)
+    index.get(line[start..stop]) ?? missing
+}
+
+fn retro_printer(text:str,strict:bool) -> bool {
+    let data:[u8]=text
+    let i=0u64
+    while i<text.len {
+        let pos=text.find_sub_in(i,text.len,"class") ?? text.len
+        if pos==text.len {break}
+        i=pos+5
+        if strict && pos>0 && retro_word(data[pos-1]) {continue}
+        let start=retro_skip_space(data,i)
+        if start!=i && text[start..retro_word_end(data,start)].ends_with("printer") {return true}
+    }
+    false
+}
+
+// A bounded view ends before a following function, class or decorator. Only
+// spaces and tabs count as indentation at this boundary.
+fn retro_body_end(text:str,start:u64,limit:u64) -> u64 {
+    let stop=if start+limit<text.len {start+limit} else {text.len}
+    let data:[u8]=text
+    let i=start
+    while i<stop {
+        let newline=text.find_sub_in(i,stop,"\n") ?? stop
+        if newline==stop {break}
+        i=newline+1
+        while i<stop && (data[i]==32 || data[i]==9) {i+=1}
+        let rest=text[i..stop]
+        if rest.starts_with("def ") || rest.starts_with("class ") || rest.starts_with("@") {return newline}
+    }
+    stop
+}
+
+// Only a titled declaration can supply a delegated operation. Preserve the
+// operation even if its definition is in an earlier file in the inventory.
+fn retro_delegates(body:str,mut names:Set<str>) {
+    let data:[u8]=body
+    let i=0u64
+    while i<body.len {
+        let pos=body.find_sub_in(i,body.len,"reduce(") ?? body.len
+        if pos==body.len {break}
+        i=pos+7
+        if pos>0 && retro_word(data[pos-1]) {continue}
+        let receiver=retro_skip_space(data,i)
+        let dot=retro_word_end(data,receiver)
+        if dot==receiver || dot==body.len || data[dot]!=46 {continue}
+        let end=retro_word_end(data,dot+1)
+        if end>dot+1 && end<=dot+65 {names.insert(body[dot+1..end].clone())}
+        i=end
+    }
+}
+
+fn retro_fallback(body:str) -> bool {
+    let data:[u8]=body
+    let i=0u64
+    while i<body.len {
+        let pos=body.find_sub_in(i,body.len,"if") ?? body.len
+        if pos==body.len {break}
+        i=pos+2
+        if pos>0 && retro_word(data[pos-1]) {continue}
+        let neg=retro_skip_space(data,i)
+        if neg==i || !body[neg..body.len].starts_with("not") {continue}
+        let subject=retro_skip_space(data,neg+3)
+        if subject==neg+3 || !body[subject..body.len].starts_with("self") {continue}
+        let colon=retro_skip_space(data,subject+4)
+        if colon==body.len || data[colon]!=58 {continue}
+        let statement=retro_skip_space(data,colon+1)
+        if !body[statement..body.len].starts_with("return") {continue}
+        let j=retro_skip_space(data,statement+6)
+        if j==statement+6 {continue}
+        while j<body.len && data[j]!=10 {
+            if !retro_word(data[j]) {j+=1;continue}
+            let end=retro_word_end(data,j)
+            if body[j..end]=="other" {return true}
+            j=end
+        }
+    }
+    false
+}
+
+@derive(Copy,std.Json)
+struct RetroHit {line:u64,start:u64,end:u64}
+
+@derive(Copy)
+struct RatedLine {hit:RetroHit,rating:f64}
+
+// Each of the first two hits excludes itself and at most six neighbors.
+// Keeping the fifteen best lines is sufficient even for a dense 2 MB file.
+// Input is in line order, so equal scores stay in their original order.
+fn retro_keep(mut best:Vec<RatedLine>,line:RatedLine) {
+    let slot=best.len()
+    if slot<15 {best.push(line)}
+    else if line.rating<=best[14].rating {return}
+    else {slot=14}
+    while slot>0 && best[slot-1].rating<line.rating {
+        best[slot]=best[slot-1]
+        slot-=1
+    }
+    best[slot]=line
+}
+
+struct RetroMatches {
+    seen:Vec<u64>,
+    defined:Set<str>,
+    best:Vec<RatedLine>,
+}
+
+fn retro_scan(q:RetroQuery,text:str,index:Map<str,u64>,mut delegates:Set<str>) -> RetroMatches {
+    let count=q.terms.len()
+    let result=RetroMatches {seen:Vec.filled<u64>(count,0),defined:Set.new<str>(),best:[]}
+    if count==0 {return result}
+    let data:[u8]=text
+    let cursor=0u64
+    let number=1u64
+    while cursor<text.len {
+        let start=cursor
+        let rating:f64=0.0
+        while cursor<text.len && data[cursor]!=10 {
+            if !retro_word(data[cursor]) {cursor+=1;continue}
+            let word=cursor
+            cursor=retro_word_end(data,word)
+            if cursor-word<3 || cursor-word>64 {continue}
+            let id=index.get(text[word..cursor]) ?? count
+            if id==count || result.seen[id]==number {continue}
+            result.seen[id]=number
+            rating+=if q.terms[id].title {4.0} else {1.0}
+            if q.terms[id].call {rating+=2.0}
+        }
+        if rating>0.0 {
+            let prefix=retro_skip_space(data,start)
+            let line=text[prefix..cursor]
+            let id=retro_decl(line,index,count)
+            if id<count && result.seen[id]==number {
+                result.defined.insert(q.terms[id].name.clone())
+                rating+=18.0
+                if q.empty && q.terms[id].title {
+                    retro_delegates(text[start..retro_body_end(text,start,1100)],mut delegates)
+                }
+            }
+            if line.starts_with("#") || line.starts_with("import ") || line.starts_with("from ") {rating*=0.3}
+            retro_keep(mut result.best,RatedLine {hit:RetroHit {line:number,start:start,end:cursor},rating:rating})
+        }
+        number+=1
+        cursor+=1
+    }
+    result
+}
+
+test "retro delegates respect body limits and whole identifiers" {
+    let names=Set.new<str>()
+    let text="def wrap():\n    pre_reduce(np.false_match) + reduce( parts.combine, seq)\n  @next\nreduce(np.extra)"
+    retro_delegates(text[0..retro_body_end(text,0,1100)],mut names)
+    assert names.len()==1 && names.contains("combine")
+    assert retro_body_end(text,0,12)==12
+    assert retro_fallback("if  not\tself :\n return choose(other)")
+    assert !retro_fallback("elif not self: return other")
+    assert !retro_fallback("if not self: return another\nother")
+    assert !retro_fallback("if not self: return other_value")
+}
+
+test "retro line selection keeps a third hit beyond two complete exclusion windows" {
+    let best=Vec.new<RatedLine>()
+    for i in 1..20 {
+        let score:f64=if i==4 {8.0} else if i==11 {6.0} else if i<15 {4.0} else {3.0}
+        retro_keep(mut best,RatedLine {hit:RetroHit {line:i,start:0,end:0},rating:score})
+    }
+    assert best.len()==15
+    let row=retro_select(0,1,best)
+    let hits=row.choice.hits
+    assert hits.len()==3 && hits[0].line==4 && hits[1].line==11 && hits[2].line==15
+    assert row.weight==13.0
+}

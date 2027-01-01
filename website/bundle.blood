@@ -43,11 +43,10 @@ pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             transfer:std.sys.Fs.read_text("../docs/downloads/guide-transfer.json")?,
             replay:std.sys.Fs.read_text("../docs/downloads/guide-replay.json")?,
         })?
-        let chart = results(Series {csv:current,prior:csv,january:recent,guide:guide,draft:review},"{{fmp.github}}")
-        let shell = std.sys.Fs.read_text("shell.html")?
-        let page = home_page(shell.replace("{{fmp.results}}",chart))
-        if chart.len == 0 || !shell.contains("{{fmp.results}}") || page.len == 0 || !host.contains("__BLOOD_MODULE__") {
-            std.sys.Stdio.write_err_bytes("Missing or unknown website template slot.\n")?
+        let chart = results(Series {csv:current,prior:csv,january:recent,guide:guide,draft:review},github())
+        let page = home_page(chart)
+        if page.len == 0 || !host.contains("__BLOOD_MODULE__") {
+            std.sys.Stdio.write_err_bytes("Incomplete website, results or animation.\n")?
             std.sys.Process.exit(1)
             return
         }

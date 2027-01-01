@@ -1,0 +1,115 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn start_form() -> str {
+    node("form",[("id","launch-studio"),("class","composer")],[
+        node("div",[("hidden",""),("class","launch-mode"),("role","group"),("aria-label","How can FMP help?")],[
+            node("button",[("type","button"),("id","quick-ask"),("aria-pressed","true")],["Ask anything"]),
+            node("button",[("type","button"),("id","quick-draft"),("aria-pressed","false")],["Make a draft"])
+        ]),
+        node("label",[("for","seed"),("class","sr")],["What can I help you figure out?"]),
+        node("textarea",[("id","seed"),("rows","2"),("maxlength","700"),("placeholder","What can I help you figure out?")],[]),
+        group("launchline",[
+            node("button",[("type","button"),("class","sample-idea"),("id","spark")],[
+                node("svg",[("aria-hidden","true"),("viewBox","0 0 24 24")],[
+                    shape("rect",[("x","3"),("y","3"),("width","18"),("height","18"),("rx","4")]),
+                    shape("path",[("d","M8 8h.3M16 8h.3M12 12h.3M8 16h.3M16 16h.3"),("stroke-width","2.8")])
+                ]),
+                "Try an example"
+            ]),
+            node("button",[("class","button primary"),("type","submit")],["Ask FMP ",symbol_ref("arrow")])
+        ])
+    ])
+}
+
+fn product_stage() -> str {
+    group("stage",[
+        node("canvas",[("id","instrument"),("width","1200"),("height","1060"),("hidden",""),("aria-label","FMP’s three layers. Drag to rotate or use the controls below.")],[]),
+        node("button",[("type","button"),("hidden",""),("id","motion"),("aria-label","Pause motion"),("title","Pause motion")],[
+            node("svg",[("viewBox","0 0 24 24"),("aria-hidden","true")],[path_data("M8 5v14M16 5v14")])
+        ]),
+        node("div",[("class","origin"),("aria-hidden","true")],[]),
+        leaf("img",[("src","assets/protocol.webp"),("alt","Exploded view of a vermilion FMP module, glass inspection layer and graphite base."),("width","1440"),("height","1440"),("fetchpriority","high")]),
+        leaf("img",[("src","assets/inspect.webp"),("width","1440"),("height","1440"),("hidden",""),("alt","The clear inspection layer moves into place.")]),
+        leaf("img",[("src","assets/handoff.webp"),("width","1440"),("height","1440"),("hidden",""),("alt","The finished FMP assembly with its layers locked together.")])
+    ])
+}
+
+fn product_figure() -> str {
+    node("figure",[("class","product"),("aria-label","How FMP works")],[
+        product_stage(),
+        node("figcaption",[],[layers()])
+    ])
+}
+
+fn hero() -> str {
+    node("section",[("class","wrap hero"),("aria-labelledby","headline")],[
+        group("intro",[
+            group("eyebrow",[node("b",[],[]),"First Motion Protocol ",node("span",[],[esc(release())])]),
+            identified("h1","headline",["Keep your",leaf("br",[]),"idea yours",caption("span",".")]),
+            caption("p","Talk through a decision or turn a rough idea into a draft. Keep the parts you love and change the rest."),
+            start_form(),
+            group("meta",[
+                link("#blood","Built with Blood"),
+                " ",
+                node("i",[],[]),
+                " ",
+                link("#ideas","Try examples"),
+                " ",
+                node("i",[],[]),
+                " No sign-in"
+            ]),
+            group("edge-note",[
+                caption("b","Live example"),
+                " Try a small edge model in your browser. ",
+                repo_action("","Get FMP on GitHub",false),
+                " for your own agent."
+            ]),
+            identified("div","chip-slot",[])
+        ]),
+        product_figure()
+    ])
+}
+
+fn examples() -> str {
+    node("section",[("hidden",""),("class","wrap scenarios"),("id","ideas"),("aria-labelledby","scene-title")],[
+        group("scene-pick",[
+            identified("h2","scene-title",["What could ",leaf("br",[]),"you try",caption("span","?")]),
+            node("div",[("id","scene-options"),("role","group"),("aria-label","Choose a situation")],[])
+        ]),
+        group("cue-sheet",[
+            group("cue-head",[identified("span","scene-type",[]),identified("span","scene-count",[])]),
+            node("div",[("id","scene-copy"),("aria-live","polite")],[
+                identified("h3","scene-prompt",[]),
+                identified("p","scene-how",[])
+            ]),
+            group("scene-run",[
+                node("button",[("type","button"),("class","button primary"),("id","scene-tool")],[]),
+                node("button",[("type","button"),("class","link"),("id","scene-try")],["Ask in chat ↗"])
+            ])
+        ])
+    ])
+}
+
+fn script_help() -> str {
+    node("noscript",[],[
+        group("wrap",[
+            "Enable JavaScript to use the local tools. You can still ",
+            link(github(),"get FMP on GitHub"),
+            "."
+        ])
+    ])
+}
+
+fn workbench() -> str {
+    node("section",[("id","lab"),("class","lab")],[
+        group("wrap",[
+            group("heading",[
+                caption("h2","Try it on your work."),
+                node("span",[("class","privacy")],[symbol_ref("lock")," Your inputs stay in this tab."])
+            ]),
+            node("div",[("class","tabs"),("role","group"),("aria-label","Choose a tool")],[tool_controls(false)]),
+            tool_panels()
+        ])
+    ])
+}

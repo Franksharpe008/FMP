@@ -1,0 +1,82 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace motion
+
+fn batch_form() -> str {
+    node("form",[("id","checker"),("autocomplete","off")],[
+        group("inputs",[
+            node("div",[],[
+                group("filehead",[
+                    labeled_field("expected","Expected"),
+                    node("label",[("class","upload")],[
+                        "Choose file",
+                        leaf("input",[("type","file"),("id","ref"),("aria-label","Choose expected CSV"),("accept",".csv,text/csv")])
+                    ])
+                ]),
+                node("textarea",[("rows","7"),("id","expected"),("spellcheck","false"),("placeholder","id,run,value,keep\n001,R2,Dock 3,false")],[])
+            ]),
+            node("div",[],[
+                group("filehead",[
+                    labeled_field("returned","Returned"),
+                    node("label",[("class","upload")],[
+                        "Choose file",
+                        leaf("input",[("type","file"),("id","got"),("aria-label","Choose returned CSV"),("accept",".csv,text/csv")])
+                    ])
+                ]),
+                node("textarea",[("rows","7"),("id","returned"),("spellcheck","false"),("placeholder","id,run,value\n001,R1,Dock 3")],[])
+            ])
+        ]),
+        group("actions",[
+            node("button",[("class","button dark"),("id","compare"),("type","submit")],[
+                "Check batch ",
+                symbol_ref("arrow")
+            ]),
+            node("span",[("class","fine")],["UTF-8 · Up to 1 MiB and 10,000 rows per file"])
+        ])
+    ])
+}
+
+fn batch_result() -> str {
+    node("div",[("id","csv-result"),("class","receipt"),("hidden","")],[
+        identified("div","findings",[]),
+        node("button",[("id","corrected"),("type","button"),("class","link"),("hidden","")],[
+            esc("Fix example & recheck")
+        ]),
+        node("button",[("id","save-report"),("type","button"),("class","link")],[
+            "Save report as JSON ",
+            symbol_ref("down")
+        ])
+    ])
+}
+
+fn csv_panel() -> str {
+    std.text.join([
+        group("tooltitle",[
+            node("div",[],[
+                caption("h3","Did all the right work come back?"),
+                node("p",[],[
+                    "Choose two files or paste CSV below. IDs and run numbers match exactly. Mark exceptions with ",
+                    caption("code","keep"),
+                    " set to ",
+                    caption("code","true"),
+                    "."
+                ])
+            ]),
+            group("edit",[labeled_button("clear-csv","Clear"),labeled_button("csv-example","Run example")])
+        ]),
+        batch_form(),
+        message_area("csv-msg"),
+        batch_result(),
+        node("details",[],[
+            caption("summary","Get CSV templates and see the rules"),
+            node("p",[],[
+                file_link("downloads/expected.csv","Expected"),
+                " · ",
+                file_link("downloads/returned.csv","Returned with issues"),
+                " · ",
+                file_link("downloads/corrected.csv","Corrected")
+            ]),
+            caption("p","Use the headers shown in the fields. Each expected ID must appear once. An unexpected return or duplicate is flagged first. With one match, FMP checks the run before the value. An old run can mask a wrong value, so always recheck after correcting the source."),
+            caption("p","The report contains issue types and IDs. FMP leaves both files alone. It cannot tell you whether the expected file itself is correct.")
+        ])
+    ],"\n")
+}

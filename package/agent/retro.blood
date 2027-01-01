@@ -1,0 +1,244 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Rank approved files by their relationship to the reported failure. All
+// evidence is supplied in memory. No path is opened or source executed.
+namespace agent
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RetroTerm {
+    name:str,
+    title:bool,
+    call:bool,
+    explicit:bool,
+    goal:bool,
+    imported:bool,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RetroFile {
+    pathKey:str,
+    stem:str,
+    parent:str,
+    text:str,
+    mentioned:bool,
+    named:bool,
+    frame:u64,
+    title:bool,
+    lead:bool,
+    singular:bool,
+    inNamespace:bool,
+    hasAttribute:bool,
+    hasShape:bool,
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct RetroQuery {
+    terms:Vec<RetroTerm>,
+    sources:Vec<RetroFile>,
+    options:Vec<str>,
+    switches:Vec<str>,
+    predicates:Vec<str>,
+    message:str,
+    pretty:bool,
+    printing:bool,
+    empty:bool,
+    trace:bool,
+    firstCall:str,
+    firstWord:str,
+    leading:str,
+    target:str,
+    attribute:str,
+}
+
+@derive(std.Json)
+struct RetroChoice {index:u64,hits:Vec<RetroHit>}
+
+struct RetroScore {weight:f64,choice:RetroChoice}
+
+// A setting mentioned just once in a comment does not establish ownership.
+// Recognize the switch consumer independently of its registration.
+fn retro_settings(q:RetroQuery,file:RetroFile) -> u64 {
+    let text=file.text
+    let data:[u8]=text
+    let weight=0u64
+    if q.message.len>0 && text.contains(q.message) {weight+=220}
+    for name in q.switches {
+        if text.contains(".config.${name}") || text.contains(".options.${name}") {weight+=190}
+    }
+    let used=false
+    for key in q.options {
+        let pos=text.find_sub_in(0,text.len,key) ?? text.len
+        if pos==text.len {continue}
+        let start=pos
+        while start>0 && data[start-1]!=10 {start-=1}
+        let first=retro_skip_space(data,start)
+        if first<pos && data[first]==35 && text.find_sub_in(pos+key.len,text.len,key) is Option.None {continue}
+        used=true
+        weight+=45
+        if file.inNamespace {weight+=55}
+        if key=="${file.parent}_${file.stem}" {weight+=110}
+    }
+    if used {
+        for name in q.predicates {
+            if text.contains("if ${name}:") || text.contains("if not ${name}:") {weight+=140;break}
+        }
+    }
+    weight
+}
+
+fn retro_weight(q:RetroQuery,file:RetroFile,found:RetroMatches) -> u64 {
+    let weight=0u64
+    if file.mentioned {weight+=110}
+    // The host's frame is one-based, with zero reserved for an absent frame.
+    if file.frame>0 {weight+=499+file.frame}
+    for i in 0..q.terms.len() {
+        if found.seen[i]==0 {continue}
+        let term=q.terms[i]
+        weight+=if term.title {3} else {1}
+        if !found.defined.contains(term.name) {continue}
+        if term.title {weight+=40}
+        if term.call {weight+=18}
+        if term.goal {weight+=115}
+        if term.explicit {weight+=80}
+        if term.name==file.stem {
+            weight+=10
+            if term.call && term.imported {weight+=80}
+        }
+    }
+    let stem=file.stem
+    if file.title {
+        weight+=if file.lead {55} else {12}
+        if file.lead && q.printing && !is_one_of(["print","printer","printing"],stem)
+            && retro_printer(file.text,false) {weight+=140}
+    }
+    if file.named {weight+=350}
+    if found.defined.contains(q.target) {weight+=145}
+    if file.hasAttribute && found.defined.contains(q.attribute) {weight+=140}
+    if q.firstWord.ends_with("_code") && found.defined.contains(q.firstWord) &&
+        stem==q.firstWord[0..q.firstWord.len-5] {weight+=135}
+    if q.pretty && stem=="pretty" && retro_printer(file.text,true) {weight+=190}
+
+    // When a trace names an execution path, don't let weaker title clues
+    // such as a singular class name or an option key displace it.
+    if !q.trace {
+        if found.defined.contains(q.firstCall) {weight+=115}
+        if file.hasShape && found.defined.contains(q.leading) {weight+=100}
+        if file.singular && stem.utf16_count()>3 && stem.ends_with("s") &&
+            found.defined.contains(stem[0..stem.len-1]) {weight+=90}
+        weight+=retro_settings(q,file)
+    }
+    weight
+}
+
+fn retro_select(index:u64,weight:u64,lines:Vec<RatedLine>) -> RetroScore {
+    let result=RetroScore {weight:weight.to_f64(),choice:RetroChoice {index:index,hits:[]}}
+    for item in lines {
+        let number=item.hit.line
+        let close=for other in result.choice.hits {
+            if number<=other.line+3 && other.line<=number+3 {break true}
+        } else {false}
+        if close {continue}
+        result.choice.hits.push(item.hit)
+        result.weight+=item.rating/result.choice.hits.len().to_f64()
+        if result.choice.hits.len()==3 {break}
+    }
+    result
+}
+
+fn retro_rank(q:RetroQuery) -> Option<Vec<RetroChoice>> {
+    if q.terms.len()>160 || q.sources.len()>512 || q.options.len()>6 ||
+        q.switches.len()>4 || q.predicates.len()>8 {return .None}
+    let index=Map.new<str,u64>()
+    for i in 0..q.terms.len() {
+        let name=q.terms[i].name
+        if name.len<3 || name.len>64 || index.contains(name) {return .None}
+        index.insert(name.clone(),i)
+    }
+    let delegates=Set.new<str>()
+    let rows=Vec.new<RetroScore>()
+    let size=0u64
+    for i in 0..q.sources.len() {
+        let file=q.sources[i]
+        size+=file.text.len
+        if size>2000000 || file.frame>65536 {return .None}
+        let data:[u8]=file.text
+        for b in data {if b>=128 {return .None}}
+        let found=retro_scan(q,file.text,index,mut delegates)
+        let weight=retro_weight(q,file,found)
+        if weight>0 {rows.push(retro_select(i,weight,found.best))}
+    }
+    // A delegated fallback strengthens an existing match only. Its owner
+    // may occur before the calling wrapper, so inspect it after the scan.
+    if delegates.len()>0 {
+        for i in 0..rows.len() {
+            let text=q.sources[rows[i].choice.index].text
+            for name in delegates.items_view() {
+                let pos=text.find_sub_in(0,text.len,"def ${name}(") ?? text.len
+                if pos<text.len && retro_fallback(text[pos..retro_body_end(text,pos,2500)]) {rows[i].weight+=155.0}
+            }
+        }
+    }
+    rows.sort_by {a,b =>
+        let left=a.choice.index
+        let right=b.choice.index
+        if a.weight>b.weight {std.Ordering.Less}
+        else if a.weight<b.weight {std.Ordering.Greater}
+        else if q.sources[left].pathKey==q.sources[right].pathKey {left.cmp(right)}
+        else {std.text.cmp(q.sources[left].pathKey,q.sources[right].pathKey)}
+    }
+    let result=Vec.new<RetroChoice>()
+    for row in rows {
+        result.push(row.choice.clone())
+        if result.len()==10 {break}
+    }
+    .Some(result)
+}
+
+fn retro_request(text:str) -> str {
+    try {
+        match retro_rank(std.json.decode<RetroQuery>(text)?) {
+            .Some(result) => std.json.encode(result),
+            .None => "invalid-retro",
+        }
+    } catch {std.json.Bad {..} => "invalid-retro"}
+}
+
+test "retro rank distinguishes calls, declarations and repeated mentions" {
+    let term=RetroTerm {name:"alpha",title:true,call:true,explicit:true,goal:true,imported:true}
+    let file=RetroFile {pathKey:"alpha.py",stem:"alpha",parent:"",text:"async def alpha():\nalpha alpha\n\n\n# alpha\n",
+        mentioned:false,named:false,frame:0,title:true,lead:true,singular:false,inNamespace:false,
+        hasAttribute:false,hasShape:false}
+    let q=RetroQuery {terms:[term],sources:[],options:[],switches:[],predicates:[],message:"",
+        pretty:false,printing:false,empty:false,trace:false,firstCall:"alpha",firstWord:"alpha",
+        leading:"",target:"",attribute:""}
+    let index=Map.new<str,u64>()
+    index.insert("alpha",0)
+    let names=Set.new<str>()
+    let found=retro_scan(q,file.text,index,mut names)
+    assert found.best.len()==3 && found.best[0].rating==24.0 && found.best[1].rating==6.0
+    assert found.best[2].rating==6.0*0.3 && found.defined.len()==1
+    assert retro_weight(q,file,found)==516
+    q.trace=true
+    assert retro_weight(q,file,found)==401
+    q.sources.push(file.clone())
+    q.sources.push(file.clone())
+    q.sources[0].pathKey="b.py"
+    q.sources[1].pathKey="a.py"
+    let ranked=retro_rank(q) ?? []
+    assert ranked.len()==2 && ranked[0].index==1 && ranked[1].index==0
+    assert ranked[0].hits.len()==2 && ranked[0].hits[1].line==5
+    assert retro_request(std.json.encode(q))==std.json.encode(ranked)
+
+    q.options=["cfg_alpha"]
+    q.predicates=["valid"]
+    file.inNamespace=true
+    file.parent="cfg"
+    file.text="# cfg_alpha\nif valid: pass"
+    assert retro_settings(q,file)==0
+    file.text.push("\nx.cfg_alpha = True")
+    assert retro_settings(q,file)==350
+    q.sources[0].text="é"
+    assert retro_request(std.json.encode(q))=="invalid-retro"
+}
