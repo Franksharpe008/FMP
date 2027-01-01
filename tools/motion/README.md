@@ -16,3 +16,5 @@ blood build motion.main --dev -o "$out/pack-motion"
 The Get Involved card shares the opening renderer. Its eight-second cycle holds the assembled mark, repeats the light sweep and pauses outside the viewport.
 
 Check the opening, skip, replay, pause, drag, step changes and reduced motion. The still images and tool links also work without WebAssembly.
+
+The handoff in Take FMP with you uses dispatch.blood for the spring, layer positions, light trails and pointer response. Hover the GitHub link or focus it from the keyboard to raise the pass. The same markup works without animation.

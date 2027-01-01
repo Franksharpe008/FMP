@@ -1,0 +1,86 @@
+/* The removable pass and its three planes share one physical pivot. */
+#install{overflow:clip;background:radial-gradient(ellipse 44% 54% at 75% 37%,#51261399,transparent 79%),linear-gradient(120deg,#1b1d21,#101317 55%,#0d1013);padding-block:clamp(54px,5vw,78px) clamp(52px,5.4vw,90px)}
+#install:after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle,#ffd0b62b .75px,transparent 1px) 0 0/19px 19px;mask-image:radial-gradient(ellipse 47% 62% at 76% 33%,black 27%,transparent)}
+#install .install{display:grid;grid-template-columns:45% 55%;gap:0;align-items:center}
+.take-copy{z-index:2;position:relative}
+#install .eyebrow{margin-left:2px;font-size:12px;letter-spacing:.12em}
+#install h2{font-size:clamp(56px,6.3vw,88px);font-weight:660;letter-spacing:-.05em;line-height:.98;margin:24px 0}
+#install h2 em{font-style:normal;color:#ff6934;background:linear-gradient(110deg,#ff5521,#ff9a58);background-clip:text;-webkit-text-fill-color:transparent}
+#install .take-copy>p{font-size:clamp(17px,1.38vw,19px);letter-spacing:-.012em;line-height:1.5;margin:0;max-width:27em}
+#install .primary{margin-top:25px;gap:29px;background:linear-gradient(110deg,#ff5524,#ff7b39);box-shadow:inset 0 1px #ffffff47,0 10px 35px -18px #fa551b9e}
+#install .primary:hover{color:black;box-shadow:0 0 0 1px #ffb180,0 8px 35px -9px #ff59188c}
+#install .aid-panel{background:#1c2025bd;border-color:#ffffff24}
+#install .aid-line{background:#101317;border-color:#ffffff29}
+#install .aid-input{color:#fff}
+#install .aid-input::placeholder{color:#c3c9ce}
+#install .voice-mic[aria-pressed=false]{background:#30363b}
+#install .aid-line:focus-within{border-color:#ff8657}
+.dispatch{position:relative;display:block;aspect-ratio:640/510;perspective:1050px;isolation:isolate;container-type:inline-size;outline-offset:2px;border-radius:24px;touch-action:pan-y}
+.dispatch:before,.dispatch:after{content:"";position:absolute;pointer-events:none}
+.dispatch:before{inset:-7% -10%;background:radial-gradient(ellipse closest-side,#ff521196, #ff630d2b 50%,transparent 93%);opacity:var(--heat,.58)}
+.dispatch:after{inset:86% 12% 0;z-index:-1;background:radial-gradient(closest-side,#000d,transparent);filter:blur(8px)}
+.routes{position:absolute;inset:0 -11%;width:122%;height:100%;overflow:visible;pointer-events:none}
+.signal{stroke-width:2.4;stroke-dasharray:4 96;stroke-dashoffset:var(--path,5);filter:drop-shadow(0 0 4px #ff6324)}
+.dispatch-case{position:absolute;inset:8% 19% 10%;transform-style:preserve-3d;transform:translateY(var(--raise,0%)) rotateX(var(--rx,10deg)) rotateY(var(--ry,-16deg)) rotateZ(var(--rz,-8deg)) scale(var(--pop,1));color:white;pointer-events:none}
+.dispatch-case>*{position:absolute}
+.slot-back{inset:41% 0 0;border-radius:4.2cqw;background:linear-gradient(#111215,#030507);box-shadow:inset 1px 1px 2px #bcc3ce,inset -2px -3px 1px #050609,0 15px 24px #000a;transform:translateZ(-3cqw)}
+.insert{width:82%;height:61%;left:9%;border-radius:3.1cqw;top:9%;transform-origin:50% 100%;overflow:hidden;box-shadow:0 1px 0 1px #040609bc,0 9px 22px #0006,inset 0 1px 1px #fff9}
+.insert-a{background:repeating-linear-gradient(90deg,#fff2 0 .08cqw,transparent .1cqw .34cqw),linear-gradient(120deg,#73757b,#eee7df 34%,#646870);transform:translate3d(0,var(--under,0%),-2.3cqw) rotate(var(--fanA,-14deg));padding:3.3cqw}
+.insert-a i{display:inline-block;width:1cqw;height:1cqw;background:#23262a;border-radius:50%;margin-right:.8cqw;box-shadow:0 1px #fff}
+.insert-b{background:linear-gradient(130deg,#080b0f,#2f3238 60%,#4c5258);transform:translate3d(0,var(--under,0%),-1cqw) rotate(var(--fanB,19deg));border:1px solid #ffffff40}
+.insert-b span{position:absolute;right:3cqw;top:3cqw;width:12cqw;height:30cqw;background:repeating-linear-gradient(-45deg,transparent 0 .85cqw,#ebeff549 .87cqw 1cqw)}
+.pass{top:4%;display:flex;flex-direction:column;justify-content:flex-start;padding:3.2cqw 3.8cqw;background:linear-gradient(125deg,#ff893b,#ff5218 39%,#ed3606 84%,#ff6a20);box-shadow:inset 1px 1px 1px #ffe9c6, inset -1px -1px 2px #c13704,0 .35cqw #ae2702,0 2cqw 3cqw #0008;transform:translate3d(0,var(--extract,0%),1.5cqw);isolation:isolate}
+.pass:before{position:absolute;content:"";z-index:-1;inset:0;background:repeating-radial-gradient(ellipse 62% 100% at 109% 117%,transparent 0 1.16cqw,#fff9e031 1.2cqw 1.27cqw);mask-image:linear-gradient(115deg,transparent 33%,#000 92%)}
+.pass:after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 20%,#fff6bf52 50%,transparent 74%);transform:translateX(var(--foil,-100%));mix-blend-mode:screen}
+.pass-top,.pass-bottom,.stamp{display:flex;align-items:center;text-transform:uppercase;font:650 1.6cqw/1 var(--mono);letter-spacing:.085em}
+.pass-top{color:#361609}
+.pass-top span{margin-right:auto}
+.pass-top i{background:#421806;transform:skew(-21deg);height:1.65cqw;width:.55cqw;margin-left:.45cqw}
+.pass-id{display:flex;align-items:center;font:720 11.25cqw/1 'Instrument Sans',Arial,sans-serif;letter-spacing:-.055em;margin:3.2cqw 0;gap:1.9cqw;text-shadow:0 .15cqw .1cqw #93130041}
+.pass-id svg,.stamp svg{stroke:none;fill:currentColor;width:10.1cqw;height:8.45cqw}
+.pass-bottom{font-size:1.38cqw;justify-content:space-between;margin-top:.4cqw;color:#471909}
+.pass-bottom i{width:12.6cqw;height:2.4cqw;background:repeating-linear-gradient(90deg,currentColor 0 .3cqw,transparent .33cqw .7cqw,currentColor .74cqw .9cqw,transparent .94cqw 1.15cqw,currentColor 1.18cqw 1.7cqw,transparent 1.75cqw 2cqw)}
+.slot-front{width:100%;bottom:0;height:46%;transform:translateZ(3cqw)}
+.housing{width:100%;height:100%;display:block;stroke:none;filter:drop-shadow(0 -1.3cqw 1.25cqw #2106016e)}
+.slot-light{filter:drop-shadow(0 0 4px #ff5000);opacity:var(--heat,.7)}
+.stamp{position:absolute;left:8%;right:8%;top:36%;color:#d2d4da;font-size:1.95cqw;gap:1.6cqw;letter-spacing:.14em;text-shadow:0 2px 2px #000}
+.stamp svg{width:4.65cqw;height:4cqw;color:#ff692c}
+.stamp i{margin-left:auto;height:.92cqw;width:3.2cqw;border-radius:1cqw;background:#ff8952;box-shadow:0 0 1cqw #f50,0 0 3cqw #ff6b18}
+#install .terminal{grid-column:1/-1;margin-top:clamp(32px,4vw,56px)}
+#install .terminal h3{font-size:21px;letter-spacing:-.025em}
+#install .repo-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;margin-top:18px}
+#install .repo-steps li{padding:21px 0 0;border-top:1px solid #ffffff30}
+#install .repo-steps li:before{right:0;left:auto;top:20px;font-size:13px;color:#ff955e}
+#install .repo-steps li:after{content:"";position:absolute;top:-1px;left:0;right:0;height:2px;background:linear-gradient(90deg,#ff652e,#ff8138aa,transparent);transform-origin:left;transform:scaleX(.1)}
+#install .repo-steps svg{vertical-align:middle;color:#ff793d;margin-right:10px;width:22px;height:22px}
+#install .repo-steps strong{vertical-align:middle;font-weight:610;font-size:18px;letter-spacing:-.02em}
+#install .repo-steps p{font-size:15px;color:#b9c0c7;margin-top:9px}
+@media(prefers-reduced-motion:no-preference){
+ #install .repo-steps li,#install .repo-steps li:after,#install .repo-steps svg{transition:transform .34s ease}
+ #install .repo-steps li:hover{transform:translateY(-4px)}
+ #install .repo-steps li:hover:after{transform:scaleX(1)}
+ #install .repo-steps li:hover svg{transform:scale(1.16)}
+}
+@media(max-width:1000px){
+ #install .repo-steps strong{display:block;margin-top:10px}
+ #install .install{grid-template-columns:49% 51%}
+}
+@media(max-width:760px){
+ #install{padding-block:48px 54px}
+ #install .install{grid-template-columns:100%}
+ #install .eyebrow{font-size:10.5px}
+ #install h2{font-size:clamp(48px,13vw,75px);margin:19px 0}
+ #install .take-copy>p{font-size:17px;margin:0}
+ #install .primary{margin-top:18px}
+ #install .take-copy{display:contents}
+ .dispatch{grid-row:5;width:100%;max-width:440px;justify-self:center;margin:16px 0 0}
+ #install .aid-panel{margin-top:12px}
+ #install .repo-steps{grid-template-columns:100%;gap:21px}
+ #install .repo-steps li{padding:17px 0 0}
+ #install .repo-steps strong{display:inline;margin:0}
+ #install .repo-steps p{margin-top:5px}
+ #install .terminal{margin-top:26px}
+}
+@media(max-width:360px){#install .repo-steps strong{font-size:16px}}
+@media(forced-colors:active){#install h2 em{-webkit-text-fill-color:currentColor}}
+@media(min-width:761px) and (max-width:1100px){.dispatch .routes{mask-image:linear-gradient(90deg,transparent 8%,black 22%)}}
