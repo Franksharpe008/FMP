@@ -28,7 +28,7 @@ fn document_head() -> str {
         sheet("font.css"),
         sheet("site.css?v=gh1"),
         sheet("results.css"),
-        deferred("methods.js?v=dev11"),
+        deferred("methods.js?v=dev19"),
         deferred("batch.js?v=dev12"),
         sheet("studio.css?v=51a"),
         sheet("first-light.css?v=blood1"),
@@ -37,13 +37,13 @@ fn document_head() -> str {
         deferred("finish.js?v=55"),
         deferred("planner.js"),
         deferred("angles.js?v=studio5"),
-        deferred("blood.js?v=dev13"),
+        deferred("blood.js?v=dev19"),
         deferred("site.js?v=dev13"),
         deferred("instrument.js?v=dev13"),
         deferred("detail.js"),
         deferred("studio.js?v=dev17"),
         deferred("voice.js?v=54"),
-        deferred("guide.js?v=dev12"),
+        deferred("guide.js?v=dev19"),
         deferred("motion.js?v=studio5")
     ])
 }

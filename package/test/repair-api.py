@@ -15,6 +15,10 @@ operations = {f.__name__: f for f in (
     questions, grade, schema, source_context, checked_examples, classify, focus
 )}
 (op, args), = json.load(sys.stdin).items()
+if op not in operations:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from structural_examples import bindings
+    operations.update(bindings)
 call = operations[op]
 try:
     result = {'value': call(*args)}

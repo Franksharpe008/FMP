@@ -64,29 +64,32 @@ function search(rows,banned,seed,deadline){
   }
  }finally{core.blood_free(p,n*4)}
 }
-// Use the actual transformation for independent property checks.
-const failures={
- idempotent:(x,y,p)=>!same(transform(y,p),y),
- 'keep-count':(x,y)=>y.length!==x.length,
- unique:(x,y)=>new Set(y).size!==y.length,
- nonblank:(x,y)=>y.some(v=>!v.trim())
+const guarantees=['idempotent','keep-count','unique','nonblank']
+function trials(kind){
+ const read=engine().method_case
+ let s='',c
+ while((c=read(kind,s.length)))s+=String.fromCharCode(c)
+ return s.split('\n').map(r=>r.split('|'))
 }
 function probe(program,checks){
- const rows=[[' x ','X','x',''],['B','a','B'],['a.b.c','dir/x.txt','b.b.b'],['  ','', '0'],['red','RED','red'],['A B','a  b']]
- return [...checks].map(check=>{
-  const fail=typeof check==='string'&&Object.hasOwn(failures,check)?failures[check]:()=>false
-  const failed=rows.filter(x=>fail(x,transform(x,program),program)).length
-  return {check,trials:rows.length,failed}
- })
+ const keys=[...checks]
+ if(!keys.length)return []
+ const rows=trials(0),score=engine().method_evidence
+ let counts=0
+ for(const x of rows){
+  const y=transform(x,program)
+  counts+=score(x.length,y.length,new Set(y).size,y.filter(v=>v.trim()).length,+same(transform(y,program),y))
+ }
+ return keys.map(check=>({check,trials:rows.length,failed:counts>>(4*guarantees.indexOf(check))&15}))
 }
 function properties(list){
  need(Array.isArray(list)&&list.length<=4&&new Set(list).size===list.length&&
-  list.every(x=>typeof x==='string'&&Object.hasOwn(failures,x)),'Invalid declared property')
+  list.every(x=>guarantees.includes(x)),'Invalid declared property')
  return list.slice().sort()
 }
 // Challenge only alternatives consistent with all reserved answers and properties.
 function ambiguity(program,banned,rows,checks){
- const probes=[['Fox',' fox ','FOX'],['blue  sky','BLUE SKY'],['A.B.C','A.B','blue'],[' C ','B','b','A'],['box/a','a','BOX/B'],['  ','','X']]
+ const probes=trials(1)
  const core=engine(),source=encode(program),skip=mask(banned)
  for(let i=0;;i++){
   const code=core.method_variant(source,skip,i)

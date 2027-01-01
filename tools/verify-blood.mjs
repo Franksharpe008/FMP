@@ -16,6 +16,16 @@ assert.notEqual(baseline,fs.realpathSync(current),'Baseline and candidate are th
 const api=(dir,name)=>import(pathToFileURL(join(dir,'package/skills/fmp/scripts',name+'.mjs')))
 const native=process.argv[3]&&resolve(process.argv[3])
 
+function measure(work,run) {
+  const {visits,passes}=draw(7,work), samples=[[],[]]
+  for(const {side,retain} of visits){
+    const start=performance.now()
+    run(side,passes)
+    if(retain)samples[side].push(performance.now()-start)
+  }
+  return draw(8,{work,samples}).map((index,k)=>samples[k][index])
+}
+
 async function schedules() {
   const suite=dir=>api(dir,'shift')
   const ref=await suite(baseline), next=await suite(current)
@@ -25,13 +35,10 @@ async function schedules() {
   for(const f of fixtures) for(const n of [1,32,5000])assert.deepEqual(run(next,f,n),run(ref,f,n),JSON.stringify(f))
   console.log({checks:fixtures.length*3})
   for(const [name,set] of [['six reference factories',samples],['random mix',fixtures.slice(6,406)]]){
-   const durations=[[],[]],median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)]
-   for (let i=0;i<13;i++)for (const k of [i%2,1-i%2]){
-   const impl=[ref,next][k],start=performance.now()
-   for(let j=0;j<(set.length===6?20:1);j++) for (const row of set)run(impl,row,200000)
-   if(i>1)durations[k].push(performance.now()-start)
-   }
-   const [original,blood]=durations.map(median)
+   const [original,blood]=measure(name,(side,passes)=>{
+    const impl=[ref,next][side]
+    for(let j=0;j<passes;j++)for(const row of set)run(impl,row,200000)
+   })
    console.log(name,{original,blood,ratio:original/blood})
   }
 }
@@ -50,13 +57,11 @@ async function workshop() {
    list.push(req)
   }
   console.log('1200 dispatch, reuse, and revision comparisons')
-  const samples=[[],[]]
-  for(let i=0;i<11;i++)for(let k of [i%2,1-i%2]){
-   const impl=[original,candidate][k],start=performance.now()
-   for(const job of list)impl.shop(job)
-   if(i>1)samples[k].push(performance.now()-start)
-  }
-  console.log('medians in ms per 400 workshop jobs',samples.map(a=>a.sort((a,b)=>a-b)[4]))
+  const medians=measure('workshop',side=>{
+    const impl=[original,candidate][side]
+    for(const job of list)impl.shop(job)
+  })
+  console.log('medians in ms per 400 workshop jobs',medians)
 }
 
 async function creative() {
@@ -82,13 +87,11 @@ async function creative() {
    }
   }
   console.log({checks})
-  let times=[[],[]]
-  for(let i=0;i<18;i++)for(let j of [i%2,1-i%2]){
-   const impl=[prior,next][j], start=performance.now()
-   for(let set of sets)impl.originality(set)
-   if(i>=3)times[j].push(performance.now()-start)
-  }
-  console.log('medians in ms per 150 fresh comparisons',times.map(t=>t.sort((x,y)=>x-y)[7]))
+  const medians=measure('creative',side=>{
+    const impl=[prior,next][side]
+    for(const set of sets)impl.originality(set)
+  })
+  console.log('medians in ms per 150 fresh comparisons',medians)
 }
 
 async function records() {
@@ -97,13 +100,8 @@ async function records() {
   const batches=draw(4),a=batches.at(-1)
   for(const x of batches)assert.deepEqual(next.reconcile(x),prior.reconcile(x))
   const checks=batches.length
-  const t=[[],[]]
-  for(let i=0;i<19;i++)for(const k of [i%2,1-i%2]){
-   const start=performance.now()
-   ;[prior,next][k].reconcile(a)
-   if(i>3)t[k].push(performance.now()-start)
-  }
-  console.log({checks,mediansMs:t.map(t=>t.sort((a,b)=>a-b)[7])})
+  const mediansMs=measure('records',side=>[prior,next][side].reconcile(a))
+  console.log({checks,mediansMs})
 }
 
 async function receipts(temp) {
@@ -123,13 +121,8 @@ async function receipts(temp) {
    assert.deepEqual(exec(true,input,file),exec(false,input,file))
    checks++
   }
-  const measurements=[[],[]]
-  for(let i=0;i<20;i++)for(let j of [i%2,1-i%2]){
-   const start=performance.now()
-   exec(j,JSON.stringify(base))
-   if(i>=3)measurements[j].push(performance.now()-start)
-  }
-  console.log({checks,medianStartupAndCheckMs:measurements.map(t=>t.sort((a,b)=>a-b)[8])})
+  const medianStartupAndCheckMs=measure('startup',side=>exec(side,JSON.stringify(base)))
+  console.log({checks,medianStartupAndCheckMs})
 }
 
 

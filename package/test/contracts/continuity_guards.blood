@@ -1,0 +1,77 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Exercise real simultaneous writers and client hooks through test-only bindings.
+namespace checks
+
+fn continuity_race(initial:std.json.Value,data:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let start=invoke("run",initial)?
+    let revision=field(start,"revision")?
+    let pending=Vec.new<std.json.Value>()
+    for i in 0..4 {
+        let change=patch(data,"next",.Str {value:"Review ${i}"})?
+        pending.push(patch(review_member("previous",revision),"data",change)?)
+    }
+    let results=invoke("submit",vector(pending))?
+    if results.len()!=4 {return false}
+    let winner=""
+    for i in 0..4 {
+        let result=at_index(results,i)?
+        if field(result,"ok")?==std.json.Value.parse("true")? {
+            if winner!="" {return false}
+            winner="Review ${i}"
+        } else {
+            let error=qa_text(field(result,"err")?)?
+            if !error.contains("Stale") && !error.contains("busy") {return false}
+        }
+    }
+    let state=qa_call("run","[\"resume\"]")?
+    let kept=field(field(state,"work")?,"data")?
+    winner!="" && qa_text(field(kept,"next")?)?==winner
+}
+
+fn continuity_private(initial:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let save=at_index(initial,1)?
+    for field_name in ["next","transcript","mode","state"] {
+        let wrong=match field_name {
+            "transcript"=>"test","mode"=>"guessing","state"=>"oops",_=>"password=example",
+        }
+        let request=qa_edit(save,"data.${field_name}",std.json.encode(wrong))?
+        continuity_reject(continuity_request("checkpoint",request),"")?
+    }
+    continuity_reject(continuity_request("checkpoint",qa_edit(save,"data.next","\"a\\nb\"")?),"")?
+    let path=qa_append(initial,std.json.Value.parse("{\"FMP_PROJECT\":\"../other\"}")?)?
+    let _denied=invoke("run",qa_append(path,.Bool {value:true})?)?
+    if qa_call("private","null")?==std.json.Value.parse("true")? {
+        expect(qa_call("run","[\"resume\"]")?,"work","null")?
+        continuity_reject(initial,"private")?
+        qa_command("restore","null")?
+    }
+    let _start=invoke("run",initial)?
+    qa_command("damage","null")?
+    continuity_reject(continuity_request("resume",.Null),"Unreadable")?
+    continuity_reject(initial,"")?
+    qa_text(qa_call("stored","null")?)?=="{"
+}
+
+fn continuity_attachment(initial:std.json.Value,data:std.json.Value) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let _start=invoke("run",initial)?
+    qa_command("setup","null")?
+    let before=qa_call("context","[true,true]")?
+    qa_equal(before,"\"Base\"")?
+    qa_command("prompt","null")?
+    qa_command("context","[false,true]")?
+    qa_equal(qa_call("context","[true,false]")?,"\"Base\"")?
+    qa_command("context","[true,true]")?
+    let text=qa_text(qa_call("context","[true,true]")?)?
+    let next=qa_text(field(data,"next")?)?
+    let last=qa_text(field(data,"last")?)?
+    text.split(next).len()==2 && !text.contains(last)
+}
+
+fn continuity_guards(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let data=invoke("data",.Null)?
+    let request=continuity_request("checkpoint",patch(review_member("previous",.Null),"data",data)?)
+    if id==0 {return continuity_race(request,data)?}
+    if id==1 {return continuity_private(request)?}
+    if id==2 {return continuity_attachment(request,data)?}
+    false
+}

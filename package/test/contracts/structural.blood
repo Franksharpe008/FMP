@@ -1,0 +1,123 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// The isolated host runs only fixed fixtures and their locally proposed edits.
+// All negative probes send text for parsing, never for execution.
+fn checked_edit(source:str,edits:std.json.Value,array:bool) -> str fails {std.Malformed} {
+    if array && proof_length(edits)?!=1 {fail std.Malformed {at:640}}
+    let edit=at_index(edits,0)?
+    let before=qa_text(field(edit,"before")?)?
+    let after=qa_text(field(edit,"after")?)?
+    if before.len==0 || source.split(before).len()!=2 || (!array && before==after) {fail std.Malformed {at:641}}
+    source.replace(before,after)
+}
+
+@derive(Copy)
+enum ShapeTrial {Unobserved,Changed,Valid}
+
+fn array_mutation(source:str,trial:ShapeTrial) -> str needs {Api} fails {std.Malformed,std.json.Bad} {
+    let issue=proof_string("Empty array has the wrong shape")
+    let files=review_member("catalog.py",proof_string(source))
+    let result=check_repair("diagnosis",[issue.clone(),files.clone()])?
+    if trial is ShapeTrial.Changed && result.get_view("rejected") is Option.Some {
+        expect(result,"rejected","true")?
+        return ""
+    }
+    let diagnosis=field(result,"value")?
+    expect(diagnosis,"symbols","[\"dimensions\"]")?
+    let payload=std.json.object()
+    payload.push("issue",issue)
+    payload.push("files",files)
+    payload.push("diagnosis",diagnosis)
+    payload.push("observedFailure",.Bool {value:!(trial is ShapeTrial.Unobserved)})
+    if !(trial is ShapeTrial.Valid) {
+        repair_rejected("propose",[payload.finish()])?
+        return ""
+    }
+    checked_edit(source,field(repaired("propose",[payload.finish()])?,"edits")?,true)?
+}
+
+fn array_scan_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==1 {
+        let text=qa_text(repaired("sample",[proof_string("array")])?)?
+        let _green=array_mutation(text,.Unobserved)?
+        let duplicate=text.replace("dimensions","shape")
+        let _two=array_mutation("${text}${duplicate}",.Changed)?
+        for (original,changed) in [("buffer = []","buffer = [0]"),("extend(y)","append(y)"),("!= 1","> 1"),
+            ("walk(x) for x","abs(x) for x"),("data])","data]) # preserve")] {
+            if !text.contains(original) {return false}
+            let _variant=array_mutation(text.replace(original,changed),.Changed)?
+        }
+        let prefix=qa_text(repaired("sample",[proof_string("collision")])?)?
+        let _name=array_mutation("${prefix}${text}",.Changed)?
+        let fixed=array_mutation(text,.Valid)?
+        let _again=array_mutation(fixed,.Changed)?
+        return true
+    }
+    let probes=Vec.new<std.json.Value>()
+    for input in ["1","[0]","[1,2]","[[1,2],[3,4]]"] {
+        for mode in ["original","fixed"] {probes.push(vector([proof_string(mode),std.json.Value.parse(input)?]))}
+    }
+    for (mode,value) in [("fixed","[]"),("fixed","[[],[]]"),("iterator","[0,1]"),("iterator","[]"),("fixed","[[],[1]]")] {
+        probes.push(vector([proof_string(mode),std.json.Value.parse(value)?]))
+    }
+    let run=repaired("exercise",[proof_string("array"),proof_string("Empty array has the wrong shape"),vector(move probes)])?
+    expect(proof_path(run,["payload","diagnosis"])?,"symbols","[\"dimensions\"]")?
+    let source=qa_text(proof_path(run,["payload","files","catalog.py"])?)?
+    let _patch=checked_edit(source,field(run,"edits")?,true)?
+    let rows=field(run,"actual")?
+    if proof_length(rows)?!=13 {return false}
+    for i in 0..4 {
+        let original=at_index(rows,i*2)?
+        if original.is_null() || original!=at_index(rows,i*2+1)? {return false}
+    }
+    let expected=["([], (0,))","([], (2, 0))","([0, 1], (2,))","([], (0,))"]
+    for i in 0..4 {
+        if at_index(rows,8+i)?!=proof_string(expected[i]) {return false}
+    }
+    at_index(rows,12)?.is_null()
+}
+
+fn structural_loss_cases(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==2 {
+        let files=review_member("other.py",repaired("sample",[proof_string("empty")])?)
+        for text in ["print issue","ordinary filename","module __init__.py","punctuation"] {
+            repair_rejected("unique",[proof_string(text),files.clone()])?
+        }
+        return true
+    }
+    let probes=Vec.new<std.json.Value>()
+    if id==0 {
+        for tag in ["A+B","!!!","++","x"] {
+            for option in ["","ALT"] {
+                let texts=vector([proof_string(tag),proof_string("${tag}:"),proof_string("${tag}z")])
+                probes.push(vector([proof_string(tag),proof_string(option),texts]))
+            }
+        }
+    }
+    let kind=if id==0 {"tag"} else {"directory"}
+    let issue=proof_string(if id==0 {"Non-word punctuation is ignored"} else {"Missing __init__.py in a module"})
+    let run=repaired("exercise",[proof_string(kind),issue.clone(),vector(move probes)])?
+    let payload=field(run,"payload")?
+    let source=proof_path(payload,["files","pack/dispatch.py"])?
+    let fixed=checked_edit(qa_text(source)?,field(run,"edits")?,false)?
+    repair_rejected("propose",[changed(payload,"observedFailure","false")?])?
+    repair_rejected("propose",[qa_edit(payload,"diagnosis.cause","\"another\"")?])?
+    let duplicate=patch(review_member("a.py",source),"b.py",source)?
+    repair_rejected("unique",[issue.clone(),duplicate])?
+    repair_rejected("unique",[issue.clone(),std.json.object().finish()])?
+    if id==1 {return fixed.contains("if os.path.isdir(entry) and not os.path.isfile(main):") && fixed.contains("mode = True")}
+    let rows=field(run,"actual")?
+    if proof_length(rows)?!=8 {return false}
+    for i in 0..8 {qa_equal(at_index(rows,i)?,"[true,true,false]")?}
+    true
+}
+
+fn import_root_case() -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let paths=repaired("paths",[])?
+    expect(paths,"fn","\"origin\"")?
+    let folder=field(paths,"folder")?
+    let parent=field(paths,"parent")?
+    same(paths,"roots",vector([folder.clone(),parent.clone(),folder.clone(),parent.clone()]))?
+    repaired("import_root",[field(paths,"source")?,proof_string("discover"),proof_string("other"),proof_string("m.py")])?.is_null()
+}

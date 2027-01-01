@@ -1,6 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
 import {contracts} from './contracts.mjs'
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync,spawnSync} from 'node:child_process'
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs'
@@ -11,7 +10,7 @@ const cli=resolve('skills/fmp/scripts/fmp.mjs')
 const fixture=name=>JSON.parse(readFileSync('examples/discovery/'+name+'.json'))
 const spec=fixture('labels'),extension=fixture('extension')
 const sample={family:spec.family,version:'v1',input:['ABC ', 'AbC','',' z'],expected:['abc','z']}
-const source='first',target='second'
+const source='first'
 function session(t){
  const root=mkdtempSync(join(tmpdir(),'method-'))
  t.after(()=>rmSync(root,{recursive:true,force:true}))
@@ -26,21 +25,14 @@ function session(t){
  }
  return {run,root}
 }
-test('bounded background discovery, challenge and closed-project stop',async t=>{
+contracts(72,[
+ "bounded background discovery, challenge and closed-project stop"
+],t=>{
  const {run}=session(t)
- const job=run('research',spec)
- let r
- for(let i=0;i<40;i++){
-   await new Promise(ok=>setTimeout(ok,50))
-   r=run('status '+job.job,{})
-   if(r.state!=='queued')break
+ return {
+  spec:()=>spec,sample:()=>sample,run:a=>run(...a),
+  delay:ms=>new Promise(done=>setTimeout(()=>done(null),ms))
  }
- assert.equal(r.state,'finished')
- assert.equal(r.result.stored,true)
- assert.equal(run('challenge',{...sample,checks:['keep-count']}).passed,false)
- run('status '+job.job,{},target,{},true)
- run('checkpoint',{previous:null,data:{state:'satisfied',goal:'organize',last:'done',next:'none'}})
- assert.match(run('discover',spec,source,{},true),/satisfied/)
 })
 
 contracts(23,[

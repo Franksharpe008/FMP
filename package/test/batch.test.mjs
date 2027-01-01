@@ -1,7 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
 import {contracts} from './contracts.mjs'
-import {test} from 'node:test'
-import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
 import {mkdtempSync,rmSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -28,26 +26,23 @@ function privateHome(t){
   })
   return home
 }
-test('CLI rejects malformed UTF-8 and extra arguments without emitting a clean report',t=>{
-  const dir=privateHome(t)
-  const file=join(dir,'bad.csv')
-  writeFileSync(file,Buffer.concat([Buffer.from('id,run,value\n001,R2,'),Buffer.from([255])]))
-  for(const out of [run([fixture('expected'),file]),run([],Buffer.from([255])),run([],'{}')]){
-    assert.equal(out.status,1)
-    assert.equal(out.stdout,'')
-  }
-  assert.equal(run([],JSON.stringify(sample.batch)).status,2)
-})
-test('installed checkup uses fresh processes without writing to the user store',t=>{
-  const home=privateHome(t)
-  const child=spawnSync(process.execPath,[cli,'checkup'],{encoding:'utf8'})
-  assert.equal(child.status,0,child.stderr)
-  const report=JSON.parse(child.stdout)
-  assert.equal(report.passed,true)
-  assert.deepEqual(report.newProcess.methods,['folded'])
-  assert.equal(report.modelCalls,0)
-  assert.equal(report.hostActivation,'untested')
-  assert.deepEqual(readdirSync(home),[])
+contracts(69,[
+ "CLI rejects malformed UTF-8 and extra arguments without emitting a clean report",
+ "installed checkup uses fresh processes without writing to the user store"
+],t=>{
+ const home=privateHome(t)
+ const result=({status,stdout})=>({status,stdout})
+ return {
+  csv:bytes=>{
+   const file=join(home,'bad.csv')
+   writeFileSync(file,Buffer.from(bytes))
+   return result(run([fixture('expected'),file]))
+  },
+  stdin:x=>result(run([],Array.isArray(x)?Buffer.from(x):x)),
+  sample:()=>sample.batch,
+  check:()=>result(spawnSync(process.execPath,[cli,'checkup'],{encoding:'utf8'})),
+  files:()=>readdirSync(home)
+ }
 })
 
 contracts(24,[

@@ -1,0 +1,68 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Both builds receive the same pair. Alternate which goes first and exclude
+// whole warm-up pairs. Take each median from the original unrounded samples.
+namespace verification
+
+@derive(Copy,std.Json)
+struct Visit {side:u64,retain:bool}
+@derive(std.Json)
+struct SamplePlan {visits:Vec<Visit>,passes:u64}
+
+fn timing_plan(key:str) -> SamplePlan {
+    let (warm,n,passes)=match key {
+        "six reference factories"=>(2u64,11u64,20u64),
+        "random mix"=>(2u64,11u64,1u64),
+        "workshop"=>(2u64,9u64,1u64),
+        "creative"=>(3u64,15u64,1u64),
+        "records"=>(4u64,15u64,1u64),
+        "startup"=>(3u64,17u64,1u64),
+        _=>(0u64,0u64,0u64),
+    }
+    let visits=Vec.new<Visit>()
+    for i in 0..warm+n {
+        visits.push(Visit {side:i%2,retain:i>=warm})
+        visits.push(Visit {side:1-i%2,retain:i>=warm})
+    }
+    SamplePlan {visits:visits,passes:passes}
+}
+
+@derive(std.Json)
+struct TimedPairs {work:str,samples:Vec<Vec<f64>>}
+
+// Return the indices, so the host can report its original measurements
+// without losing precision to a second decimal conversion.
+fn center(q:TimedPairs) -> str {
+    let plan=timing_plan(q.work)
+    if plan.passes==0 || q.samples.len()!=2 {return ""}
+    let size=0u64
+    for visit in plan.visits {
+        if visit.retain && visit.side==0 {size+=1}
+    }
+    let out=Vec.new<u64>()
+    for values in q.samples {
+        if values.len()!=size {return ""}
+        let order=Vec.new<u64>()
+        for i in 0..size {
+            if values[i]<0.0 {return ""}
+            order.push(i)
+        }
+        order.sort_by {a,b =>
+            if values[a]<values[b] {std.Ordering.Less}
+            else if values[a]>values[b] {std.Ordering.Greater}
+            else {a.cmp(b)}
+        }
+        out.push(order[size/2])
+    }
+    std.json.encode(out)
+}
+
+test "timing retains complete pairs in the original order and refuses missing samples" {
+    let schedule=timing_plan("six reference factories")
+    assert schedule.passes==20 && schedule.visits.len()==26
+    assert !schedule.visits[3].retain && schedule.visits[4].retain
+    assert schedule.visits[2].side==1 && schedule.visits[3].side==0
+    let q=TimedPairs {work:"workshop",samples:[[9.0,7.0,1.0,8.0,2.0,3.0,4.0,5.0,6.0],[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]]}
+    assert center(q)=="[7,4]"
+    q.work="records"
+    assert center(q)==""
+}

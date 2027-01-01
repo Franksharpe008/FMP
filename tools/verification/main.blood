@@ -26,6 +26,12 @@ fn repeated(text:str,count:u64) -> str {
 fn string(s:str) -> std.json.Value { .Str {value:s.clone()} }
 
 fn generate(mode:i32,data:str) -> str fails {std.json.Bad} {
+    if mode==7 {
+        let plan=timing_plan(std.json.decode<str>(data)?)
+        if plan.passes==0 {return ""}
+        return std.json.encode(plan)
+    }
+    if mode==8 {return center(std.json.decode<TimedPairs>(data)?)}
     if mode==1 {return std.json.encode(shift_cases())}
     if mode==2 {return std.json.encode(workshop_cases())}
     if mode==3 {return std.json.encode(creative_cases())}

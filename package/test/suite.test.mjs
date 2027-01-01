@@ -1,7 +1,6 @@
 // FMP · Frank Sharpe · MIT
 import test from 'node:test'
 import {contracts} from './contracts.mjs'
-import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -45,27 +44,21 @@ contracts(32,[
 })
 
 // These companion checks are conditional on a working Python executable.
-function run(dir,args,input,status=0){
- const p=observe(dir,args,input)
- assert.equal(p.status,status,p.stderr)
- return p.body
-}
 const python=spawnSync(process.env.FMP_PYTHON||'python3',['-V']).status===0
-test('Roll Call identifies a missing, duplicate and changed run, then accepts corrected input',{skip:!python},t=>{
- const work=temp(t)
- const args=name=>['roll-call','check',join(root,'examples/field/expected.csv'),join(root,'examples/field/'+name+'.csv'),'--expected-key','id','--actual-key','id','--expected-revision','run','--actual-revision','run','--json']
- assert.deepEqual(run(work,args('returned'),undefined,1).counts,{duplicate:1,missing:1,changed:1})
- assert.equal(run(work,args('corrected')).verdict,'covered')
-})
-test('Scratch That checks a protected customer and distinguishes a corrected subtotal',{skip:!python},t=>{
+const companions=[
+ "Roll Call identifies a missing, duplicate and changed run, then accepts corrected input",
+ "Scratch That checks a protected customer and distinguishes a corrected subtotal"
+]
+if(!python)for(const title of companions)test.skip(title,()=>{})
+else contracts(68,companions,(t,i)=>{
  const d=temp(t)
- cpSync(join(root,'skills/fmp/companions/scratch-that/assets/two-customers'),d,{recursive:true})
- const args=['scratch-that','plan.json','--json']
- assert.equal(run(d,args,undefined,1).counts.fail,1)
- const text=join(d,'summary.txt')
- writeFileSync(text,readFileSync(text,'utf8').replace('400.00','364.00'))
- assert.equal(run(d,args).counts.pass,7)
- const csv=join(d,'order.csv')
- writeFileSync(csv,readFileSync(csv,'utf8').replace('Pine,Setup,50','Pine,Setup,45.50'))
- assert.equal(run(d,args,undefined,1).counts.fail,1)
+ if(i===1)cpSync(join(root,'skills/fmp/companions/scratch-that/assets/two-customers'),d,{recursive:true})
+ return {
+  roll:([name,...args])=>observe(d,['roll-call','check',join(root,'examples/field/expected.csv'),join(root,'examples/field/'+name+'.csv'),...args]),
+  scratch:()=>observe(d,['scratch-that','plan.json','--json']),
+  edit:([n,from,to])=>{
+   const file=join(d,['summary.txt','order.csv'][n])
+   return writeFileSync(file,readFileSync(file,'utf8').replace(from,to))??null
+  }
+ }
 })

@@ -1,0 +1,186 @@
+// First Motion Protocol · Frank Sharpe · MIT
+namespace checks
+
+// Match deep equality for JSON records even when their keys arrive in a different order.
+fn match_response(a:std.json.Value,b:std.json.Value) fails {std.Malformed} {
+    if a==b {return}
+    match a {
+        .Object {keys,values} => {
+            let count=match b {.Object {keys,..} => keys.len(),_ => fail std.Malformed {at:670}}
+            if count!=keys.len() {fail std.Malformed {at:671}}
+            for i in 0..count {match_response(values.get(i),field(b,keys.get(i))?)?}
+        },
+        .List {items} => {
+            if proof_length(b)?!=items.len() {fail std.Malformed {at:672}}
+            for i in 0..items.len() {match_response(items.get(i),at_index(b,i)?)?}
+        },
+        _ => fail std.Malformed {at:673},
+    }
+}
+
+fn proposals(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let labels=invoke("labels",.Null)?
+    let examples=at_index(labels,0)?
+    let holdout=at_index(labels,1)?
+    if id==0 {
+        let initial=invoke("page",labels)?
+        expect(initial,"passed","true")?
+        match_response(initial,invoke("cli",labels)?)?
+        let revision=invoke("page",qa_edit(labels,"1.0.expected","[\"different\"]")?)?
+        same(revision,"program",field(initial,"program")?)?
+        expect(revision,"passed","false")?
+        expect(revision,"failed","[0]")?
+        let overlap=vector([at_index(holdout,0)?,at_index(examples,0)?])
+        refused_for("page",vector([examples.clone(),overlap]),"different input")?
+        return true
+    }
+    if id==1 {
+        let program=field(invoke("cli",labels)?,"program")?
+        let q=vector([examples.clone(),vector([]),program.clone()])
+        let expected=changed(review_member("program",program),"evaluated","1")?
+        match_response(invoke("search",q)?,expected)?
+        return invoke("absent",qa_edit(q,"1","[\"lower\"]")?)?.as_bool()==.Some(true)
+    }
+    let train=Vec.new<std.json.Value>()
+    let reserved=Vec.new<std.json.Value>()
+    for rows in [examples.clone(),holdout.clone()] {
+        for i in 0..rows.len() {
+            let input=field(at_index(rows,i)?,"input")?
+            let row=patch(review_member("input",input),"expected",input)?
+            if train.len()<3 {train.push(row)} else {reserved.push(row)}
+        }
+    }
+    let identity=invoke("page",vector([vector(train),vector(reserved)]))?
+    expect(identity,"program","[]")?
+    expect(identity,"evaluated","0")?
+    let question=field(invoke("page",labels)?,"question")?
+    if question.is_null() || question.as_bool()==.Some(false) || question.as_u64()==.Some(0) || question==proof_string("") {return false}
+    rejected("transform",std.json.Value.parse("[[\"x\"],[\"toString\"]]")?)?
+    true
+}
+
+fn companions(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let args=std.json.Value.parse("[\"returned\",\"--expected-key\",\"id\",\"--actual-key\",\"id\",\"--expected-revision\",\"run\",\"--actual-revision\",\"run\",\"--json\"]")?
+        let result=invoke("roll",args)?
+        expect(result,"status","1")?
+        match_response(proof_path(result,["body","counts"])?,std.json.Value.parse("{\"duplicate\":1,\"missing\":1,\"changed\":1}")?)?
+        expect(accepted("roll",qa_replace(args,0,proof_string("corrected"))?)?,"verdict","\"covered\"")?
+        return true
+    }
+    for step in 0..3 {
+        if step==1 {qa_command("edit","[0,\"400.00\",\"364.00\"]")?}
+        if step==2 {qa_command("edit","[1,\"Pine,Setup,50\",\"Pine,Setup,45.50\"]")?}
+        let result=invoke("scratch",.Null)?
+        let counts=proof_path(result,["body","counts"])?
+        if step==1 {
+            expect(result,"status","0")?
+            expect(counts,"pass","7")?
+        } else {
+            expect(result,"status","1")?
+            expect(counts,"fail","1")?
+        }
+    }
+    true
+}
+
+fn checked_output(result:std.json.Value) -> std.json.Value fails {std.Malformed,std.json.Bad} {
+    expect(result,"status","0")?
+    std.json.Value.parse(qa_text(field(result,"stdout")?)?)?
+}
+
+fn batch_cli(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id==0 {
+        let csv=Vec.new<std.json.Value>()
+        for b in std.bytes.of_str("id,run,value\n001,R2,") {csv.push(std.json.Value.from_u64(b.to_u64()))}
+        csv.push(std.json.Value.from_u64(255))
+        for bad in [invoke("csv",vector(csv))?,qa_call("stdin","[255]")?,qa_prompt("stdin","{}")?] {
+            expect(bad,"status","1")?
+            expect(bad,"stdout","\"\"")?
+        }
+        let sample=invoke("sample",.Null)?
+        expect(qa_prompt("stdin",std.json.encode(sample))?,"status","2")?
+        return true
+    }
+    let report=checked_output(invoke("check",.Null)?)?
+    expect(report,"passed","true")?
+    expect(field(report,"newProcess")?,"methods","[\"folded\"]")?
+    expect(report,"modelCalls","0")?
+    expect(report,"hostActivation","\"untested\"")?
+    qa_equal(invoke("files",.Null)?,"[]")?
+    true
+}
+
+fn rejected_example(op:str,q:std.json.Value) needs {Api} fails {std.Malformed,std.json.Bad} {
+    let result=invoke(op,q)?
+    if field(result,"status")?==std.json.Value.from_u64(0) {fail std.Malformed {at:701}}
+    expect(result,"stdout","\"\"")?
+}
+
+fn example_selection(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    let original=std.json.Value.parse("{\"task\":\"cost\",\"allow\":[\"tests/check.py::Public::test_uses_zero\"]}")?
+    if id==7 {
+        let allow=field(original,"allow")?
+        rejected_example("select",changed(original,"allow","[]")?)?
+        rejected_example("select",patch(original,"allow",qa_append(allow,at_index(allow,0)?)?)?)?
+        for name in ["tests/../hidden.py::test_x","tests/check.py::missing","tests/check.py::test_absent"] {
+            rejected_example("select",patch(original,"allow",vector([proof_string(name)]))?)?
+        }
+        rejected_example("select",proof_string("{\"task\":\"a\",\"task\":\"b\",\"allow\":[]}"))?
+        for op in ["repeat","link"] {
+            qa_command(op,"null")?
+            rejected_example("select",original)?
+        }
+        return true
+    }
+    let prior=checked_output(invoke("select",original)?)?
+    let check=patch(original,"prior",prior)?
+    if id==0 {
+        same(at_index(field(prior,"items")?,0)?,"example",invoke("expected",.Null)?)?
+        expect(prior,"permission","false")?
+        match_response(checked_output(invoke("verify",check)?)?,std.json.Value.parse("{\"matched\":true,\"task\":\"cost\",\"count\":1,\"permission\":false}")?)?
+        return true
+    }
+    if id==1 {qa_command("revise","null")?}
+    if id==2 {check=changed(check,"task","\"other\"")?}
+    if id==4 {check=qa_edit(check,"prior.items.0.example","\"wrong\"")?}
+    if id==5 {check=qa_edit(check,"prior.permission","true")?}
+    if id==6 {check=changed(check,"allow","[\"tests/check.py::test_other\"]")?}
+    rejected_example(if id==3 {"other"} else {"verify"},check)?
+    true
+}
+
+fn scan_limits(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id!=0 {return false}
+    qa_command("clock","45")?
+    expect(qa_call("scan","false")?,"partial","true")?
+    qa_command("reset","null")?
+    let first=qa_call("scan","true")?
+    match_response(first,qa_call("scan","true")?)?
+    qa_command("clock","500")?
+    expect(qa_call("scan","true")?,"partial","true")?
+    true
+}
+
+fn background_discovery(id:i32) -> bool needs {Api} fails {std.Malformed,std.json.Bad} {
+    if id!=0 {return false}
+    let spec=invoke("spec",.Null)?
+    let job=method_call("research",spec,false)?
+    let key=qa_text(field(job,"job")?)?
+    let status="status ${key}"
+    let empty=std.json.Value.parse("{}")?
+    let result=std.json.Value.Null
+    for _i in 0..40 {
+        qa_command("delay","50")?
+        result=method_call(status,empty,false)?
+        if field(result,"state")?!=proof_string("queued") {break}
+    }
+    expect(result,"state","\"finished\"")?
+    expect(field(result,"result")?,"stored","true")?
+    let sample=changed(invoke("sample",.Null)?,"checks","[\"keep-count\"]")?
+    expect(method_call("challenge",sample,false)?,"passed","false")?
+    let _unavailable=method_error(status,empty,true)?
+    let done=std.json.Value.parse("{\"previous\":null,\"data\":{\"state\":\"satisfied\",\"goal\":\"organize\",\"last\":\"done\",\"next\":\"none\"}}")?
+    let _saved=method_call("checkpoint",done,false)?
+    method_error("discover",spec,false)?.contains("satisfied")
+}

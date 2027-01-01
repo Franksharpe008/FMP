@@ -114,6 +114,16 @@ pub fn case_count(suite:i32) -> i32 {
     if suite==59 {return 2}
     if suite==60 {return 3}
     if suite==61 {return 1}
+    if suite==64 {return 2}
+    if suite==65 {return 3}
+    if suite==66 {return 1}
+    if suite==67 {return 3}
+    if suite==68 {return 2}
+    if suite==69 {return 2}
+    if suite==70 {return 8}
+    if suite==71 {return 1}
+    if suite==72 {return 1}
+    if suite==73 {return 3}
     0
 }
 
@@ -173,6 +183,16 @@ fn run_case(suite:i32,id:i32) -> bool needs {Api} fails {std.Malformed,std.json.
     if suite==58 || suite==59 {return parallel_review(suite,id)?}
     if suite==60 {return overlap_cases(id)?}
     if suite==61 {return coordinator_hook(id)?}
+    if suite==64 {return array_scan_cases(id)?}
+    if suite==65 {return structural_loss_cases(id)?}
+    if suite==66 {return import_root_case()?}
+    if suite==67 {return proposals(id)?}
+    if suite==68 {return companions(id)?}
+    if suite==69 {return batch_cli(id)?}
+    if suite==70 {return example_selection(id)?}
+    if suite==71 {return scan_limits(id)?}
+    if suite==72 {return background_discovery(id)?}
+    if suite==73 {return continuity_guards(id)?}
     false
 }
 

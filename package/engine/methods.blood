@@ -146,3 +146,36 @@ test "edits preserve order and forbid a ninth operation" {
     assert method_variant(214358880,0,15)== -1
     assert method_variant(11,0,0)== -1
 }
+
+// The same six public challenge inputs run through the real Unicode host
+// operations. Empty fields are evidence, including the trailing one.
+@export("method_case")
+pub fn method_case(group:i32,offset:i32) -> i32 {
+    let rows:[u8]=match group {
+        0=>" x |X|x|\nB|a|B\na.b.c|dir/x.txt|b.b.b\n  ||0\nred|RED|red\nA B|a  b",
+        1=>"Fox| fox |FOX\nblue  sky|BLUE SKY\nA.B.C|A.B|blue\n C |B|b|A\nbox/a|a|BOX/B\n  ||X",
+        _=>return 0,
+    }
+    if offset<0 || offset.to_u64()>=rows.len() {return 0}
+    rows[offset.to_u64()].to_i32()
+}
+
+// One count per guarantee. Each can fail at most six times, so adding
+// contributions cannot carry between the four-bit counters.
+@export("method_evidence")
+pub fn method_evidence(before:i32,after:i32,distinct:i32,filled:i32,repeated:i32) -> i32 {
+    let faults=0i32
+    if repeated!=1 {faults+=1}
+    if after!=before {faults+=16}
+    if distinct!=after {faults+=256}
+    if filled!=after {faults+=4096}
+    faults
+}
+
+test "the probe retains empty cells and records simultaneous violations" {
+    assert method_case(0,7)==124 && method_case(0,8)==10
+    assert method_case(0,39)==124 && method_case(0,40)==124
+    assert method_case(1,0)==70 && method_case(1,100)==0
+    assert method_evidence(4,4,4,4,1)==0
+    assert method_evidence(4,3,2,1,0)==4369
+}

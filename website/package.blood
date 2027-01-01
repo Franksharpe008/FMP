@@ -1,6 +1,6 @@
 Package {
     name: "motion"
     entry: "motion.first_light"
-    ffi: Ffi { symbols: ["first_light", "frame_size", "chip_pose", "chip_frame", "chip_frame_size", "hint_step", "trace_progress", "list_help", "list_issue", "list_example", "record_help", "record_sample"] }
+    ffi: Ffi { symbols: ["first_light", "frame_size", "chip_pose", "chip_frame", "chip_frame_size", "hint_step", "trace_progress", "list_help", "list_issue", "list_example", "record_help", "record_sample", "guide_step"] }
     deps: [Dep { name: "lz4", source: .Blood }]
 }

@@ -1,0 +1,198 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Only fixed UI labels and choices leave the guide. Live values, edit
+// revisions and user confirmation stay with the browser.
+namespace motion
+
+// The generator resolves each finite combination once. Example fields and
+// toolbar decisions are therefore available even without WebAssembly.
+@derive(std.Json)
+struct GuideReplies {limit:u64,cases:Vec<Vec<str>>}
+
+@derive(std.Json)
+struct GuideBank {
+    fields:Vec<Vec<str>>,pairs:Vec<Vec<str>>,picks:Vec<Vec<u64>>,
+    fill:Vec<Vec<str>>,empty:Vec<Vec<str>>,reply:Vec<GuideReplies>,
+    badges:Vec<Vec<str>>,controls:Vec<Vec<str>>,words:Vec<Vec<str>>,tools:Vec<str>,states:Vec<str>,
+}
+
+@derive(Copy)
+struct GuideTransfer {typed:bool,drafted:bool,sample:bool,unchanged:bool}
+fn guide_transfer(tool:i32,q:GuideTransfer) -> str {
+    if tool==2 {
+        if q.typed {return "ask"}
+        if q.sample || q.unchanged {return "preset"}
+    } else {
+        if tool==1 && q.drafted {return "open"}
+        if !q.typed && q.sample {return "preset"}
+    }
+    "check"
+}
+
+struct GuideTerms {plans:[str;11],identity:[str;3],invitations:[str;4]}
+fn guide_choices() -> GuideTerms {
+    GuideTerms {
+        plans:["write","create","imagine","design","brainstorm","suggest","story","film","scene","business","sound"],
+        identity:["fmp","first motion protocol","blood engine"],
+        invitations:["invitation","invite","announcement","flyer"],
+    }
+}
+
+fn guide_empty(tool:i32,mask:u64) -> str {
+    if mask&1!=0 {
+        if tool==1 && mask&2==0 {return "open"}
+        if tool==0 {return "brief-form"}
+        if tool==2 {return "compare-form"}
+    }
+    "focus"
+}
+
+// Partition replies by length, prompt availability and whether a suggested
+// pair already matches. The browser applies the chosen actions to live fields.
+fn guide_actions(tool:i32,length:u64,offer:bool,pair:u64) -> Vec<str> {
+    let out=Vec.new<str>()
+    if tool==0 || tool==1 {
+        if length<=(if tool==0 {2400u64} else {700u64}) {
+            out.push("text")
+            out.push(if tool==0 {"Explore reply ↓"} else {"Draft from reply ↓"})
+        }
+        if offer {out.push("prompt");out.push("Use my words ↓")}
+        out.push("jump")
+        out.push(if tool==0 {"See directions ↓"} else {"View brief ↓"})
+    } else if tool==2 {
+        if pair==2 {out.push("both");out.push("Use both ideas ↓")}
+        else if pair==0 && length<=300 {out.push("ending");out.push("Use as ending B ↓")}
+        out.push("jump");out.push("See comparison ↓")
+    } else if tool==3 || tool==4 {
+        out.push("view");out.push(if tool==3 {"See checks ↓"} else {"See method ↓"})
+    } else if length<=700 {out.push("draft");out.push("Draft this ↗")}
+    out
+}
+
+fn guide_badge(state:str,quick:bool) -> Vec<str> {
+    let size=if quick {"~245 MB"} else {"~745 MB"}
+    if state=="idle" {return ["On demand · ${size}","On demand"]}
+    if state=="error" {return ["Unavailable · Retry by sending","Retry"]}
+    if state=="ready" {return ["Ready on this device","Ready"]}
+    if state=="loading" || state=="checking" || state=="starting" {return ["",size,"loading"]}
+    if state=="thinking" {return ["","Writing…"]}
+    ["","On demand"]
+}
+
+fn guide_controls(mask:u64) -> Vec<str> {
+    let asking=mask&1!=0
+    let drafting=mask&2!=0
+    let busy=asking || drafting
+    let loading=mask&4!=0
+    [if busy {"busy"} else {""},if !busy && !loading {"hide"} else {""},
+        if drafting {"Stop draft"} else if asking {"Stop"} else {"Stop download"}]
+}
+
+fn guide_bank() -> GuideBank {
+    let fields:Vec<Vec<str>> = [
+        ["brief-form", "Fill & explore", "Explore my words", "Use your words or get a surprise idea", "Type or say your idea…", "Get a surprise idea or send your own to explore.", "Your idea is in the tool below.", "Three ways to develop your idea are below.", "Replace the current idea?"],
+        ["request", "Fill my brief", "Use my words", "Use your words or get a surprise idea", "Tell me what to draft…", "Get a surprise brief or send your own idea.", "Brief filled. Review it before drafting.", "Pick a direction below to see a different version.", "Replace the current brief?"],
+        ["compare-form", "Build two ideas", "Build two ideas", "Fill both ideas and compare them", "Describe what to compare…", "Try a pair or send your own to compare.", "Both ideas filled. ", "", "Replace the two current ideas?"]
+    ]
+    let pairs:Vec<Vec<str>> = [
+        ["A candle in a railway window", "Flames blink out one carriage at a time", "A child blows out the last candle", "A lighthouse on an empty coast", "Ships switch on one by one", "Light from their decks draws a path home"],
+        ["A tiny paper boat", "It sails around a flooded sink", "The plug lifts and the boat vanishes", "A silver teaspoon", "It sails around a flooded sink", "The plug lifts and the boat vanishes"],
+        ["A red shoelace", "It unravels along a sidewalk", "A skater pulls it tight to draw a finish line", "A streak of red paint", "It runs down the stadium wall", "The first runner tears through the wet paint"]
+    ]
+    let picks=Vec.new<Vec<u64>>()
+    for i in 0..pairs.len()+1 {picks.push([i%pairs.len(),(i+1)%pairs.len()])}
+    let fill=Vec.new<Vec<str>>()
+    let empty=Vec.new<Vec<str>>()
+    for key in 0..3 {
+        let tool=key.to_i32()
+        let row=Vec.new<str>()
+        for mask in 0..16 {
+            row.push(guide_transfer(tool,GuideTransfer {typed:mask&1!=0,drafted:mask&2!=0,sample:mask&4!=0,unchanged:mask&8!=0}))
+        }
+        fill.push(row)
+        let blank=Vec.new<str>()
+        for mask in 0..4 {blank.push(guide_empty(tool,mask))}
+        empty.push(blank)
+    }
+    let reply=Vec.new<GuideReplies>()
+    for tool in [0i32,1i32,2i32,3i32,4i32,-1i32] {
+        let cases=Vec.new<Vec<str>>()
+        let limit=match tool {0=>2400u64,2=>300u64,_=>700u64}
+        let alternatives=match tool {0|1=>2u64,2=>3u64,_=>1u64}
+        for variant in 0..alternatives {
+            for length in [limit,limit+1] {
+                cases.push(guide_actions(tool,length,variant==1,variant))
+            }
+        }
+        reply.push(GuideReplies {limit:limit,cases:cases})
+    }
+    let badges=Vec.new<Vec<str>>()
+    let states:Vec<str> = ["idle","error","ready","loading","checking","starting","thinking"]
+    for state in states {
+        for quick in [false,true] {badges.push(guide_badge(state,quick))}
+    }
+    for quick in [false,true] {badges.push(guide_badge("other",quick))}
+    let controls=Vec.new<Vec<str>>()
+    for mask in 0..8 {controls.push(guide_controls(mask))}
+    let choices=guide_choices()
+    let words=Vec.new<Vec<str>>()
+    let plans=Vec.new<str>()
+    for term in choices.plans {plans.push(term.clone())}
+    let identity=Vec.new<str>()
+    for term in choices.identity {identity.push(term.clone())}
+    let invitations=Vec.new<str>()
+    for term in choices.invitations {invitations.push(term.clone())}
+    words.push(plans);words.push(identity);words.push(invitations)
+    GuideBank {fields:fields,pairs:pairs,picks:picks,fill:fill,empty:empty,reply:reply,badges:badges,controls:controls,words:words,
+        tools:["angles","studio","blood","batch","teach"],states:states}
+}
+
+fn guide_data() -> str {
+    let encoded=std.json.encode(guide_bank()).replace("<","\\u003c").replace(">","\\u003e").replace("&","\\u0026")
+    node("script",[("type","application/json"),("id","guide-data")],[encoded])
+}
+
+// Match ASCII word boundaries just as the page does. Neither Unicode
+// normalization nor a translated synonym may change the tool selection.
+fn guide_mentions(words:[u8],choices:[str]) -> bool {
+    for word in choices {if list_token(words,word,true) {return true}}
+    false
+}
+@export("guide_step")
+pub fn guide_step(tool:i32,attached:i32,pair:i32,question:[u8]) -> i32 {
+    let lower=Vec.filled<u8>(question.len(),0)
+    for i in 0..question.len() {lower[i]=std.text.ascii_lower(question[i])}
+    let words=lower.view_of()
+    let choices=guide_choices()
+    let plan=tool==0 || (attached==0 && guide_mentions(words,choices.plans))
+    let result=if plan {1i32} else {0i32}
+    if guide_mentions(words,choices.identity) {result+=2}
+    if guide_mentions(words,choices.invitations) {result+=4}
+    if tool>=0 {result+=8}
+    if tool>=0 || pair==1 {result+=16}
+    result
+}
+
+test "a custom typed comparison defers writes until the worker returns" {
+    let q=GuideTransfer {typed:true,drafted:true,sample:true,unchanged:true}
+    assert guide_transfer(2,q)=="ask" && guide_transfer(1,q)=="open"
+    q.typed=false
+    assert guide_transfer(2,q)=="preset"
+    q.sample=false
+    q.unchanged=false
+    assert guide_transfer(2,q)=="check"
+}
+
+test "guide routing uses whole phrases and protects attached context" {
+    assert guide_step(-1,0,1,"DESIGN an FMP invitation")==23
+    assert guide_step(-1,0,0,"redesign a first motion protocols flyer")==4
+    assert guide_step(0,1,0,"Try again")==25
+}
+
+test "the guide keeps all three pairs and valid transfers without WebAssembly" {
+    let bank=guide_bank()
+    assert complete_steps(bank.pairs,6)
+    assert bank.fields.len()==3 && bank.fields[2].len()==9 && bank.fields[2][7]==""
+    assert bank.fill[2][1]=="ask" && bank.fill[2][8]=="preset"
+    assert bank.empty[1][3]=="focus" && bank.controls[3][2]=="Stop draft"
+    assert bank.reply[0].cases[0][1]=="Explore reply ↓" && bank.reply[2].cases[3][0]=="jump"
+}

@@ -5,7 +5,7 @@ namespace motion
 
 fn page_exports() -> Vec<str> {
     ["csv_fields","batch_csv","batch_call","creative_review","creative_pair","draft_comparison","batch_index",
-     "method_words","method_step","method_variant"]
+     "method_words","method_step","method_variant", "method_case", "method_evidence"]
 }
 
 fn interface_for_page(manifest:str,expose:Vec<str>) -> str fails {std.Malformed} {
