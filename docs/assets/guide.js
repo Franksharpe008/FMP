@@ -85,7 +85,7 @@ one('#blood .tooltitle > div').append(filmNote)
 const clearFilm=()=>filmNote.textContent=''
 $('compare-form').addEventListener('input',clearFilm)
 for(const id of ['compare-clear','compare-reset'])$(id).addEventListener('click',clearFilm)
-let draft=false,sample=0
+let sample=0
 $('chat-mode').value=$('model-size').value
 $('model-size').addEventListener('change',()=>{$('chat-mode').value=$('model-size').value})
 $('chat-mode').onchange=()=>{
@@ -95,43 +95,33 @@ $('chat-mode').onchange=()=>{
  }
  old.value=pick.value;old.dispatchEvent(new Event('change'))
 }
-function mode(on){
- draft=on
- $('quick-ask').setAttribute('aria-pressed',String(!on))
- $('quick-draft').setAttribute('aria-pressed',String(on))
- const text=on?'Describe the draft you want to make…':'What can I help you figure out?'
- one('label[for="seed"]').textContent=$('seed').placeholder=text
- one('#launch-studio [type=submit]').firstChild.textContent=on?'Make a draft ':'Ask FMP '
- $('seed').focus({preventScroll:true})
+const firstIdea=$('seed')
+firstIdea.oninput=()=>firstIdea.setCustomValidity('')
+function exploreFirst(text){
+ if(firstIdea.readOnly)return
+ if(!text){firstIdea.setCustomValidity('Enter an idea or try the example.');firstIdea.reportValidity();return}
+ const brief=$('brief')
+ if(brief.value.trim()&&brief.value.trim()!==text&&!window.fmpIdeas.sample(brief.value)&&!confirm('Replace the text in Explore an idea?'))return
+ firstIdea.setCustomValidity('')
+ firstIdea.value=brief.value=text
+ brief.dispatchEvent(new Event('input',{bubbles:true}))
+ visit('angles')
+ $('brief-form').requestSubmit(one('#brief-form [type=submit]'))
 }
-$('quick-ask').onclick=()=>mode(false)
-function startDraft(){
- const value=$('seed').value.trim()
- if(!value)$('seed').value=scenes[index][2]
- window.openFmpStudio($('seed').value.trim(),0,true)
-}
+$('quick-ask').onclick=()=>{if(!firstIdea.readOnly)launch(firstIdea.value.trim())}
 $('quick-draft').onclick=()=>{
- if($('seed').readOnly)return
- mode(true)
- startDraft()
+ if(!firstIdea.readOnly)window.openFmpStudio(firstIdea.value.trim(),0,false)
 }
 $('spark').onclick=()=>{
- const seed=$('seed')
- if(seed.readOnly)return
- if(seed.value.trim()&&!window.fmpIdeas.sample(seed.value)&&!confirm('Replace your message with an example?'))return
- const i=sample++%scenes.length
- scene(i)
- seed.value=scenes[i][2]
- if(draft)startDraft()
- else tryScene(i)
+ if(firstIdea.readOnly)return
+ if(firstIdea.value.trim()&&!window.fmpIdeas.sample(firstIdea.value)&&!confirm('Replace your idea with an example?'))return
+ const next=sample++%scenes.length
+ exploreFirst(scenes[next][2])
+ if(firstIdea.value===scenes[next][2])scene(next)
 }
-$('launch-studio').onsubmit=e=>{
- e.preventDefault()
- if(draft)return startDraft()
- launch($('seed').value.trim())
-}
+$('launch-studio').onsubmit=e=>{e.preventDefault();exploreFirst(firstIdea.value.trim())}
 $('scene-try').onclick=()=>launch(scenes[index][2])
-const facts='FMP is First Motion Protocol by Frank Sharpe. This is the on-device chat example. The full skill works with the visitor’s agent.'
+const facts='FMP is an open-source skill for AI agents. Blood is the programming language behind its checking engine. You can try the tools in this browser. Install FMP from GitHub for your own agent.'
 const cases={
  ideas:['Make it your own','This is a sample situation. Help adapt the example to the visitor’s needs.','How could I try a simpler version today?'],
  support:['Get involved','Visitors can share feedback or contribute through GitHub. For donations, use the Ask Frank about donating link in Get involved. Never invent payment details. Leave private information out of public reports.','How can I describe a problem so someone can reproduce it?'],
@@ -374,7 +364,7 @@ function installAid(key){
  })
  open.className='tool-aid'
  open.setAttribute('aria-label','Open AI Studio · '+title)
- const heading=el('b','speaker','Ask FMP here')
+ const heading=el('b','speaker','Experimental AI')
  suggest.className='aid-suggest';stop.className='aid-stop';stop.hidden=true
  top.append(heading,suggest,stop,open)
  field.rows=1;field.maxLength=700;field.id='ask-'+key
@@ -389,8 +379,9 @@ function installAid(key){
  reply.setAttribute('aria-label','FMP answer');reply.hidden=true
  panel.append(top,reply,status,box)
  const target=key==='install'?one('.install>div'):key==='ideas'?one('.cue-sheet'):$(key).querySelector('.questions')||$(key)
- if(target.classList.contains('tool'))target.prepend(panel)
- else target.append(panel)
+ const help=el('details','optional-help')
+ help.append(el('summary','',key==='batch'?'Help me check these files':key==='teach'?'Explain the cleanup rule':'Ask FMP about this step'),panel)
+ target.append(help)
  function conversation(){
    const ctx=contextFor(key)
    if(!aid.item||(!aid.item.pending&&aid.item.ctx.detail!==ctx.detail)){
@@ -468,6 +459,7 @@ function installAid(key){
    const dice=one('#spark svg').cloneNode(true)
    random.prepend(dice)
    const near=button('',()=>{
+     help.open=true
      submit(true)
      panel.scrollIntoView({block:'center'})
      if(matchMedia('(pointer:fine)').matches)field.focus({preventScroll:true})
@@ -569,6 +561,7 @@ $('dismiss').onclick=()=>leave()
 $('chat-home').onclick=e=>{e.preventDefault();leave(true)}
 $('assistant-open').onclick=show
 one('#links a[href="#chat"]').onclick=e=>{e.preventDefault();show()}
+$('ask-about-orders').onclick=()=>launch('Explain the sample delivery check.')
 window.addEventListener('hashchange',()=>{if(location.hash==='#chat')show();else close()})
 function recent(){
  $('recent-list').replaceChildren()
@@ -581,6 +574,13 @@ function recent(){
  }
 }
 // Only compare literal details with earlier user text. A suggestion is still a suggestion.
+function noSpendRequest(prompt){
+ return /\b(?:no (?:added |extra )?(?:budget|expense|cost|spending|money)|without (?:a budget|spending|paying)|at (?:zero|no) cost|for free|zero[- ](?:budget|cost))\b|[$£€]\s?0(?![.,\d])/i.test(prompt)&&!/\b(?:deposits?|discounts?|prices?|charges?|paid|payments?|fees?)\b|[$£€]\s?[1-9]/i.test(prompt)
+}
+function addsCharge(text){
+ const s=text.replace(/\b(?:no|without|avoid|never ask for|do not ask for|don't offer) (?:an? |any )?(?:deposits?|fees?|discounts?|payments?)\b/gi,'')
+ return /[$£€]\s?(?:[1-9]\d*|0[.,]\d*[1-9])|\b[1-9]\d*\s?(?:dollars?|euros?|pounds?|% off)|\b(?:charg(?:e|ing) (?:for|clients|customers)|(?:deposit|payment|discount|fee|gift card|cash reward|paid ad|prize voucher)s?)\b/i.test(s)
+}
 function checkDetails(text,source){
  const key=s=>s.toLowerCase().replace(/\s/g,'')
  const items=text.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\.?)?|\b(?:1[0-2]|0?[1-9])\s*[ap]\.?m\b|[$£€]\s?\d+(?:[.,]\d+)?/gi)||[]
@@ -632,7 +632,10 @@ function switchTo(item){
    const {row,part}=line(pair.prompt)
    display(part,pair.text)
    if(pair.message)row.append(el('p','response-note',pair.message))
-   if(pair.text)actions(row,pair)
+   if(pair.check){
+     const key={'Team planner':'planner','File comparison':'batch','Sample delivery':'top','Product guide':'top'}[pair.check]
+     if(key)row.append(button(key==='planner'?'Change the team plan ↗':key==='batch'?'Open file checker ↗':pair.check==='Sample delivery'?'See sample delivery ↗':'Open homepage ↗',()=>visit(key)))
+   }else if(pair.text)actions(row,pair)
    else row.append(button('Retry',()=>launch(pair.prompt,null,true)))
  }
  if(item.pending){const {row,part}=line(item.pending);item.inFlight={row,part};part.textContent=item.preview||'Preparing a reply…'}
@@ -640,19 +643,23 @@ function switchTo(item){
  $('desk').classList.toggle('empty',empty)
  $('wipe').hidden=empty||item===running
  const ctx=item.ctx
- $('context-title').textContent=ctx?.title||'What’s on your mind?'
- $('context-copy').textContent=ctx?ctx.info+(ctx.detail?' The current example is attached in this tab.':''):'Try FMP with a small edge model running on your device. Ask a question, shape an idea or make a plan.'
+ $('context-title').textContent=ctx?.title||'What needs a second look?'
+ $('context-copy').textContent=ctx?ctx.info+(ctx.detail?' The current example is attached in this tab.':''):'Check a delivery, plan a handoff or bring a rough idea. FMP checks the details. The AI helps you put them into words.'
  $('starters').replaceChildren()
  if(ctx){
    const b=button(ctx.question,()=>launch(ctx.question,null,true))
    b.className='ctx-ask';$('starters').append(b)
- }else for(const i of [0,1,2,5]){
-   const [category,title,q]=scenes[i]
+ }else for(const [category,title,q] of [
+   ['Orders','Check the sample','Explain the sample delivery check.'],
+   ['Team','Can we split it?','Explain my current team plan.'],
+   ['Creative','Test an idea',scenes[0][2]],
+   ['FMP','How does it work?','What is FMP and what is Blood?']
+ ]){
    const b=button(title,()=>launch(q,null,true))
    b.prepend(el('small','',category));b.title=q
    $('starters').append(b)
  }
- input.placeholder=empty?'Ask anything, or paste a rough idea…':'Ask a follow-up…'
+ input.placeholder=empty?'What are you working on?':'Ask a follow-up…'
  recent();controls();scroll()
 }
 function launch(prompt='',ctx=null,reuse=false){
@@ -715,13 +722,15 @@ async function respond(item,question,standalone=false,action={}){
  if(item===current)switchTo(item)
  else{recent();controls()}
  const snapshot=item.ctx
+ let checked=''
  const context=[]
  if(/\b(fmp|first motion protocol|blood engine)\b/i.test(question))context.push(facts)
  if(snapshot&&!action.entered)context.push(snapshot.info)
  if(/\b(invitation|invite|announcement|flyer)\b/i.test(question))
    context.push('Write only the requested message. Keep the exact event name. Omit unknown times, locations and themes.')
+ const noSpend=!action.pair&&!action.explain&&noSpendRequest(question)
  const stream=text=>{
-   if(action.explain)return
+   if(action.explain||noSpend)return
    item.preview=text
    if(item.aid)item.aid.reply.textContent=text
    if(item!==current)return
@@ -732,12 +741,17 @@ async function respond(item,question,standalone=false,action={}){
  const done=(text,message,cells)=>{
    running=null;item.pending='';item.preview='';delete item.inFlight
    if(text&&action.explain)text=action.explain(text)
-   if(text)message=[message,checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
+   if(text&&checked)message=[message,'FMP check · '+checked].filter(Boolean).join(' · ')
+   if(text&&!checked&&noSpend&&addsCharge(text)){
+     text='FMP flagged a possible cost in the draft and held it back. What can you use for free? Try naming a resource you already have, such as a mailing list.'
+     message='No-budget check'
+   }
+   if(text&&!checked)message=[message,checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
    if(action.pair&&cells){
      if(item.aid&&action.finish(cells))item.ctx=contextFor('blood')
      else message='The comparison changed. Use both ideas to apply this suggestion.'
    }
-   const pair={prompt:question,text:text||'',message,sample:standalone,cells}
+   const pair={prompt:question,text:text||'',message,sample:standalone,cells,check:checked}
    item.pairs.push(pair)
    if(item.aid){
      const {field,reply,status}=item.aid
@@ -753,6 +767,37 @@ async function respond(item,question,standalone=false,action={}){
     switchTo(item)
    }else controls()
  }
+ // Send advisory guidance, never file rows, to the local text model.
+ const cue=await window.fmpIntake?.(question).catch(()=>null)
+ if(running!==item||item.pending!==question)return
+ if(!action.entered&&!action.pair&&!action.explain&&!snapshot){
+   const ask=question.trim().toLowerCase()
+   const last=item.pairs.at(-1)?.check
+   const follow=/^(now|and now|what about now|check again|recheck|is it fixed|what changed|what about after the fix)[?!. ]*$/.test(ask)
+   const answer=(source,text)=>{checked=source;done(text,'')}
+   if((cue?.startsWith('FMP is a skill')&&ask.length<100)||/^(what is (fmp|blood)|how does fmp work)[?!. ]*$/.test(ask)){
+     answer('Product guide',cue?.startsWith('FMP is a skill')?cue:facts)
+     return
+   }
+   if(/^(explain|check|show|what|why|how|which|is|did|are|can|tell|do)\b.*\b(sample delivery|sample order[s]?|delivery example|order example)\b/.test(ask)||(follow&&last==='Sample delivery')){
+     if(!$('ticket-report').textContent)$('ticket-scan').click()
+     const report=$('ticket-report')
+     if(report.dataset.state==='clear')answer('Sample delivery','All four sample orders match the corrected records. Each appears once, with the right version and dock. Your own files were left alone.')
+     else if(report.dataset.state==='issues')answer('Sample delivery','Four rows came back, but order #003 appears twice and #004 is missing. Order #001 uses an old record and #002 has the wrong dock. Ask for the missing record and confirm which duplicate to keep. Use “Fix & recheck” on the sample to see the corrected result.')
+     else answer('Sample delivery','The sample check did not finish. Open Check files and run the example again.')
+     return
+   }
+   if(/^(explain|check|show|what|why|how|which|is|did|are|can|tell|do)\b.*\b(my (current )?(csvs?|orders?|files|delivery)|latest file check|file results?)\b/.test(ask)||(follow&&last==='File comparison')){
+     const a=toolHelp.batch.state()
+     answer('File comparison',a.kind==='pass'||a.kind==='review'?a.summary:'Open Check files, enter the expected and returned records, then select Compare files. I can explain the checked result once it’s ready.')
+     return
+   }
+   if(/^(explain|show|read|what|why|how)\b.*\b(my current team plan|team planner|my team plan|planner result)\b/.test(ask)||(follow&&last==='Team planner')){
+     answer('Team planner',$('job-times').hidden?'The planner is unavailable. I can’t confirm the timing.':[$('team-choice').textContent+'.',$('team-why').textContent,$('team-gain').textContent+'. This is an estimate. No agents have started.'].join(' '))
+     return
+   }
+ }
+ if(cue&&cue.startsWith('FMP entry'))context.push('Planning guidance only. '+cue.slice(0,420))
  if(action.entered&&item.aid?.key==='angles'){
    try{
      const plan=await window.fmpPlan(question)
@@ -766,6 +811,10 @@ async function respond(item,question,standalone=false,action={}){
      if(plan.scope==='explore'&&plan.domain!=='general')context.push('Consider silently: '+plan.question)
    }catch{}
  }
+ if(noSpend){
+   for(let i=0;i<context.length;i++)context[i]=context[i].replace(/Show one sample at the intended price\. Separate interest from allowed, refundable paid orders\./gi,'Show a sample for free. Count real requests to try it.')
+   context.unshift('Use existing resources only. Every step must cost zero. Use free actions such as asking existing contacts, collecting replies or scheduling trials. Count actual requests. No gift cards, fees, discounts, rewards or payments.')
+ }
  const detail=snapshot?.detail&&!action.entered&&!action.pair?'Reference from the current tool:\n'+snapshot.detail+'\n\nQuestion: ':''
  if(running!==item||item.pending!==question)return
  const request=action.entered?(item.aid?.key==='angles'?'Show me one concrete, surprising way to bring this idea to life in two sentences. Keep the details. ':'Turn this into a clear, usable brief. ')+question:detail+question
@@ -777,7 +826,7 @@ function power({state,percent=0,label,auto,mode}){
  const mb=mode==='Quick'?'245':'745'
  const caption=state==='idle'?'On demand · ~'+mb+' MB':state==='error'?'Unavailable · Retry by sending':state==='ready'?'Ready on this device':label||mode
  $('start-label').textContent=$('ai-state').textContent=caption
- $('mini-state').textContent=loading?(percent?percent+'%':'~'+mb+' MB'):state==='thinking'?'Writing…':state==='ready'?'Ready':state==='error'?'Retry':'On demand'
+ $('mini-state').textContent=loading?(percent?percent+'%':'~'+mb+' MB'):state==='thinking'?'Writing…':state==='ready'?'Ready':state==='error'?'Retry':'Experimental'
  $('guide').dataset.power=state
  $('companion').dataset.power=state
  one('.runner').dataset.power=state
@@ -817,7 +866,7 @@ if(window.ResizeObserver){
  observer.observe(runner)
 }
 Object.keys(cases).forEach(installAid)
-protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.repo-steps,.install .primary,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
+protectedAreas=[...document.querySelectorAll('.aid-panel,.aid-near,.tool textarea,.tool input,.tool .actions,.repo-steps,.install .primary,.ticket-actions,.launch-mode,#pick-ending,.draft-tools,#preview-tools,#lens-buttons,.questions > details,footer a,footer button')]
 if(window.ResizeObserver){
  const refresh=new ResizeObserver(positionChip)
  document.querySelectorAll('.aid-panel,.tool').forEach(p=>refresh.observe(p))

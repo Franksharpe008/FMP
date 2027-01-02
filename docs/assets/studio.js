@@ -42,8 +42,8 @@ const note=$('blood-note'), paper=$('paper'), tools=document.querySelector('.dra
 let generation=0,lens=0,domain='general',plan,worker,loaded=false,busy=false,active=null,history=[],timer,pending,cacheHint=false
 let asking=null, queued=false, powerState='idle', pct=0
 const idleMode=()=>size.value==='detail'?'Detailed':'Quick'
-let auto=true
-try{auto=localStorage.getItem('fmp.autoload')!=='off'}catch{}
+let auto=false
+try{auto=localStorage.getItem('fmp.autoload')==='on'}catch{}
 function power(state,percent=0,label=''){
  powerState=state;pct=percent
  const info={state,percent,label,auto,mode:idleMode(),drafting:busy,chat:!!asking}
@@ -375,7 +375,7 @@ function rollback(msg,bad=true){
 }
 function guard(ms=90000){
  clearTimeout(timer)
- timer=setTimeout(()=>rollback('This took too long. Your work is safe. Retry or use FMP alone.'),ms)
+ timer=setTimeout(()=>rollback('This took too long. Your work is safe. Retry or get ideas without AI.'),ms)
 }
 $('stop').onclick=()=>rollback('Stopped. Your last complete draft and brief are unchanged.',false)
 $('erase').onclick=async()=>{
@@ -403,7 +403,7 @@ function startWorker(){
  try{
    guard()
    power('loading',0,'Preparing '+idleMode()+' AI')
-   const current=new Worker('assets/studio-worker.js?v=55',{type:'module'})
+   const current=new Worker('assets/studio-worker.js?v=31',{type:'module'})
    worker=current
    current.onmessage=event=>{if(worker===current)receive(event)}
    current.onerror=()=>{if(worker===current)rollback('This browser couldn’t start the AI. Use the built-in tools or retry.')}
@@ -485,7 +485,7 @@ function receive({data:d}){
    break
  }
  case 'failed':
-   rollback(({network:'Couldn’t load the model files. Check your connection or use FMP alone.',integrity:'A file failed verification. Retry to fetch a clean copy.',length:'The draft is too long for this model. Shorten the brief or revision.',short:'A line ran past the limit. Try a shorter request.',empty:'The model returned an empty line. Try again.'})[d.why]||'Couldn’t run the model on this device. Close other tabs or use FMP alone.')
+   rollback(({network:'Couldn’t load the model files. Check your connection or get ideas without AI.',integrity:'A file failed verification. Retry to fetch a clean copy.',length:'The draft is too long for this model. Shorten the brief or revision.',short:'A line ran past the limit. Try a shorter request.',empty:'The model returned an empty line. Try again.'})[d.why]||'Couldn’t run the model on this device. Close other tabs or get ideas without AI.')
  }
 }
 $('draft-form').onsubmit=async e=>{

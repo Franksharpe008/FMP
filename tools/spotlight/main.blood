@@ -1,5 +1,5 @@
 // First Motion Protocol · Frank Sharpe · MIT
-// Run from tools/spotlight. Only the marked region in the static homepage is generated.
+// Run from tools/spotlight. Only the marked content in the static homepage is generated.
 namespace spotlight
 
 fn dial() -> str {
@@ -14,13 +14,32 @@ fn dial() -> str {
 fn actions() -> str {
     let links=""
     for (tool,label,summary) in [
-        ("blood","Compare ideas","Check two ideas for the same underlying pattern."),
-        ("studio","Open draft editor","Lock your favorite lines and rewrite the rest."),
-        ("ideas","Try an example","Pick a working example and adapt it to your project.")
+        ("blood","Compare ideas","Blood flags repeated actions, even when you swap the props."),
+        ("studio","Open draft editor","Lock a line so the next draft keeps it word for word."),
+        ("ideas","Try an example","See how a small test can help you decide what to do next.")
     ] {
         links.push("<a data-step=\"${summary}\" href=\"#${tool}\">${label}<svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a>")
     }
     "<div class=\"stage-actions\">${links}</div>"
+}
+
+fn tabs() -> str {
+    let html=""
+    for (key,label) in [
+        ("angles","Explore an idea"),("studio","Draft editor"),
+        ("blood","Compare ideas"),("teach","Clean a list"),("batch","Compare CSVs")
+    ] {
+        let active=if key=="angles" {"true"} else {"false"}
+        html.push("<button id=\"${key}-tab\" type=\"button\" aria-controls=\"${key}\" aria-pressed=\"${active}\">${label}</button>")
+    }
+    html
+}
+
+test "start on the live idea tool with one selected tab" {
+    let tools=tabs()
+    assert tools.starts_with("<button id=\"angles-tab\"")
+    assert tools.split("aria-pressed=\"true\"").len()==2
+    assert tools.split("aria-controls=").len()==6
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
@@ -36,6 +55,15 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             if !page.contains("id=\"${name}\"") {fail std.Malformed {at:0}}
         }
         let fragment="${top}\n      ${dial()}\n      ${actions()}\n      ${end}"
-        std.sys.write_text(path,"${left[0]}${fragment}${right[1]}")?
+        let updated="${left[0]}${fragment}${right[1]}"
+        let before="<!-- tool tabs -->"
+        let after="<!-- end tool tabs -->"
+        let prefix=updated.split(before)
+        let suffix=updated.split(after)
+        if prefix.len()!=2 || suffix.len()!=2 || !prefix[1].contains(after) {fail std.Malformed {at:0}}
+        for name in ["angles","studio","blood","teach","batch"] {
+            if !page.contains("id=\"${name}\"") {fail std.Malformed {at:0}}
+        }
+        std.sys.write_text(path,"${prefix[0]}${before}\n      ${tabs()}\n      ${after}${suffix[1]}")?
     }
 }

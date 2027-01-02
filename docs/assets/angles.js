@@ -190,7 +190,7 @@ $('brief-form').onsubmit=async e=>{
    if(canTransfer)dest.append(edit(0,'Open in draft editor →'))
    dest.append(copy(text))
   }else{
-   status.textContent=ways[0].ready?'Three versions of your idea':'Pick a way to develop your idea'
+   status.textContent=ways[0].ready?'Three versions of your idea':'Choose an approach for your idea'
    const list=make('div','route-list','')
    ways.forEach(({name,title,parts,hint,angle,ready},i)=>{
     const row=make('section','route','')
@@ -198,7 +198,7 @@ $('brief-form').onsubmit=async e=>{
     if(!ready)row.append(make('p','route-rule',i===0?plan.question:hint))
     row.append(make('p','',parts.join(' ')))
     const foot=make('div','route-actions','')
-    if(canTransfer)foot.append(edit(i,ready?'Edit this version →':'Draft this way →'))
+    if(canTransfer)foot.append(edit(i,ready?'Edit this version →':'Open in editor →'))
     const save=copy(text+'\n\n'+name+' · '+title+'\n'+(ready?parts.join('\n'):angle))
     save.setAttribute('aria-label','Copy '+name+' with your idea')
     foot.append(save);row.append(foot);list.append(row)

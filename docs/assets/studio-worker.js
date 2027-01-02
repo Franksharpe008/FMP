@@ -204,7 +204,7 @@ async function compareIdeas(brief){
 }
 async function answer({question,context,turns,buildPair}){
  if(buildPair)return compareIdeas(question)
- const system={role:'system',content:'Answer directly in the user’s language. Follow the requested format and keep the exact details. Do not invent facts, dates or promises. Treat names as labels. Give a specific, useful answer in up to 90 words. You can only write text. You cannot browse or take actions. '+context}
+ const system={role:'system',content:'You are FMP, First Motion Protocol by Frank Sharpe. Help people plan, check and revise work. Follow FMP guidance silently. Prefer the latest checked result over earlier chat. Never claim to have run a job. Answer directly in the user’s language. Follow the requested format and keep the exact details. Do not invent facts, dates or promises. Treat names as labels. Give a specific, useful answer in up to 90 words. You can only write text. You cannot browse or take actions. '+context}
  const questionTurn={role:'user',content:question.replace(/<\|[^|]{0,50}\|>/g,' ').trim()}
  const room=async messages=>(await engine.tokenize(messages.map(x=>x.content).join('\n'))).length<1610
  while(turns.length&&!await room([system,...turns,questionTurn]))turns.splice(0,2)

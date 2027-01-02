@@ -83,3 +83,109 @@
  header #links a,header.wrap .button{white-space:nowrap}
  header.wrap .button.small{margin-left:15px;padding-inline:12px;gap:8px;font-size:14px}
 }
+/* First visit: start with a real check. */
+.hero .intro h1{font-size:clamp(46px,5.25vw,76px);letter-spacing:-.056em;word-spacing:0;margin:22px 0;line-height:1.015}
+.hero .intro>p{font-size:clamp(17px,1.43vw,21px);max-width:26em;text-wrap:pretty}
+.hero .intro>p strong{color:var(--ink);font-weight:645}
+.dispatch-trial{margin:28px 0 18px;padding:22px 24px 24px;border:1px solid #ccd1d1;border-radius:16px;background:white;box-shadow:0 14px 32px -26px #14191d70;max-width:506px}
+.sample-tag{display:flex;align-items:center;gap:9px;text-transform:uppercase;letter-spacing:.09em;font-size:12px;font-weight:660;color:var(--deep)}
+.sample-tag:before{content:"";display:block;width:24px;height:12px;transform:skew(-20deg);background:repeating-linear-gradient(90deg,var(--orange) 0 3px,transparent 3px 5px,var(--orange) 5px 6px,transparent 6px 9px)}
+.dispatch-trial h2{font-size:clamp(21px,1.89vw,27px);font-weight:615;letter-spacing:-.041em;margin:12px 0 19px;line-height:1.15}
+.ticket-actions{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap}
+.ticket-actions .button{font-size:16px;min-height:48px;padding-inline:18px;gap:15px}
+.ticket-actions .link{font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:.19em}
+#ticket-report:not(:empty){border-top:1px dashed #c0c9c9;padding-block:13px 18px}
+#ticket-report strong{display:block;font-weight:620;color:var(--deep)}
+#ticket-report[data-state=clear] strong{color:var(--green)}
+#ticket-report[data-state=clear] strong:before{content:'✓ ';font-weight:700}
+#ticket-report ul{padding:0;margin:9px 0 0;display:grid;grid-template-columns:1fr 1fr;list-style:none;gap:8px 12px}
+#ticket-report li{display:flex;gap:8px;font-size:14px;align-items:baseline;line-height:1.25}
+#ticket-report b{font:12px/1.25 var(--mono);color:var(--mute)}
+#ticket-scan:hover svg{transform:translateX(3px)}
+#ideas .eyebrow{color:var(--deep)}
+#ideas h2{font-size:clamp(38px,4.1vw,63px);margin:18px 0}
+#ideas .scene-pick>p{max-width:42ch}
+#ideas .scene-pick,#ideas .examples-side{min-width:0}
+#ideas #scene-options{display:flex;gap:7px;max-width:none;margin:0 0 20px}
+#ideas #scene-options button{font-size:14px;padding:8px 12px}
+#ideas .composer{margin-top:21px}
+#ideas .composer .seed-label{display:block;font-size:15px;font-weight:650;letter-spacing:-.01em;margin:0 0 9px}
+#ideas .launch-mode{flex-wrap:wrap;align-items:center;font-size:14px;gap:7px 16px;color:var(--mute);margin:12px 0}
+#ideas .launch-mode button{min-height:36px;padding:0;text-decoration:underline;text-underline-offset:3px;border-radius:2px;color:var(--deep)}
+#ideas .launch-mode button:hover{background:none;color:var(--ink)}
+#studio .draft-why{max-width:66ch;margin:0 0 24px;text-wrap:pretty}
+#studio .draft-why strong{font-weight:600;color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes reveal-ticket{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+ #ticket-report strong,#ticket-report li{animation:reveal-ticket .36s cubic-bezier(.18,.7,.35,1) both}
+ #ticket-report li:nth-child(2){animation-delay:.07s}
+ #ticket-report li:nth-child(3){animation-delay:.14s}
+ #ticket-report li:nth-child(4){animation-delay:.21s}
+ #ticket-scan svg{transition:transform .18s}
+}
+@media(max-width:1090px){
+ .dispatch-trial{padding:18px}
+ .ticket-actions{gap:12px 15px}
+ .ticket-actions .button{font-size:14px;padding-inline:13px;gap:9px}
+ .ticket-actions .link{font-size:14px}
+ #ticket-report ul{grid-template-columns:1fr}
+}
+@media(min-width:761px) and (max-width:910px){
+ .hero .intro h1{font-size:4.92vw}
+ .ticket-actions .button{padding-inline:10px}
+ .ticket-actions .link{font-size:13px}
+}
+@media(max-width:760px){
+ .hero .intro h1{font-size:clamp(35px,10.7vw,65px);margin:20px 0 16px}
+ .hero .intro>p{font-size:17px}
+ .dispatch-trial{margin:19px 0 14px}
+ .dispatch-trial h2{font-size:clamp(19px,5.5vw,24px);margin:10px 0 16px;text-wrap:pretty}
+ .intro .edge-note{font-size:13px}
+ #ideas .launch-mode{font-size:13px;gap:3px 12px}
+ #ideas .launch-mode button{font-size:13px}
+ #ideas #scene-options{margin-top:5px}
+}
+@media(max-width:395px){
+ .dispatch-trial{padding:16px 13px}
+ .ticket-actions{gap:8px 13px}
+ .ticket-actions .button{padding-inline:11px;font-size:14px;min-height:43px}
+ .ticket-actions .link{font-size:13px}
+ #ideas .launchline .button{padding:0 9px;font-size:13px}
+}
+@media(max-width:353px){.ticket-actions svg{display:none}.ticket-actions .button{font-size:13px;padding-inline:10px}}
+/* FMP Studio shares the homepage's Blood light renderer and graphite finish. */
+#ask-about-orders{font-size:14px;display:block;margin:16px 0 0;color:var(--deep)}
+.optional-help{border:0;margin:18px 0 0}
+.optional-help>summary{width:fit-content;font-size:14px;font-weight:610;cursor:pointer;padding:8px 0;line-height:1.45;color:var(--deep)}
+.optional-help>summary:after{content:none}
+.install .optional-help>summary{color:#ffab80}
+.optional-help>.aid-panel{margin:6px 0 0}
+#guide .guide-head{background:#14191d;color:#fafafa;border-color:#32383d}
+#guide .guide-head h2 span,#guide #chat-mode{color:#ff946b}
+#guide .guide-head button{color:#fff}
+#guide .guide-head button:hover,#guide #chat-mode option{background:#31383f}
+#guide #fresh-chat{border-color:#525d64}
+#guide #rail{background:#eff1ef}
+#guide #rail button:hover,#guide #rail button[aria-current=true]{background:#fff;color:var(--deep)}
+#desk.empty{background:radial-gradient(ellipse at 50% -20%,#ff76342b,transparent 68%),var(--paper)}
+#studio-pulse{isolation:isolate;width:min(400px,96%);height:clamp(86px,15vh,160px);position:relative;display:grid;place-items:center;margin:0 auto 17px;border-radius:24px;background:radial-gradient(ellipse at 45% 30%,#38332e,transparent 82%),#151a1d;box-shadow:0 16px 30px -20px #151d25ad;overflow:hidden}
+#studio-pulse canvas{position:absolute;inset:0;width:100%;height:100%}
+#studio-pulse:has(canvas:not([hidden])) img{opacity:0}
+#studio-pulse img{filter:drop-shadow(0 1px 15px #ff5215ab)}
+#welcome .power-line{color:var(--deep);font-weight:640;font-size:12px;letter-spacing:.105em;text-transform:uppercase}
+#guide #welcome{padding-block:16px 14px}
+#guide #welcome h3{font-size:clamp(34px,4vw,58px);letter-spacing:-.055em;line-height:1.02;margin:14px 0}
+#guide #welcome p{max-width:48ch;line-height:1.45;color:var(--mute);text-wrap:pretty;margin:auto}
+#guide #ask-form{border:1px solid #c6ccc9;box-shadow:0 10px 24px -16px #18282f42}
+#guide #ask-form:focus-within{border-color:#ee602b;box-shadow:0 0 0 3px #ff5c2a1a}
+#guide #starters button{position:relative;line-height:1.32;border-radius:13px;background:white;font-weight:580;color:var(--ink);padding:14px 12px}
+#guide #starters button:hover{border-color:#ff6a3f;background:#fff9f4}
+#guide #starters button small{font-size:11px;letter-spacing:.07em;color:var(--deep)}
+#guide .from-you{background:#20272c;color:white}
+#guide .response-note{color:#78462e}
+#guide .from-fmp>button{margin-top:10px;color:var(--deep);font-size:15px}
+@media(max-width:900px){#guide #studio-pulse{width:min(310px,92%);height:104px}#guide #welcome p{font-size:15px}#guide .empty #starters{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0;gap:8px}#guide #starters button{padding:9px 11px;font-size:14px}}
+@media(max-height:700px){#guide #studio-pulse{height:65px;width:195px;margin-bottom:9px}#guide #welcome{padding-block:10px 0}#guide #welcome h3{font-size:29px;margin:8px auto}#guide #welcome p{font-size:14px}#guide #starters{margin-bottom:4px}}
+@media(max-height:530px){#guide #studio-pulse,#guide .power-line{display:none}}
+
+#guide #chat-home{color:#fff}

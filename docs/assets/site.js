@@ -196,6 +196,46 @@ const fixture=['id,run,value,keep\n001,R2,Dock 3,false\n002,R2,Dock 4,true\n003,
   'id,run,value\n001,R1,Dock 3\n002,R2,Dock 9\n003,R2,Dock 2\n003,R2,Dock 2',
   'id,run,value\n003,R2,Dock 2\n004,R2,Dock 5\n002,R2,Dock 4\n001,R2,Dock 3']
 const meanings={duplicate:'Repeated return. Identify the valid result.',missing:'No return. Check the original job.',stale:'Run does not match. Get the current result.',wrong:'Value changed. Check the expected value.',protected:'A protected value changed. Review the exception.',unexpected:'No expected ID. Check case and spelling.'}
+// Use the full file checker's inputs and both of its reconciliation passes.
+// The small example never touches a visitor's files or draft.
+function startOrderCheck(){
+ const output=byId('ticket-report'),button=byId('ticket-scan')
+ let phase=0
+ button.onclick=()=>{
+   const next=(phase+1)%3
+   const view=document.createDocumentFragment()
+   if(next){
+     try{
+       const expected=FMPBatch.parseCSV(fixture[0],'expected')
+       const returned=FMPBatch.parseCSV(fixture[next],'returned')
+       const result=FMPBatch.reconcile({expected,returned},window.fmpCheckRuns)
+       const labels={duplicate:'Listed twice',missing:'Missing',stale:'Old delivery record',protected:'Wrong dock'}
+       const title=document.createElement('strong')
+       title.textContent=result.findings.length?result.findings.length+' issues to fix':'All '+result.expected+' orders now match.'
+       view.append(title)
+       if(result.findings.length){
+         const list=document.createElement('ul')
+         for(const [reason,id] of result.findings){
+           const item=document.createElement('li'),ticket=document.createElement('b')
+           ticket.textContent='#'+id
+           item.append(ticket,labels[reason]||meanings[reason])
+           list.append(item)
+         }
+         view.append(list)
+       }
+     }catch{
+       output.textContent='Unable to check the example. Try again or open the file checker.'
+       return
+     }
+   }
+   byId('ask-about-orders').hidden=!next
+   phase=next
+   output.replaceChildren(view)
+   output.dataset.state=['start','issues','clear'][phase]
+   button.firstElementChild.textContent=['Check the orders','Fix & recheck','Try again'][phase]
+ }
+}
+startOrderCheck()
 let report=null,previous=null,activeFixture=fixture
 const originals=new Map(),pending=new Map()
 function resetBatch(){
@@ -254,7 +294,7 @@ function checkBatch(scroll=true){
   try{
     const expected=FMPBatch.parseCSV(originals.get(ref)??ref.value,'expected')
     const returned=FMPBatch.parseCSV(originals.get(got)??got.value,'returned')
-    report=FMPBatch.reconcile({expected,returned})
+    report=FMPBatch.reconcile({expected,returned},window.fmpCheckRuns)
     const count=report.findings.length
     const next=new Set(report.findings.map(row=>JSON.stringify(row)))
     let delta=''

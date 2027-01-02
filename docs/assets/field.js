@@ -25,11 +25,34 @@
     form.hidden = true
     notice.hidden = false
   }
-  async function start() {
-    const http = await fetch('assets/schedule.wasm?v=29')
-    if (!http.ok) throw new Error('Planner unavailable')
-    const {instance:{exports:engine}} = await WebAssembly.instantiate(await http.arrayBuffer())
+  // Run dev.29's Blood intake before model prompts, using its local WASM buffers.
+  const loaded=fetch('assets/schedule.wasm?v=31').then(async http=>{
+    if(!http.ok)throw new Error('FMP offline')
+    const {instance:{exports:engine}}=await WebAssembly.instantiate(await http.arrayBuffer())
     engine.__wasm_call_ctors?.()
+    return engine
+  }).catch(()=>null)
+  window.fmpIntake=async question=>{
+    const engine=await loaded
+    if(!engine?.chat_guide)return null
+    const bytes=new TextEncoder().encode(question)
+    if(!bytes.length||bytes.length>4096)return null
+    const size=Math.max(16,bytes.length),capacity=16384
+    const src=engine.blood_alloc(size,16)>>>0
+    if(!src)return null
+    try{
+      const dst=engine.blood_alloc(capacity,16)>>>0
+      if(!dst)return null
+      try{
+        new Uint8Array(engine.memory.buffer,src,bytes.length).set(bytes)
+        const n=engine.chat_guide(src,bytes.length,dst,capacity)
+        return n<0||n>capacity?null:new TextDecoder().decode(new Uint8Array(engine.memory.buffer,dst,n))
+      }finally{engine.blood_free(dst,capacity)}
+    }finally{engine.blood_free(src,size)}
+  }
+  async function start() {
+    const engine = await loaded
+    if(!engine)return unavailable()
     const refresh = () => {
       const [a,b,c] = [workA, workB, trade].map(input => {
         input.nextElementSibling.textContent = input.value + ' min'

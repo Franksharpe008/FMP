@@ -6,9 +6,13 @@
 
 If FMP helps you, use **Star** at the top of this page to save the project for later.
 
-**FMP is an open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood) by Frank Sharpe.** Keep the parts of a draft you care about. Find out when two agents can work at once. Catch a missing check before the next person takes over.
+**Catch errors before they ship.** FMP is an open-source skill by Frank Sharpe that helps AI agents divide work, check results and carry decisions into the next session. [Blood](https://github.com/anomalyco/blood) is the programming language behind FMP’s checking engine. The engine comes with FMP.
 
-[**Try AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Plan a handoff**](https://franksharpe008.github.io/FMP/#planner) · [**Compare ideas**](https://franksharpe008.github.io/FMP/#blood) · [**Bring Frank a problem**](https://www.linkedin.com/in/therelentlessconnoisseur/)
+[AI Studio](https://franksharpe008.github.io/FMP/#chat) uses FMP’s Blood engine to guide each request. Ask about the sample delivery to get the actual check results. For open questions, an optional on-device model suggests ideas that still need your review.
+
+[**Check a sample delivery**](https://franksharpe008.github.io/FMP/) · [**Check your files**](https://franksharpe008.github.io/FMP/#batch) · [**Plan a handoff**](https://franksharpe008.github.io/FMP/#planner) · [**Develop an idea**](https://franksharpe008.github.io/FMP/#ideas) · [**Work with Frank**](https://www.linkedin.com/in/therelentlessconnoisseur/)
+
+Four orders went out. Four records came back. One order is missing and another appears twice. Run the sample check to find all four issues, then fix the sample and recheck. The browser tools work without installing FMP.
 
 [**Coordination performance**](BENCHMARKS.md#six-workers-on-the-blood-work-board) · FMP’s development build finished first in **46 of 46 paired coordination trials** against Superpowers’ helpers, with a **1.65× median speed ratio**. Six workers on one Mac received the same edits in advance. Both sides returned matching results.
 
@@ -26,11 +30,11 @@ So I built FMP. When my wife asked what I wanted to do for my birthday, I told h
 
 ## Keep the opening. Change the ending.
 
-Bring a real question to [AI Studio](https://franksharpe008.github.io/FMP/#chat). Type or tap the mic. Press Send while speaking to finish and send in one tap. Tap the square to edit first, or Cancel to keep your earlier text. Ask a follow-up, copy the answer or turn it into a brief. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
+Bring a real question to [AI Studio (experimental)](https://franksharpe008.github.io/FMP/#chat). Type or tap the mic. Press Send while speaking to finish and send in one tap. Tap the square to edit first, or Cancel to keep your earlier text. Ask a follow-up, copy the answer or turn it into a brief. [Try a few examples](https://franksharpe008.github.io/FMP/#ideas) for work, creative projects and everyday life.
 
 Try [Explore an idea](https://franksharpe008.github.io/FMP/#angles). Say your idea once and press Send. FMP fills the form and shows three directions. Choose **Ask only** for follow-ups, or **Explore reply** to put an answer back into the tool.
 
-In [Compare ideas](https://franksharpe008.github.io/FMP/#blood), tell FMP what to compare. **Build two ideas** drafts both versions, then Blood checks them. You can edit any field and run the check again. [Find a method](https://franksharpe008.github.io/FMP/#teach) and [Check two CSVs](https://franksharpe008.github.io/FMP/#batch) offer shuffled practice sets and help with your own examples. The CSV checker shares a summary with the assistant. Uploaded rows stay in the checker.
+In [Compare ideas](https://franksharpe008.github.io/FMP/#blood), tell FMP what to compare. **Build two ideas** drafts both versions, then Blood checks them. You can edit any field and run the check again. [Clean a list](https://franksharpe008.github.io/FMP/#teach) and [Compare CSVs](https://franksharpe008.github.io/FMP/#batch) offer shuffled practice sets and help with your own examples. The CSV checker shares a summary with the assistant. Uploaded rows stay in the checker.
 
 This is one live example of FMP with a small edge model running in your browser. The full skill works with your own agent and its tools, including handoffs and checks across sessions.
 
@@ -40,7 +44,7 @@ In the [draft editor](https://franksharpe008.github.io/FMP/#studio) you can work
 2. Change a line yourself and lock it. Ask for a different ending. The locked line stays exactly as you left it.
 3. Read the new take. Blood checks the unlocked parts for repeated wording. Copy the draft, save it as text or go back to the previous take.
 
-On eligible connections, Quick (about 245 MB) and voice (about 36 MB) load in the background on first use. The mic only listens when you tap it. Your browser transcribes up to 45 seconds at a time on your device. Stop loading from the FMP chip or turn off auto-load in AI Studio. Detailed is optional and downloads about 745 MB. Reloading clears your chats and drafts. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
+Quick (about 245 MB) and voice (about 36 MB) load when you use them unless you enable Auto-load in AI Studio. The mic only listens when you tap it. Your browser transcribes up to 45 seconds at a time on your device. Stop loading from the FMP chip or turn off auto-load in AI Studio. Detailed is optional and downloads about 745 MB. Reloading clears your chats and drafts. A small model can repeat itself or miss details. Check the result. [Explore an idea without a model](https://franksharpe008.github.io/FMP/#angles) at any time.
 
 ## Five seconds. One bakery. No moon, no clock, no loaf of bread.
 
@@ -128,8 +132,8 @@ Restart the app and start a new chat. The installer reports what it found. [Chec
 | --- | --- |
 | How could a song feel different if one sound disappeared? | [Explore a creative direction](https://franksharpe008.github.io/FMP/#lab) |
 | Does my second idea actually change what happens? | [Compare ideas with Blood](https://franksharpe008.github.io/FMP/#blood) |
-| Will this correction hold up on new examples? | [Find a method](https://franksharpe008.github.io/FMP/#teach) · [Evidence and reuse](package/skills/fmp/references/evidence.md) |
-| Did every order come back exactly once? | [Check two CSVs](https://franksharpe008.github.io/FMP/#batch) · [Roll Call](package/skills/fmp/companions/roll-call/GUIDE.md) |
+| Will this correction hold up on new examples? | [Clean a list](https://franksharpe008.github.io/FMP/#teach) · [Evidence and reuse](package/skills/fmp/references/evidence.md) |
+| Did every order come back exactly once? | [Compare CSVs](https://franksharpe008.github.io/FMP/#batch) · [Roll Call](package/skills/fmp/companions/roll-call/GUIDE.md) |
 | Did a price change break a promise on an invoice? | [Scratch That](package/skills/fmp/companions/scratch-that/GUIDE.md) |
 | Can the next agent pick up where I left off? | [Project continuity](package/skills/fmp/references/continuity.md) · [Handoffs](package/skills/fmp/references/exchange.md) |
 | Can I repair a bug, plan a shift or split work across agents? | [Development](package/skills/fmp/references/development.md) · [Scheduling](package/skills/fmp/references/shift.md) · [Team checks](package/skills/fmp/references/team.md) |

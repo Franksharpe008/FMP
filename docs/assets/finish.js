@@ -4,8 +4,8 @@
  const reduce=matchMedia('(prefers-reduced-motion: reduce)')
  const section=document.getElementById('support')
  if(!section)return
- function loop(){
-   const canvas=document.getElementById('join-light')
+ function loop(id){
+   const canvas=document.getElementById(id)
    const render=window.fmpMotion?.footer,ctx=canvas?.getContext('2d')
    if(!ctx||!render||!window.IntersectionObserver||!window.ResizeObserver)return
    let frame=0,last=0,elapsed=0,visible=false,paused=false,w=0,h=0
@@ -25,6 +25,7 @@
      last=0
      if(reduce.matches){canvas.hidden=true;return}
      if(!visible||document.hidden||document.getElementById('first-light').open)return
+     if(document.getElementById('guide').open!==(id==='studio-light'))return
      if(paused)paint()
      else frame=requestAnimationFrame(draw)
    }
@@ -40,9 +41,11 @@
    window.addEventListener('fmp-motion',event=>{paused=!event.detail;sync()})
    document.addEventListener('visibilitychange',sync)
    reduce.addEventListener('change',sync)
+   new MutationObserver(sync).observe(document.getElementById('guide'),{attributes:true,attributeFilter:['open']})
    new MutationObserver(sync).observe(document.getElementById('first-light'),{attributes:true,attributeFilter:['open']})
  }
- loop()
+ loop('join-light')
+ loop('studio-light')
  if(!section.animate)return
  const reveals=new Map()
  for(const panel of section.querySelectorAll('.questions > details')){

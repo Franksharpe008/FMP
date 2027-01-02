@@ -1,0 +1,32 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// Reuse the agent's intake. The page owns the UI and any user-approved actions.
+namespace agent
+
+fn studio_guidance(input:str) -> str {
+    let t=words(input)
+    if opted_out(t) {return ""}
+    if any_word(t,"what is fmp|what does fmp do|how does fmp work|what is blood|what does blood do|what is first motion protocol|what is the blood engine") {
+        return "FMP is a skill for AI agents. It helps them decide who can work at the same time and check the result before handing it over. Blood is the programming language behind the checking engine. Try the order check here. Four records can hide a missing order if another was counted twice."
+    }
+    automatic(input)
+}
+
+@export("chat_guide")
+pub fn chat_guide(raw:[u8], mut output:[u8]) -> i32 {
+    if raw.len()>4096 {return -1}
+    try {
+        let text=std.text.from_utf8_slice(raw)?
+        let advice=studio_guidance(text)
+        let data:[u8]=advice
+        if data.len()>output.len() {return -1}
+        for i in 0..data.len() {output[i]=data[i]}
+        data.len().to_i32()
+    } catch {std.Malformed {..} => -1}
+}
+
+test "studio explains Blood and uses the same agent advice for a task" {
+    assert studio_guidance("What is Blood?").contains("programming language")
+    let task="Brainstorm three ways to test demand for a new service."
+    assert studio_guidance(task)==automatic(task)
+    assert studio_guidance(task).len>0
+}

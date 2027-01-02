@@ -108,6 +108,19 @@ function creativeReview(openAxes, matchingAxes, repeated, fits) {
 }
 
 
+function checkRuns(rows){
+  const core=ready(),keys=new Map()
+  function key(text){
+    if(!keys.has(text))keys.set(text,keys.size+1)
+    return keys.get(text)
+  }
+  return rows.map(([id,run,got,actual])=>{
+    const flag=core.restart_diff(key(id),key(run),key(got),key(actual))
+    need(flag===0||flag===1,'Invalid order check')
+    return flag===1
+  })
+}
+if(typeof WebAssembly==='object')window.fmpCheckRuns=checkRuns
 function connect(){
   const form=document.getElementById('compare-form')
   const result=document.getElementById('compare-result')
