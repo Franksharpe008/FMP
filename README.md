@@ -2,7 +2,7 @@
 
 # FMP · First Motion Protocol
 
-[**Download ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Install with Git**](#install) · [**ZIP setup**](#prefer-a-download) · [**Setup & undo**](START.md) · [**Verify the ZIP**](docs/downloads/SHA256.txt)
+[**Download ZIP**](https://github.com/Franksharpe008/FMP/raw/main/docs/downloads/FMP-0.8.0-rc.51.zip) · [**Install with Git**](#install) · [**Codex plugin**](#codex-plugin) · [**ZIP setup**](#prefer-a-download) · [**Setup & undo**](START.md) · [**Verify the ZIP**](docs/downloads/SHA256.txt)
 
 If FMP helps you, use **Star** at the top of this page to save the project for later.
 
@@ -73,6 +73,41 @@ FMP compares the words you use to describe the idea, the sequence and the cause 
 The same engine can [stop an outdated handoff](package/engine/main.blood#L243) and [compare a proposed improvement against earlier results](package/engine/main.blood#L5). It compiles to WebAssembly, so you can run the included build without a Blood compiler.
 
 [Blood source](package/engine/main.blood) · [All 14 exported functions](package/engine/package.blood) · [Rebuild and test](BUILD.md) · [The Blood language](https://github.com/anomalyco/blood)
+
+## Codex plugin
+
+**Can two agents start together? Does the review still match the latest edit?** The community plugin checks those decisions inside Codex. It also catches price changes that break a promise to an existing customer.
+
+Install from Frank Sharpe’s GitHub marketplace with a recent Codex CLI, Git and Node.js 20 or newer. This is an independent distribution. No OpenAI directory approval is implied.
+
+```sh
+codex plugin marketplace add Franksharpe008/FMP --ref main
+codex plugin add first-motion-protocol@fmp-community
+```
+
+Start a fresh Codex session, choose **First Motion Protocol** and ask it to run the booking example. The proposed result charges everyone in the North region $95. FMP should keep the existing booking at $80 and report agreement when you check the corrected prices.
+
+The plugin packages selected checks from the public **0.8.0-rc.51** release. The Blood engine verifies handoff evidence. JavaScript checks prices and plans eligible jobs. The plugin uses local execution and launches no workers. For cross-session history and other agent integrations, use the [full install](#install).
+
+[Source and examples](plugins/first-motion-protocol/skills/fmp-handoff) · [Privacy](https://franksharpe008.github.io/FMP/codex-privacy.html) · [Discuss the booking test](https://github.com/openai/codex/discussions/72170)
+
+<details>
+<summary>Check the source or remove the plugin</summary>
+
+From the main branch of this repository, run the [independent checks](tools/check-codex-plugin.mjs).
+
+```sh
+node tools/check-codex-plugin.mjs plugins/first-motion-protocol/skills/fmp-handoff/scripts/fmp.mjs
+```
+
+To uninstall the plugin and its marketplace, run these commands.
+
+```sh
+codex plugin remove first-motion-protocol@fmp-community
+codex plugin marketplace remove fmp-community
+```
+
+</details>
 
 ## Install
 

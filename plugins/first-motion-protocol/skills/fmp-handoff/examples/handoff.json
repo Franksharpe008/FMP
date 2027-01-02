@@ -1,0 +1,8 @@
+{
+  "protocol":"fmp/readiness/1","batch":"offer","revision":2,"now":100,
+  "items":[{
+    "id":"prices","needs":[],"tests":["booked"],"human":false,
+    "work":{"run":"run-2","version":"v2","artifact":"rates-2"},
+    "proof":{"run":"run-2","version":"v1","artifact":"rates-2","author":"writer","by":"reviewer","checks":{"booked":true},"expires":120}
+  }]
+}

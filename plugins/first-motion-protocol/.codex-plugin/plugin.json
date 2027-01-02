@@ -1,0 +1,32 @@
+{
+  "name": "first-motion-protocol",
+  "version": "1.0.0",
+  "description": "Plan independent work, check evidence before a handoff and flag changes to protected prices using First Motion Protocol.",
+  "author": { "name": "Frank Sharpe", "url": "https://github.com/Franksharpe008" },
+  "homepage": "https://franksharpe008.github.io/FMP/",
+  "repository": "https://github.com/Franksharpe008/FMP",
+  "license": "MIT",
+  "keywords": ["fmp", "coordination", "verification", "handoffs"],
+  "skills": "./skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "First Motion Protocol",
+    "shortDescription": "Plan and check agent handoffs",
+    "longDescription": "For developers coordinating work across AI agents. Identify jobs that can run together, check whether review evidence still matches the work, and test price updates against explicit exceptions. The bundled Blood engine checks handoff readiness. Requires desktop execution and Node.js 20 or newer. Uses the data you supply. It does not launch workers, run your tests or grant approval.",
+    "developerName": "Frank Sharpe",
+    "category": "Developer Tools",
+    "capabilities": ["Planning", "Verification"],
+    "websiteURL": "https://franksharpe008.github.io/FMP/",
+    "supportURL": "https://github.com/Franksharpe008/FMP/issues",
+    "privacyPolicyURL": "https://franksharpe008.github.io/FMP/codex-privacy.html",
+    "termsOfServiceURL": "https://github.com/Franksharpe008/FMP/blob/main/LICENSE",
+    "defaultPrompt": [
+      "Use FMP to see which jobs in my plan can run together. Ask for any missing dependencies.",
+      "Check my handoff evidence against the current run and tell me what needs to be rechecked.",
+      "Run the FMP booking example, explain which price is wrong, then check a corrected copy."
+    ],
+    "brandColor": "#E94A14",
+    "composerIcon": "./assets/fmp.png",
+    "logo": "./assets/fmp.png"
+  }
+}

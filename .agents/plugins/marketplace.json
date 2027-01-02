@@ -1,0 +1,12 @@
+{
+  "name": "fmp-community",
+  "interface": { "displayName": "FMP by Frank Sharpe" },
+  "plugins": [
+    {
+      "name": "first-motion-protocol",
+      "source": { "source": "local", "path": "./plugins/first-motion-protocol" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

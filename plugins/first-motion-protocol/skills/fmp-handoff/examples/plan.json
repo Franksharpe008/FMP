@@ -1,0 +1,8 @@
+{
+  "queue": [
+    {"id":"prices","state":"open","requires":[],"resource":"rates"},
+    {"id":"copy","state":"open","requires":[],"resource":"text"},
+    {"id":"final","state":"open","requires":["prices","copy"],"resource":"offer"}
+  ],
+  "slots":2, "overlapMs":720000, "overheadMs":180000
+}
