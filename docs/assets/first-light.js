@@ -22,6 +22,40 @@
  const title=dialog.querySelectorAll('.opening-title span')
  const ink=['#f3450f','#ff9040','#b52c0b','#ffce8c','#f45120']
  let w,h,frame,timer,start
+ // The original Blood frame clock owns the timing. Audio starts on a visitor gesture only.
+ const audio=document.getElementById('first-light-audio')
+ const toggle=document.getElementById('intro-sound')
+ let soundRequest=0
+ function soundState(enabled){
+   toggle.setAttribute('aria-pressed',String(enabled))
+   toggle.querySelector('span').textContent=enabled?'Sound on':'Sound off'
+ }
+ function quiet(){
+   ++soundRequest
+   audio.pause()
+   soundState(false)
+ }
+ function listen(){
+   if(!dialog.open||motion.matches||document.hidden)return
+   const request=++soundRequest
+   soundState(true)
+   function align(){
+     if(request!==soundRequest||!dialog.open)return
+     const elapsed=Math.max(0,(performance.now()-start)/1000)
+     if(elapsed>=3.30){quiet();return}
+     if(Math.abs(audio.currentTime-elapsed)>.045)audio.currentTime=elapsed
+   }
+   try{
+     audio.currentTime=0
+     const started=audio.play()
+     started.then(align).catch(()=>{if(request===soundRequest)quiet()})
+   }catch{quiet()}
+ }
+ toggle.onclick=()=>{if(toggle.getAttribute('aria-pressed')==='true')quiet();else listen()}
+ audio.addEventListener('error',quiet)
+ audio.addEventListener('ended',quiet)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet()})
+ dialog.addEventListener('close',()=>{if(!dialog.open)quiet()})
  function measure(){
    const d=Math.min(window.devicePixelRatio||1,1.6)
    w=dialog.clientWidth;h=dialog.clientHeight
@@ -85,16 +119,19 @@
    }
  }
  function close(){
+   quiet()
    cancelAnimationFrame(frame);clearTimeout(timer)
    removeEventListener('resize',measure)
    if(dialog.open)dialog.close()
    canvas.width=canvas.height=1
  }
- function play(){
+ function play(withSound=false){
    if(dialog.open)return
+   toggle.hidden=motion.matches||!audio.canPlayType('audio/mpeg')
    dialog.style.clipPath="";dialog.showModal();measure();addEventListener('resize',measure)
    if(motion.matches){start=performance.now()-2200;draw(start+2200);return}
    start=performance.now()
+   if(withSound&&!toggle.hidden)listen()
    timer=setTimeout(close,3350)
    for(const span of title)span.style.opacity=0
    frame=requestAnimationFrame(draw)
@@ -106,7 +143,10 @@
  addEventListener('pagehide',close)
  addEventListener('DOMContentLoaded',()=>{
    const b=document.getElementById('replay')
-   b.hidden=false;b.onclick=play
+   const replayLabel=()=>{b.textContent=motion.matches||!audio.canPlayType('audio/mpeg')?'Replay intro':'Replay with sound'}
+   replayLabel()
+   motion.addEventListener('change',replayLabel)
+   b.hidden=false;b.onclick=()=>play(true)
  })
  if(location.hash||motion.matches||document.hidden)return
  try{

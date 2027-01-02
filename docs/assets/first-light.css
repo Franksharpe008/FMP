@@ -19,3 +19,9 @@
 }
 #first-light button:focus-visible{outline:1px solid #ff9366;outline-offset:3px}
 .opening-title{word-spacing:.1em;letter-spacing:-.05em}
+
+#first-light #intro-sound{bottom:auto;top:max(22px,env(safe-area-inset-top));gap:9px;min-height:44px}
+#first-light #intro-sound[hidden],#intro-sound[aria-pressed=false] .loud,#intro-sound[aria-pressed=true] .quiet{display:none}
+#intro-sound[aria-pressed=true] svg{color:#ff874d}
+#first-light #intro-sound svg{width:19px;height:19px;stroke-linejoin:round;stroke-linecap:round}
+@media(max-width:540px){#first-light #intro-sound{padding:10px 14px;font-size:13px}}
