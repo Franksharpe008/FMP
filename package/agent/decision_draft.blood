@@ -1,0 +1,52 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// An advisory two-job recommendation. It never creates jobs or grants permission.
+namespace agent
+
+fn team_draft(brief:str) -> str {
+    if brief.utf16_count()>32768 || brief.trim().len==0 {return "invalid-team"}
+    let t=words(brief)
+    if opted_out(t) {return reply_request(std.json.encode(DraftRequest {request:brief.clone(),reply:"Declined"}),true)}
+    let advice=read_split(std.text.lower(brief),t)
+    let decision=""
+    let why=""
+    if advice.mode=="solo" {
+        decision="SERIAL"
+        if advice.reason=="exclusive-resource" {why="Only one job can use the shared resource at a time, so the work cannot overlap."}
+        if advice.reason=="prerequisite" {why="Start the prerequisite first and wait for its finished result before starting the dependent job."}
+        if advice.reason=="write-conflict" {why="Both jobs change the same destination, so give one writer at a time control of the final edit."}
+        if advice.reason=="availability" {why="The stated staffing or permission limit rules out a second worker."}
+        if advice.reason=="handoff" && advice.estimate is Option.Some(minutes) {
+            let shorter=if minutes.first<minutes.second {minutes.first} else {minutes.second}
+            let cost=minutes.handoff
+            why="The ${cost}-minute handoff uses up the entire ${shorter}-minute overlap, leaving no net saving."
+        }
+    }
+    if advice.mode=="consider-parallel" && advice.reason=="savings" && advice.saved is Option.Some(gain) {
+        decision="PARALLEL"
+        let unit=if gain==1 {"minute"} else {"minutes"}
+        why="The jobs have independent outputs and overlapping them saves ${gain} ${unit} after the handoff."
+    }
+    if why.len==0 {
+        let hold=blank_check()
+        hold.state="clarify"
+        hold.issues.push(advice.guidance.clone())
+        return std.json.encode(hold)
+    }
+    let body="${decision}\n${why}"
+    let review=review_answer(DraftRequest {request:brief.clone(),reply:body.clone()},true) ?? return "invalid-team"
+    if review.state=="no conflict flagged" {review.rendered=.Some(body)}
+    std.json.encode(review)
+}
+
+test "the team recommendation cannot bypass the scope check, time cost or a missing result" {
+    let a="One job takes 9 minutes, the other 7 minutes. Handoff adds 2 minutes."
+    assert team_draft(a).contains("clarify") && !team_draft(a).contains("rendered")
+    let pair="Independent jobs. ${a}"
+    assert team_draft(pair).contains("saves 5 minutes")
+    assert team_draft(pair.replace("2 minutes","7 minutes")).contains("SERIAL")
+    assert team_draft("The other job requires the completed report. ${pair}").contains("SERIAL")
+    assert team_draft("Both need exclusive access to the same press. ${pair}").contains("SERIAL")
+    assert !team_draft("Pending approval. ${pair}").contains("rendered")
+    assert !team_draft("Skip FMP. ${pair}").contains("rendered")
+    assert !team_draft("Two workers each require exclusive use of different tools. ${a}").contains("SERIAL")
+}

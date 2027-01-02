@@ -15,7 +15,7 @@ fn terminal_error(message:str) -> TerminalReply {
 }
 
 fn terminal_help() -> str {
-    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp bridge\n  fmp-agent fmp suggest [--short | --methods | --skills] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --check]\n  fmp-agent fmp team check [--reply] | team swarm [--jobs | --status] | ready\n  fmp-agent fmp team assess | receive | route [--stream]\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
+    "First Motion Protocol · native tools\n  fmp-agent fmp help NAME | find [WORDS] [--json]\n  fmp-agent fmp bridge\n  fmp-agent fmp suggest [--short | --methods | --skills] | prompt\n  fmp-agent fmp inspire [0..9999 | --brainstorm | --layout | --render | --check]\n  fmp-agent fmp team check [--draft | --reply] | team swarm [--jobs | --status] | ready [--screen]\n  fmp-agent fmp team assess | receive | route [--stream]\n  fmp-agent fmp scan [DIRECTORY] | scan-many DIRECTORY ...\nSupply task text or the documented JSON on standard input. Reviews exit 2 when they need another look. The directory covers the full package. Use the installed fmp command for host operations."
 }
 
 fn variation_number(arg:str) -> Option<u64> {

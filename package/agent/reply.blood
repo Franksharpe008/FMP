@@ -15,6 +15,7 @@ struct DraftRequest {
 
 @derive(std.Json)
 struct DraftCheck {
+    @std.Json(omit_empty:true) rendered:Option<str> = .None,
     state:str,
     checked:Vec<str>,
     issues:Vec<str>,

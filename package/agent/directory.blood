@@ -11,6 +11,7 @@ struct Procedure {
 
 @derive(std.Json)
 struct Suggestion {
+    @std.Json(omit_empty:true) decisionCue:Option<str> = .None,
     advisory: bool,
     authorized: bool,
     choice: Option<Procedure>,

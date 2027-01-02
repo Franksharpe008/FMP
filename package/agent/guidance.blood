@@ -19,6 +19,14 @@ fn solo_guidance(multiple:bool) -> Assignment {
 fn guided_route(input:GuidanceInput) -> Suggestion {
     if input.task.utf16_count()>32768 {return route_task("")}
     let d=route_task(input.task)
+    let text=words(input.normalized)
+    if !opted_out(text) && d.teamCheck is Option.None &&
+       (split_format(text) || (finish_question(text) && any_word(text,"recheck or verified|verified or recheck"))) {
+        let cue=automatic(input.normalized)
+        if cue.len>0 && (cue.contains("· team ·") || cue.contains("verify-handoff") || cue.contains("serial work")) {
+            d.decisionCue=.Some(cue)
+        }
+    }
     let creative=match d.choice {
         .Some(p) => p.name=="inspire",
         .None => d.options.len()==1 && d.options[0].name=="inspire",
@@ -40,6 +48,7 @@ fn topic_names(options:Vec<Procedure>) -> str {
 }
 
 fn hint_text(d:Suggestion) -> str {
+    if d.decisionCue is Option.Some(cue) {return cue.clone()}
     let base=route_hint(d)
     if d.inspiration is Option.None && d.teamCheck is Option.Some(p) {return paced_summary(d,p,base)}
     base

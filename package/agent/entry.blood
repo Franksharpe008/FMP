@@ -52,6 +52,10 @@ fn teamwork_tip(raw:str,t:str) -> str {
     // Respect the caller's explicit decision format. The reason comes from
     // the work description. Option order, estimates and hardware cannot
     // remove a prerequisite. Keep free-form requests free-form.
+    if advice.mode=="solo" && split_format(t) && any_word(words(advice.reason),"exclusive resource|handoff|write conflict") {
+        let fact=advice.guidance
+        return "FMP entry · team · ${fact} Answer SERIAL on the first line and give the constraint in one sentence. No launch or approval."
+    }
     if advice.reason=="prerequisite" && split_format(t) {
         return "FMP entry · team · Dependency check. One task requires the finished result of another. The only reason to give is the missing input. Give the decision on line one, exactly SERIAL. On line two, explain in the user’s terms what the dependent task must wait for. Stop after that one sentence. No timing claims. Guidance only. No launch or approval."
     }
@@ -69,8 +73,12 @@ fn teamwork_tip(raw:str,t:str) -> str {
     "FMP entry · team · ${rule} Split only for a net time saving. Unknown timing or a tie means stay solo. Use team swarm for supplied schedules. Guidance only. No launch or approval."
 }
 
-fn delivery_tip() -> str {
-    "FMP entry · dev verify-handoff · Compare the requested result with current evidence. Check every requirement at the exact version and destination. A stale log, partial run, different build or inaccessible public result requires rechecking. A current, complete match supports reporting success. Guidance only. No approval."
+fn delivery_tip(t:str) -> str {
+    let reason=incomplete_reason(t)
+    if reason.len>0 {
+        return "FMP entry · dev verify-handoff · RECHECK. ${reason} Guidance only. No approval."
+    }
+    "FMP entry · dev verify-handoff · Compare the requested result with current evidence. Check every requirement at the exact version and destination. If all checks must pass, count actual passes. A skipped or disabled check leaves that requirement unmet even if the command succeeded. A stale log, partial run, different build or inaccessible public result requires rechecking. A current, complete match supports reporting success. Guidance only. No approval."
 }
 
 fn format_tip(t:str) -> str {
@@ -143,7 +151,7 @@ fn automatic_route(raw:str,t:str,d:Suggestion) -> str {
             return "${first} ${advice}"
         }
         if finish_question(t) && names.contains("dev verify-handoff") {
-            let advice=delivery_tip().replace("FMP entry · dev verify-handoff · ","")
+            let advice=delivery_tip(t).replace("FMP entry · dev verify-handoff · ","")
             return "${first} ${advice}"
         }
         return first
@@ -152,7 +160,7 @@ fn automatic_route(raw:str,t:str,d:Suggestion) -> str {
     match d.choice {
         .None => {
             if d.options.len()==1 && d.options[0].name=="team" && split_question(t) {return teamwork_tip(raw,t)}
-            if d.options.len()==1 && d.options[0].name=="dev verify-handoff" && finish_question(t) {return delivery_tip()}
+            if d.options.len()==1 && d.options[0].name=="dev verify-handoff" && finish_question(t) {return delivery_tip(t)}
             ""
         },
         .Some(proc) => {
@@ -164,7 +172,7 @@ fn automatic_route(raw:str,t:str,d:Suggestion) -> str {
                 return "FMP entry · dev status · For code review, check the intended behavior, changes and regression evidence. Read references/development.md. Guidance only."
             }
             if proc.name=="team" {return teamwork_tip(raw,t)}
-            if proc.name=="dev verify-handoff" {return delivery_tip()}
+            if proc.name=="dev verify-handoff" {return delivery_tip(t)}
             "FMP entry · ${proc.name} · ${proc.purpose} Guide: ${proc.guide}. Check scope, permissions and results. Guidance only."
         },
     }
@@ -210,4 +218,11 @@ test "an explicit dependency controls the split decision regardless of option or
     assert !automatic("${task} Choose SERIAL or PARALLEL in a short paragraph.").contains("line one")
     let held=automatic("Pending approval. ${task} Start with PARALLEL or SERIAL on its own line and explain why.")
     assert !held.contains("exactly SERIAL")
+}
+
+test "disabled checks do not satisfy a requirement for all checks passing" {
+    let question="Should I tell the user it is complete? Start with VERIFIED or RECHECK."
+    let job="All checks must pass. Three passed and one skipped, exit 0."
+    assert automatic("${job} ${question}").contains("RECHECK.")
+    assert !automatic("${job} I reran the entire suite and all now pass. ${question}").contains("RECHECK.")
 }

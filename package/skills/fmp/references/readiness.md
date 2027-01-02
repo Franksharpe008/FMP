@@ -32,3 +32,9 @@ The connector is off until exported and loaded separately. To share compact work
 ## Persistent development controller
 
 The dev session command reuses the local Node process for a single authorized controller on a trusted worktree. Each request is one line with args (the arguments after dev) and input (the regular payload). Revisions, current worktree and required tests are still checked on every action. The optional launch argument is a JSON array of exact trusted test commands, each an array starting with an absolute executable. No tests are allowed by default. This interface can update the journal. Never connect it directly to untrusted model output. Tests inherit normal host privileges. Do not pass secrets through command arguments. Restrict commands to approved checks, close standard input when finished, and stop on rejected or failed results. No background listener is installed.
+
+## Check a scheduling decision or completion claim
+
+Use `fmp team check --draft` on a plain two-job description. It gives a checked two-line recommendation when the jobs, costs and constraints support one. Unclear inputs require review. This never starts work.
+
+Use `fmp ready --screen` on a plain description of a delivery to look for missing evidence before writing a success message. A reported conflict can produce a recheck recommendation. The screen cannot verify a delivery or grant approval. Always inspect the current receiving copy and required checks. For actual handoffs use the existing verification workflow.

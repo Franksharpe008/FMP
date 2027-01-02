@@ -48,7 +48,7 @@ fn unit(token:str) -> bool {
 }
 
 fn contrast_cost(t:str) -> bool {
-    any_word(t,"handoff|hand off|overhead|coordination|consolidation|reconciliation|consolidating|merging|joining|splitting|splitting the jobs|delegating|setting up|setup adds|assigning|overhead costs")
+    any_word(t,"handoff|hand off|overhead|coordination|consolidation|reconciliation|consolidating|merging|joining|splitting|splitting the jobs|delegating|setting up|setup adds|assigning|combining adds|combining takes|dispatch takes|dispatch adds|overhead costs")
 }
 
 // Do not infer a half-hour from "30", or collapse 1.5 to 5. Text is
@@ -119,12 +119,13 @@ fn known_interference(t:str) -> bool {
 }
 
 fn prerequisite(t:str) -> bool {
-    any_word(t,"depends on|blocked by|must wait|needs the result|requires the result|can only start|cannot start|must finish|needs that|needs their|needs its|needs the output|needs a result|must first|only after|after the first|can t start|until the first|until the other|depends upon|before the second|feeds into|needs the final|requires the output|waiting for the")
+    any_word(t,"depends on|blocked by|must wait|needs the result|requires the result|can only start|cannot start|must finish|needs that|needs their|needs its|needs the output|needs a result|must first|only after|after the first|can t start|until the first|until the other|depends upon|before the second|feeds into|needs the final|requires the output|waiting for the|must use the resulting|must use that resulting|requires the completed|needs the completed|uses the result of|requires a completed|can begin only after")
 }
 
 fn disjoint(t:str) -> bool {
     if any_word(t,"same destination|shared write|shared writes to|share an output|not independent|dependent jobs|separate but|overlapping outputs|share a file|common output|both publish|same folder|also edit|merge conflict") {return false}
-    any_word(t,"separate reports|separate report|separate logs|separate log|separate lists|separate outputs|separate files|different files|separate transcripts|different outputs|own reports|own report|own log|separate drafts|private copies|different private|different documents|separate translations|different tasks with no dependencies|no shared writes|independent jobs|independent tasks with separate|unrelated tasks|work is independent|separate proofreads|separate translation|separate notes|isolated outputs")
+    any_word(t,"separate reports|separate report|separate logs|separate log|separate lists|separate outputs|separate files|different files|separate transcripts|different outputs|own reports|own report|own log|separate drafts|private copies|different private|different documents|separate translations|different tasks with no dependencies|no shared writes|independent jobs|independent tasks with separate|unrelated tasks|work is independent|separate proofreads|separate translation|separate notes|isolated outputs|separate inputs and outputs|separate supplies and outputs|isolated repositories|different worksheets|separate worksheets") ||
+        (any_word(t,"private worksheet|private report|private document") && any_word(t,"different worksheet|different report|different document") && has(t,"no dependencies"))
 }
 
 fn estimate_wave(minutes:PairMinutes) -> Option<Wave> {
@@ -140,6 +141,10 @@ fn read_split(raw:str,t:str) -> SplitRead {
     }
     if any_word(t,"no additional workers|no workers available|no available slots|one slot|only one worker|single available worker|no delegation|do not delegate|no subagents|do not spawn|do not launch agents|no agent access") {
         return split_read("solo","availability","Keep one owner. The stated limits rule out another worker.")
+    }
+    if any_word(t,"each require exclusive use|both require exclusive use|both need exclusive access|each needs exclusive access|both need sole access|can only be used by one|only one can use") &&
+       any_word(t,"the only|the same|one shared|single shared|only one can use") {
+        return split_read("solo","exclusive-resource","Use serial work. Both tasks need sole access to one resource, so their execution cannot overlap.")
     }
     if known_interference(t) {
         return split_read("solo","write-conflict","Use serial work for a shared edit. Two people changing one destination could overwrite each other. Keep one final writer.")

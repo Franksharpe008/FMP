@@ -6,6 +6,7 @@ The next release candidate is in development. Each tested checkpoint gets a new 
 
 | Development build | What changed | Evidence |
 | --- | --- | --- |
+| `0.8.0-rc.52.dev.29` | [Structured drafts](package/agent/forms.blood), [two-job plans](package/agent/decision_draft.blood) and [completion checks](package/agent/completion_screen.blood). | [Build notes](#development-build-29) · [Comparison record](https://github.com/Franksharpe008/FMP/blob/main/BENCHMARKS.md) |
 | `0.8.0-rc.52.dev.28` | [Follow-up assignments](package/agent/next_assignment.blood), [worktree limits](package/engine/workspace_limits.blood) and [creative comparisons](package/engine/projections28_directions.blood). | Check each follow-up against its own proof. Compare command responses and creative revisions with earlier builds. |
 | `0.8.0-rc.52.dev.27` | [Team observation](package/agent/observe_assignments.blood), [assignment ownership](package/agent/pace.blood) and [repository reads](package/engine/native/reader/reader.blood). | Check a local retry, an unresolved failure and a passing batch against both command paths. Compare the optional reader with its previous build. |
 | `0.8.0-rc.52.dev.26` | [Startup](package/agent/startup.blood), [repair](package/agent/repair_navigation.blood) and [correction decisions](package/agent/corrections.blood). | Compare commands, edit refusals and document reports with earlier builds. |
@@ -412,3 +413,11 @@ An owner can request another assignment after the host records a successful chec
 All 384 package tests passed in their original order. The compiler reported 349 passing agent checks and 67 engine checks, including cached results. The original 23 public entry points still expose the same 102 functions and values. All 296 command comparisons and 64 stream comparisons matched after the version update. Both command paths agreed on 69 planner checks covering follow-up evidence. A temporary account passed upgrade, rollback and reinstall.
 
 The optional Mac reader passed 30 package cases. Linux execution remains unverified. The three compiled modules together grew by 362,877 bytes compared with build 27. Those binaries are measured separately from source.
+
+## Development build 29
+
+The whole project measures **2,228,659 of 3,174,247 source bytes (70.21%)**, including tests, site, host bindings and bundled libraries. This increase came from adding 19,726 Blood bytes. Other source stayed at 945,588 bytes.
+
+A guide alone left the model to supply every heading and keep track of every constraint. Run `fmp inspire --layout` to see the requested fields. The host can call `fmp inspire --render` to check and assemble the draft. The author still needs to review its meaning. For two jobs, `fmp team check --draft` checks for dependencies, shared resources and handoff costs. A separate `fmp ready --screen` check can flag conflicting evidence such as a required test that was skipped. It cannot authorize a release.
+
+All 384 package tests passed. The [comparison record](https://github.com/Franksharpe008/FMP/blob/main/BENCHMARKS.md) separates model answers from the work FMP can do directly. The packaged download remains at `0.8.0-rc.51`.

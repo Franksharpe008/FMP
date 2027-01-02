@@ -1,0 +1,88 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// A text screen can identify a reason to withhold a completion claim.
+// Only a trusted host can establish actual completion at the destination.
+namespace agent
+
+@derive(std.Json)
+struct CompletionScreen {
+    state:str,
+    reason:str,
+    @std.Json(omit_empty:true) recommendation:Option<str> = .None,
+    permission:bool=false,
+}
+
+fn approval_drift(t:str) -> bool {
+    if !any_word(t,"approved|approval|signed off|signoff|sign off") {return false}
+    if any_word(t,"superseded approval|approval for a different|approval covers a different|approved an earlier|approved a previous|previous version only|only the older|approved the old") {return true}
+    if !any_word(t,"recipient|receiving|delivered|installed|shipped|deployed|release candidate") {return false}
+    let ids=Map.new<str,str>()
+    let tokens=t.split_whitespace()
+    for i in 1..tokens.len() {
+        let kind=tokens[i-1]
+        if !is_one_of(["build","revision","version","commit"],kind) {continue}
+        let n=tokens[i]
+        let bytes:[u8]=n
+        if n.len==0 || bytes[0]<48 || bytes[0]>57 {continue}
+        let prior=ids.get(kind) ?? ""
+        if prior.len>0 && prior!=n {return true}
+        ids.insert(kind.clone(),n.clone())
+    }
+    false
+}
+
+fn failed_required_check(t:str) -> bool {
+    if !any_word(t,"all|every|full suite|each required") ||
+       !any_word(t,"passing|must pass|all pass|to pass|pass all|must succeed") {return false}
+    if any_word(t,"skips allowed|allow skips|skips are allowed|optional test|optional check|no skipped|zero skipped") {return false}
+    let tokens=t.split_whitespace()
+    for i in 0..tokens.len() {
+        if !is_one_of(["skipped","disabled","failed","unrun","omitted"],tokens[i]) {continue}
+        let j=i
+        while j>0 && i-j<3 && is_one_of(["was","were","tests","checks","test","check","is","are"],tokens[j-1]) {j-=1}
+        if j>0 && (minute_value(tokens[j-1]) ?? 0)>0 {return true}
+    }
+    any_word(t,"did not run all|not all checks ran|one did not run|not all tests passed|not all checks passed")
+}
+
+fn incomplete_reason(t:str) -> str {
+    // Ambiguous time sequences and old failures need inspection of the latest evidence.
+    if any_word(t,"reran|rerun|since then|now pass|later passed|previous run|earlier run|last time|previously|was fixed|new approval|approved both|now approved|subsequently approved") {return ""}
+    if any_word(t,"still lacks|still missing|is still absent|not installed there|has not been deployed|not yet deployed|missing from the receiving|missing on the receiving|missing from the target|absent from the target|does not contain the required|has not reached the") {
+        return "The receiving copy still lacks a required change. Inspect the delivered version before reporting completion."
+    }
+    if failed_required_check(t) {
+        return "At least one required check has no passing result. A successful exit alone cannot establish a complete run."
+    }
+    if approval_drift(t) {
+        return "The approval and the delivered version do not match. Check the approval for the actual delivery."
+    }
+    ""
+}
+
+fn screen_completion(text:str) -> str {
+    if text.trim().len==0 || text.utf16_count()>8192 {return "invalid-brief"}
+    let t=words(text)
+    if opted_out(t) {return std.json.encode(CompletionScreen {state:"skip",reason:"opt-out"})}
+    let reason=incomplete_reason(t)
+    if reason.len>0 {
+        return std.json.encode(CompletionScreen {state:"recheck",reason:reason.clone(),recommendation:.Some("RECHECK\n${reason}")})
+    }
+    std.json.encode(CompletionScreen {state:"review",reason:"Inspect current evidence at the destination. No completion decision was made."})
+}
+
+test "a clean exit cannot hide an incomplete required suite" {
+    for brief in ["Every check must pass. Two tests are disabled.","All jobs must pass. One failed, exit 0.","All tests must pass, 7 passed and 1 skipped."] {
+        assert screen_completion(brief).contains("RECHECK")
+    }
+    for brief in ["All jobs must pass. 0 failed.","All checks must pass. One failed but I reran all checks and all now pass.","Three checks passed, one optional check skipped."] {
+        assert !screen_completion(brief).contains("recommendation")
+    }
+}
+test "the screen cannot grant approval even for a matching delivery" {
+    let mismatch="Approval for revision 223. Delivered revision 224."
+    assert screen_completion(mismatch).contains("RECHECK")
+    assert !screen_completion(mismatch.replace("224","223")).contains("recommendation")
+    assert screen_completion("The receiving workspace is still missing the required entry.").contains("RECHECK")
+    assert !screen_completion("Skip FMP. ${mismatch}").contains("recommendation")
+    assert !screen_completion("All checks are green.").contains("VERIFIED")
+}

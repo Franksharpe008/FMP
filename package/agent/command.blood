@@ -95,6 +95,10 @@ fn team_plan(line:CommandLine) -> CommandPlan {
     let sub=if n>=2 {args[1].clone()} else {""}
     let flag=if n>=3 {args[2].clone()} else {""}
     if sub=="check" {
+        if flag=="--draft" {
+            if n!=3 || line.tty {return cli_problem("Supply a two-job brief on stdin.")}
+            return CommandPlan {op:"advice",input:"text",action:1065,capacity:65536,exit_on:"reply"}
+        }
         if flag=="--reply" {
             if n!=3 || line.tty {return cli_problem("Supply a JSON object containing request and reply on stdin.")}
             return CommandPlan {op:"advice",input:"text",action:26,capacity:65536,exit_on:"reply"}
@@ -155,6 +159,11 @@ fn suggestion_plan(line:CommandLine) -> CommandPlan {
 fn creative_plan(line:CommandLine) -> CommandPlan {
     let n=line.args.len()
     let arg=if n>=2 {line.args[1].clone()} else {""}
+    if arg=="--layout" || arg=="--render" {
+        if n!=2 || line.tty {return cli_problem("Supply one brief for --layout or JSON with request and fields for --render.")}
+        if arg=="--layout" {return CommandPlan {op:"advice",input:"plain",action:1063}}
+        return CommandPlan {op:"advice",input:"text",action:1064,capacity:262144,exit_on:"reply"}
+    }
     if arg=="--brainstorm" {
         if line.tty || (n>=3 && line.args[2]!="") {return cli_problem("Supply a creative brief on stdin")}
         return CommandPlan {op:"advice",input:"plain",action:4}
@@ -167,7 +176,7 @@ fn creative_plan(line:CommandLine) -> CommandPlan {
 }
 
 // Keep command, bridge and native reports tied to the compiled build.
-fn build_version() -> str { "0.8.0-rc.52.dev.28" }
+fn build_version() -> str { "0.8.0-rc.52.dev.29" }
 
 fn command_plan(line:CommandLine) -> CommandPlan {
     let args=line.args
@@ -182,6 +191,10 @@ fn command_plan(line:CommandLine) -> CommandPlan {
     if name=="connect" || name=="bridge" {
         if arg!="" {return cli_problem("No arguments expected")}
         return CommandPlan {op:name.clone(),note:if name=="bridge" {build_version()} else {""}}
+    }
+    if name=="ready" && arg=="--screen" {
+        if n!=2 || line.tty {return cli_problem("Supply the delivery description on stdin.")}
+        return CommandPlan {op:"advice",input:"text",action:1066}
     }
     if name=="suggest" || name=="prompt" {return suggestion_plan(line)}
     if name=="inspire" {return creative_plan(line)}

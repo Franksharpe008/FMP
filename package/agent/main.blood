@@ -1,6 +1,10 @@
 // Shared by the local executable and the offline host adapter.
 namespace agent
 fn dispatch(action: i32, text: str) -> str {
+    if action==1066 {return screen_completion(text)}
+    if action==1065 {return team_draft(text)}
+    if action==1063 {return layout_schema(text)}
+    if action==1064 {return render_form(text)}
     if action==1060 {return launch28_command(text)}
     if action==1061 || action==1062 {return launch28_guidance(action,text)}
     if action>=960 && action<=961 {return companion28(action)}

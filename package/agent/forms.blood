@@ -1,0 +1,175 @@
+// First Motion Protocol · Frank Sharpe · MIT
+// The author supplies content. Only the brief determines headings, grouping
+// and the final recommendation. Never guess a layout or invent a missing beat.
+namespace agent
+
+fn ordered_fields(brief:str) -> Vec<str> {
+    if brief.len>32768 {return []}
+    let t=words(brief)
+    if opted_out(t) {return []}
+    let plan=brief_outline(t) ?? return []
+    if plan.labels.len()!=plan.perGroup || (plan.closingLine && plan.closingLabel.len==0) {return []}
+    let labels=Vec.new<str>()
+    for _ in 0..plan.groups {for name in plan.labels {labels.push(name.clone())}}
+    if plan.closingLine {labels.push(plan.closingLabel.clone())}
+    labels
+}
+
+fn field_id(at:u64,label:str) -> str {
+    let n=at+1
+    if n<10 {"0${n}_${label}"} else {"${n}_${label}"}
+}
+
+fn layout_schema(brief:str) -> str {
+    let labels=ordered_fields(brief)
+    if labels.len()==0 {return "invalid-brief"}
+    let properties=Vec.new<str>()
+    let required=Vec.new<str>()
+    for i in 0..labels.len() {
+        let key=std.json.encode(field_id(i,labels[i]))
+        required.push(key.clone())
+        properties.push("${key}:{\"type\":\"string\",\"minLength\":1}")
+    }
+    let order=std.text.join(required,",")
+    let members=std.text.join(properties,",")
+    "{\"type\":\"object\",\"properties\":{${members}},\"required\":[${order}],\"additionalProperties\":false}"
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+struct FormDraft {
+    request:str,
+    fields:Map<str,str>,
+    require:Vec<str> = [],
+    avoid:Vec<str> = [],
+    wordLimit:u64=0,
+}
+
+fn assemble_draft(d:FormDraft) -> str {
+    let labels=ordered_fields(d.request)
+    if labels.len()==0 || d.fields.len()!=labels.len() {return "invalid-reply"}
+    let lines=Vec.new<str>()
+    let content=Vec.new<str>()
+    for i in 0..labels.len() {
+        let label=labels[i]
+        let value=d.fields.get(field_id(i,label)) ?? return "invalid-reply"
+        for code:u32 in value.chars() {
+            if code<32 || code==127 || code==133 || code==8232 || code==8233 {return "invalid-reply"}
+        }
+        let text=value.trim()
+        let low=std.text.lower(text)
+        for name in labels {
+            let tag=std.text.lower(name)
+            if low.starts_with("${tag}:") || low.contains(" ${tag}:") {return "invalid-reply"}
+        }
+        if text.len==0 {return "invalid-reply"}
+        content.push(text.clone())
+        lines.push("${label}: ${text}")
+    }
+    let body=std.text.join(lines,"\n")
+    let input=DraftRequest {request:d.request.clone(),reply:body.clone(),wordLimit:d.wordLimit,
+        require:d.require.clone(),avoid:d.avoid.clone()}
+    let report=review_answer(input,false) ?? return "invalid-reply"
+    // Match whole excluded objects, including ordinary plurals. A longer
+    // word such as "planets" must not trigger an exclusion for "plane".
+    let folded=words(body)
+    for i in 0..d.avoid.len() {
+        let name=words(d.avoid[i]).trim()
+        if name.len>1 && !name.ends_with("s") && has(folded,"${name}s") {
+            let n=i+1
+            report.issues.push("The plural of excluded term ${n} appears in the draft.")
+            report.state="recheck"
+        }
+    }
+    if labels[0]=="Try" {
+        verify_trial_scope(words(d.request),words(content[0]),mut report)
+    }
+    if report.state=="no conflict flagged" {
+        // Repeating the same content is not a second direction.
+        let shape=brief_outline(words(d.request)) ?? return "invalid-reply"
+        let seen=Set.new<str>()
+        for group in 0..shape.groups {
+            let beats=Vec.new<str>()
+            for j in 0..shape.perGroup {beats.push(std.text.lower(content[group*shape.perGroup+j]))}
+            let block=std.text.join(beats,"\n")
+            if seen.contains(block) {
+                report.issues.push("Two alternatives have identical beats. Change how the second one unfolds.")
+                report.state="recheck"
+                break
+            }
+            seen.insert(block)
+        }
+    }
+    if report.state=="no conflict flagged" {report.rendered=.Some(body)}
+    std.json.encode(report)
+}
+
+fn render_form(text:str) -> str {
+    if text.len>524288 {return "invalid-reply"}
+    try {
+        let valid=normalized_receipt(std.json.Value.parse(text)?) ?? return "invalid-reply"
+        assemble_draft(std.json.decode<FormDraft>(valid)?)
+    } catch {std.json.Bad { .. } => "invalid-reply"}
+}
+
+test "the brief sets the order and permits exactly one closing field" {
+    let q="Give two concepts. For each use two lines labeled Start and End. End with one Choice line."
+    assert layout_schema(q).contains("05_Choice")
+    assert !layout_schema(q).contains("06_")
+    let data="{\"request\":\"${q}\",\"fields\":{\"05_Choice\":\"Second\",\"04_End\":\"Day\",\"01_Start\":\"Moon\",\"02_End\":\"Night\",\"03_Start\":\"Sun\"}}"
+    let result=render_form(data)
+    assert result.contains("Start: Moon\\nEnd: Night\\nStart: Sun\\nEnd: Day\\nChoice: Second")
+    assert render_form(data.replace("Moon","Moon. End: extra"))=="invalid-reply"
+    assert render_form(data.replace("\"01_Start\":","\"01_Start\":\"Duplicate\",\"01_Start\":"))=="invalid-reply"
+    assert render_form(data.replace("04_End","04_Choice"))=="invalid-reply"
+    assert render_form(data.replace("Moon","Moon\\nEnd: fake"))=="invalid-reply"
+    assert render_form(data.replace("Moon","   "))=="invalid-reply"
+    assert !render_form(data.replace("Sun","Moon").replace("Day","Night")).contains("rendered")
+    assert !render_form(data.replace("\"fields\":","\"wordLimit\":4,\"fields\":")).contains("rendered")
+    assert !render_form(data.replace("\"fields\":","\"avoid\":[\"Moon\"],\"fields\":")).contains("rendered")
+    assert layout_schema(q.replace("Start","clientSecret"))=="invalid-brief"
+    assert layout_schema("Do not use FMP. ${q}")=="invalid-brief"
+}
+
+// Check explicit quantities only in the action field, not in an outcome threshold.
+fn trial_units(s:str) -> Map<str,u64> {
+    let units=Map.new<str,u64>()
+    let parts=s.split_whitespace()
+    for i in 0..parts.len() {
+        let n=minute_value(parts[i]) ?? 0
+        if n==0 || i+1>=parts.len() {continue}
+        let j=i+1
+        if is_one_of(["existing","available","current","single"],parts[j]) {j+=1}
+        if j>=parts.len() {continue}
+        let unit=parts[j]
+        if unit.len<3 || !is_one_of(["day","days","evening","evenings","week","weeks","hour","hours","rack","racks","bin","bins","worker","workers","table","tables","shift","shifts","machine","machines","location","locations","room","rooms","screen","screens","sign","signs","poster","posters"],unit) {continue}
+        let key=if unit.ends_with("s") {unit[0..unit.len-1].clone()} else {unit.clone()}
+        let prev=units.get(key) ?? n
+        units.insert(key.clone(),if prev==n {n} else {0})
+    }
+    units
+}
+
+fn verify_trial_scope(brief:str,action:str,mut report:DraftCheck) {
+    let limits=trial_units(brief)
+    if limits.len()==0 {return}
+    let work=trial_units(action)
+    report.checked.push("explicit quantities in the proposed action")
+    for unit in ["day","evening","week","hour","rack","bin","worker","table","shift","machine","location","room","screen","sign","poster"] {
+        let allowed=limits.get(unit) ?? 0
+        let proposed=work.get(unit) ?? 0
+        if allowed>0 && proposed>allowed {
+            report.issues.push("The proposed action exceeds a quantity in the brief (${unit}). Recheck the resource and duration.")
+            report.state="recheck"
+        }
+    }
+}
+
+test "scope belongs to the action and excluded plurals are checked as words" {
+    let q="One existing table for three days. Use two lines labeled Try and Stop."
+    let data="{\"request\":\"${q}\",\"fields\":{\"01_Try\":\"Use one table with tiles\",\"02_Stop\":\"At five tables reserved\"},\"avoid\":[\"book\"]}"
+    assert render_form(data).contains("rendered")
+    assert render_form(data.replace("one table","three tables")).contains("exceeds a quantity")
+    assert render_form(data.replace("tiles","books")).contains("plural of excluded")
+    assert render_form(data.replace("tiles","notebooks")).contains("rendered")
+}
