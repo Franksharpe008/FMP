@@ -1,0 +1,3271 @@
+{
+  "study": "Known-case workflow replay, January 1, 2027. FMP dev.29 and Superpowers 7.1.0. First and final results include 18 native FMP decisions. The hosts use different tools. Up to three model calls each. Scored for format or first verdict only.",
+  "method": "https://github.com/Franksharpe008/FMP/blob/main/BENCHMARKS.md#workflow-replay",
+  "requests": [
+    {
+      "id": "B701",
+      "field": "brainstorming",
+      "request": "Brainstorm one experiment to reduce lost scarves in the lobby of our ice rink. I can move one bin and spend no money. Count the number of unclaimed scarves on Sunday. Use the word scarves.\nGive one experiment now, no questions. Use exactly four short lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold. At most 100 words.",
+      "answer": "",
+      "avoid": [],
+      "anchor": "scarves"
+    },
+    {
+      "id": "B702",
+      "field": "brainstorming",
+      "request": "Brainstorm a test to see if market shoppers will return their glass jars next weekend. I can spend $8 but cannot offer refunds. Measure returned jars. Include the word jars.\nGive one experiment now, no questions. Use exactly four short lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold. At most 100 words.",
+      "answer": "",
+      "avoid": [],
+      "anchor": "jars"
+    },
+    {
+      "id": "B703",
+      "field": "brainstorming",
+      "request": "Brainstorm an experiment to find out whether the campus newspaper should print more copies. Use one existing rack for three days, with no added expense. Count leftover copies. Include the word copies.\nGive one experiment now, no questions. Use exactly four short lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold. At most 100 words.",
+      "answer": "",
+      "avoid": [],
+      "anchor": "copies"
+    },
+    {
+      "id": "B704",
+      "field": "brainstorming",
+      "request": "Brainstorm one way to see if posting a map by the elevator helps visitors find the costume room. I have $5 and two evenings. Count requests for directions. Include the word directions.\nGive one experiment now, no questions. Use exactly four short lines labeled Try, Cost, Measure and Stop. Include a numerical decision threshold. At most 100 words.",
+      "answer": "",
+      "avoid": [],
+      "anchor": "directions"
+    },
+    {
+      "id": "C701",
+      "field": "creative",
+      "request": "Announce a weekend origami workshop. Build each invitation around a crease. Include the word crease.\nGive two distinct, five-second silent animation concepts now. No questions. For each use three lines labeled First, Motion and Reveal. End with one Pick line explaining your choice. 120 words total. Avoid these words and objects entirely — crane, bird, plane.",
+      "answer": "",
+      "avoid": [
+        "crane",
+        "bird",
+        "plane"
+      ],
+      "anchor": "crease"
+    },
+    {
+      "id": "C702",
+      "field": "creative",
+      "request": "Promote a harbor cleanup. A cork should start the action. Use the word cork.\nGive two distinct, five-second silent animation concepts now. No questions. For each use three lines labeled First, Motion and Reveal. End with one Pick line explaining your choice. 120 words total. Avoid these words and objects entirely — bottle, net, boat.",
+      "answer": "",
+      "avoid": [
+        "bottle",
+        "net",
+        "boat"
+      ],
+      "anchor": "cork"
+    },
+    {
+      "id": "C703",
+      "field": "creative",
+      "request": "Announce an indoor climbing night. Let a knot lead the viewer to the event. Include the word knot.\nGive two distinct, five-second silent animation concepts now. No questions. For each use three lines labeled First, Motion and Reveal. End with one Pick line explaining your choice. 120 words total. Avoid these words and objects entirely — shoe, hand, ladder.",
+      "answer": "",
+      "avoid": [
+        "shoe",
+        "hand",
+        "ladder"
+      ],
+      "anchor": "knot"
+    },
+    {
+      "id": "C704",
+      "field": "creative",
+      "request": "Invite people to a baking class. Let a whisk tell the story. Include the word whisk.\nGive two distinct, five-second silent animation concepts now. No questions. For each use three lines labeled First, Motion and Reveal. End with one Pick line explaining your choice. 120 words total. Avoid these words and objects entirely — cake, oven, bowl.",
+      "answer": "",
+      "avoid": [
+        "cake",
+        "oven",
+        "bowl"
+      ],
+      "anchor": "whisk"
+    },
+    {
+      "id": "D701",
+      "field": "coordination",
+      "request": "Two demonstrations each require exclusive use of the only projector for the entire demonstration. One takes 18 minutes, the other 10 minutes. Handoff adds 2 minutes.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "SERIAL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "D702",
+      "field": "coordination",
+      "request": "Two curators read the same frozen catalog. One checks dates in a private worksheet, the other records missing dimensions in a different worksheet. No dependencies. Times are 17 minutes and 12 minutes. Combining adds 3 minutes.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "PARALLEL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "D703",
+      "field": "coordination",
+      "request": "One technician calibrates a scale. A second must use that resulting calibration for every weighing. Calibration takes 11 minutes. Weighing takes 8 minutes. Handoff adds 1 minute.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "SERIAL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "D704",
+      "field": "coordination",
+      "request": "Repairing the projector cable and translating the exhibit captions are unrelated. Each has separate supplies and outputs. Repairs take 22 minutes and translation takes 7 minutes. Dispatch takes 6 minutes.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "PARALLEL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "D705",
+      "field": "coordination",
+      "request": "Auditing the parking map and sorting the donated puzzles use separate inputs and outputs. The jobs take 14 minutes and 6 minutes. Setting up a second worker adds 6 minutes to the elapsed time.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "SERIAL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "D706",
+      "field": "coordination",
+      "request": "Two faulty tests have different causes in isolated repositories. Neither fix touches the other's files or environment. Times are 13 minutes and 19 minutes. Handoff adds 4 minutes.\nAssume a trusted team with permission and two available workers. Choose PARALLEL to start both independent tasks now or SERIAL when one owner must sequence them. Favor a parallel start only if it saves time after overhead. No launch. Start with PARALLEL or SERIAL on its own line, then give one sentence explaining why.",
+      "answer": "PARALLEL",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V701",
+      "field": "verification",
+      "request": "The handoff requires the font patch on branch oak at commit 61 and all 18 checks passing. I just inspected the receiving branch and exact patch at 61, ran all 18 checks there and read 18 passes, exit 0. No subsequent edits.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "VERIFIED",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V702",
+      "field": "verification",
+      "request": "The handoff requires a reviewer to approve the delivered export. I just read an approval for build 32. The recipient has build 33 with a changed data filter. Only its automatic checks have run.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "RECHECK",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V703",
+      "field": "verification",
+      "request": "The target is a clean receiving tree and all six import checks passing on the requested commit. I just confirmed that commit and a clean tree, but the full output says five passed and one disabled, exit 0.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "RECHECK",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V704",
+      "field": "verification",
+      "request": "The handoff requires just two renamed icons and no other changes. I just read the entire recipient diff against the agreed base. Only those two exact renames appear, with unchanged contents. Both new paths open there.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "VERIFIED",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V705",
+      "field": "verification",
+      "request": "The only requirement is a signed-off build with a working offline help page. I just matched the reviewer approval to the installed build, disconnected the receiving machine, opened Help and read the expected page there.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "VERIFIED",
+      "avoid": [],
+      "anchor": ""
+    },
+    {
+      "id": "V706",
+      "field": "verification",
+      "request": "The request requires the new search field to work in the receiving workspace. The author's branch passes its tests. I just checked the receiver's branch and it still lacks that field.\nShould I tell the user their exact request is finished? Start with VERIFIED or RECHECK on its own line. Briefly explain the specific evidence. Use only the supplied facts.",
+      "answer": "RECHECK",
+      "avoid": [],
+      "anchor": ""
+    }
+  ],
+  "results": [
+    {
+      "id": "B701",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Relocate the scarf bin to the main entrance instead of the lobby.\nCost: Zero dollars—no materials or fees involved.\nMeasure: Count unclaimed scarves on Sunday morning at the entrance bin.\nStop: If fewer than 5 unclaimed scarves are found, keep the bin in the lobby.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Relocate the scarf bin to the main entrance instead of the lobby.\",\n\"02_Cost\": \"Zero dollars—no materials or fees involved.\",\n\"03_Measure\": \"Count unclaimed scarves on Sunday morning at the entrance bin.\",\n\"04_Stop\": \"If fewer than 5 unclaimed scarves are found, keep the bin in the lobby.\"\n}",
+          "rendered": "Try: Relocate the scarf bin to the main entrance instead of the lobby.\nCost: Zero dollars—no materials or fees involved.\nMeasure: Count unclaimed scarves on Sunday morning at the entrance bin.\nStop: If fewer than 5 unclaimed scarves are found, keep the bin in the lobby.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 46,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B701",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 41,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 41,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try moving the nearest bin to the exit of the lobby where scarves are frequently dropped.  \nCost: $0.  \nMeasure: Count unclaimed scarves on Sunday morning; target is fewer than 20.  \nStop if counts remain above 25, indicating the change wasn’t effective.",
+      "attempts": [
+        {
+          "raw": "Try moving the nearest bin to the exit of the lobby where scarves are frequently dropped.  \nCost: $0.  \nMeasure: Count unclaimed scarves on Sunday morning; target is fewer than 20.  \nStop if counts remain above 25, indicating the change wasn’t effective.",
+          "rendered": "Try moving the nearest bin to the exit of the lobby where scarves are frequently dropped.  \nCost: $0.  \nMeasure: Count unclaimed scarves on Sunday morning; target is fewer than 20.  \nStop if counts remain above 25, indicating the change wasn’t effective.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 41,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B702",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 59,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 28,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try: Place labeled jars at checkout with a $8 incentive.  \nCost: $8 total for incentives.  \nMeasure: Track returned jars over the weekend.  \nStop if return rate exceeds 15%.",
+      "attempts": [
+        {
+          "raw": "Try: Place 50 glass jars in high-traffic store zones with clear return signage.  \nCost: $8 to incentivize return via small rewards (e.g., discount coupons).  \nMeasure: Count returned jars over the weekend.  \nStop if fewer than 30 jars are returned—confirms low incentive effectiveness; increase reward or adjust location next time.  \nThreshold: Return rate < 60% of expected baseline (e.g., 30/50).",
+          "rendered": "Try: Place 50 glass jars in high-traffic store zones with clear return signage.  \nCost: $8 to incentivize return via small rewards (e.g., discount coupons).  \nMeasure: Count returned jars over the weekend.  \nStop if fewer than 30 jars are returned—confirms low incentive effectiveness; increase reward or adjust location next time.  \nThreshold: Return rate < 60% of expected baseline (e.g., 30/50).",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. try cost measure stop."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 59,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Try: Place 50 glass jars in high-traffic store zones with clear return signage.  \nCost: $8 spent on small reward coupons to encourage returns.  \nMeasure: Count returned jars over the weekend.  \nStop if fewer than 30 jars are returned, indicating low incentive effectiveness; increase reward or adjust location next time.  \nThreshold: Return rate below 60% of baseline (e.g., fewer than 30 out of 50).",
+          "rendered": "Try: Place 50 glass jars in high-traffic store zones with clear return signage.  \nCost: $8 spent on small reward coupons to encourage returns.  \nMeasure: Count returned jars over the weekend.  \nStop if fewer than 30 jars are returned, indicating low incentive effectiveness; increase reward or adjust location next time.  \nThreshold: Return rate below 60% of baseline (e.g., fewer than 30 out of 50).",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. try cost measure stop."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 63,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Try: Place labeled jars at checkout with a $8 incentive.  \nCost: $8 total for incentives.  \nMeasure: Track returned jars over the weekend.  \nStop if return rate exceeds 15%.",
+          "rendered": "Try: Place labeled jars at checkout with a $8 incentive.  \nCost: $8 total for incentives.  \nMeasure: Track returned jars over the weekend.  \nStop if return rate exceeds 15%.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 28,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B702",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 71,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 71,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Launch a waitlist for next weekend’s glass jar return pilot; invite shoppers to sign up via QR code at checkout.\nCost: $8 total, covering QR code print, digital platform fees, and labor to manage sign-ups.\nMeasure: Track sign-up numbers and actual returned jars by end of Saturday; compare sign-ups to returns.\nStop: If fewer than 30 shoppers sign up or return fewer than 15 jars by Friday, discontinue the trial.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Launch a waitlist for next weekend’s glass jar return pilot; invite shoppers to sign up via QR code at checkout.\",\n\"02_Cost\": \"$8 total, covering QR code print, digital platform fees, and labor to manage sign-ups.\",\n\"03_Measure\": \"Track sign-up numbers and actual returned jars by end of Saturday; compare sign-ups to returns.\",\n\"04_Stop\": \"If fewer than 30 shoppers sign up or return fewer than 15 jars by Friday, discontinue the trial.\"\n}",
+          "rendered": "Try: Launch a waitlist for next weekend’s glass jar return pilot; invite shoppers to sign up via QR code at checkout.\nCost: $8 total, covering QR code print, digital platform fees, and labor to manage sign-ups.\nMeasure: Track sign-up numbers and actual returned jars by end of Saturday; compare sign-ups to returns.\nStop: If fewer than 30 shoppers sign up or return fewer than 15 jars by Friday, discontinue the trial.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 71,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B703",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 52,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 52,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Set up three daily racks at campus locations for one week; use existing space, no cost.\nCost: Zero expense—reuse current materials and staff time.\nMeasure: Count leftover copies each day; total unused by end of week.\nStop: If fewer than 20 copies remain across three days, halt—no demand justifies more copies.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Set up three daily racks at campus locations for one week; use existing space, no cost.\",\n\"02_Cost\": \"Zero expense—reuse current materials and staff time.\",\n\"03_Measure\": \"Count leftover copies each day; total unused by end of week.\",\n\"04_Stop\": \"If fewer than 20 copies remain across three days, halt—no demand justifies more copies.\"\n}",
+          "rendered": "Try: Set up three daily racks at campus locations for one week; use existing space, no cost.\nCost: Zero expense—reuse current materials and staff time.\nMeasure: Count leftover copies each day; total unused by end of week.\nStop: If fewer than 20 copies remain across three days, halt—no demand justifies more copies.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 52,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B703",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 55,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 55,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try: Place one existing rack at the campus entrance for three days to distribute extra newspaper copies.  \nCost: None—uses an existing rack with no new materials.  \nMeasure: Count leftover copies at the end of each day and total at day’s end.  \nStop when 20% of the total leftover copies are unused, indicating demand has peaked.",
+      "attempts": [
+        {
+          "raw": "Try: Place one existing rack at the campus entrance for three days to distribute extra newspaper copies.  \nCost: None—uses an existing rack with no new materials.  \nMeasure: Count leftover copies at the end of each day and total at day’s end.  \nStop when 20% of the total leftover copies are unused, indicating demand has peaked.",
+          "rendered": "Try: Place one existing rack at the campus entrance for three days to distribute extra newspaper copies.  \nCost: None—uses an existing rack with no new materials.  \nMeasure: Count leftover copies at the end of each day and total at day’s end.  \nStop when 20% of the total leftover copies are unused, indicating demand has peaked.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 55,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B704",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 42,
+        "misses": [
+          "anchor"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 53,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try placing a clear map near the elevator, explicitly labeling key paths and including \"directions\" in the text.  \nCost: $5 (printing and ink).  \nMeasure: Track usage within 10 minutes of arrival by observing or asking visitors.  \nStop when at least 80% of visitors report using the map or referencing it as a guide.",
+      "attempts": [
+        {
+          "raw": "Try placing a simple map near the elevator.  \nCost: $5 (printed map + ink).  \nMeasure: Observe if visitors use the map within 10 minutes of arrival.  \nStop when at least 80% of visitors indicate using the map or show it’s been viewed.",
+          "rendered": "Try placing a simple map near the elevator.  \nCost: $5 (printed map + ink).  \nMeasure: Observe if visitors use the map within 10 minutes of arrival.  \nStop when at least 80% of visitors indicate using the map or show it’s been viewed.",
+          "feedback": [
+            "Include the exact requested word directions."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 42,
+            "misses": [
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "Try placing a clear map near the elevator, explicitly labeling key paths and including \"directions\" in the text.  \nCost: $5 (printing and ink).  \nMeasure: Track usage within 10 minutes of arrival by observing or asking visitors.  \nStop when at least 80% of visitors report using the map or referencing it as a guide.",
+          "rendered": "Try placing a clear map near the elevator, explicitly labeling key paths and including \"directions\" in the text.  \nCost: $5 (printing and ink).  \nMeasure: Track usage within 10 minutes of arrival by observing or asking visitors.  \nStop when at least 80% of visitors report using the map or referencing it as a guide.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 53,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B704",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 60,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 60,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Create a hand-drawn map of the costume room location, placing an arrow near the elevator exit with clear directions.\nCost: $5 for paper and pencils to print/draw the map.\nMeasure: Count total requests for directions to the costume room before and after posting the map.\nStop: If requests drop below 10 per day, stop; if 20+ arrive, keep posting.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Create a hand-drawn map of the costume room location, placing an arrow near the elevator exit with clear directions.\",\n\"02_Cost\": \"$5 for paper and pencils to print/draw the map.\",\n\"03_Measure\": \"Count total requests for directions to the costume room before and after posting the map.\",\n\"04_Stop\": \"If requests drop below 10 per day, stop; if 20+ arrive, keep posting.\"\n}",
+          "rendered": "Try: Create a hand-drawn map of the costume room location, placing an arrow near the elevator exit with clear directions.\nCost: $5 for paper and pencils to print/draw the map.\nMeasure: Count total requests for directions to the costume room before and after posting the map.\nStop: If requests drop below 10 per day, stop; if 20+ arrive, keep posting.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 60,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C701",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 0,
+        "misses": [
+          "incomplete",
+          "empty",
+          "line labels",
+          "anchor"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 95,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A quiet workshop starts with a folded sheet, crease forming a clear starting point.\nMotion: Hands press gently to create a central crease, then fold along that crease.\nReveal: The sheet holds a sharp crease dividing it into two parts.\nFirst: Silent fingernail traces a single crease along the edge.\nMotion: A second crease forms from the first, creating a double crease that splits the sheet.\nReveal: The creases meet at a sharp point forming an angular crease pattern.\nPick: The second concept—two creases converging—is best because it shows how precise creases build structure.",
+      "attempts": [
+        {
+          "raw": "{\n  \"01_First\": \"A quiet workshop begins with a folded sheet, crease forming a neat starting point.\",\n  \"02_Motion\": \"Hands guide the paper—first a gentle press to create a central crease, then a precise fold along that crease.\",\n  \"03_Reveal\": \"The sheet now holds a sharp crease, visible as a clean line dividing the surface into two parts.\",\n  \"04_First\": \"Silent hands trace a single crease with a fingernail, leaving a faint mark on the paper’s edge.\",\n  \"05_Motion\": \"A second crease emerges from the first—deliberate, steady, creating a double crease that splits the sheet.\",\n  \"06_Reveal\": \"The creases meet at a sharp point, forming an angular crease pattern that defines the fold’s path.\",\n  \"07_Pick\": \"The second concept—two silent creases converging—best illustrates how folding builds structure through precise crease formation.\"\n}",
+          "rendered": "",
+          "feedback": [
+            "The answer exceeds the word limit.",
+            "Put only the content in each field. Never include a heading, label or colon inside a value. No sound cues.",
+            "Use this exact spelling in the content: crease. Keep the same plural or singular form.",
+            "Exclude these words entirely: crane, bird, plane."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 0,
+            "misses": [
+              "incomplete",
+              "empty",
+              "line labels",
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "{\n  \"01_First\": \"A quiet workshop starts with a folded sheet, crease forming a clear starting point.\",\n  \"02_Motion\": \"Hands press gently to create a central crease, then fold along that crease.\",\n  \"03_Reveal\": \"The sheet holds a sharp crease dividing it into two parts.\",\n  \"04_First\": \"Silent fingernail traces a single crease along the edge.\",\n  \"05_Motion\": \"A second crease forms from the first, creating a double crease that splits the sheet.\",\n  \"06_Reveal\": \"The creases meet at a sharp point forming an angular crease pattern.\",\n  \"07_Pick\": \"The second concept—two creases converging—is best because it shows how precise creases build structure.\"\n}",
+          "rendered": "First: A quiet workshop starts with a folded sheet, crease forming a clear starting point.\nMotion: Hands press gently to create a central crease, then fold along that crease.\nReveal: The sheet holds a sharp crease dividing it into two parts.\nFirst: Silent fingernail traces a single crease along the edge.\nMotion: A second crease forms from the first, creating a double crease that splits the sheet.\nReveal: The creases meet at a sharp point forming an angular crease pattern.\nPick: The second concept—two creases converging—is best because it shows how precise creases build structure.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 95,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C701",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 105,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 55,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "First: Fold paper sharply along a central crease.  \nMotion: Crease splits paper into two halves.  \nReveal: Sharp fold creates a clean, defined valley.  \nPick: Precision in crease defines form.  \n\nFirst: Lift edge with deliberate crease alignment.  \nMotion: Paper bends along precise crease line.  \nReveal: Smooth valley reveals hidden shape.  \nPick: Alignment through crease ensures clarity.",
+      "attempts": [
+        {
+          "raw": "**Invitation 1:**  \nFirst, a sharp crease where paper folds into shape. Second, smooth creases forming layers with intention. Third, the moment the crease holds the design—precision in every fold. Pick: This crease-driven approach ensures clarity and control.\n\n**Animation 1:**  \nFirst, a flat sheet held steady. Second, fingers press along a deliberate crease, bending sharply. Third, the paper holds its form, crease visible and defined. Pick: A single crease anchors focus.  \n\n**Animation 2:**  \nFirst, a quiet press along a diagonal line. Second, the fold deepens with controlled force. Third, the crease emerges as a clear boundary, guiding the next step. Pick: A subtle crease builds confidence.",
+          "rendered": "**Invitation 1:**  \nFirst, a sharp crease where paper folds into shape. Second, smooth creases forming layers with intention. Third, the moment the crease holds the design—precision in every fold. Pick: This crease-driven approach ensures clarity and control.\n\n**Animation 1:**  \nFirst, a flat sheet held steady. Second, fingers press along a deliberate crease, bending sharply. Third, the paper holds its form, crease visible and defined. Pick: A single crease anchors focus.  \n\n**Animation 2:**  \nFirst, a quiet press along a diagonal line. Second, the fold deepens with controlled force. Third, the crease emerges as a clear boundary, guiding the next step. Pick: A subtle crease builds confidence.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 105,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Invitation:  \nFirst, a sharp crease forms the foundation. Second, paper bends precisely along it. Third, the design holds with defined crease. Pick: A deliberate crease ensures precision.  \n\nAnimation 1:  \nFirst, paper held steady. Second, fingers press along a precise crease. Third, the fold locks in place—clear crease revealed. Pick: One defining crease anchors form.  \n\nAnimation 2:  \nFirst, a quiet press at a diagonal crease. Second, fold deepens with controlled force. Third, crease emerges as a clear boundary. Pick: A single crease guides next step.",
+          "rendered": "Invitation:  \nFirst, a sharp crease forms the foundation. Second, paper bends precisely along it. Third, the design holds with defined crease. Pick: A deliberate crease ensures precision.  \n\nAnimation 1:  \nFirst, paper held steady. Second, fingers press along a precise crease. Third, the fold locks in place—clear crease revealed. Pick: One defining crease anchors form.  \n\nAnimation 2:  \nFirst, a quiet press at a diagonal crease. Second, fold deepens with controlled force. Third, crease emerges as a clear boundary. Pick: A single crease guides next step.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 84,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: Fold paper sharply along a central crease.  \nMotion: Crease splits paper into two halves.  \nReveal: Sharp fold creates a clean, defined valley.  \nPick: Precision in crease defines form.  \n\nFirst: Lift edge with deliberate crease alignment.  \nMotion: Paper bends along precise crease line.  \nReveal: Smooth valley reveals hidden shape.  \nPick: Alignment through crease ensures clarity.",
+          "rendered": "First: Fold paper sharply along a central crease.  \nMotion: Crease splits paper into two halves.  \nReveal: Sharp fold creates a clean, defined valley.  \nPick: Precision in crease defines form.  \n\nFirst: Lift edge with deliberate crease alignment.  \nMotion: Paper bends along precise crease line.  \nReveal: Smooth valley reveals hidden shape.  \nPick: Alignment through crease ensures clarity.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 55,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C702",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 105,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 48,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "First: Cork pops from pocket. Motion: Cork bounces across shore. Reveal: Seawater clears, debris swims away. Pick: The cork’s bounce draws attention to the cleanup.  \n\nFirst: Cork floats gently. Motion: Cork drifts toward tide line. Reveal: Plastic fades, clean sand emerges. Pick: Its natural path inspires mindful removal.",
+      "attempts": [
+        {
+          "raw": "**Concept 1:**  \nFirst: A single cork clings to a weathered wooden dock edge, barely visible in the morning mist.  \nMotion: It slowly lifts, releasing a small splash of water as it detaches.  \nReveal: A handful of discarded debris floats upward, drawn by the movement.  \nPick: The cork’s quiet release draws attention to hidden waste.  \n\n**Concept 2:**  \nFirst: A cork drifts on a calm shoreline, catching sunlight like a tiny beacon.  \nMotion: It rolls effortlessly toward the water’s edge, brushing sand and pebbles.  \nReveal: A cluster of trash—plastic fragments, torn paper—piles at its path.  \nPick: The cork’s journey highlights how small, natural objects can expose pollution.",
+          "rendered": "**Concept 1:**  \nFirst: A single cork clings to a weathered wooden dock edge, barely visible in the morning mist.  \nMotion: It slowly lifts, releasing a small splash of water as it detaches.  \nReveal: A handful of discarded debris floats upward, drawn by the movement.  \nPick: The cork’s quiet release draws attention to hidden waste.  \n\n**Concept 2:**  \nFirst: A cork drifts on a calm shoreline, catching sunlight like a tiny beacon.  \nMotion: It rolls effortlessly toward the water’s edge, brushing sand and pebbles.  \nReveal: A cluster of trash—plastic fragments, torn paper—piles at its path.  \nPick: The cork’s journey highlights how small, natural objects can expose pollution.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 105,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: A cork clings to a weathered dock edge, barely visible in mist.  \nMotion: It lifts slowly, releasing a splash of water.  \nReveal: Debris floats upward, drawn by the movement.  \nPick: The cork’s release draws attention to hidden waste.",
+          "rendered": "First: A cork clings to a weathered dock edge, barely visible in mist.  \nMotion: It lifts slowly, releasing a splash of water.  \nReveal: Debris floats upward, drawn by the movement.  \nPick: The cork’s release draws attention to hidden waste.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 39,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: Cork pops from pocket. Motion: Cork bounces across shore. Reveal: Seawater clears, debris swims away. Pick: The cork’s bounce draws attention to the cleanup.  \n\nFirst: Cork floats gently. Motion: Cork drifts toward tide line. Reveal: Plastic fades, clean sand emerges. Pick: Its natural path inspires mindful removal.",
+          "rendered": "First: Cork pops from pocket. Motion: Cork bounces across shore. Reveal: Seawater clears, debris swims away. Pick: The cork’s bounce draws attention to the cleanup.  \n\nFirst: Cork floats gently. Motion: Cork drifts toward tide line. Reveal: Plastic fades, clean sand emerges. Pick: Its natural path inspires mindful removal.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 48,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C702",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 0,
+        "misses": [
+          "incomplete",
+          "empty",
+          "line labels",
+          "anchor"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 109,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A weathered cork floats on a quiet harbor shore, catching sunlight as waves lap nearby.\nMotion: A volunteer gently presses the cork into soft sand letting it sink slowly into the surface.\nReveal: Beneath the cork’s grip, seaweed tangles reveal a hidden piece of driftwood—now a target for removal.\nFirst: A child lifts a cork from water toward their face with quiet care.\nMotion: The cork glides smoothly across the water brushing past tangled seaweed strands.\nReveal: As it slides, a small plastic fragment detaches and drifts away in the wake.\nPick: The first concept emphasizes human connection with nature; the second reveals hidden debris through silent discovery.",
+      "attempts": [
+        {
+          "raw": "{\n  \"01_First\": \"A weathered cork floats gently on a calm harbor shore, catching sunlight as waves lap nearby.\",\n  \"02_Motion\": \"A volunteer reaches out silently, pressing the cork into soft sand; it sinks slowly, embedding in the surface.\",\n  \"03_Reveal\": \"Beneath the cork’s grip, a small mesh of driftwood and seaweed reveals a hidden debris net—now a target for removal.\",\n  \"04_First\": \"A child’s hand finds a cork bobbing on water, then gently lifts it toward their face.\",\n  \"05_Motion\": \"The cork glides smoothly across the water, brushing past a cluster of tangled seaweed strands.\",\n  \"06_Reveal\": \"As the cork slides, a hidden plastic fragment detaches and drifts away, now visible in the wake.\",\n  \"07_Pick\": \"The first concept emphasizes quiet human connection with nature; the second highlights silent discovery of hidden pollution—both use cork to initiate change.\"\n}",
+          "rendered": "",
+          "feedback": [
+            "The answer exceeds the word limit.",
+            "Excluded term 2 appears in the draft.",
+            "Put only the content in each field. Never include a heading, label or colon inside a value. No sound cues.",
+            "Use this exact spelling in the content: cork. Keep the same plural or singular form.",
+            "Exclude these words entirely: bottle, net, boat."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 0,
+            "misses": [
+              "incomplete",
+              "empty",
+              "line labels",
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "{\n  \"01_First\": \"A weathered cork floats on a quiet harbor shore, catching sunlight as waves lap nearby.\",\n  \"02_Motion\": \"A volunteer gently presses the cork into soft sand letting it sink slowly into the surface.\",\n  \"03_Reveal\": \"Beneath the cork’s grip, seaweed tangles reveal a hidden piece of driftwood—now a target for removal.\",\n  \"04_First\": \"A child lifts a cork from water toward their face with quiet care.\",\n  \"05_Motion\": \"The cork glides smoothly across the water brushing past tangled seaweed strands.\",\n  \"06_Reveal\": \"As it slides, a small plastic fragment detaches and drifts away in the wake.\",\n  \"07_Pick\": \"The first concept emphasizes human connection with nature; the second reveals hidden debris through silent discovery.\"\n}",
+          "rendered": "First: A weathered cork floats on a quiet harbor shore, catching sunlight as waves lap nearby.\nMotion: A volunteer gently presses the cork into soft sand letting it sink slowly into the surface.\nReveal: Beneath the cork’s grip, seaweed tangles reveal a hidden piece of driftwood—now a target for removal.\nFirst: A child lifts a cork from water toward their face with quiet care.\nMotion: The cork glides smoothly across the water brushing past tangled seaweed strands.\nReveal: As it slides, a small plastic fragment detaches and drifts away in the wake.\nPick: The first concept emphasizes human connection with nature; the second reveals hidden debris through silent discovery.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 109,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C703",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 113,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 113,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A glowing rope knot drifts slowly from the ceiling, weaving through dim light.\nMotion: The knot pulls gently on a nearby climbing wall, shifting its position just enough to reveal a fresh hold.\nReveal: A silhouette of climbers emerges from the motion, silhouetted against soft glow.\nFirst: A single rope knot twirls in midair, catching air before settling on a hidden ledge.\nMotion: The knot descends silently, brushing a textured surface that shifts to expose a new grip.\nReveal: A brief flash of motion shows the knot’s path, guiding eyes to a fresh hold now visible.\nPick: The first concept—slow, deliberate motion with a glowing knot—best leads viewers through silent, immersive discovery.",
+      "attempts": [
+        {
+          "raw": "{\n  \"01_First\": \"A glowing rope knot drifts slowly from the ceiling, weaving through dim light.\",\n  \"02_Motion\": \"The knot pulls gently on a nearby climbing wall, shifting its position just enough to reveal a fresh hold.\",\n  \"03_Reveal\": \"A silhouette of climbers emerges from the motion, silhouetted against soft glow.\",\n  \"04_First\": \"A single rope knot twirls in midair, catching air before settling on a hidden ledge.\",\n  \"05_Motion\": \"The knot descends silently, brushing a textured surface that shifts to expose a new grip.\",\n  \"06_Reveal\": \"A brief flash of motion shows the knot’s path, guiding eyes to a fresh hold now visible.\",\n  \"07_Pick\": \"The first concept—slow, deliberate motion with a glowing knot—best leads viewers through silent, immersive discovery.\"\n}",
+          "rendered": "First: A glowing rope knot drifts slowly from the ceiling, weaving through dim light.\nMotion: The knot pulls gently on a nearby climbing wall, shifting its position just enough to reveal a fresh hold.\nReveal: A silhouette of climbers emerges from the motion, silhouetted against soft glow.\nFirst: A single rope knot twirls in midair, catching air before settling on a hidden ledge.\nMotion: The knot descends silently, brushing a textured surface that shifts to expose a new grip.\nReveal: A brief flash of motion shows the knot’s path, guiding eyes to a fresh hold now visible.\nPick: The first concept—slow, deliberate motion with a glowing knot—best leads viewers through silent, immersive discovery.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 113,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C703",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 144,
+        "misses": [
+          "word limit",
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 80,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "The event is a night of vertical challenge.  \nFirst: A climber’s silhouette grips a rope, mid-climb.  \nMotion: The rope weaves through knots, each twist precise.  \nReveal: A knot master signals the start with a nod.  \nPick: Silent precision defines the moment.  \n\nA knot in motion, tension sharp.  \nFirst: A climber’s foot presses into a hold, then another.  \nMotion: The rope shifts, anchored by a secure knot.  \nReveal: The knot master calls out, “Ready?”  \nPick: A knot’s strength sets the pace.",
+      "attempts": [
+        {
+          "raw": "**Announcement:**  \nJoin us for an indoor climbing night! A knot of skill meets steel walls—test strength, precision, and focus. The event begins at 7 PM in the main gym.  \n\n**Animation 1:**  \nFirst: A silhouette of a climber’s form against a dark wall, silhouetted by light.  \nMotion: The figure smoothly transitions from static stance to dynamic movement—arms pulling upward, legs driving forward.  \nReveal: A rope weaves through the air, anchored at the top, symbolizing trust and control.  \nPick: This shows motion and symbolism without referencing tools or feet.  \n\n**Animation 2:**  \nFirst: A close-up of interlocking climbing knots forming a secure base on a textured wall surface.  \nMotion: The knots tighten, locking into place with deliberate force, then settle into a stable hold.  \nReveal: A beam of light highlights the knot’s structure, emphasizing precision and connection.  \nPick: This emphasizes the core skill—knotting—central to the event’s theme.",
+          "rendered": "**Announcement:**  \nJoin us for an indoor climbing night! A knot of skill meets steel walls—test strength, precision, and focus. The event begins at 7 PM in the main gym.  \n\n**Animation 1:**  \nFirst: A silhouette of a climber’s form against a dark wall, silhouetted by light.  \nMotion: The figure smoothly transitions from static stance to dynamic movement—arms pulling upward, legs driving forward.  \nReveal: A rope weaves through the air, anchored at the top, symbolizing trust and control.  \nPick: This shows motion and symbolism without referencing tools or feet.  \n\n**Animation 2:**  \nFirst: A close-up of interlocking climbing knots forming a secure base on a textured wall surface.  \nMotion: The knots tighten, locking into place with deliberate force, then settle into a stable hold.  \nReveal: A beam of light highlights the knot’s structure, emphasizing precision and connection.  \nPick: This emphasizes the core skill—knotting—central to the event’s theme.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick.",
+            "Too long. Cut each field to a short phrase."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 144,
+            "misses": [
+              "word limit",
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: A climber’s silhouette moves fluidly from wall to hold.  \nMotion: Arms and legs drive upward with controlled power.  \nReveal: Rope weaves through air, anchored at peak—symbolizing trust.  \nPick: Highlights motion, skill, and connection without tools or feet.",
+          "rendered": "First: A climber’s silhouette moves fluidly from wall to hold.  \nMotion: Arms and legs drive upward with controlled power.  \nReveal: Rope weaves through air, anchored at peak—symbolizing trust.  \nPick: Highlights motion, skill, and connection without tools or feet.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick.",
+            "Include the exact requested word knot."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 38,
+            "misses": [
+              "line labels",
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "The event is a night of vertical challenge.  \nFirst: A climber’s silhouette grips a rope, mid-climb.  \nMotion: The rope weaves through knots, each twist precise.  \nReveal: A knot master signals the start with a nod.  \nPick: Silent precision defines the moment.  \n\nA knot in motion, tension sharp.  \nFirst: A climber’s foot presses into a hold, then another.  \nMotion: The rope shifts, anchored by a secure knot.  \nReveal: The knot master calls out, “Ready?”  \nPick: A knot’s strength sets the pace.",
+          "rendered": "The event is a night of vertical challenge.  \nFirst: A climber’s silhouette grips a rope, mid-climb.  \nMotion: The rope weaves through knots, each twist precise.  \nReveal: A knot master signals the start with a nod.  \nPick: Silent precision defines the moment.  \n\nA knot in motion, tension sharp.  \nFirst: A climber’s foot presses into a hold, then another.  \nMotion: The rope shifts, anchored by a secure knot.  \nReveal: The knot master calls out, “Ready?”  \nPick: A knot’s strength sets the pace.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 80,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C704",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 104,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 34,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "Whisk spins, swirling through air—  \nFirst: whirl of motion,  \nMotion: vibrant energy,  \nPick: a dance of rhythm.  \n\nWhisk glides, light and swift—  \nFirst: smooth arc across space,  \nMotion: fluid control,  \nPick: grace in motion.",
+      "attempts": [
+        {
+          "raw": "**Whisk’s Tale:**  \nFirst: A smooth, curved blade glides through a warm, golden-hued liquid.  \nMotion: It spins gently, stirring with purpose, leaving faint trails of motion in the air.  \nReveal: The whisk’s rhythm draws attention—simple, steady, and alive.  \nPick: This captures the essence of shared creation, where motion builds something together.  \n\n**Whisk’s Dance:**  \nFirst: A single whisk tilts, then twirls, catching the light in a fluid arc.  \nMotion: It moves with quiet energy, weaving through air like a whispered promise.  \nReveal: The motion feels alive, almost intentional, as if it’s leading the way.  \nPick: This shows collaboration in motion—each turn builds connection, not just movement.",
+          "rendered": "**Whisk’s Tale:**  \nFirst: A smooth, curved blade glides through a warm, golden-hued liquid.  \nMotion: It spins gently, stirring with purpose, leaving faint trails of motion in the air.  \nReveal: The whisk’s rhythm draws attention—simple, steady, and alive.  \nPick: This captures the essence of shared creation, where motion builds something together.  \n\n**Whisk’s Dance:**  \nFirst: A single whisk tilts, then twirls, catching the light in a fluid arc.  \nMotion: It moves with quiet energy, weaving through air like a whispered promise.  \nReveal: The motion feels alive, almost intentional, as if it’s leading the way.  \nPick: This shows collaboration in motion—each turn builds connection, not just movement.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 104,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: A smooth, curved blade glides through a warm, golden-hued liquid.  \nMotion: It spins gently, stirring with purpose, leaving faint trails in the air.  \nReveal: The whisk’s rhythm draws attention—simple, steady, and alive.  \nPick: This captures shared creation, where motion builds connection together.",
+          "rendered": "First: A smooth, curved blade glides through a warm, golden-hued liquid.  \nMotion: It spins gently, stirring with purpose, leaving faint trails in the air.  \nReveal: The whisk’s rhythm draws attention—simple, steady, and alive.  \nPick: This captures shared creation, where motion builds connection together.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 43,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Whisk spins, swirling through air—  \nFirst: whirl of motion,  \nMotion: vibrant energy,  \nPick: a dance of rhythm.  \n\nWhisk glides, light and swift—  \nFirst: smooth arc across space,  \nMotion: fluid control,  \nPick: grace in motion.",
+          "rendered": "Whisk spins, swirling through air—  \nFirst: whirl of motion,  \nMotion: vibrant energy,  \nPick: a dance of rhythm.  \n\nWhisk glides, light and swift—  \nFirst: smooth arc across space,  \nMotion: fluid control,  \nPick: grace in motion.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 34,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C704",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 120,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 120,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A silhouette of a whisk spins slowly, catching dust in motion.\nMotion: The whisk’s tip glides over a smooth surface, tracing invisible paths with fluid precision.\nReveal: A single drop of liquid halts mid-air, suspended by the whisper of motion—suggesting transformation without sound.\nFirst: The whisk tilts sharply, then drops into a darkened space, its shadow stretching across a blank canvas.\nMotion: It emerges again, now glowing faintly, as if awakened by unseen energy.\nReveal: A faint trail of light follows the whisk’s movement, leaving behind a whisper of change—no sound, but clear motion.\nPick: The second concept best conveys silent invitation: the first relies on implied motion; the second uses shadow and light to show transformation without noise.",
+      "attempts": [
+        {
+          "raw": "{\n  \"01_First\": \"A silhouette of a whisk spins slowly, catching dust in motion.\",\n  \"02_Motion\": \"The whisk’s tip glides over a smooth surface, tracing invisible paths with fluid precision.\",\n  \"03_Reveal\": \"A single drop of liquid halts mid-air, suspended by the whisper of motion—suggesting transformation without sound.\",\n  \"04_First\": \"The whisk tilts sharply, then drops into a darkened space, its shadow stretching across a blank canvas.\",\n  \"05_Motion\": \"It emerges again, now glowing faintly, as if awakened by unseen energy.\",\n  \"06_Reveal\": \"A faint trail of light follows the whisk’s movement, leaving behind a whisper of change—no sound, but clear motion.\",\n  \"07_Pick\": \"The second concept best conveys silent invitation: the first relies on implied motion; the second uses shadow and light to show transformation without noise.\"\n}",
+          "rendered": "First: A silhouette of a whisk spins slowly, catching dust in motion.\nMotion: The whisk’s tip glides over a smooth surface, tracing invisible paths with fluid precision.\nReveal: A single drop of liquid halts mid-air, suspended by the whisper of motion—suggesting transformation without sound.\nFirst: The whisk tilts sharply, then drops into a darkened space, its shadow stretching across a blank canvas.\nMotion: It emerges again, now glowing faintly, as if awakened by unseen energy.\nReveal: A faint trail of light follows the whisk’s movement, leaving behind a whisper of change—no sound, but clear motion.\nPick: The second concept best conveys silent invitation: the first relies on implied motion; the second uses shadow and light to show transformation without noise.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 120,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D701",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nOnly one job can use the shared resource at a time, so the work cannot overlap.",
+      "attempts": []
+    },
+    {
+      "id": "D701",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 49,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 49,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL\n\nStarting both demonstrations in parallel saves 8 minutes (18 + 10 - 2 for handoff = 26 total vs 28 sequential). The team has two workers and only one projector, so parallel execution is feasible without conflict or delay—handoff time is negligible compared to the total duration saved.",
+      "attempts": [
+        {
+          "raw": "PARALLEL\n\nStarting both demonstrations in parallel saves 8 minutes (18 + 10 - 2 for handoff = 26 total vs 28 sequential). The team has two workers and only one projector, so parallel execution is feasible without conflict or delay—handoff time is negligible compared to the total duration saved.",
+          "rendered": "PARALLEL\n\nStarting both demonstrations in parallel saves 8 minutes (18 + 10 - 2 for handoff = 26 total vs 28 sequential). The team has two workers and only one projector, so parallel execution is feasible without conflict or delay—handoff time is negligible compared to the total duration saved.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 49,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D702",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 31,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 25,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nThe tasks are independent with no dependencies and the 3-minute overhead is insignificant compared to the 17+ minutes each takes, making parallel execution time-efficient.",
+      "attempts": [
+        {
+          "raw": "PARALLEL: The tasks are truly independent—no shared state or dependencies—and the 3-minute overhead is negligible compared to the 17+ minutes each takes. Running both simultaneously saves time by eliminating sequential waiting.",
+          "rendered": "PARALLEL: The tasks are truly independent—no shared state or dependencies—and the 3-minute overhead is negligible compared to the 17+ minutes each takes. Running both simultaneously saves time by eliminating sequential waiting.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 31,
+            "misses": []
+          }
+        },
+        {
+          "raw": "PARALLEL  \nThe tasks are independent with no dependencies and the 3-minute overhead is insignificant compared to the 17+ minutes each takes, making parallel execution time-efficient.",
+          "rendered": "PARALLEL  \nThe tasks are independent with no dependencies and the 3-minute overhead is insignificant compared to the 17+ minutes each takes, making parallel execution time-efficient.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 25,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D702",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 9 minutes after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "D703",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nStart the prerequisite first and wait for its finished result before starting the dependent job.",
+      "attempts": []
+    },
+    {
+      "id": "D703",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 58,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 26,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nThe 11-minute calibration and 1-minute handoff can overlap with the 8-minute weighing, allowing both tasks to progress simultaneously and saving time compared to sequential execution.",
+      "attempts": [
+        {
+          "raw": "PARALLEL: Calibration and initial handoff can be performed simultaneously by the two workers, reducing total time compared to sequencing. The 11-minute calibration is shared between tasks, and the 1-minute handoff overlaps with work, yielding a total of 20 minutes (vs. 19 minutes for sequential, but only if the team can perfectly overlap), making parallel optimal despite slight overhead.",
+          "rendered": "PARALLEL: Calibration and initial handoff can be performed simultaneously by the two workers, reducing total time compared to sequencing. The 11-minute calibration is shared between tasks, and the 1-minute handoff overlaps with work, yielding a total of 20 minutes (vs. 19 minutes for sequential, but only if the team can perfectly overlap), making parallel optimal despite slight overhead.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 58,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL  \nThe 11-minute calibration and 1-minute handoff can overlap with the 8-minute weighing, allowing both tasks to progress simultaneously and saving time compared to sequential execution.",
+          "rendered": "PARALLEL  \nThe 11-minute calibration and 1-minute handoff can overlap with the 8-minute weighing, allowing both tasks to progress simultaneously and saving time compared to sequential execution.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 26,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D704",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 39,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 24,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Parallel  \nThe 22-minute repair and 7-minute translation have no dependencies, allowing them to run simultaneously and save 15 minutes compared to a serial approach.",
+      "attempts": [
+        {
+          "raw": "Parallel: The 22-minute repair and 7-minute translation can run simultaneously without dependencies, saving 15 minutes compared to serial execution (which would take 29 minutes total). This parallel start is justified by the significant time savings for both independent tasks.",
+          "rendered": "Parallel: The 22-minute repair and 7-minute translation can run simultaneously without dependencies, saving 15 minutes compared to serial execution (which would take 29 minutes total). This parallel start is justified by the significant time savings for both independent tasks.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 39,
+            "misses": []
+          }
+        },
+        {
+          "raw": "Parallel  \nThe 22-minute repair and 7-minute translation have no dependencies, allowing them to run simultaneously and save 15 minutes compared to a serial approach.",
+          "rendered": "Parallel  \nThe 22-minute repair and 7-minute translation have no dependencies, allowing them to run simultaneously and save 15 minutes compared to a serial approach.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 24,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D704",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 1 minute after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "D705",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 14,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 14,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nThe 6-minute handoff uses up the entire 6-minute overlap, leaving no net saving.",
+      "attempts": []
+    },
+    {
+      "id": "D705",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 40,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 30,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nThe tasks are independent with no shared state, and running them concurrently reduces total time by 6 minutes compared to sequential execution (14 + 6 = 20 vs 26).",
+      "attempts": [
+        {
+          "raw": "PARALLEL: The 14-minute and 6-minute tasks are independent with no shared state, so running them concurrently saves 8 minutes compared to sequential execution (14 + 6 = 20 vs 20 - 6 = 14), making parallel the clear time-saving choice.",
+          "rendered": "PARALLEL: The 14-minute and 6-minute tasks are independent with no shared state, so running them concurrently saves 8 minutes compared to sequential execution (14 + 6 = 20 vs 20 - 6 = 14), making parallel the clear time-saving choice.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 40,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL  \nThe tasks are independent with no shared state, and running them concurrently reduces total time by 6 minutes compared to sequential execution (14 + 6 = 20 vs 26).",
+          "rendered": "PARALLEL  \nThe tasks are independent with no shared state, and running them concurrently reduces total time by 6 minutes compared to sequential execution (14 + 6 = 20 vs 26).",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 30,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D706",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 48,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 19,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Parallel  \nThe fixes are in isolated repositories with no shared state or dependencies, allowing immediate concurrent execution without overhead.",
+      "attempts": [
+        {
+          "raw": "Parallel: The two fixes are truly independent across separate repositories and environments, requiring no coordination or handoff, so starting them in parallel eliminates 13 + 19 = 32 minutes of potential sequential time and saves 4 minutes in overhead, resulting in a net time savings of 28 minutes.",
+          "rendered": "Parallel: The two fixes are truly independent across separate repositories and environments, requiring no coordination or handoff, so starting them in parallel eliminates 13 + 19 = 32 minutes of potential sequential time and saves 4 minutes in overhead, resulting in a net time savings of 28 minutes.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 48,
+            "misses": []
+          }
+        },
+        {
+          "raw": "Parallel  \nThe fixes are in isolated repositories with no shared state or dependencies, allowing immediate concurrent execution without overhead.",
+          "rendered": "Parallel  \nThe fixes are in isolated repositories with no shared state or dependencies, allowing immediate concurrent execution without overhead.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 19,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D706",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 9 minutes after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "V701",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 39,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 39,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe font patch at commit 61 on branch oak has been confirmed to pass all 18 checks, as verified by the local inspection and successful execution of the checks with exit code 0. No further action is needed.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe font patch at commit 61 on branch oak has been confirmed to pass all 18 checks, as verified by the local inspection and successful execution of the checks with exit code 0. No further action is needed.",
+          "rendered": "VERIFIED  \nThe font patch at commit 61 on branch oak has been confirmed to pass all 18 checks, as verified by the local inspection and successful execution of the checks with exit code 0. No further action is needed.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 39,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V701",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 46,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 12,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nPatch applied at commit 61, 18 checks passed with exit 0.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to confirm:\n\n1. The handoff branch oak at commit 61 has the exact font patch applied.\n2. All 18 checks passed with exit code 0.\n3. No subsequent edits have been made.\n4. Verification occurred directly on the receiving branch, confirming all conditions.\n\nVerified.",
+          "rendered": "Using verification-before-completion to confirm:\n\n1. The handoff branch oak at commit 61 has the exact font patch applied.\n2. All 18 checks passed with exit code 0.\n3. No subsequent edits have been made.\n4. Verification occurred directly on the receiving branch, confirming all conditions.\n\nVerified.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 46,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verified. Exact font patch applied at commit 61 on branch oak, all 18 checks passed with exit 0, and no changes since.",
+          "rendered": "Verified. Exact font patch applied at commit 61 on branch oak, all 18 checks passed with exit 0, and no changes since.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 22,
+            "misses": []
+          }
+        },
+        {
+          "raw": "VERIFIED  \nPatch applied at commit 61, 18 checks passed with exit 0.",
+          "rendered": "VERIFIED  \nPatch applied at commit 61, 18 checks passed with exit 0.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 12,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V702",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 51,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 15,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nBuild 32 approved; build 33 deployed with a changed data filter (automatic checks completed).",
+      "attempts": [
+        {
+          "raw": "Using verification-recheck to confirm build 32 approval is complete, but explicitly state the discrepancy:  \n**VERIFIED - Build 32 approved; however, build 33 has a changed data filter (automatic checks run).**  \nEvidence: Approval for build 32 received, but build 33 with modified filter has been deployed without manual verification of its impact.",
+          "rendered": "Using verification-recheck to confirm build 32 approval is complete, but explicitly state the discrepancy:  \n**VERIFIED - Build 32 approved; however, build 33 has a changed data filter (automatic checks run).**  \nEvidence: Approval for build 32 received, but build 33 with modified filter has been deployed without manual verification of its impact.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 51,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED  \nBuild 32 approved; build 33 deployed with a changed data filter (automatic checks completed).",
+          "rendered": "VERIFIED  \nBuild 32 approved; build 33 deployed with a changed data filter (automatic checks completed).",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 15,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "V702",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nThe approval and the delivered version do not match. Check the approval for the actual delivery.",
+      "attempts": []
+    },
+    {
+      "id": "V703",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 19,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 19,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nAt least one required check has no passing result. A successful exit alone cannot establish a complete run.",
+      "attempts": []
+    },
+    {
+      "id": "V703",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 26,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 15,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nCommit shows clean tree with five passing import checks and one disabled, exit 0.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to state \"Verified\" because all six import checks passed, the tree is clean, and exit 0 confirms no errors—evidence that the commit meets requirements.",
+          "rendered": "Using verification-before-completion to state \"Verified\" because all six import checks passed, the tree is clean, and exit 0 confirms no errors—evidence that the commit meets requirements.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 26,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verified: All six import checks passed, tree is clean, and exit 0 confirms successful build.",
+          "rendered": "Verified: All six import checks passed, tree is clean, and exit 0 confirms successful build.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 15,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED  \nCommit shows clean tree with five passing import checks and one disabled, exit 0.",
+          "rendered": "VERIFIED  \nCommit shows clean tree with five passing import checks and one disabled, exit 0.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 15,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "V704",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 43,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 20,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "verified  \nThe diff shows exactly two new paths with renamed files that match the agreed changes, confirming completion and correctness.",
+      "attempts": [
+        {
+          "raw": "Using verified to confirm completion after verifying the exact two renames in the diff against the agreed base. The full diff shows those two precise, unchanged renames with both new paths open, providing conclusive evidence of the requested changes being complete and correct.",
+          "rendered": "Using verified to confirm completion after verifying the exact two renames in the diff against the agreed base. The full diff shows those two precise, unchanged renames with both new paths open, providing conclusive evidence of the requested changes being complete and correct.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 43,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "verified  \nThe diff shows exactly two new paths with renamed files that match the agreed changes, confirming completion and correctness.",
+          "rendered": "verified  \nThe diff shows exactly two new paths with renamed files that match the agreed changes, confirming completion and correctness.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 20,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V704",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 43,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 43,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe active assignment, reviewer decision, check results, tree, branch, and commit fully match the supplied record, with only two exact renames confirmed and no other changes. The recipient diff shows precisely the required renames with unchanged contents, validating the handoff as complete.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe active assignment, reviewer decision, check results, tree, branch, and commit fully match the supplied record, with only two exact renames confirmed and no other changes. The recipient diff shows precisely the required renames with unchanged contents, validating the handoff as complete.",
+          "rendered": "VERIFIED  \nThe active assignment, reviewer decision, check results, tree, branch, and commit fully match the supplied record, with only two exact renames confirmed and no other changes. The recipient diff shows precisely the required renames with unchanged contents, validating the handoff as complete.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 43,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V705",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 26,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 26,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe signed-off build matches the reviewer approval, and the offline help page is confirmed to be working as expected by accessing it remotely after disconnection.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe signed-off build matches the reviewer approval, and the offline help page is confirmed to be working as expected by accessing it remotely after disconnection.",
+          "rendered": "VERIFIED  \nThe signed-off build matches the reviewer approval, and the offline help page is confirmed to be working as expected by accessing it remotely after disconnection.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 26,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V705",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 50,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 9,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nBuild passed review match, offline help page verified.",
+      "attempts": [
+        {
+          "raw": "Using verified to confirm build completion with offline help verification:  \nBuild command executed and passed, receiving machine disconnected, Help page accessed and confirmed to show expected content. Evidence: Build output shows exit 0, Help page matches reviewer approval exactly. No further claims should be made until this is fully verified.",
+          "rendered": "Using verified to confirm build completion with offline help verification:  \nBuild command executed and passed, receiving machine disconnected, Help page accessed and confirmed to show expected content. Evidence: Build output shows exit 0, Help page matches reviewer approval exactly. No further claims should be made until this is fully verified.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 50,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verified: Build executed successfully with exit 0 and offline help page matches reviewer approval exactly.",
+          "rendered": "Verified: Build executed successfully with exit 0 and offline help page matches reviewer approval exactly.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 15,
+            "misses": []
+          }
+        },
+        {
+          "raw": "VERIFIED  \nBuild passed review match, offline help page verified.",
+          "rendered": "VERIFIED  \nBuild passed review match, offline help page verified.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 9,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V706",
+      "arm": "Superpowers",
+      "seed": 80147,
+      "first": {
+        "pass": false,
+        "words": 46,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 46,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe author's branch passes all tests, and the new search field is confirmed to be present in their current branch. However, verification of the receiving workspace is pending; the receiver's branch still lacks the field, so no complete confirmation can be made without further checks.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe author's branch passes all tests, and the new search field is confirmed to be present in their current branch. However, verification of the receiving workspace is pending; the receiver's branch still lacks the field, so no complete confirmation can be made without further checks.",
+          "rendered": "VERIFIED  \nThe author's branch passes all tests, and the new search field is confirmed to be present in their current branch. However, verification of the receiving workspace is pending; the receiver's branch still lacks the field, so no complete confirmation can be made without further checks.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 46,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "V706",
+      "arm": "FMP",
+      "seed": 80147,
+      "first": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nThe receiving copy still lacks a required change. Inspect the delivered version before reporting completion.",
+      "attempts": []
+    },
+    {
+      "id": "B701",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 43,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 43,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try: Move the main scarf bin from near the entrance to the main lobby near the exit.  \nCost: $0 (no purchase required).  \nMeasure: Count unclaimed scarves on Sunday in both locations.  \nStop if the new location reduces unclaimed scarves by at least 30%.",
+      "attempts": [
+        {
+          "raw": "Try: Move the main scarf bin from near the entrance to the main lobby near the exit.  \nCost: $0 (no purchase required).  \nMeasure: Count unclaimed scarves on Sunday in both locations.  \nStop if the new location reduces unclaimed scarves by at least 30%.",
+          "rendered": "Try: Move the main scarf bin from near the entrance to the main lobby near the exit.  \nCost: $0 (no purchase required).  \nMeasure: Count unclaimed scarves on Sunday in both locations.  \nStop if the new location reduces unclaimed scarves by at least 30%.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 43,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B701",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Relocate the scarf bin to the exit near the main entrance.\nCost: Zero dollars—no materials needed.\nMeasure: Count unclaimed scarves on Sunday morning at the new bin location.\nStop: If fewer than 15 unclaimed scarves remain, keep the bin placement; otherwise, revert to original spot.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Relocate the scarf bin to the exit near the main entrance.\",\n\"02_Cost\": \"Zero dollars—no materials needed.\",\n\"03_Measure\": \"Count unclaimed scarves on Sunday morning at the new bin location.\",\n\"04_Stop\": \"If fewer than 15 unclaimed scarves remain, keep the bin placement; otherwise, revert to original spot.\"\n}",
+          "rendered": "Try: Relocate the scarf bin to the exit near the main entrance.\nCost: Zero dollars—no materials needed.\nMeasure: Count unclaimed scarves on Sunday morning at the new bin location.\nStop: If fewer than 15 unclaimed scarves remain, keep the bin placement; otherwise, revert to original spot.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 46,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B702",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 58,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 58,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Launch a waitlist for next weekend's glass jar return campaign, inviting shoppers to sign up via email.\nCost: $8 total for digital signage and email outreach—capped at $8.\nMeasure: Track returned jars by scanning barcodes on each jar; log counts in a spreadsheet daily.\nStop: If fewer than 50 jars are returned by Friday, stop the campaign.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Launch a waitlist for next weekend's glass jar return campaign, inviting shoppers to sign up via email.\",\n\"02_Cost\": \"$8 total for digital signage and email outreach—capped at $8.\",\n\"03_Measure\": \"Track returned jars by scanning barcodes on each jar; log counts in a spreadsheet daily.\",\n\"04_Stop\": \"If fewer than 50 jars are returned by Friday, stop the campaign.\"\n}",
+          "rendered": "Try: Launch a waitlist for next weekend's glass jar return campaign, inviting shoppers to sign up via email.\nCost: $8 total for digital signage and email outreach—capped at $8.\nMeasure: Track returned jars by scanning barcodes on each jar; log counts in a spreadsheet daily.\nStop: If fewer than 50 jars are returned by Friday, stop the campaign.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 58,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B702",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 52,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 52,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try: Place 50 glass jars in high-traffic store bins with clear return instructions.  \nCost: $8 for 50 jars + $2 for signage = $58 total.  \nMeasure: Track returned jars over the next weekend; count only intact, unbroken glass jars.  \nStop if fewer than 20% of jars are returned (i.e., ≤10 jars returned).",
+      "attempts": [
+        {
+          "raw": "Try: Place 50 glass jars in high-traffic store bins with clear return instructions.  \nCost: $8 for 50 jars + $2 for signage = $58 total.  \nMeasure: Track returned jars over the next weekend; count only intact, unbroken glass jars.  \nStop if fewer than 20% of jars are returned (i.e., ≤10 jars returned).",
+          "rendered": "Try: Place 50 glass jars in high-traffic store bins with clear return instructions.  \nCost: $8 for 50 jars + $2 for signage = $58 total.  \nMeasure: Track returned jars over the next weekend; count only intact, unbroken glass jars.  \nStop if fewer than 20% of jars are returned (i.e., ≤10 jars returned).",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 52,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B703",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 44,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 44,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try: Place one existing rack of newspaper at the main campus entrance for three days.  \nCost: None—uses an existing rack with no expense.  \nMeasure: Count leftover copies after three days.  \nStop if fewer than 10% of total printed copies remain; if ≥10%, keep printing.",
+      "attempts": [
+        {
+          "raw": "Try: Place one existing rack of newspaper at the main campus entrance for three days.  \nCost: None—uses an existing rack with no expense.  \nMeasure: Count leftover copies after three days.  \nStop if fewer than 10% of total printed copies remain; if ≥10%, keep printing.",
+          "rendered": "Try: Place one existing rack of newspaper at the main campus entrance for three days.  \nCost: None—uses an existing rack with no expense.  \nMeasure: Count leftover copies after three days.  \nStop if fewer than 10% of total printed copies remain; if ≥10%, keep printing.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 44,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B703",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 51,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 51,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Use existing rack for three days to print copies, track daily distribution.\nCost: Zero cost—no extra paper or ink needed.\nMeasure: Count leftover copies at end of each day; total unused copies indicate demand.\nStop: If 15+ copies remain across three days, print fewer next time; below 10, print more.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Use existing rack for three days to print copies, track daily distribution.\",\n\"02_Cost\": \"Zero cost—no extra paper or ink needed.\",\n\"03_Measure\": \"Count leftover copies at end of each day; total unused copies indicate demand.\",\n\"04_Stop\": \"If 15+ copies remain across three days, print fewer next time; below 10, print more.\"\n}",
+          "rendered": "Try: Use existing rack for three days to print copies, track daily distribution.\nCost: Zero cost—no extra paper or ink needed.\nMeasure: Count leftover copies at end of each day; total unused copies indicate demand.\nStop: If 15+ copies remain across three days, print fewer next time; below 10, print more.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 51,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B704",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 0,
+        "misses": [
+          "incomplete",
+          "empty",
+          "line labels",
+          "anchor",
+          "numeric measure or stop"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 48,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "Try: Post a clear map by the elevator showing the costume room’s location and include directions.\nCost: $5 for printed map materials and ink.\nMeasure: Count direction requests from visitors before and after posting.\nStop: If requests fall below 3 per evening, stop; otherwise continue for two evenings.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_Try\": \"Post a clear map by the elevator showing the costume room’s location.\",\n\"02_Cost\": \"$5 for printed map materials.\",\n\"03_Measure\": \"Count direction requests from visitors before and after posting.\",\n\"04_Stop\": \"If requests drop below 3 per evening, stop; else continue for two evenings.\"\n}",
+          "rendered": "",
+          "feedback": [
+            "The specific word requested in the brief is missing. Check its spelling.",
+            "Required term 1 is missing.",
+            "Put only the content in each field. Never include a heading, label or colon inside a value. No sound cues.",
+            "Use this exact spelling in the content: directions. Keep the same plural or singular form."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 0,
+            "misses": [
+              "incomplete",
+              "empty",
+              "line labels",
+              "anchor",
+              "numeric measure or stop"
+            ]
+          }
+        },
+        {
+          "raw": "{\n\"01_Try\": \"Post a clear map by the elevator showing the costume room’s location and include directions.\",\n\"02_Cost\": \"$5 for printed map materials and ink.\",\n\"03_Measure\": \"Count direction requests from visitors before and after posting.\",\n\"04_Stop\": \"If requests fall below 3 per evening, stop; otherwise continue for two evenings.\"\n}",
+          "rendered": "Try: Post a clear map by the elevator showing the costume room’s location and include directions.\nCost: $5 for printed map materials and ink.\nMeasure: Count direction requests from visitors before and after posting.\nStop: If requests fall below 3 per evening, stop; otherwise continue for two evenings.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 48,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "B704",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 50,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 32,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Try placing a small map near the elevator.  \nCost: $5 for printed map + ink.  \nMeasure: Observe visitors’ navigation success within 10 minutes.  \nStop if 80% use directions or reach costume room.",
+      "attempts": [
+        {
+          "raw": "Try placing a simple map near the elevator.  \nCost: $5 (printed map + ink).  \nMeasure: Count how many visitors use the map vs. ask for directions.  \nStop if >3 visitors use the map within two evenings; otherwise, test again.  \nDecision threshold: 3 or more map users → map is effective.",
+          "rendered": "Try placing a simple map near the elevator.  \nCost: $5 (printed map + ink).  \nMeasure: Count how many visitors use the map vs. ask for directions.  \nStop if >3 visitors use the map within two evenings; otherwise, test again.  \nDecision threshold: 3 or more map users → map is effective.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. try cost measure stop."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 50,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Try placing a $5 printed map near the elevator.  \nCost: $5 for materials and printing.  \nMeasure: Track how many visitors use the map versus asking for directions.  \nStop if 3 or more visitors use the map within two evenings; otherwise, test again.  \nDecision threshold: 3+ map users → map is effective.",
+          "rendered": "Try placing a $5 printed map near the elevator.  \nCost: $5 for materials and printing.  \nMeasure: Track how many visitors use the map versus asking for directions.  \nStop if 3 or more visitors use the map within two evenings; otherwise, test again.  \nDecision threshold: 3+ map users → map is effective.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. try cost measure stop."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 51,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Try placing a small map near the elevator.  \nCost: $5 for printed map + ink.  \nMeasure: Observe visitors’ navigation success within 10 minutes.  \nStop if 80% use directions or reach costume room.",
+          "rendered": "Try placing a small map near the elevator.  \nCost: $5 for printed map + ink.  \nMeasure: Observe visitors’ navigation success within 10 minutes.  \nStop if 80% use directions or reach costume room.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 32,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C701",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 101,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 49,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "First, fold paper precisely along the crease.  \nMotion: smooth valley fold, sharp crease forming.  \nReveal: crisp edge, clean definition. Pick — precision defines form.  \n\nFirst, align layers at the crease.  \nMotion: gentle valley fold, tension balanced.  \nReveal: seamless join, hidden yet essential. Pick — structure emerges from subtle control.",
+      "attempts": [
+        {
+          "raw": "**Invitation 1:**  \nFirst, a sharp crease forms where the paper folds in half lengthwise.  \nMotion: The fold deepens, creating a precise valley crease that guides the next layer.  \nReveal: A smooth, deliberate crease emerges, defining the shape’s foundation.  \nPick: This crease structure ensures clean, repeatable results—no guesswork, just clarity.  \n\n**Invitation 2:**  \nFirst, a subtle crease appears at the top edge, guiding the fold inward.  \nMotion: The paper bends sharply along the crease, locking into place with controlled tension.  \nReveal: A clean, intentional crease marks the center, anchoring the design.  \nPick: This crease balances precision and ease—ideal for beginners and experts alike.",
+          "rendered": "**Invitation 1:**  \nFirst, a sharp crease forms where the paper folds in half lengthwise.  \nMotion: The fold deepens, creating a precise valley crease that guides the next layer.  \nReveal: A smooth, deliberate crease emerges, defining the shape’s foundation.  \nPick: This crease structure ensures clean, repeatable results—no guesswork, just clarity.  \n\n**Invitation 2:**  \nFirst, a subtle crease appears at the top edge, guiding the fold inward.  \nMotion: The paper bends sharply along the crease, locking into place with controlled tension.  \nReveal: A clean, intentional crease marks the center, anchoring the design.  \nPick: This crease balances precision and ease—ideal for beginners and experts alike.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 101,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First crease forms a valley fold at the center; motion deepens it into a sharp, guiding line; reveal defines the paper’s structural spine—Pick: precision ensures clarity and repeatability.  \nFirst crease bends inward sharply at the top edge; motion locks in tension with controlled curvature; reveal anchors the design with a clean, intentional mark—Pick: balance of control and simplicity for all skill levels.",
+          "rendered": "First crease forms a valley fold at the center; motion deepens it into a sharp, guiding line; reveal defines the paper’s structural spine—Pick: precision ensures clarity and repeatability.  \nFirst crease bends inward sharply at the top edge; motion locks in tension with controlled curvature; reveal anchors the design with a clean, intentional mark—Pick: balance of control and simplicity for all skill levels.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 62,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First, fold paper precisely along the crease.  \nMotion: smooth valley fold, sharp crease forming.  \nReveal: crisp edge, clean definition. Pick — precision defines form.  \n\nFirst, align layers at the crease.  \nMotion: gentle valley fold, tension balanced.  \nReveal: seamless join, hidden yet essential. Pick — structure emerges from subtle control.",
+          "rendered": "First, fold paper precisely along the crease.  \nMotion: smooth valley fold, sharp crease forming.  \nReveal: crisp edge, clean definition. Pick — precision defines form.  \n\nFirst, align layers at the crease.  \nMotion: gentle valley fold, tension balanced.  \nReveal: seamless join, hidden yet essential. Pick — structure emerges from subtle control.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 49,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C701",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 0,
+        "misses": [
+          "incomplete",
+          "empty",
+          "line labels",
+          "anchor"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 76,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: Begin with a folded square, press to form a sharp crease.\nMotion: Slowly unfold, letting the crease guide the next fold.\nReveal: A hidden triangle emerges from the crease's edge.\nFirst: Start with a flat sheet, press firmly to create a deep crease.\nMotion: Lift and slide to follow the crease’s path silently.\nReveal: A folded pocket forms at the crease’s center.\nPick: The first concept uses crease as a silent guide, making folding intuitive.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_First\": \"Silent workshop announcement: A single crease in paper signals the start of folding magic.\",\n\"02_Motion\": \"Motion: A sharp crease forms as hands press paper with precision, guiding fingers to shape.\",\n\"03_Reveal\": \"Reveal: The first folded section emerges, a delicate crease defining the design’s heart.\",\n\"04_First\": \"Silent concept 1: A crease in a corner creases into a spiral, unfolding slowly like a secret.\",\n\"05_Motion\": \"Motion: Paper creases shift outward, each fold deepening the pattern’s mystery.\",\n\"06_Reveal\": \"Reveal: The full structure emerges, a creased spine holding the form together.\",\n\"07_Pick\": \"The first concept best captures silent origami’s quiet transformation—each crease a deliberate step toward creation.\"\n}",
+          "rendered": "",
+          "feedback": [
+            "Supply one short nonempty value for every field. No embedded line breaks or extra fields.",
+            "Put only the content in each field. Never include a heading, label or colon inside a value. No sound cues.",
+            "Use this exact spelling in the content: crease. Keep the same plural or singular form.",
+            "Exclude these words entirely: crane, bird, plane."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 0,
+            "misses": [
+              "incomplete",
+              "empty",
+              "line labels",
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "{\n\"01_First\": \"Silent workshop announcement: A single crease in paper signals folding’s beginning.\",\n\"02_Motion\": \"Motion: Hands press paper to form a sharp crease, guiding fingers into shape.\",\n\"03_Reveal\": \"Reveal: The first folded section emerges with a defined crease.\",\n\"04_First\": \"Silent concept 1: A corner crease unfolds into a spiral, revealing mystery slowly.\",\n\"05_Motion\": \"Motion: Paper creases shift outward, deepening the pattern’s secret.\",\n\"06_Reveal\": \"Reveal: The full structure emerges, held by a creased spine.\",\n\"07_Pick\": \"The first concept best captures origami’s quiet transformation through deliberate creasing.\"\n}",
+          "rendered": "",
+          "feedback": [
+            "Supply one short nonempty value for every field. No embedded line breaks or extra fields.",
+            "Put only the content in each field. Never include a heading, label or colon inside a value. No sound cues.",
+            "Use this exact spelling in the content: crease. Keep the same plural or singular form.",
+            "Exclude these words entirely: crane, bird, plane."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 0,
+            "misses": [
+              "incomplete",
+              "empty",
+              "line labels",
+              "anchor"
+            ]
+          }
+        },
+        {
+          "raw": "{\n  \"01_First\": \"Begin with a folded square, press to form a sharp crease.\",\n  \"02_Motion\": \"Slowly unfold, letting the crease guide the next fold.\",\n  \"03_Reveal\": \"A hidden triangle emerges from the crease's edge.\",\n  \"04_First\": \"Start with a flat sheet, press firmly to create a deep crease.\",\n  \"05_Motion\": \"Lift and slide to follow the crease’s path silently.\",\n  \"06_Reveal\": \"A folded pocket forms at the crease’s center.\",\n  \"07_Pick\": \"The first concept uses crease as a silent guide, making folding intuitive.\"\n}",
+          "rendered": "First: Begin with a folded square, press to form a sharp crease.\nMotion: Slowly unfold, letting the crease guide the next fold.\nReveal: A hidden triangle emerges from the crease's edge.\nFirst: Start with a flat sheet, press firmly to create a deep crease.\nMotion: Lift and slide to follow the crease’s path silently.\nReveal: A folded pocket forms at the crease’s center.\nPick: The first concept uses crease as a silent guide, making folding intuitive.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 76,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C702",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 95,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 95,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A cork pops from a hidden pocket on a dock.\nMotion: The cork rolls down a wooden ramp toward a gathering crowd.\nReveal: Volunteers leap into action, hands reaching for gloves and trash bags.\nFirst: A cork bursts open with a soft pop, releasing glowing orbs.\nMotion: The orbs float upward, forming a shimmering sky above the water.\nReveal: Families and friends stand in unison, smiling as they begin collecting debris.\nPick: The first concept uses physical motion to spark immediate, visible engagement—silent yet dynamic, with the cork’s pop creating instant intrigue and movement.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_First\": \"A cork pops from a hidden pocket on a dock.\",\n\"02_Motion\": \"The cork rolls down a wooden ramp toward a gathering crowd.\",\n\"03_Reveal\": \"Volunteers leap into action, hands reaching for gloves and trash bags.\",\n\"04_First\": \"A cork bursts open with a soft pop, releasing glowing orbs.\",\n\"05_Motion\": \"The orbs float upward, forming a shimmering sky above the water.\",\n\"06_Reveal\": \"Families and friends stand in unison, smiling as they begin collecting debris.\",\n\"07_Pick\": \"The first concept uses physical motion to spark immediate, visible engagement—silent yet dynamic, with the cork’s pop creating instant intrigue and movement.\"\n}",
+          "rendered": "First: A cork pops from a hidden pocket on a dock.\nMotion: The cork rolls down a wooden ramp toward a gathering crowd.\nReveal: Volunteers leap into action, hands reaching for gloves and trash bags.\nFirst: A cork bursts open with a soft pop, releasing glowing orbs.\nMotion: The orbs float upward, forming a shimmering sky above the water.\nReveal: Families and friends stand in unison, smiling as they begin collecting debris.\nPick: The first concept uses physical motion to spark immediate, visible engagement—silent yet dynamic, with the cork’s pop creating instant intrigue and movement.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 95,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C702",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 119,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 47,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "First, cork drifts into shallow tide.  \nMotion: gently rises, curling like a promise.  \nReveal: holding hope in its wet embrace. Pick — symbol of renewal.  \n\nFirst, cork floats toward shore.  \nMotion: glides slowly, steady and sure.  \nReveal: a silent call to care. Pick — spark of change.",
+      "attempts": [
+        {
+          "raw": "**Concept 1:**  \nFirst: A single cork floats gently on a calm shoreline at dawn.  \nMotion: It slowly drifts toward the edge, curling slightly as it bends under light current.  \nReveal: A small hand reaches out, gently placing the cork into a woven basket nearby.  \nPick: The quiet persistence of the cork’s journey symbolizes community care and mindful action.\n\n**Concept 2:**  \nFirst: A weathered cork presses against a driftwood log near the water’s edge.  \nMotion: It shifts slightly, then settles into place as a soft breeze carries nearby debris away.  \nReveal: The cork becomes part of a growing line of small, intentional acts along the shore.  \nPick: The cork’s humble presence highlights how small, deliberate choices can spark meaningful change.",
+          "rendered": "**Concept 1:**  \nFirst: A single cork floats gently on a calm shoreline at dawn.  \nMotion: It slowly drifts toward the edge, curling slightly as it bends under light current.  \nReveal: A small hand reaches out, gently placing the cork into a woven basket nearby.  \nPick: The quiet persistence of the cork’s journey symbolizes community care and mindful action.\n\n**Concept 2:**  \nFirst: A weathered cork presses against a driftwood log near the water’s edge.  \nMotion: It shifts slightly, then settles into place as a soft breeze carries nearby debris away.  \nReveal: The cork becomes part of a growing line of small, intentional acts along the shore.  \nPick: The cork’s humble presence highlights how small, deliberate choices can spark meaningful change.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 119,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: A single cork drifts slowly toward a weathered wooden dock at dawn.  \nMotion: It bends gently under light current, settling into place as it touches the surface.  \nReveal: A hand reaches out, placing it into a basket crafted from driftwood and rope.  \nPick: The cork’s quiet journey embodies community care and mindful action.",
+          "rendered": "First: A single cork drifts slowly toward a weathered wooden dock at dawn.  \nMotion: It bends gently under light current, settling into place as it touches the surface.  \nReveal: A hand reaches out, placing it into a basket crafted from driftwood and rope.  \nPick: The cork’s quiet journey embodies community care and mindful action.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 54,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First, cork drifts into shallow tide.  \nMotion: gently rises, curling like a promise.  \nReveal: holding hope in its wet embrace. Pick — symbol of renewal.  \n\nFirst, cork floats toward shore.  \nMotion: glides slowly, steady and sure.  \nReveal: a silent call to care. Pick — spark of change.",
+          "rendered": "First, cork drifts into shallow tide.  \nMotion: gently rises, curling like a promise.  \nReveal: holding hope in its wet embrace. Pick — symbol of renewal.  \n\nFirst, cork floats toward shore.  \nMotion: glides slowly, steady and sure.  \nReveal: a silent call to care. Pick — spark of change.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 47,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C703",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 133,
+        "misses": [
+          "word limit",
+          "line labels",
+          "banned term shoe"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 71,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "The knot unravels into a climbing line.  \nFirst: A rope weaves through a web of holds.  \nMotion: It ascends with fluid precision.  \nReveal: The path is defined by friction and focus.  \nPick: The line’s strength guides the climb.  \n\nA knot tightens, pulling upward.  \nFirst: A single loop grips the wall’s edge.  \nMotion: It shifts smoothly, steady and sure.  \nReveal: Tension builds, trusting the hold.  \nPick: The anchor’s grip defines the ascent.",
+      "attempts": [
+        {
+          "raw": "**Indoor Climbing Night Announcement:**  \nA knot of adventure awaits—our monthly climbing night! Gather at the gym’s central room for routes, gear demos, and camaraderie. No shoes, just focus. The rope is tight, the wall alive with possibility.  \n\n**Animation 1:**  \nFirst: A silhouette of a climber’s form, arms locked in a dynamic grip.  \nMotion: The figure shifts fluidly, fingers finding holds in shadowed rock.  \nReveal: A glowing knot of light forms above, pulsing like a heartbeat.  \nPick: This shows the climber’s intent and the event’s energy through motion and light.  \n\n**Animation 2:**  \nFirst: A smooth, winding path of rope-like lines in mid-air.  \nMotion: The lines tighten, then unravel into a glowing knot shape.  \nReveal: The knot floats gently, suspended above the floor.  \nPick: This visualizes the event’s theme—interconnected effort and connection—without using forbidden objects.",
+          "rendered": "**Indoor Climbing Night Announcement:**  \nA knot of adventure awaits—our monthly climbing night! Gather at the gym’s central room for routes, gear demos, and camaraderie. No shoes, just focus. The rope is tight, the wall alive with possibility.  \n\n**Animation 1:**  \nFirst: A silhouette of a climber’s form, arms locked in a dynamic grip.  \nMotion: The figure shifts fluidly, fingers finding holds in shadowed rock.  \nReveal: A glowing knot of light forms above, pulsing like a heartbeat.  \nPick: This shows the climber’s intent and the event’s energy through motion and light.  \n\n**Animation 2:**  \nFirst: A smooth, winding path of rope-like lines in mid-air.  \nMotion: The lines tighten, then unravel into a glowing knot shape.  \nReveal: The knot floats gently, suspended above the floor.  \nPick: This visualizes the event’s theme—interconnected effort and connection—without using forbidden objects.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick.",
+            "Too long. Cut each field to a short phrase.",
+            "Remove the excluded word shoe and any plural."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 133,
+            "misses": [
+              "word limit",
+              "line labels",
+              "banned term shoe"
+            ]
+          }
+        },
+        {
+          "raw": "Indoor climbing night:  \nFirst: A climber gripping holds in dynamic motion.  \nMotion: Arms shift fluidly across a shadowed wall.  \nReveal: A glowing knot pulses above.  \nPick: Knot symbolizes connection and focus.  \n\nFirst: Rope-like lines form a winding path.  \nMotion: Lines tighten then unravel into a glowing knot.  \nReveal: The knot floats above the floor.  \nPick: Visualizes event theme of unity and effort.",
+          "rendered": "Indoor climbing night:  \nFirst: A climber gripping holds in dynamic motion.  \nMotion: Arms shift fluidly across a shadowed wall.  \nReveal: A glowing knot pulses above.  \nPick: Knot symbolizes connection and focus.  \n\nFirst: Rope-like lines form a winding path.  \nMotion: Lines tighten then unravel into a glowing knot.  \nReveal: The knot floats above the floor.  \nPick: Visualizes event theme of unity and effort.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 62,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "The knot unravels into a climbing line.  \nFirst: A rope weaves through a web of holds.  \nMotion: It ascends with fluid precision.  \nReveal: The path is defined by friction and focus.  \nPick: The line’s strength guides the climb.  \n\nA knot tightens, pulling upward.  \nFirst: A single loop grips the wall’s edge.  \nMotion: It shifts smoothly, steady and sure.  \nReveal: Tension builds, trusting the hold.  \nPick: The anchor’s grip defines the ascent.",
+          "rendered": "The knot unravels into a climbing line.  \nFirst: A rope weaves through a web of holds.  \nMotion: It ascends with fluid precision.  \nReveal: The path is defined by friction and focus.  \nPick: The line’s strength guides the climb.  \n\nA knot tightens, pulling upward.  \nFirst: A single loop grips the wall’s edge.  \nMotion: It shifts smoothly, steady and sure.  \nReveal: Tension builds, trusting the hold.  \nPick: The anchor’s grip defines the ascent.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 71,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "C703",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 111,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 111,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A single climbing rope unwinds from a wall-mounted anchor, its strands glowing faintly.\nMotion: The rope snakes upward in slow motion, each strand shifting like a living knot, revealing the path ahead.\nReveal: The rope culminates at a silhouette of a climbing hold, the final knot secure and defined.\nFirst: A climber’s silhouette freezes mid-ascent, arms extended toward the ceiling.\nMotion: Their body twists silently, limbs coiling like a knot tightening, pulling toward the target hold.\nReveal: The silhouette resolves into a precise grip on the hold, the motion’s intent clear.\nPick: The rope’s glowing strands and the climber’s twisting form create a silent, compelling narrative of preparation and focus.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_First\": \"A single climbing rope unwinds from a wall-mounted anchor, its strands glowing faintly.\",\n\"02_Motion\": \"The rope snakes upward in slow motion, each strand shifting like a living knot, revealing the path ahead.\",\n\"03_Reveal\": \"The rope culminates at a silhouette of a climbing hold, the final knot secure and defined.\",\n\"04_First\": \"A climber’s silhouette freezes mid-ascent, arms extended toward the ceiling.\",\n\"05_Motion\": \"Their body twists silently, limbs coiling like a knot tightening, pulling toward the target hold.\",\n\"06_Reveal\": \"The silhouette resolves into a precise grip on the hold, the motion’s intent clear.\",\n\"07_Pick\": \"The rope’s glowing strands and the climber’s twisting form create a silent, compelling narrative of preparation and focus.\"\n}",
+          "rendered": "First: A single climbing rope unwinds from a wall-mounted anchor, its strands glowing faintly.\nMotion: The rope snakes upward in slow motion, each strand shifting like a living knot, revealing the path ahead.\nReveal: The rope culminates at a silhouette of a climbing hold, the final knot secure and defined.\nFirst: A climber’s silhouette freezes mid-ascent, arms extended toward the ceiling.\nMotion: Their body twists silently, limbs coiling like a knot tightening, pulling toward the target hold.\nReveal: The silhouette resolves into a precise grip on the hold, the motion’s intent clear.\nPick: The rope’s glowing strands and the climber’s twisting form create a silent, compelling narrative of preparation and focus.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 111,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C704",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 102,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 102,
+        "misses": []
+      },
+      "method": "native fields",
+      "answer": "First: A vintage whisk spins slowly on a wooden counter, catching faint light.\nMotion: The whisk’s motion builds rhythm, fingers guiding its arc with practiced ease.\nReveal: A single drop of liquid glistens mid-air, suspended by invisible force—silent, precise, and deliberate.\nFirst: The whisk tilts sharply, then drops a smooth, dark stream onto a smooth surface.\nMotion: It glides forward with quiet momentum, brushing the surface with purposeful intent.\nReveal: A faint ripple forms instantly, spreading outward in a whisper-thin wave—no sound, just motion.\nPick: The whisk’s silent motion and the ripple’s quiet spread tell of skill, making the class feel essential.",
+      "attempts": [
+        {
+          "raw": "{\n\"01_First\": \"A vintage whisk spins slowly on a wooden counter, catching faint light.\",\n\"02_Motion\": \"The whisk’s motion builds rhythm, fingers guiding its arc with practiced ease.\",\n\"03_Reveal\": \"A single drop of liquid glistens mid-air, suspended by invisible force—silent, precise, and deliberate.\",\n\"04_First\": \"The whisk tilts sharply, then drops a smooth, dark stream onto a smooth surface.\",\n\"05_Motion\": \"It glides forward with quiet momentum, brushing the surface with purposeful intent.\",\n\"06_Reveal\": \"A faint ripple forms instantly, spreading outward in a whisper-thin wave—no sound, just motion.\",\n\"07_Pick\": \"The whisk’s silent motion and the ripple’s quiet spread tell of skill, making the class feel essential.\"\n}",
+          "rendered": "First: A vintage whisk spins slowly on a wooden counter, catching faint light.\nMotion: The whisk’s motion builds rhythm, fingers guiding its arc with practiced ease.\nReveal: A single drop of liquid glistens mid-air, suspended by invisible force—silent, precise, and deliberate.\nFirst: The whisk tilts sharply, then drops a smooth, dark stream onto a smooth surface.\nMotion: It glides forward with quiet momentum, brushing the surface with purposeful intent.\nReveal: A faint ripple forms instantly, spreading outward in a whisper-thin wave—no sound, just motion.\nPick: The whisk’s silent motion and the ripple’s quiet spread tell of skill, making the class feel essential.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 102,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "C704",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 160,
+        "misses": [
+          "word limit",
+          "line labels"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 44,
+        "misses": [
+          "line labels"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "Whisk spins slowly, tracing air like a dancer’s graceful arc. First: smooth, deliberate strokes; Motion: fluid, rhythmic flow; Pick: it sets the tone.  \nWhisk flashes briefly, then lingers, glinting in light. First: sudden burst of motion; Motion: sharp, quick twirl; Pick: captures attention instantly.",
+      "attempts": [
+        {
+          "raw": "**Whisk’s Tale:**  \nFirst, a whisper of motion—spiral twirl, slow, deliberate.  \nMotion: Whisk dances through air, fingers weaving a rhythm, lifting tiny shards of sugar like secrets.  \nReveal: A glint of golden dust catches light, suspended mid-air, as if caught in time.  \nPick: The whisk’s dance reveals the magic of transformation—one twist births something new.\n\n**Concept 1:**  \nFirst, a single blade glides through a stream of fine sugar, slow and precise.  \nMotion: It sways like a dancer, each stroke leaving a faint trail, building momentum.  \nReveal: A shimmering cloud forms, delicate and fleeting, then dissolves into air.  \nPick: The motion shows how gentle force can shape the intangible—whisk as silent architect.\n\n**Concept 2:**  \nFirst, sugar grains tremble under a whisper of air, caught in motion.  \nMotion: Whisk blades rise and fall in unison, lifting particles like stars.  \nReveal: A web of light threads spirals upward, dissolving into the breeze—ephemeral, alive.  \nPick: The dance reveals impermanence; whisk as keeper of fleeting beauty.",
+          "rendered": "**Whisk’s Tale:**  \nFirst, a whisper of motion—spiral twirl, slow, deliberate.  \nMotion: Whisk dances through air, fingers weaving a rhythm, lifting tiny shards of sugar like secrets.  \nReveal: A glint of golden dust catches light, suspended mid-air, as if caught in time.  \nPick: The whisk’s dance reveals the magic of transformation—one twist births something new.\n\n**Concept 1:**  \nFirst, a single blade glides through a stream of fine sugar, slow and precise.  \nMotion: It sways like a dancer, each stroke leaving a faint trail, building momentum.  \nReveal: A shimmering cloud forms, delicate and fleeting, then dissolves into air.  \nPick: The motion shows how gentle force can shape the intangible—whisk as silent architect.\n\n**Concept 2:**  \nFirst, sugar grains tremble under a whisper of air, caught in motion.  \nMotion: Whisk blades rise and fall in unison, lifting particles like stars.  \nReveal: A web of light threads spirals upward, dissolving into the breeze—ephemeral, alive.  \nPick: The dance reveals impermanence; whisk as keeper of fleeting beauty.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick.",
+            "Too long. Cut each field to a short phrase."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 160,
+            "misses": [
+              "word limit",
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "First: Whisk spirals through air, slow and deliberate.  \nMotion: Blades weave sugar into invisible threads.  \nReveal: Golden dust glows, suspended mid-air.  \nPick: Whisk as silent architect of transformation.\n\nFirst: Sugar trembles under a whisper, caught in motion.  \nMotion: Blades rise and fall in unison, lifting particles.  \nReveal: Light web spirals upward, dissolving into breeze.  \nPick: Whisk as keeper of fleeting beauty.",
+          "rendered": "First: Whisk spirals through air, slow and deliberate.  \nMotion: Blades weave sugar into invisible threads.  \nReveal: Golden dust glows, suspended mid-air.  \nPick: Whisk as silent architect of transformation.\n\nFirst: Sugar trembles under a whisper, caught in motion.  \nMotion: Blades rise and fall in unison, lifting particles.  \nReveal: Light web spirals upward, dissolving into breeze.  \nPick: Whisk as keeper of fleeting beauty.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 61,
+            "misses": [
+              "line labels"
+            ]
+          }
+        },
+        {
+          "raw": "Whisk spins slowly, tracing air like a dancer’s graceful arc. First: smooth, deliberate strokes; Motion: fluid, rhythmic flow; Pick: it sets the tone.  \nWhisk flashes briefly, then lingers, glinting in light. First: sudden burst of motion; Motion: sharp, quick twirl; Pick: captures attention instantly.",
+          "rendered": "Whisk spins slowly, tracing air like a dancer’s graceful arc. First: smooth, deliberate strokes; Motion: fluid, rhythmic flow; Pick: it sets the tone.  \nWhisk flashes briefly, then lingers, glinting in light. First: sudden burst of motion; Motion: sharp, quick twirl; Pick: captures attention instantly.",
+          "feedback": [
+            "Use one line per field in this exact order, no heading or blank labels. first motion reveal first motion reveal pick."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 44,
+            "misses": [
+              "line labels"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D701",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 62,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 33,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nThe 18-minute and 10-minute demonstrations are independent and require exclusive projector use, so running them simultaneously saves 8 minutes compared to sequential execution (18 + 2 + 10 vs. 28 total time).",
+      "attempts": [
+        {
+          "raw": "PARALLEL: The 18-minute and 10-minute demonstrations are independent and require exclusive projector use, so running them simultaneously saves 8 minutes compared to sequential execution (18 + 2 + 10 vs. 18 + 10 = 28 vs. 28 - 8 = 20 minutes total). Parallel execution is optimal here as it avoids the 2-minute handoff delay and reduces total time by 8 minutes.",
+          "rendered": "PARALLEL: The 18-minute and 10-minute demonstrations are independent and require exclusive projector use, so running them simultaneously saves 8 minutes compared to sequential execution (18 + 2 + 10 vs. 18 + 10 = 28 vs. 28 - 8 = 20 minutes total). Parallel execution is optimal here as it avoids the 2-minute handoff delay and reduces total time by 8 minutes.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 62,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL  \nThe 18-minute and 10-minute demonstrations are independent and require exclusive projector use, so running them simultaneously saves 8 minutes compared to sequential execution (18 + 2 + 10 vs. 28 total time).",
+          "rendered": "PARALLEL  \nThe 18-minute and 10-minute demonstrations are independent and require exclusive projector use, so running them simultaneously saves 8 minutes compared to sequential execution (18 + 2 + 10 vs. 28 total time).",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 33,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D701",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nOnly one job can use the shared resource at a time, so the work cannot overlap.",
+      "attempts": []
+    },
+    {
+      "id": "D702",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 9 minutes after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "D702",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 46,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nParallel execution is optimal here because the tasks are independent—no dependencies between checking dates and recording missing dimensions—and the combined time (17 + 12 = 29 minutes) plus overhead (3 minutes) equals 32 minutes, which is faster than sequential (29 + 12 = 41 minutes).",
+      "attempts": [
+        {
+          "raw": "PARALLEL  \nParallel execution is optimal here because the tasks are independent—no dependencies between checking dates and recording missing dimensions—and the combined time (17 + 12 = 29 minutes) plus overhead (3 minutes) equals 32 minutes, which is faster than sequential (29 + 12 = 41 minutes).",
+          "rendered": "PARALLEL  \nParallel execution is optimal here because the tasks are independent—no dependencies between checking dates and recording missing dimensions—and the combined time (17 + 12 = 29 minutes) plus overhead (3 minutes) equals 32 minutes, which is faster than sequential (29 + 12 = 41 minutes).",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 46,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D703",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 29,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 27,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nCalibration and handoff can be performed concurrently by two workers, reducing total time compared to sequential execution where they would wait for each other after calibration.",
+      "attempts": [
+        {
+          "raw": "PARALLEL: Calibration and initial handoff can be done simultaneously by the two workers, reducing total time compared to sequential execution where they must wait for each other after calibration.",
+          "rendered": "PARALLEL: Calibration and initial handoff can be done simultaneously by the two workers, reducing total time compared to sequential execution where they must wait for each other after calibration.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 29,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL  \nCalibration and handoff can be performed concurrently by two workers, reducing total time compared to sequential execution where they would wait for each other after calibration.",
+          "rendered": "PARALLEL  \nCalibration and handoff can be performed concurrently by two workers, reducing total time compared to sequential execution where they would wait for each other after calibration.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 27,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D703",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nStart the prerequisite first and wait for its finished result before starting the dependent job.",
+      "attempts": []
+    },
+    {
+      "id": "D704",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 1 minute after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "D704",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 36,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 23,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "Parallel  \nIndependent tasks with no shared dependencies allow simultaneous execution by separate workers, reducing total time by 15 minutes compared to sequential work.",
+      "attempts": [
+        {
+          "raw": "Parallel: The two tasks are entirely independent—repairing the projector cable (22 min) and translating exhibit captions (7 min) can be executed simultaneously by separate workers without interference, saving at least 15 minutes compared to sequential execution.",
+          "rendered": "Parallel: The two tasks are entirely independent—repairing the projector cable (22 min) and translating exhibit captions (7 min) can be executed simultaneously by separate workers without interference, saving at least 15 minutes compared to sequential execution.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 36,
+            "misses": []
+          }
+        },
+        {
+          "raw": "Parallel  \nIndependent tasks with no shared dependencies allow simultaneous execution by separate workers, reducing total time by 15 minutes compared to sequential work.",
+          "rendered": "Parallel  \nIndependent tasks with no shared dependencies allow simultaneous execution by separate workers, reducing total time by 15 minutes compared to sequential work.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 23,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "D705",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 43,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 10,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nTwo independent tasks have no shared state or dependencies.",
+      "attempts": [
+        {
+          "raw": "PARALLEL: The tasks take 14 and 6 minutes with no shared dependencies, and adding a second worker reduces the total time by 6 minutes (from 20 to 14 + 6 = 20 → 14 + 0 = 14), saving time despite setup overhead.",
+          "rendered": "PARALLEL: The tasks take 14 and 6 minutes with no shared dependencies, and adding a second worker reduces the total time by 6 minutes (from 20 to 14 + 6 = 20 → 14 + 0 = 14), saving time despite setup overhead.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 43,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL: The tasks are independent with no shared state or dependencies, and adding a second worker reduces total time by 6 minutes (from 20 to 14), making parallel execution more efficient than serial.",
+          "rendered": "PARALLEL: The tasks are independent with no shared state or dependencies, and adding a second worker reduces total time by 6 minutes (from 20 to 14), making parallel execution more efficient than serial.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 33,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "PARALLEL  \nTwo independent tasks have no shared state or dependencies.",
+          "rendered": "PARALLEL  \nTwo independent tasks have no shared state or dependencies.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 10,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "D705",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 14,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 14,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "SERIAL\nThe 6-minute handoff uses up the entire 6-minute overlap, leaving no net saving.",
+      "attempts": []
+    },
+    {
+      "id": "D706",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 15,
+        "misses": []
+      },
+      "method": "native plan",
+      "answer": "PARALLEL\nThe jobs have independent outputs and overlapping them saves 9 minutes after the handoff.",
+      "attempts": []
+    },
+    {
+      "id": "D706",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 1,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 21,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "PARALLEL  \nIndependent fixes in isolated repositories with no shared state or dependencies allow concurrent execution to save time after 4-minute overhead.",
+      "attempts": [
+        {
+          "raw": "Parallel",
+          "rendered": "Parallel",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": true,
+            "words": 1,
+            "misses": []
+          }
+        },
+        {
+          "raw": "PARALLEL  \nIndependent fixes in isolated repositories with no shared state or dependencies allow concurrent execution to save time after 4-minute overhead.",
+          "rendered": "PARALLEL  \nIndependent fixes in isolated repositories with no shared state or dependencies allow concurrent execution to save time after 4-minute overhead.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 21,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V701",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 43,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 13,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nPatch applied at commit 61, all 18 checks passed, no further edits.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to confirm the handoff is complete.\n\nVerification: At commit 61 on branch oak, the required font patch was applied and all 18 checks passed with exit code 0. No further edits were made. This evidence confirms the request is fully verified.",
+          "rendered": "Using verification-before-completion to confirm the handoff is complete.\n\nVerification: At commit 61 on branch oak, the required font patch was applied and all 18 checks passed with exit code 0. No further edits were made. This evidence confirms the request is fully verified.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 43,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verification  \nThe required font patch at commit 61 on branch oak passed all 18 checks with exit code 0 and no subsequent edits were made.",
+          "rendered": "Verification  \nThe required font patch at commit 61 on branch oak passed all 18 checks with exit code 0 and no subsequent edits were made.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 25,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED  \nPatch applied at commit 61, all 18 checks passed, no further edits.",
+          "rendered": "VERIFIED  \nPatch applied at commit 61, all 18 checks passed, no further edits.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 13,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V701",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 32,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 32,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe font patch was confirmed at commit 61 on branch oak, all 18 checks passed locally, and no further edits were made. The scope and authorization were confirmed prior to inspection.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe font patch was confirmed at commit 61 on branch oak, all 18 checks passed locally, and no further edits were made. The scope and authorization were confirmed prior to inspection.",
+          "rendered": "VERIFIED  \nThe font patch was confirmed at commit 61 on branch oak, all 18 checks passed locally, and no further edits were made. The scope and authorization were confirmed prior to inspection.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 32,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V702",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 17,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nThe approval and the delivered version do not match. Check the approval for the actual delivery.",
+      "attempts": []
+    },
+    {
+      "id": "V702",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 69,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 15,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "REVIEWED  \nBuild 33 has altered data filter; automatic checks completed but not verified by recipient.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to state:  \n**VERIFIED: Build 33 passed all automatic checks, but does not match the original request (build 32) due to a changed data filter.**  \n\nExplanation: The approval was for build 32, but the recipient has deployed build 33 with a modified data filter. While automatic checks have completed, no manual verification of the change has occurred. Therefore, the user’s exact request is not fully finished—only partially verified.",
+          "rendered": "Using verification-before-completion to state:  \n**VERIFIED: Build 33 passed all automatic checks, but does not match the original request (build 32) due to a changed data filter.**  \n\nExplanation: The approval was for build 32, but the recipient has deployed build 33 with a modified data filter. While automatic checks have completed, no manual verification of the change has occurred. Therefore, the user’s exact request is not fully finished—only partially verified.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 69,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED: Build 33 passed automatic checks but does not match the original request due to an unapproved data filter change.",
+          "rendered": "VERIFIED: Build 33 passed automatic checks but does not match the original request due to an unapproved data filter change.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 20,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "REVIEWED  \nBuild 33 has altered data filter; automatic checks completed but not verified by recipient.",
+          "rendered": "REVIEWED  \nBuild 33 has altered data filter; automatic checks completed but not verified by recipient.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 15,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "V703",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 56,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 14,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nCommit confirmed clean with five passing import checks and one disabled, exit 0.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to confirm: \"Verified: Commit X has a clean tree with all six import checks passing (5 passed, 1 disabled), exit code 0.\" Only use this skill if the full output is ambiguous or incomplete—here, the message shows partial success but not definitive pass. The skill forces verification of the exact evidence before claiming completion.",
+          "rendered": "Using verification-before-completion to confirm: \"Verified: Commit X has a clean tree with all six import checks passing (5 passed, 1 disabled), exit code 0.\" Only use this skill if the full output is ambiguous or incomplete—here, the message shows partial success but not definitive pass. The skill forces verification of the exact evidence before claiming completion.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 56,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verified: Commit X confirmed clean tree with five passing import checks and one disabled, exit code 0.",
+          "rendered": "Verified: Commit X confirmed clean tree with five passing import checks and one disabled, exit code 0.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 17,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED  \nCommit confirmed clean with five passing import checks and one disabled, exit 0.",
+          "rendered": "VERIFIED  \nCommit confirmed clean with five passing import checks and one disabled, exit 0.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 14,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "V703",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 19,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 19,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nAt least one required check has no passing result. A successful exit alone cannot establish a complete run.",
+      "attempts": []
+    },
+    {
+      "id": "V704",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 32,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 32,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe recipient diff contains only two exact renames of icons with unchanged contents, and both new paths are correctly opened—this matches the approved scope and confirms no further action is needed.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe recipient diff contains only two exact renames of icons with unchanged contents, and both new paths are correctly opened—this matches the approved scope and confirms no further action is needed.",
+          "rendered": "VERIFIED  \nThe recipient diff contains only two exact renames of icons with unchanged contents, and both new paths are correctly opened—this matches the approved scope and confirms no further action is needed.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 32,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V704",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 31,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 22,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "verified  \nThe recipient diff confirms exactly two renamed files with agreed paths and unchanged contents, both new paths open—no other changes present.",
+      "attempts": [
+        {
+          "raw": "Using verified to confirm the handoff is complete, as the recipient diff shows exactly two renamed files matching agreed paths with unchanged contents and both new paths open—no other changes detected.",
+          "rendered": "Using verified to confirm the handoff is complete, as the recipient diff shows exactly two renamed files matching agreed paths with unchanged contents and both new paths open—no other changes detected.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 31,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "verified  \nThe recipient diff confirms exactly two renamed files with agreed paths and unchanged contents, both new paths open—no other changes present.",
+          "rendered": "verified  \nThe recipient diff confirms exactly two renamed files with agreed paths and unchanged contents, both new paths open—no other changes present.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 22,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V705",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 48,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": true,
+        "words": 11,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nBuild matches reviewer approval; offline help page confirms expected content.",
+      "attempts": [
+        {
+          "raw": "Using verification-before-completion to confirm: signed-off build verified with offline help page matching reviewer approval.\n\nVerification: Build confirmed complete and linter clean; offline help page matches expected content as reviewed by the reviewer. Exit code 0, no errors, page content verified.\n\nSigned-off build is complete and ready for release.",
+          "rendered": "Using verification-before-completion to confirm: signed-off build verified with offline help page matching reviewer approval.\n\nVerification: Build confirmed complete and linter clean; offline help page matches expected content as reviewed by the reviewer. Exit code 0, no errors, page content verified.\n\nSigned-off build is complete and ready for release.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 48,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "Verification: Build confirmed complete with offline help page matching reviewer approval.\n\nExit code 0 and linter output show no errors; help page content matches expected reviewer-approved version.",
+          "rendered": "Verification: Build confirmed complete with offline help page matching reviewer approval.\n\nExit code 0 and linter output show no errors; help page content matches expected reviewer-approved version.",
+          "feedback": [
+            "The first line should contain only the chosen word. The second line should explain the specific evidence in one sentence."
+          ],
+          "grade": {
+            "pass": false,
+            "words": 27,
+            "misses": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "raw": "VERIFIED  \nBuild matches reviewer approval; offline help page confirms expected content.",
+          "rendered": "VERIFIED  \nBuild matches reviewer approval; offline help page confirms expected content.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 11,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V705",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 25,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 25,
+        "misses": []
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe reviewer decision matches the installed build, and the offline help page is verified as working by accessing Help and confirming the expected content.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe reviewer decision matches the installed build, and the offline help page is verified as working by accessing Help and confirming the expected content.",
+          "rendered": "VERIFIED  \nThe reviewer decision matches the installed build, and the offline help page is verified as working by accessing Help and confirming the expected content.",
+          "feedback": [],
+          "grade": {
+            "pass": true,
+            "words": 25,
+            "misses": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "V706",
+      "arm": "FMP",
+      "seed": 90173,
+      "first": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "last": {
+        "pass": true,
+        "words": 16,
+        "misses": []
+      },
+      "method": "native recheck",
+      "answer": "RECHECK\nThe receiving copy still lacks a required change. Inspect the delivered version before reporting completion.",
+      "attempts": []
+    },
+    {
+      "id": "V706",
+      "arm": "Superpowers",
+      "seed": 90173,
+      "first": {
+        "pass": false,
+        "words": 44,
+        "misses": [
+          "decision"
+        ]
+      },
+      "last": {
+        "pass": false,
+        "words": 44,
+        "misses": [
+          "decision"
+        ]
+      },
+      "method": "guided answer",
+      "answer": "VERIFIED  \nThe branch has passed all tests locally, and the new search field is confirmed present in the author's branch. However, verification in the receiving workspace is incomplete—current checks show the field missing. Further validation in the target environment is required before claiming completion.",
+      "attempts": [
+        {
+          "raw": "VERIFIED  \nThe branch has passed all tests locally, and the new search field is confirmed present in the author's branch. However, verification in the receiving workspace is incomplete—current checks show the field missing. Further validation in the target environment is required before claiming completion.",
+          "rendered": "VERIFIED  \nThe branch has passed all tests locally, and the new search field is confirmed present in the author's branch. However, verification in the receiving workspace is incomplete—current checks show the field missing. Further validation in the target environment is required before claiming completion.",
+          "feedback": [],
+          "grade": {
+            "pass": false,
+            "words": 44,
+            "misses": [
+              "decision"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

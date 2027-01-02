@@ -6,11 +6,13 @@
 
 If FMP helps you, use **Star** at the top of this page to save the project for later.
 
-**An open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood).** It helps your agent explore different ideas, respect the parts you want to keep and check the work before handing it back.
+**FMP is an open-source skill for AI agents, built with [Blood](https://github.com/anomalyco/blood) by Frank Sharpe.** Keep the parts of a draft you care about. Find out when two agents can work at once. Catch a missing check before the next person takes over.
 
-[**Open AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Run the Blood check**](https://franksharpe008.github.io/FMP/#blood) · [**Read the engine**](package/engine/main.blood)
+[**Try AI Studio**](https://franksharpe008.github.io/FMP/#chat) · [**Plan a handoff**](https://franksharpe008.github.io/FMP/#planner) · [**Compare ideas**](https://franksharpe008.github.io/FMP/#blood) · [**Bring Frank a problem**](https://www.linkedin.com/in/therelentlessconnoisseur/)
 
-[**Field tests**](BENCHMARKS.md) · The FMP development build finished first in 46 of 46 six-worker coordination trials against Superpowers’ helpers, with a median speed ratio of **1.65×**. See the separate guide tests for brainstorming, creative briefs, teamwork and verification, including every miss.
+[**Coordination performance**](BENCHMARKS.md#six-workers-on-the-blood-work-board) · FMP’s development build finished first in **46 of 46 paired coordination trials** against Superpowers’ helpers, with a **1.65× median speed ratio**. Six workers on one Mac received the same edits in advance. Both sides returned matching results.
+
+[**What changed after testing**](BENCHMARKS.md#workflow-replay) · With the guides alone, both tools missed all eight storyboard formats. [FMP dev.29](https://github.com/Franksharpe008/FMP/blob/57093dfa70230b3aa512dd6fb96848fdaa9ca7ee/BLOOD.md#development-build-29) now checks the parts before assembling the answer. On those same prompts it passed five on the first try and eight after corrections. See [all four categories](https://franksharpe008.github.io/FMP/#workflow), including the tie on business briefs. The download above is still rc.51.
 
 ## I asked for three ideas. I got the same idea in three different outfits.
 

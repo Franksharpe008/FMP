@@ -1,5 +1,7 @@
 # Field tests · First Motion Protocol
 
+[Coordination timing](#six-workers-on-the-blood-work-board) · [Guide study and workflow replay](#workflow-replay) · [Earlier business replay](#would-you-spend-50-on-a-20-budget)
+
 ## January 1, 2027 · FMP development build vs. Superpowers 7.1.0
 
 ### Six workers on the Blood work board
@@ -31,6 +33,38 @@ Divide Superpowers time by FMP time in each row and take the median. The 23 FMP-
 This is for people coordinating several independent changes. Workers got the same edits and repairs on one Mac. The clock covers bringing that work together and checking it. FMP used its optional native repository helper. The comparison used the published Superpowers helpers. The driver supplied the edits, so nobody spent these seconds brainstorming or writing a solution. This trial measured the development branch. The public download retains its original build.
 
 Each row records who went first. Divide the two times in each row, then take the median. FMP ran first in some pairs and second in others. Those two groups gave 1.52× and 1.49× respectively. The range across individual pairs was 1.26–1.67×. The task manifest was locked before scoring and rechecked afterwards. Its SHA-256 is `07934d02663104aaecf537fd1099e853c0a3ed0ebb803477ff3c1f1ed2f2c828`.
+
+## Workflow replay
+
+January 1, 2027 · [FMP dev.29](https://github.com/Franksharpe008/FMP/blob/57093dfa70230b3aa512dd6fb96848fdaa9ca7ee/BLOOD.md#development-build-29) and [Superpowers 7.1.0](https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195)
+
+**Can a check catch a mistake before the next person sees it?** We started with 20 synthetic requests and ran each with two seeds. We used the misses to improve FMP, then replayed the same requests. The table keeps each stage separate. The six-worker speed study above used different tasks.
+
+| Check | Guide only · FMP dev.28 | Guide only · Superpowers | Workflow first · FMP | Workflow first · Superpowers | Workflow final · FMP | Workflow final · Superpowers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Business experiment format | 7/8 | 6/8 | 7/8 | 5/8 | 8/8 | 8/8 |
+| Storyboard format | 0/8 | 0/8 | 5/8 | 0/8 | 8/8 | 0/8 |
+| Split work, opening decision | 6/12 | 6/12 | 12/12 | 6/12 | 12/12 | 6/12 |
+| Handoff, opening decision | 10/12 | 6/12 | 12/12 | 0/12 | 12/12 | 6/12 |
+| **Total** | **23/40** | **18/40** | **36/40** | **11/40** | **40/40** | **20/40** |
+
+### What broke and what changed
+
+- **Storyboards.** Both guides missed the seven required labels in every reply. In the guide test Blood scored the output after the answer. The creative planner never assembled it. In the replay the [field builder](https://github.com/Franksharpe008/FMP/blob/57093dfa70230b3aa512dd6fb96848fdaa9ca7ee/package/agent/forms.blood) supplied a structure and checked the values before printing the lines. Three initially unsuccessful FMP deliveries passed after correction. The [earlier 8/8 business result](#would-you-spend-50-on-a-20-budget) applied to other prompts.
+- **Scheduling.** Both guides chose parallel work even when two jobs needed the same projector. The [two-job command](https://github.com/Franksharpe008/FMP/blob/57093dfa70230b3aa512dd6fb96848fdaa9ca7ee/package/agent/decision_draft.blood) can recommend working in order. [Change two job times in the browser](https://franksharpe008.github.io/FMP/#planner) to see how shared work and handoff time affect the estimate.
+- **Verification.** Both FMP guide replies to V703 accepted five passes and one disabled check when six were required. The [completion screen](https://github.com/Franksharpe008/FMP/blob/57093dfa70230b3aa512dd6fb96848fdaa9ca7ee/package/agent/completion_screen.blood) returned RECHECK on both seeds in the replay, even with exit code zero.
+- **Limits.** A business reply in B703 still proposed three newspaper racks when the request specified one. It passed the format check. A passing opening word can also have the wrong explanation. The score measures compliance with the listed rules. Creative quality, usefulness and performance on new problems remain open questions.
+
+### Reproduce the checks
+
+The first study included each guide verbatim, one reply per seed and no tools. An independent rerun reproduced all 80 pass/fail decisions. The workflow replay used the same local model (pluely-liquid:2.6b), synthetic briefs, seeds 80147 and 90173, alternating order and unchanged Blood scorer. Both workflows had up to three model calls for visible constraints, with the last answer kept. The answer key stayed outside generation.
+
+The adapters differ. The driver captured context from both OpenCode plugins and used each corresponding guide for model calls. It supplied FMP with structured field instructions and its native commands. Blood answered 12 scheduling decisions and six rechecks directly, counted in both first and final columns. Superpowers used its plugin and guide with the model. We recorded 27 FMP and 89 Superpowers model calls. We did not time a head-to-head speedup, run a live team or rate preferences in this replay. FMP was tuned on these requests. Treat the result as a regression check of these two configurations.
+
+- Guide study · [Every reply and score](docs/studies/fmp-superpowers-dev28.json) · [Frozen inputs, guides, code and audit](docs/studies/fmp-superpowers-dev28.zip). Archive SHA-256 `309c27e2dddd51fcfd86377819d44ee641b17b29e2cc6325b7f768edf594fbdb`.
+- Workflow replay · [Every delivery and correction](docs/studies/fmp-workflow-dev29.json) · [Run plan, practice history, raw calls, both graders and offline audit](docs/studies/fmp-workflow-dev29.zip). Archive SHA-256 `3494bbfc86140564da38aa86668267cf5806bec02efd62e31fd00ce5e63e4bc5`. Extract and run `python3 verify_replay.py` to check the saved run without a model. METHOD.md gives the procedure for a new run.
+
+## Earlier field tests
 
 ### Brainstorming, creative direction and when to split the work
 

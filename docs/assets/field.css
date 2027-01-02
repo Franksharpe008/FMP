@@ -1,0 +1,85 @@
+/* Site field notes · January 2027 */
+.intro .eyebrow a{font-weight:570;text-decoration:none}
+.intro .eyebrow a:hover{text-decoration:underline}
+.intro .meta{flex-wrap:wrap}
+.intro .edge-note{max-width:35em;line-height:1.5;text-wrap:pretty}
+.intro .edge-note strong{font-weight:665;color:var(--ink)}
+.intro .edge-note a,.field-links a,.questions .invitation a{font-weight:620;color:var(--deep);text-decoration:underline;text-underline-offset:.18em}
+.field-links{display:flex;flex-wrap:wrap;gap:12px 20px;font-size:15px;line-height:1.5;margin-top:23px}
+.field-links a:hover,.questions .invitation a:hover,.intro .edge-note a:hover{color:var(--ink)}
+#planner,#workflow{border-block:1px solid var(--line);padding-block:clamp(40px,5vw,74px);gap:clamp(28px,5vw,84px);grid-template-columns:.88fr 1.12fr}
+#planner h2,#workflow h2{max-width:16ch}
+#planner p,#workflow p{text-wrap:pretty}
+#planner .eyebrow,#workflow .eyebrow{color:var(--deep)}
+#job-times{background:radial-gradient(ellipse at top left,#393030,transparent 65%),var(--ink);border-radius:22px;color:white;padding:clamp(20px,2.45vw,38px);font-variant-numeric:tabular-nums;min-width:0}
+#job-times fieldset{border:none;display:flex;padding:0;margin:0 0 25px;min-width:0;background:#0f1316;border-radius:9px}
+#job-times fieldset label{flex:1;position:relative;display:grid;cursor:pointer;text-align:center;min-width:0}
+#job-times fieldset label:first-of-type{flex:1.25}
+#job-times fieldset input{position:absolute;opacity:0;width:1px;height:1px}
+#job-times fieldset span{display:grid;align-items:center;font-size:14px;line-height:1.2;padding:12px 3px;color:#c8d1d5;font-weight:590;border-radius:8px}
+#job-times fieldset input:focus-visible + span{outline:3px solid white;outline-offset:2px}
+#job-times fieldset input:checked + span{background:#ff632d;color:#0e151a}
+#job-times fieldset label:hover span{color:white}
+#job-times .adjust{display:grid;align-items:center;grid-template-columns:5.8em 1fr 4.6em;min-height:40px;font-size:15px;gap:10px;cursor:pointer}
+#job-times .adjust input{width:100%;min-width:0;margin:0;height:28px;accent-color:#ff7943;cursor:pointer}
+#job-times .adjust output{font:14px/1 var(--mono);text-align:right;color:#f7ede7}
+#job-times .lanes{padding:16px 0 0;margin:8px 0 21px;position:relative;border-block:1px solid #424a50;background:linear-gradient(90deg,#ffffff14 1px,transparent 1px) 0 0/10% 100%}
+.lanes div{height:14px;position:relative;margin:6px 0}
+.lanes i{position:absolute;display:block;height:100%;background:#ff6832;border-radius:3px;transition:left .4s cubic-bezier(.2,.75,.25,1),width .4s cubic-bezier(.2,.75,.25,1)}
+#time-b{background:#edece5}
+#time-c{background:repeating-linear-gradient(-45deg,#ffb490 0 2px,transparent 2px 4px)}
+.lanes small{display:flex;justify-content:space-between;color:#d5d9db;font:12px/1.3 var(--mono);padding:5px 0 10px}
+.team-answer>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+#team-choice{font-size:clamp(23px,2.3vw,32px);letter-spacing:-.04em;font-weight:620}
+#team-gain{color:#ff9867;font-weight:620;font-size:18px}
+#planner #team-why{font-size:15px;color:#c8d1d5;max-width:none;min-height:3.1em;margin:7px 0 6px}
+#job-times .plan-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;border:0;margin:0;padding:0;color:#b9c1c4;font-size:13px;background:none}
+#job-times button{font:inherit;color:white;padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+#job-times button:hover{color:#ff9867}
+#workflow .scores{min-width:0}
+.scores table{width:100%;border-spacing:0;table-layout:fixed;line-height:1.35;font-size:16px;font-variant-numeric:tabular-nums}
+.scores th,.scores td{padding:14px 2px;text-align:center;border-bottom:1px solid var(--line);font-weight:510}
+.scores th:first-child{text-align:left;width:32%;font-weight:630}
+.scores thead th{font-size:13px;color:var(--mute)}
+.scores thead tr:first-child th{font-size:15px;font-weight:640;color:var(--ink)}
+.scores thead tr:first-child th:last-child{border-bottom:2px solid var(--orange)}
+.scores tbody tr:last-child>*{border-bottom:none;font-weight:655}
+.scores tbody td:nth-child(4){color:var(--deep);font-weight:650}
+#workflow .scores p{max-width:100%;font-size:14px}
+#workflow details{border-top:1px solid var(--line);padding-top:14px}
+#workflow summary{font-weight:620;cursor:pointer}
+#workflow details a{color:var(--deep);text-decoration:underline;text-underline-offset:.18em}
+#workflow summary::after{content:none}
+@media(max-width:1080px){
+ #planner,#workflow{grid-template-columns:.8fr 1.2fr;gap:26px}
+ #workflow .scores table{font-size:14px}
+}
+@media(max-width:880px){
+ #planner,#workflow{grid-template-columns:1fr;gap:22px}
+ #planner p,#workflow p{max-width:60ch}
+ #planner h2,#workflow h2{max-width:22ch}
+ #job-times{border-radius:16px}
+}
+@media(max-width:530px){
+ .intro .eyebrow{gap:7px;letter-spacing:.045em;flex-wrap:wrap}
+ #job-times{padding:18px 14px}
+ #job-times .adjust{font-size:14px;grid-template-columns:4.5em 1fr 3.9em}
+ #job-times .adjust output{font-size:12px}
+ #job-times fieldset span{font-size:12px}
+ #job-times fieldset label:first-of-type{flex:1.45}
+ #job-times #team-gain{font-size:16px}
+ #planner #team-why{min-height:4.65em}
+ .scores th:first-child{width:30%}
+ .scores thead th,.scores thead tr:first-child th{font-size:12px}
+ .scores td,.scores th{font-size:13px;padding:12px 1px}
+}
+@media(prefers-reduced-motion:reduce){.lanes i{transition:none}}
+
+@media(max-width:880px){
+ html.reading-field .runner:not(:focus-within){visibility:hidden}
+}
+@media(min-width:761px) and (max-width:980px){
+ header #links{gap:clamp(10px,1.65vw,16px);font-size:14px}
+ header #links a,header.wrap .button{white-space:nowrap}
+ header.wrap .button.small{margin-left:15px;padding-inline:12px;gap:8px;font-size:14px}
+}
