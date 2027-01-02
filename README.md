@@ -140,7 +140,7 @@ Restart the app and start a new chat. The installer reports what it found. [Chec
 
 ## Help shape the next version
 
-Bring one real task. **What did you ask your agent to keep, and did it keep it?** [Tell me what happened](https://github.com/Franksharpe008/FMP/issues/new) with a fictional example, [contribute a change](CONTRIBUTING.md) or [join the launch conversation](https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/).
+Bring one real task. **What did you ask your agent to keep, and did it keep it?** [Tell me what happened](https://github.com/Franksharpe008/FMP/issues/new) with a fictional example, [contribute a change](CONTRIBUTING.md) or join the launch conversation on [X](https://x.com/FrankSharpe008/status/2138795507992719634) or [LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7544439380443222017/).
 
 [0.8.0-rc.51](https://github.com/Franksharpe008/FMP/releases/tag/v0.8.0-rc.51) · Install and rollback tested on Mac and Linux. Windows launcher included, native test pending. Some optional tasks require Git, Python or an independent reviewer.
 
