@@ -14,56 +14,99 @@ fn dial() -> str {
 fn actions() -> str {
     let links=""
     for (tool,label,summary) in [
-        ("blood","Compare ideas","Blood flags repeated actions, even when you swap the props."),
-        ("studio","Open draft editor","Lock a line so the next draft keeps it word for word."),
-        ("ideas","Try an example","See how a small test can help you decide what to do next.")
+        ("planner","Plan a job","Give each agent a job it can start without waiting."),
+        ("batch","Check orders","Find out what went missing before you sign off."),
+        ("studio","Write a draft","Lock the approved wording before the next revision.")
     ] {
         links.push("<a data-step=\"${summary}\" href=\"#${tool}\">${label}<svg aria-hidden=\"true\"><use href=\"#arrow\"/></svg></a>")
     }
     "<div class=\"stage-actions\">${links}</div>"
 }
 
-fn tabs() -> str {
+// The sidebar and workbench always share the same names, intent and target.
+fn destinations() -> [(str,str,str,str);6] {
+    [
+      ("planner","Plan the work","Decide who can start now","M3 6h5l6 12h7M3 18h5l6-12h7M18 3l3 3-3 3M18 15l3 3-3 3"),
+      ("batch","Check orders","Find missing or changed records","M3 4h13v6H3zM3 14h7v6H3zM13 17l3 3 6-8"),
+      ("teach","Clean a list","Remove duplicate entries","M3 5h18M3 12h11M3 19h6M16 17l2 2 4-6"),
+      ("angles","Explore an idea","See three ways to develop it","M3 12h5l5-8h8M8 12h13M8 12l5 8h8"),
+      ("studio","Write a draft","Lock the lines you want to keep","M3 21l2-6L17 3l4 4-12 12zM14 6l4 4M13 21h8"),
+      ("blood","Compare scenes","Spot a repeated plot","M3 4h7v16H3zM14 4h7v16h-7zM3 9h7M14 9h7")
+    ]
+}
+fn links(side:bool) -> str {
     let html=""
-    for (key,label) in [
-        ("angles","Explore an idea"),("studio","Draft editor"),
-        ("blood","Compare ideas"),("teach","Clean a list"),("batch","Compare CSVs")
-    ] {
-        let active=if key=="angles" {"true"} else {"false"}
-        html.push("<button id=\"${key}-tab\" type=\"button\" aria-controls=\"${key}\" aria-pressed=\"${active}\">${label}</button>")
+    for (key,label,goal,path) in destinations() {
+        if key=="planner" && !side {continue}
+        let active=if key=="batch" {"true"} else {"false"}
+        let attrs=if side {"data-view=\"${key}\""} else {"id=\"${key}-tab\" aria-controls=\"${key}\" aria-pressed=\"${active}\""}
+        html.push("<button type=\"button\" ${attrs}><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"${path}\"/></svg><span>${label}<small>${goal}</small></span></button>")
     }
     html
 }
 
-test "start on the live idea tool with one selected tab" {
-    let tools=tabs()
-    assert tools.starts_with("<button id=\"angles-tab\"")
+fn metric(s:str) -> i64 {
+    let bytes:[u8]=s
+    if bytes.len()>9 {return -1}
+    let n:i64=0
+    for digit in bytes {
+        if digit<48 || digit>57 {return -1}
+        n=n*10+digit.to_i64()-48
+    }
+    n
+}
+
+// All columns originate from the released CSV. One bar per paired time saving.
+fn trace(csv:str) -> str fails {std.Malformed} {
+    let rows=csv.trim().split("\n")
+    if rows.len()!=47 {fail std.Malformed {at:0}}
+    let html=""
+    let count:i64=0
+    for i in 1..47 {
+        let row=rows[i].trim().split(",")
+        if row.len()!=7 || metric(row[0])!=i.to_i64() {fail std.Malformed {at:0}}
+        let f=metric(row[4])
+        let s=metric(row[5])
+        let tasks=metric(row[2])
+        let checks=metric(row[6])
+        if f<=0 || s<=f || s-f>2100000 || tasks<=0 || checks<=0 {fail std.Malformed {at:0}}
+        count+=checks
+        // Hundredths of a percent of a fixed 2.1-second axis.
+        let h=(s-f)*10000/2100000
+        html.push("<i data-us=\"${f},${s},${tasks},${checks}\" data-gain=\"${h}\"></i>")
+    }
+    if count!=55382 {fail std.Malformed {at:0}}
+    html
+}
+
+test "workbench and studio stay paired" {
+    let tools=links(false)
     assert tools.split("aria-pressed=\"true\"").len()==2
     assert tools.split("aria-controls=").len()==6
+    assert links(true).split("data-view=").len()==7
+    assert metric("1055079")==1055079 && metric("x")<0
+}
+fn block(page:str,tag:str,value:str) -> str fails {std.Malformed} {
+    let before="<!-- ${tag} -->"
+    let after="<!-- end ${tag} -->"
+    let prefix=page.split(before)
+    let suffix=page.split(after)
+    if prefix.len()!=2 || suffix.len()!=2 || !prefix[1].contains(after) {fail std.Malformed {at:0}}
+    "${prefix[0]}${before}\n      ${value}\n      ${after}${suffix[1]}"
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide {std.sys.Host} {
         let path="../../docs/index.html"
         let page=std.sys.Fs.read_text(path)?
-        let top="<!-- instrument dial -->"
-        let end="<!-- end dial -->"
-        let left=page.split(top)
-        let right=page.split(end)
-        if left.len()!=2 || right.len()!=2 || !left[1].contains(end) {fail std.Malformed {at:0}}
-        for name in ["blood","studio","ideas"] {
+        let csv=std.sys.Fs.read_text("../../docs/downloads/coordination-board.csv")?
+        for (name,_,_,_) in destinations() {
             if !page.contains("id=\"${name}\"") {fail std.Malformed {at:0}}
         }
-        let fragment="${top}\n      ${dial()}\n      ${actions()}\n      ${end}"
-        let updated="${left[0]}${fragment}${right[1]}"
-        let before="<!-- tool tabs -->"
-        let after="<!-- end tool tabs -->"
-        let prefix=updated.split(before)
-        let suffix=updated.split(after)
-        if prefix.len()!=2 || suffix.len()!=2 || !prefix[1].contains(after) {fail std.Malformed {at:0}}
-        for name in ["angles","studio","blood","teach","batch"] {
-            if !page.contains("id=\"${name}\"") {fail std.Malformed {at:0}}
-        }
-        std.sys.write_text(path,"${prefix[0]}${before}\n      ${tabs()}\n      ${after}${suffix[1]}")?
+        let instrument=block(page,"instrument dial","${dial()}\n      ${actions()}")?
+        let tools=block(instrument,"tool tabs",links(false))?
+        let sidebar=block(tools,"studio tools",links(true))?
+        let graph=trace(csv)?
+        std.sys.write_text(path,block(sidebar,"trial data",graph)?)?
     }
 }

@@ -10,7 +10,7 @@ If FMP helps you, use **Star** at the top of this page to save the project for l
 
 [AI Studio](https://franksharpe008.github.io/FMP/#chat) uses FMP’s Blood engine to guide each request. Ask about the sample delivery to get the actual check results. For open questions, an optional on-device model suggests ideas that still need your review.
 
-[**Check a sample delivery**](https://franksharpe008.github.io/FMP/) · [**Check your files**](https://franksharpe008.github.io/FMP/#batch) · [**Plan a handoff**](https://franksharpe008.github.io/FMP/#planner) · [**Develop an idea**](https://franksharpe008.github.io/FMP/#ideas) · [**Work with Frank**](https://www.linkedin.com/in/therelentlessconnoisseur/)
+[**Inspect all 46 trials**](https://franksharpe008.github.io/FMP/#timings) · [**Check an order file**](https://franksharpe008.github.io/FMP/#batch) · [**Plan a handoff**](https://franksharpe008.github.io/FMP/#planner) · [**Develop an idea**](https://franksharpe008.github.io/FMP/#ideas) · [**Work with Frank**](https://www.linkedin.com/in/therelentlessconnoisseur/)
 
 Four orders went out. Four records came back. One order is missing and another appears twice. Run the sample check to find all four issues, then fix the sample and recheck. The browser tools work without installing FMP.
 
@@ -34,7 +34,7 @@ Bring a real question to [AI Studio (experimental)](https://franksharpe008.githu
 
 Try [Explore an idea](https://franksharpe008.github.io/FMP/#angles). Say your idea once and press Send. FMP fills the form and shows three directions. Choose **Ask only** for follow-ups, or **Explore reply** to put an answer back into the tool.
 
-In [Compare ideas](https://franksharpe008.github.io/FMP/#blood), tell FMP what to compare. **Build two ideas** drafts both versions, then Blood checks them. You can edit any field and run the check again. [Clean a list](https://franksharpe008.github.io/FMP/#teach) and [Compare CSVs](https://franksharpe008.github.io/FMP/#batch) offer shuffled practice sets and help with your own examples. The CSV checker shares a summary with the assistant. Uploaded rows stay in the checker.
+In [Compare scenes](https://franksharpe008.github.io/FMP/#blood), tell FMP what to compare. **Build two ideas** drafts both versions, then Blood checks them. You can edit any field and run the check again. [Clean a list](https://franksharpe008.github.io/FMP/#teach) and [Compare CSVs](https://franksharpe008.github.io/FMP/#batch) offer shuffled practice sets and help with your own examples. The CSV checker shares a summary with the assistant. Uploaded rows stay in the checker.
 
 This is one live example of FMP with a small edge model running in your browser. The full skill works with your own agent and its tools, including handoffs and checks across sessions.
 

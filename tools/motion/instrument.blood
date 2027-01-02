@@ -16,11 +16,15 @@ pub fn chip_pose(mut pose: [f64], delta_ms: f64, playing: i32, step: i32,
     let pitch: [f64;3] = [0.505,0.61,0.704]
     let orbit: [f64;3] = [0.0,0.29,-0.14]
     let k = step.to_u64()
-    let wobble = if active { (0.72*t).sin()*0.077 } else { 0.0 }
+    let wobble = if active { (0.72*t).sin()*0.115 } else { 0.0 }
     let az = 0.58+turn+pointer_x+orbit[k]+wobble
     let mix = if active { 1.0-(-dt*5.1).exp() } else { 1.0 }
     pose[0] = t
-    pose[1] += (height[k]-pose[1])*mix
+    // Let the cover lift away as the timing sweep crosses the board.
+    let phase=scan(t,playing)
+    let boost=if phase>0.0 && phase<1.0 {(phase*3.14159265359).sin()} else {0.0}
+    let rise=if step==2 {0.0} else {boost*17.0}
+    pose[1] += (height[k]+rise-pose[1])*mix
     pose[2] += (az-pose[2])*mix
     pose[3] += (pitch[k]+pointer_y-pose[3])*mix
     let (sa,ca) = pose[2].sin_cos()

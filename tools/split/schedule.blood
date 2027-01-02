@@ -5,6 +5,15 @@ namespace agent
 
 @export("schedule")
 pub fn schedule(first:i32,second:i32,handoff:i32,mode:i32) -> i32 {
+    let choice=decision(first,second,handoff,mode)
+    if choice< -1 {return 0}
+    choice
+}
+
+// Positive = minutes saved. Zero = no time gained. A blocked split has
+// a distinct explanation, even when it looks faster on paper.
+@export("decision")
+pub fn decision(first:i32,second:i32,handoff:i32,mode:i32) -> i32 {
     if first<1 || second<1 || handoff<0 || first>1440 || second>1440 ||
         handoff>1440 || mode<0 || mode>2 {return -1}
     let a=WorkUnit {id:"a",reads:[],writes:["left"],minutes:.Some(first.to_u64())}
@@ -13,7 +22,11 @@ pub fn schedule(first:i32,second:i32,handoff:i32,mode:i32) -> i32 {
     let wave=plan_group(WorkGroup {jobs:[a,b],slots:.Some(2),handoff:.Some(handoff.to_f64())}) ?? return -1
     if wave.permission {return -1}
     if wave.mode=="consider-parallel" && wave.selected.len()==2 {return wave.savedMinutes.to_i32()}
-    if wave.mode=="solo" {return 0}
+    if wave.mode=="solo" {
+        if mode==1 {return -2}
+        if mode==2 {return -3}
+        return 0
+    }
     -1
 }
 
@@ -22,4 +35,13 @@ test "the page estimates a saving only for independent work" {
     assert schedule(18,12,3,1)==0 && schedule(18,12,3,2)==0
     assert schedule(12,18,12,0)==0
     assert schedule(0,12,3,1)== -1 && schedule(5,2,0,3)== -1
+}
+
+test "give the actual reason to wait" {
+    assert decision(18,12,3,0)==9
+    assert decision(12,12,0,0)==12
+    assert decision(18,12,12,0)==0
+    assert decision(18,12,0,1)== -2
+    assert decision(18,12,0,2)== -3
+    assert decision(18,12,0,3)== -1
 }

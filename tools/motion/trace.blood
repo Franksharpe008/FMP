@@ -1,0 +1,15 @@
+// Frank Sharpe · MIT. The scanner crosses the recorded bars once per orbit.
+// No animated interpolation of the actual time measurements.
+namespace motion
+@export("scan")
+pub fn scan(seconds:f64, playing:i32) -> f64 {
+    if playing!=1 || seconds<0.0 {return -1.0}
+    let t=std.num.clamp(fraction(seconds/6.8)*1.55,0.0,1.0)
+    1.3*t*t*(3.0-2.0*t)-0.15
+}
+
+test "the sweep crosses the middle and stops on pause" {
+    assert scan(0.0,1)<0.0 && scan(3.9,1)>1.0
+    assert scan(2.2,1)>0.49 && scan(2.2,1)<0.52
+    assert scan(1.7,0)== -1.0
+}

@@ -81,6 +81,11 @@ function tick(now){
  }
  last=now
  draw(commands.view(),n)
+ if(core.scan){
+   const scan=core.scan(channel.view()[0],playing?1:0)
+   stage.style.setProperty('--glint',String(Math.round(1000*scan)/10)+'%')
+   document.getElementById('race-strip')?.style.setProperty('--glint',String(Math.round(1000*scan)/10)+'%')
+ }
  if(playing&&visible)frame=requestAnimationFrame(tick)
 }
 function refresh(){

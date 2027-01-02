@@ -47,12 +47,25 @@ function scene(i){
 scenes.forEach(([name],i)=>$('scene-options').append(button(name,()=>scene(i))))
 scene(0)
 function visit(id){
+ const fromChat=chat.open&&id!=='top'
  close()
+ if(fromChat){
+   $('back-to-chat').hidden=false
+   document.documentElement.classList.add('from-studio')
+   for(const link of document.querySelectorAll('#rail [data-view]')){
+     if(link.dataset.view===id)link.setAttribute('aria-current','location')
+     else link.removeAttribute('aria-current')
+   }
+ }
  if($(id+'-tab')){
    $(id+'-tab').click()
-   $('lab').scrollIntoView()
+   $('lab').scrollIntoView({behavior:'instant'})
    $(id+'-tab').focus({preventScroll:true})
- }else{location.hash=id;$(id).scrollIntoView()}
+ }else{
+   history.replaceState(history.state,'','#'+id)
+   $(id).scrollIntoView({behavior:'instant'})
+   if(id==='planner')one('#job-times input:checked')?.focus({preventScroll:true})
+ }
 }
 function tryScene(i){
  const [,,prompt,,,tool]=scenes[i]
@@ -518,6 +531,9 @@ $('rail-cover').onclick=()=>rail(false)
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>visit(b.dataset.view))
 let leaving
 function show(){
+ $('back-to-chat').hidden=true
+ document.documentElement.classList.remove('from-studio')
+ indicateModel()
  if(!chat.open){
    voice?.cancel()
    priorFocus=document.activeElement
@@ -560,6 +576,15 @@ chat.oncancel=e=>{e.preventDefault();if(!$('rail-cover').hidden)rail(false);else
 $('dismiss').onclick=()=>leave()
 $('chat-home').onclick=e=>{e.preventDefault();leave(true)}
 $('assistant-open').onclick=show
+$('back-to-chat').onclick=show
+$('explain-trial').onclick=()=>launch('Explain trial '+$('race-picker').value+' against Superpowers.')
+$('explain-trial').hidden=$('race-widget').hidden
+$('ask-plan').onclick=()=>launch('Explain my current team plan.')
+function indicateModel(){
+ const mode=$('chat-mode').value==='detail'?'1.2B':'350M'
+ $('source-info').textContent='FMP checks orders and plans in this tab. Liquid LFM2.5 '+mode+' writes suggestions on your device. Review its answers.'
+}
+$('model-size').addEventListener('change',indicateModel)
 one('#links a[href="#chat"]').onclick=e=>{e.preventDefault();show()}
 $('ask-about-orders').onclick=()=>launch('Explain the sample delivery check.')
 window.addEventListener('hashchange',()=>{if(location.hash==='#chat')show();else close()})
@@ -633,8 +658,8 @@ function switchTo(item){
    display(part,pair.text)
    if(pair.message)row.append(el('p','response-note',pair.message))
    if(pair.check){
-     const key={'Team planner':'planner','File comparison':'batch','Sample delivery':'top','Product guide':'top'}[pair.check]
-     if(key)row.append(button(key==='planner'?'Change the team plan ↗':key==='batch'?'Open file checker ↗':pair.check==='Sample delivery'?'See sample delivery ↗':'Open homepage ↗',()=>visit(key)))
+     const key={'Recorded trial':'timings','Team planner':'planner','File comparison':'batch','Sample delivery':'batch','Product guide':'top'}[pair.check]
+     if(key)row.append(button(key==='timings'?'Choose another trial →':pair.check==='Sample delivery'?'See sample delivery ↗':key==='planner'?'Change the team plan ↗':key==='batch'?'Open file checker ↗':'Open homepage ↗',()=>visit(key)))
    }else if(pair.text)actions(row,pair)
    else row.append(button('Retry',()=>launch(pair.prompt,null,true)))
  }
@@ -716,6 +741,7 @@ async function respond(item,question,standalone=false,action={}){
    item.aid.reply.hidden=false;item.aid.reply.textContent='Preparing a reply…'
    item.aid.status.textContent=''
  }
+ let cue=null
  const turns=standalone?[]:item.pairs.filter(p=>p.text).slice(-2).flatMap(p=>[{role:'user',content:p.prompt},{role:'assistant',content:p.text}])
  running=item;item.pending=question;item.preview=''
  chats=[item,...chats.filter(x=>x!==item)]
@@ -746,7 +772,7 @@ async function respond(item,question,standalone=false,action={}){
      text='FMP flagged a possible cost in the draft and held it back. What can you use for free? Try naming a resource you already have, such as a mailing list.'
      message='No-budget check'
    }
-   if(text&&!checked)message=[message,checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
+   if(text&&!checked)message=[message,action.pair?'AI suggestion':cue?.startsWith('FMP entry')?'AI suggestion · Guided by FMP':'AI suggestion',checkDetails(text,[question,...item.pairs.map(p=>p.prompt)].join(' '))].filter(Boolean).join(' ')
    if(action.pair&&cells){
      if(item.aid&&action.finish(cells))item.ctx=contextFor('blood')
      else message='The comparison changed. Use both ideas to apply this suggestion.'
@@ -768,13 +794,27 @@ async function respond(item,question,standalone=false,action={}){
    }else controls()
  }
  // Send advisory guidance, never file rows, to the local text model.
- const cue=await window.fmpIntake?.(question).catch(()=>null)
+ cue=await window.fmpIntake?.(question).catch(()=>null)
  if(running!==item||item.pending!==question)return
  if(!action.entered&&!action.pair&&!action.explain&&!snapshot){
    const ask=question.trim().toLowerCase()
    const last=item.pairs.at(-1)?.check
    const follow=/^(now|and now|what about now|check again|recheck|is it fixed|what changed|what about after the fix)[?!. ]*$/.test(ask)
    const answer=(source,text)=>{checked=source;done(text,'')}
+   const trial=ask.match(/^(?:explain|show|check|compare|what happened (?:in|on)) (?:trial|run|pair) #?(\d{1,3})(?: against superpowers)?[?.! ]*$/)
+   if(trial||/^(?:explain|show|check|compare) (?:this|the selected) (?:trial|run|pair)[?.! ]*$/.test(ask)||(follow&&last==='Recorded trial')){
+     const n=trial?Number(trial[1]):$('race-picker').valueAsNumber
+     const record=$('race-bars').children[n-1]
+     if(!record)return done('Choose a trial number from 1 to 46 to read its recorded time.','No matching trial')
+     const [a,b,jobs,checks]=record.dataset.us.split(',').map(Number)
+     const sec=t=>(t/1000000).toFixed(3)
+     answer('Recorded trial','Trial '+n+' used six workers on one Mac for '+jobs+' tasks. FMP took '+sec(a)+' seconds. The Superpowers helpers took '+sec(b)+' seconds. FMP finished '+sec(b-a)+' seconds sooner, with '+checks+' matching checked values. Both sides received the edits in advance. This measures coordination only.')
+     return
+   }
+   if(ask.length<160&&/\bsuperpowers\b/.test(ask)&&/\b(benchmark|test|trials?|timings?|won|faster|beat|compare|comparison|versus|vs|fast|results?)\b/.test(ask)){
+     answer('Recorded trial','FMP’s development build finished first in 46 of 46 paired coordination trials against the Superpowers 7.1.0 helpers. The median speed ratio was 1.65× with six workers on one Mac and supplied edits. FMP saved time in planning and review. Superpowers was faster at applying edits and handing off the work. Ask about a trial from 1 to 46 to see its numbers.')
+     return
+   }
    if((cue?.startsWith('FMP is a skill')&&ask.length<100)||/^(what is (fmp|blood)|how does fmp work)[?!. ]*$/.test(ask)){
      answer('Product guide',cue?.startsWith('FMP is a skill')?cue:facts)
      return
@@ -789,7 +829,7 @@ async function respond(item,question,standalone=false,action={}){
    }
    if(/^(explain|check|show|what|why|how|which|is|did|are|can|tell|do)\b.*\b(my (current )?(csvs?|orders?|files|delivery)|latest file check|file results?)\b/.test(ask)||(follow&&last==='File comparison')){
      const a=toolHelp.batch.state()
-     answer('File comparison',a.kind==='pass'||a.kind==='review'?a.summary:'Open Check files, enter the expected and returned records, then select Compare files. I can explain the checked result once it’s ready.')
+     answer('File comparison',a.kind==='pass'||a.kind==='review'?a.summary:'Open Check orders, enter the expected and returned records, then select Compare files. I can explain the checked result once it’s ready.')
      return
    }
    if(/^(explain|show|read|what|why|how)\b.*\b(my current team plan|team planner|my team plan|planner result)\b/.test(ask)||(follow&&last==='Team planner')){

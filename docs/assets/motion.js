@@ -9,8 +9,8 @@
  const prompts={
    seed:['Help me turn a sketch into a short film.','How could I test a business idea with $30?','Help me plan a weekend with no car.','What can I make with an old voice note?','Turn my notes into a two-line pitch.'],
    brief:['A mural that changes when it rains','A jazz night in a neighborhood laundromat','A pop-up lunch for people on the night shift','A short story told by a missing suitcase','A garden that children can play like an instrument','A quiet launch for a very loud hot sauce'],
-   request:['Write the first line of a mystery.','Pitch a mobile bike repair shop.','Design a sunrise using only sound.','Make a teaser for a midnight bakery.','Plan a workshop for young inventors.'],
-   detail:['a worn brass key','the last yellow umbrella','one red paper crane','ticket number 32','the sound of a match'],
+   request:['Write a booking email for a dinner at $25 per guest.','Pitch a mobile bike repair shop.','Design a sunrise using only sound.','Make a teaser for a midnight bakery.','Plan a workshop for young inventors.'],
+   detail:['$25 per guest','the last yellow umbrella','one red paper crane','ticket number 32','the sound of a match'],
    change:['Change who discovers the secret.','Let the customer decide.','Make the first line shorter.','Keep it under $30.','Start with the ending.'],
    question:['What can I do with a spare hour?','Write a pitch for my side project.','Turn a memory into a story.','Help me compare two offers.','How do I get started with FMP?'],
    'ask-ideas':['Adapt this for my town.','What could I try today?','What if I only have $20?','Make it a two-person project.'],

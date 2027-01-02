@@ -38,18 +38,19 @@ function switchView(key){
 }
 for(const key of views)byId(key+'-tab').onclick=()=>{
   switchView(key)
+  if(byId('lab').getBoundingClientRect().top< -40)byId('lab').scrollIntoView()
   history.replaceState(null,'','#'+key)
 }
 function openView(){
   const key=location.hash.slice(1)
   if(views.includes(key)||key==='lab'){
-    switchView(key==='lab'?'angles':key)
+    switchView(key==='lab'?'batch':key)
     byId('lab').scrollIntoView()
   }
 }
 window.addEventListener('hashchange',openView)
 window.addEventListener('load',openView,{once:true})
-document.querySelectorAll('a[href="#blood"],a[href="#lab"],a[href="#studio"]').forEach(a=>a.addEventListener('click',()=>{
+document.querySelectorAll('a[href="#blood"],a[href="#lab"],a[href="#studio"],a[href="#batch"],a[href="#angles"],a[href="#teach"]').forEach(a=>a.addEventListener('click',()=>{
   if(location.hash===a.hash)openView()
 }))
 const preset=[
@@ -200,6 +201,19 @@ const meanings={duplicate:'Repeated return. Identify the valid result.',missing:
 // The small example never touches a visitor's files or draft.
 function startOrderCheck(){
  const output=byId('ticket-report'),button=byId('ticket-scan')
+ function manifest(i){
+   const sent=fixture[0].split('\n').slice(1).map(row=>row.split(',')[0])
+   const got=fixture[i].split('\n').slice(1).map(row=>row.split(',')[0])
+   for(const [id,values,other] of [['sample-sent',sent,got],['sample-got',got,sent]]){
+     byId(id).replaceChildren(...values.map(value=>{
+       const mark=document.createElement('b')
+       mark.textContent=value
+       mark.className=!other.includes(value)||values.indexOf(value)!==values.lastIndexOf(value)?'mismatch':''
+       return mark
+     }))
+   }
+ }
+ manifest(1)
  let phase=0
  button.onclick=()=>{
    const next=(phase+1)%3
@@ -229,6 +243,7 @@ function startOrderCheck(){
      }
    }
    byId('ask-about-orders').hidden=!next
+   manifest(next||1)
    phase=next
    output.replaceChildren(view)
    output.dataset.state=['start','issues','clear'][phase]
@@ -561,4 +576,37 @@ const toolHelp=(()=>{
     teach:{state:method,receive:receiveMethod,explainMethod,shuffle:changeMethod,check:()=>{if(!byId('method-msg').textContent&&rows.flat().every(e=>e.value))solve(false,false)}},
     batch:{state:batch,runExample:()=>runExample(false),receive:receiveCSV,explainMatch,shuffle:changeBatch,check:()=>{if(!pending.size&&!report&&ref.value&&got.value)checkBatch(false)}}
   }
+})()
+
+// Blood generates the bars from the published records and moves the light.
+// Pointer, keyboard and assistive technology all share one range control.
+;(()=>{
+  const picker=byId('race-picker'),bars=all('#race-bars i')
+  if(!picker||bars.length!==46)return
+  for(const bar of bars)bar.style.setProperty("--gain",bar.dataset.gain)
+  const seconds=n=>(n/1e6).toFixed(3)+' s'
+  let last
+  function inspect(){
+    const i=picker.valueAsNumber-1
+    if(last===i)return
+    if(last!=null)bars[last].classList.remove('selected')
+    bars[i].classList.add('selected')
+    const [f,s,jobs,checks]=bars[i].dataset.us.split(',').map(Number)
+    byId('race-number').textContent='Trial '+(i+1)+' / 46'
+    byId('race-delta').textContent=seconds(s-f)+' saved'
+    byId('race-fmp').textContent='FMP '+seconds(f)
+    byId('race-other').textContent='Superpowers '+seconds(s)
+    picker.setAttribute('aria-valuetext','Trial '+(i+1)+', '+jobs+' tasks. FMP '+seconds(f)+', Superpowers '+seconds(s)+'. '+checks+' matching checks.')
+    last=i
+  }
+  picker.addEventListener('input',inspect)
+  picker.onpointermove=e=>{
+    if(e.pointerType==='mouse'&&!e.buttons){
+      const r=picker.getBoundingClientRect()
+      picker.value=1+Math.floor((e.clientX-r.left)/r.width*bars.length)
+      inspect()
+    }
+  }
+  inspect()
+  byId('race-widget').hidden=false
 })()

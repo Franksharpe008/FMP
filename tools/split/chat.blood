@@ -30,3 +30,35 @@ test "studio explains Blood and uses the same agent advice for a task" {
     assert studio_guidance(task)==automatic(task)
     assert studio_guidance(task).len>0
 }
+
+// No case folding or fuzzy matches. Case and leading zeros can identify an order.
+fn unique_lines(text:str) -> str {
+    let seen=Set.new<str>()
+    let out=""
+    for row in text.split("\n") {
+        let item=row.trim()
+        if item.len==0 || seen.contains(item) {continue}
+        seen.insert(item.clone())
+        if out.len>0 {out.push("\n")}
+        out.push(item)
+    }
+    out
+}
+
+@export("clean_lines")
+pub fn clean_lines(raw:[u8], mut output:[u8]) -> i32 {
+    if raw.len()>16384 {return -1}
+    try {
+        let result=unique_lines(std.text.from_utf8_slice(raw)?)
+        let bytes:[u8]=result
+        if bytes.len()>output.len() {return -1}
+        for i in 0..bytes.len() {output[i]=bytes[i]}
+        bytes.len().to_i32()
+    } catch {std.Malformed {..} => -1}
+}
+
+test "drop empty rows and exact repeats in the original order" {
+    assert unique_lines(" 041 \r\nA-02\n  \n041\na-02\n41\nA-02")=="041\nA-02\na-02\n41"
+    assert unique_lines("\n \n")==""
+    assert unique_lines("München\n京都\nMünchen")=="München\n京都"
+}
